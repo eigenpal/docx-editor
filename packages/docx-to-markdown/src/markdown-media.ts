@@ -7,6 +7,7 @@ import {
 import type { MarkdownImageAsset, MarkdownImageOptions } from './media-types.ts';
 import type { MarkdownWarning } from './markdown-types.ts';
 import { escapeText } from './markdown-inline.ts';
+import { tableSafeDestination } from './markdown-urls.ts';
 
 type Drawing = InlineDrawingRecord | AnchoredDrawingRecord;
 
@@ -109,7 +110,7 @@ export function imageMarkdown(
   }
   // Markdown decodes character references in destinations, and GFM splits raw pipes
   // before parsing inline links. Preserve the URL while protecting both syntaxes.
-  const url = destination(asset.url).replace(/&/g, '&amp;').replace(/\|/g, '%7C');
+  const url = tableSafeDestination(destination(asset.url));
   return `![${escapeText(alt.replace(/[\r\n]+/g, ' '), tableCell)}](${url})`;
 }
 

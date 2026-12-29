@@ -88,7 +88,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'none',
     tier: 'community',
     notes:
-      'Export the document as Markdown with a configured menu.exporters.markdown handler. Missing handlers show a setup error. Standalone Markdown conversion uses packaged fonts and can change page breaks.',
+      'Use menu.exporters.markdown to export plain HTTP and HTTPS addresses with consistent formatting as links. Missing handlers show a setup error. Standalone conversion uses packaged fonts and can change page breaks.',
     docsLink: '/docs/2.x/guides/export',
   },
   {

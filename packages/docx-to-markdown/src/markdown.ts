@@ -313,7 +313,8 @@ function omittedDrawingNeedsBoundary(atoms: readonly MarkdownAtom[], index: numb
 
 function paragraphBody(
   fragments: readonly ParagraphFragmentRecord[],
-  context: TranslationContext
+  context: TranslationContext,
+  pageScoped: boolean
 ): MappedMarkdown {
   const writer = new MarkdownInlineWriter(context);
   const atoms: MarkdownAtom[] = [];
@@ -327,7 +328,7 @@ function paragraphBody(
     context,
     writer
   );
-  return writer.finishMapped();
+  return writer.finishMapped(pageScoped && !fragments.at(-1)?.paragraphEnd);
 }
 
 function paragraphIsUniformlyBold(fragments: readonly ParagraphFragmentRecord[]): boolean {
@@ -378,7 +379,8 @@ function paragraphMarkdown(
             hardBreakHtml: true,
             suppressBold: paragraphIsUniformlyBold(fragments),
           }
-        : context
+        : context,
+      !logical
     )
   );
   const marker = first.marker ?? context.listMarkerByParagraphId.get(first.paragraphId);

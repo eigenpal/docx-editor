@@ -311,6 +311,8 @@ Drawing warnings are grouped by category and page, including headers, footers, a
 
 - Use `pages` for page output and `markdown` for the whole document.
 - Page headers and footers are returned separately per page.
+- The converter links plain HTTP and HTTPS addresses across runs with the same Markdown formatting. Use `markdown` for addresses that span pages.
+- Empty HTML comments prevent automatic links in incomplete page addresses and bookmark labels. Readers that disable inline HTML can display these comments.
 - Merged table cells are flattened.
 - Nested tables use inline HTML (`<table>`, `<tr>`, `<td>`, and `<th>`). Cells retain inline Markdown.
 - Images affect layout. They are omitted by default; `images: true` includes supported images and returns their bytes.

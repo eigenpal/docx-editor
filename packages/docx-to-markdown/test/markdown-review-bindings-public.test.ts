@@ -89,6 +89,54 @@ test('public export keeps exact review offsets through hostile Markdown escaping
   expect(bindings.map((binding) => selectedText(result, binding))).toEqual([expected, expected]);
 });
 
+// w:commentRangeStart and w:commentRangeEnd (CT_MarkupRange, ECMA-376 Part 1, 17.13.4.4 and 17.13.4.3)
+// can delimit only part of an address across w:r elements (CT_R, ECMA-376 Part 1, 17.3.2.25).
+test('comments select only the reviewed text inside a plain web address', async () => {
+  for (const [before, selection, after] of [
+    ['https://', 'example', '.com'],
+    ['https://', 'example.com', ''],
+    ['', 'https://example', '.com'],
+    ['', 'https://example.com', ''],
+  ] as const) {
+    const result = await exportMarkdown(
+      reviewedDocx(
+        `<w:p><w:r><w:t xml:space="preserve">See ${before}</w:t></w:r><w:commentRangeStart w:id="0"/>` +
+          `<w:r><w:t>${selection}</w:t></w:r><w:commentRangeEnd w:id="0"/>` +
+          `<w:r><w:commentReference w:id="0"/></w:r><w:r><w:t>${after}.</w:t></w:r></w:p>`,
+        comment(0, 'Address')
+      )
+    );
+    expect(result.markdown).toBe('See <https://example.com>\\.');
+    expect(result.reviewBindings).toHaveLength(2);
+    for (const binding of result.reviewBindings) {
+      expect(binding.coverage).toBe('complete');
+      expect(binding.ranges).toEqual([expect.objectContaining({ precision: 'exact' })]);
+      expect(selectedText(result, binding)).toBe(selection);
+    }
+  }
+});
+
+// w:ins and w:del (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.18 and 17.13.5.14).
+test('a hidden deletion in an address does not widen the selected insertion', async () => {
+  const result = await exportMarkdown(
+    reviewedDocx(
+      '<w:p><w:r><w:t>https://</w:t></w:r>' +
+        '<w:del w:id="1" w:author="QA"><w:r><w:delText>old</w:delText></w:r></w:del>' +
+        '<w:ins w:id="2" w:author="QA"><w:r><w:t>example</w:t></w:r></w:ins>' +
+        '<w:r><w:t>.com</w:t></w:r></w:p>',
+      ''
+    ),
+    { displayMode: 'proposed' }
+  );
+  expect(result.markdown).toBe('<https://example.com>');
+  expect(result.reviewBindings).toHaveLength(2);
+  for (const binding of result.reviewBindings) {
+    expect(binding.coverage).toBe('complete');
+    expect(binding.ranges).toEqual([expect.objectContaining({ precision: 'exact' })]);
+    expect(selectedText(result, binding)).toBe('example');
+  }
+});
+
 test('public export binds a repeated phrase to the reviewed occurrence', async () => {
   const phrase = 'identical phrase';
   const result = await exportMarkdown(
