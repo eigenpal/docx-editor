@@ -11,6 +11,7 @@ import { PAGE_BREAK_CHAR, type OoxmlProperty } from '@docx-editor.dev/core/store
 import type { FieldAwarePiece, PositionalTab } from './field-projection.ts';
 import type { TabLeader } from './paragraph-tabs.ts';
 import { measureInlineDrawing } from './drawing-layout.ts';
+import { honorsEastAsiaHint, labelMarkMeetsLabel } from './east-asia-symbol-hint.ts';
 import type { EquationSpanRecord } from './equation-layout.ts';
 import { canChopPiece } from './layout-owned-piece.ts';
 import { displayText, runStylesEqual, type ResolvedRunStyle } from './run-style.ts';
@@ -325,6 +326,9 @@ export interface TabSegmentOnLine {
  *
  * Returns null where this walk cannot tell what the line keeps: no visible text fits before the
  * word that wraps, or the segment holds a picture, an equation, or an optional hyphen.
+ *
+ * With `keepsLabels`, a symbol stays with its label where the segment has an earlier line end. See
+ * {@link opensHintedLabel}.
  */
 export function measureTabSegmentOnLine(
   pieces: readonly Piece[],
@@ -333,7 +337,8 @@ export function measureTabSegmentOnLine(
   measurer: TextMeasurer,
   breaks: TabWordBreaks,
   room: number,
-  pageBreaksIgnored = false
+  pageBreaksIgnored = false,
+  keepsLabels = false
 ): TabSegmentOnLine | null {
   let pen = 0;
   let ink = 0;
@@ -342,6 +347,7 @@ export function measureTabSegmentOnLine(
   let inkBeforeWord: number | undefined;
   let penBeforeWord = 0;
   let last = '\t';
+  let lastPiece: Piece | undefined;
   for (let index = pieceIndex; index < pieces.length; index += 1) {
     const piece = pieces[index]!;
     if (piece.unsupported || piece.inlineDrawing || piece.equation) return null;
@@ -357,7 +363,11 @@ export function measureTabSegmentOnLine(
       const first = candidate[0]!;
       if (first === '\t' || first === '\n' || first === PAGE_BREAK_CHAR)
         return { width: ink, advance: pen, wraps: false };
-      if (last !== '\t' && breaks.opensAt(piece, consumed, last)) {
+      if (
+        last !== '\t' &&
+        breaks.opensAt(piece, consumed, last) &&
+        !(keepsLabels && inkBeforeWord && opensHintedLabel(lastPiece, last, candidate))
+      ) {
         inkBeforeWord = ink;
         penBeforeWord = pen;
       }
@@ -373,10 +383,24 @@ export function measureTabSegmentOnLine(
       pen += width;
       if (!spaces) ink = pen - (width - inkWidth);
       last = candidate;
+      lastPiece = piece;
       consumed = boundary;
     }
   }
   return { width: ink, advance: pen, wraps: false };
+}
+
+/**
+ * Whether `candidate` is the label of a symbol that ends `before`, in a run `marked` with
+ * `w:rFonts` `w:hint="eastAsia"` (CT_Fonts, ECMA-376 Part 1 §17.3.2.26; ST_Hint, §17.18.41). A
+ * line can end between the two, but a tab does not align the symbol without its label.
+ */
+function opensHintedLabel(marked: Piece | undefined, before: string, candidate: string): boolean {
+  return (
+    marked !== undefined &&
+    labelMarkMeetsLabel(before + candidate, before.length) &&
+    honorsEastAsiaHint(marked)
+  );
 }
 
 /**

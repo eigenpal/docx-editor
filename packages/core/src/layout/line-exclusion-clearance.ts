@@ -723,6 +723,26 @@ type LineBox = Pick<ReturnType<TextMeasurer['lineMetrics']>, 'height' | 'baselin
 /** Whether no float narrows the line being built, with `box` (the candidate's by default) on it. */
 export type LineUnwrapped = (box?: LineBox) => boolean;
 
+/** Whether a passage beside a contour is as wide as one that holds text beside a square object. */
+const holdsTabText = (passage: ScanlineInterval): boolean =>
+  passage.end - passage.start >= SQUARE_WRAP_MIN_PASSAGE_PT - 0.001;
+
+/**
+ * The passages of a line whose text at a right `w:ptab` (CT_PTab, ECMA-376 Part 1 §17.3.3.23)
+ * ends at `tabEnd`. The text after the tab passes over a sliver between two contours
+ * (wp:wrapTight, CT_WrapTight, §20.4.2.19; wp:wrapThrough, CT_WrapThrough, §20.4.2.18) to reach
+ * a later passage that holds text. A sliver with no such passage after it stays.
+ */
+function passagesAfterTab(
+  passages: readonly ScanlineInterval[],
+  tabEnd: number
+): readonly ScanlineInterval[] {
+  const last = passages.reduce((at, passage, index) => (holdsTabText(passage) ? index : at), -1);
+  return passages.filter(
+    (passage, index) => passage.start < tabEnd || index > last || holdsTabText(passage)
+  );
+}
+
 /** Keep prospective metrics separate from the line until the candidate is actually placed. */
 export function createLineExclusionProbe(context: {
   line: () => PendingLine;
@@ -822,7 +842,8 @@ export function createLineExclusionProbe(context: {
      *
      * `continues` tells whether the pen is in that passage and a later passage of the same line
      * holds text, up to the edge that the text after a right `w:ptab` can use (`extendTo`). A
-     * sliver beside a contour holds none, as beside a square object. It is read on demand.
+     * sliver beside a contour holds none, as beside a square object, and does not hide a wider
+     * passage after it (`passagesAfterTab`). It is read on demand.
      */
     passageEnd: (zones: readonly ExclusionZone[], penX: number): PassageAtPen | undefined => {
       const passagesUpTo = (right: number) =>
@@ -833,8 +854,8 @@ export function createLineExclusionProbe(context: {
         end: passage.end,
         continues: () => {
           const right = Math.max(context.right, tabTextEnd(), passage.end);
-          const next = nextPassageAfterX(penX, passagesUpTo(right));
-          return next !== null && next.end - next.start >= SQUARE_WRAP_MIN_PASSAGE_PT - 0.001;
+          const next = nextPassageAfterX(penX, passagesAfterTab(passagesUpTo(right), passage.end));
+          return next !== null && holdsTabText(next);
         },
       };
     },
@@ -852,14 +873,13 @@ export function createLineExclusionProbe(context: {
         left,
         context.right
       ),
-    intervals: (zones: readonly ExclusionZone[]) =>
-      mergeAvailableIntervalsAtY(
-        y(),
-        zones,
-        context.left,
-        Math.max(context.right, tabTextEnd()),
-        height()
-      ),
+    /** The passages that hold the line's text. After a right `w:ptab`, see `passagesAfterTab`. */
+    intervals: (zones: readonly ExclusionZone[]): readonly ScanlineInterval[] => {
+      const tabEnd = tabTextEnd();
+      const right = Math.max(context.right, tabEnd);
+      const passages = mergeAvailableIntervalsAtY(y(), zones, context.left, right, height());
+      return tabEnd === -Infinity ? passages : passagesAfterTab(passages, tabEnd);
+    },
     relocate: (zones: readonly ExclusionZone[]) =>
       relocateLineForExclusionGrowth(
         context.line(),

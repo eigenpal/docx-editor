@@ -4,8 +4,12 @@
 // (`wp:wrapThrough`, `CT_WrapThrough`, 20.4.2.18). The text stays on its line.
 
 import { describe, expect, test } from 'bun:test';
+import { DEFAULT_CJK_TYPOGRAPHY } from '../cjk-typography.ts';
+import type { ExclusionZone } from '../drawing-exclusion.ts';
 import { createParagraphLayoutCache } from '../layout-cache.ts';
+import { createLineExclusionProbe } from '../line-exclusion-clearance.ts';
 import type { PendingLine } from '../paragraph-flow.ts';
+import { emptyPendingLine } from '../pending-line.ts';
 import { tabContextFor, tabPlacement } from '../paragraph-tab-flow.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { linesOf, type LineRecord } from '../semantic-records.ts';
@@ -297,6 +301,161 @@ describe('text wider than the first of two passages', () => {
     const lines = lay(source(run('A09') + tab + run(WIDE), { x: 185 }, properties));
     expect(tabOf(lines[0]!).box.width).toBeCloseTo(0, 4);
     expect(partsAround(lines[0]!, 185).first.start).toBeCloseTo(18, 4);
+  });
+});
+
+// The space between two contours (`wp:wrapTight`, `CT_WrapTight`, 20.4.2.19, and `wp:wrapThrough`,
+// `CT_WrapThrough`, 20.4.2.18) can be too narrow for the text after the tab. The text then goes
+// on in the next passage of the line that is wide enough, as beside two square objects.
+describe('text after a right positional tab beside two objects', () => {
+  const DISTANCES = `wrapText="bothSides" distL="${9 * EMU}" distR="${9 * EMU}"`;
+  const RECTANGLE = polygon([
+    [0, 0],
+    [0, 21_600],
+    [21_600, 21_600],
+    [21_600, 0],
+  ]);
+  const WRAPS = {
+    tight: `<wp:wrapTight ${DISTANCES}>${RECTANGLE}</wp:wrapTight>`,
+    through: `<wp:wrapThrough ${DISTANCES}>${RECTANGLE}</wp:wrapThrough>`,
+    square: `<wp:wrapSquare ${DISTANCES}/>`,
+  };
+  type Wrap = keyof typeof WRAPS;
+
+  /** The first object keeps text out of 176 pt to 259.5 pt. The next passage is `gap` wide. */
+  function layBesideTwo(wrap: Wrap, gap: number, content: string, width = 65.5) {
+    const second = floatRun({
+      kind: 'picture',
+      rot: 0,
+      size: { width, height: 72 },
+      horizontal: offset('H', 'column', 259.5 + gap + 9),
+      vertical: offset('V', 'paragraph', 0),
+      dist: { t: 0, b: 0, l: 9, r: 9 },
+      wrap: WRAPS[wrap],
+    });
+    return lay(source(second + content, { x: 185, wrap: WRAPS[wrap] }));
+  }
+
+  for (const wrap of ['tight', 'through', 'square'] as const) {
+    test.each([
+      // 10 pt holds no word, so the text goes on after the second object, at 353 pt.
+      [10, [['and the frame', 353]]],
+      // 30 pt holds one word. The rest goes on after the second object, at 373 pt.
+      [
+        30,
+        [
+          ['and', 259.5],
+          ['the frame', 373],
+        ],
+      ],
+    ] as const)(`${wrap} wrap: the text uses the passages after a %i pt gap`, (gap, places) => {
+      const lines = layBesideTwo(wrap, gap, run('A09') + ptab() + run(WIDE));
+      expect(texts(lines)).toEqual([`A09\t${WIDE}`]);
+      expect(tabOf(lines[0]!).box.width).toBeCloseTo(20, 4);
+      const { first, second } = partsAround(lines[0]!, 185);
+      expect(first.text).toBe('B09 Edges of the square');
+      expect(first.start).toBeCloseTo(38, 4);
+      expect(first.end).toBeCloseTo(176, 4);
+      expect(second.text).toBe('and the frame');
+      const words = visible(lines[0]!).filter((span) => span.box.x >= 185);
+      for (const [text, start] of places) {
+        const word = text.split(' ')[0]!;
+        expect(words.find((span) => span.text.startsWith(word))!.box.x).toBeCloseTo(start, 4);
+      }
+    });
+
+    // The second object, with its wrap distance, ends at the margin or 10 pt before it.
+    test.each([180.5, 170.5])(
+      `${wrap} wrap: without a later passage that holds text, a %f pt object keeps the text at the pen`,
+      (width) => {
+        const content = run('A09') + ptab() + run(WIDE);
+        const lines = layBesideTwo(wrap, 10, content, width);
+        expect(texts(lines).map((text) => text.trim())).toEqual([
+          'A09\tB09 Edges of the square',
+          'and the frame',
+        ]);
+        expect(tabOf(lines[0]!).box.width).toBeCloseTo(0, 4);
+        expect(partsAround(lines[0]!, 185).first.start).toBeCloseTo(18, 4);
+        expect(startOf(lines[1]!)).toBeCloseTo(0, 4);
+      }
+    );
+  }
+
+  test.each([
+    [['B09 Ed', 'ges of the squ', 'are and the fr', 'ame']],
+    [['B09 Edges of the square', ' and the frame']],
+  ])('split runs %j pass over the narrow gap', (pieces) => {
+    const lines = layBesideTwo('tight', 10, run('A09') + ptab() + pieces.map(run).join(''));
+    expect(texts(lines)).toEqual([`A09\t${WIDE}`]);
+    const { first, second } = partsAround(lines[0]!, 185);
+    expect(first.text).toBe('B09 Edges of the square');
+    expect(first.end).toBeCloseTo(176, 4);
+    expect(second.text).toBe('and the frame');
+    expect(second.start).toBeCloseTo(353, 4);
+  });
+
+  test.each([
+    ['tight', 259.5],
+    ['through', 259.5],
+    ['square', 353],
+  ] as const)('%s wrap: a short word without the tab goes on at %f pt', (wrap, start) => {
+    // The first word is 168 pt wide, so `a` does not fit before the first object.
+    const lines = layBesideTwo(wrap, 10, run(`${'w'.repeat(28)} a`));
+    expect(lines).toHaveLength(1);
+    const word = visible(lines[0]!).find((span) => span.text.startsWith('a'))!;
+    expect(word.box.x).toBeCloseTo(start, 4);
+  });
+
+  test('a pen outside the passages does not continue in a later one', () => {
+    const none = { top: 0, right: 0, bottom: 0, left: 0 };
+    const zone = (x: number, width: number): ExclusionZone => {
+      const bounds = { x, y: 0, width, height: 72 };
+      return {
+        drawingNodeId: `object-${x}`,
+        anchorParagraphId: 'paragraph',
+        anchorModelStart: 0,
+        sourceOrder: 0,
+        paintLayer: 'inFront',
+        relativeHeight: 1,
+        allowOverlap: true,
+        columnIndex: 0,
+        y: 0,
+        verticalBand: bounds,
+        input: {
+          mode: 'through',
+          contentBounds: bounds,
+          polygon: null,
+          clipPolygon: null,
+          wrapDistances: none,
+          effectInsets: none,
+          textSide: 'bothSides',
+          contentLeft: 0,
+          contentRight: 468,
+        },
+      };
+    };
+    const zones = [zone(176, 83.5), zone(269.5, 83.5)];
+    const line = emptyPendingLine(0, DEFAULT_CJK_TYPOGRAPHY);
+    const probe = createLineExclusionProbe({
+      line: () => line,
+      top: () => 0,
+      left: 0,
+      right: 468,
+      lineSpacing: { rule: 'auto', value: 240 },
+      initialMetrics: { height: 14, baseline: 11 },
+    });
+    // In the first passage, in the first object, in the narrow gap, and in the last passage.
+    expect(
+      [18, 200, 262, 400].map((penX) => {
+        const passage = probe.passageEnd(zones, penX)!;
+        return [passage.end, passage.continues()];
+      })
+    ).toEqual([
+      [176, true],
+      [269.5, false],
+      [269.5, true],
+      [468, false],
+    ]);
   });
 });
 

@@ -598,7 +598,9 @@ export function tabContextFor(input: {
             measurer,
             input.breaks,
             room,
-            pageBreaksIgnored
+            pageBreaksIgnored,
+            // Text that goes on in a later passage takes a symbol there with its label.
+            inPassage !== null
           )
         );
       return keptByRoom.get(room)!;
@@ -806,6 +808,9 @@ const PASSAGE_END_INSET_PT = 0.000_01;
  * (`wp:wrapSquare`, `CT_WrapSquare`, §20.4.2.17) and goes on in a later passage of the line. The
  * words that fit in the first passage end at its end, and the other words follow the object.
  * The standard states only the position of the tab, so this is a layout rule.
+ *
+ * A bullet or box with the East Asian font hint goes on with its label (`measureTabSegmentOnLine`,
+ * `keepsLabels`): the words before it fill the passage, so the line breaker moves it too.
  *
  * Undefined keeps the plain advance: for text that fits, for a line without a later passage, and
  * where no word fits or `TabContext.onLine` cannot measure the text. A justified paragraph (`jc`,

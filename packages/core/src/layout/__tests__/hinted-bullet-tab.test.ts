@@ -159,45 +159,65 @@ describe('a hinted bullet after an aligned tab', () => {
   });
 });
 
-test('a positional tab beside a float aligns in its passage, and later text reserves again', () => {
-  // `wp:wrapSquare` (CT_WrapSquare, ECMA-376 Part 1 §20.4.2.17) leaves 0 to 150 pt and 305 to
-  // 400 pt. Five labels fill the first passage to its end. The rest goes on in the second, where
-  // `Yes Yes Yes •No` measures 91.5 pt of 95 pt.
-  const labels = '•No •No •No •No •No ';
+/**
+ * The lines of `M00`, a right positional tab, and `runs`, 400 pt wide beside a square float
+ * (`wp:wrapSquare`, CT_WrapSquare, ECMA-376 Part 1 §20.4.2.17) that starts at 150 pt.
+ */
+function besideFloat(runs: string, floatWidth: number): Line[] {
   const geometry: PageGeometry = {
     width: 420,
     height: 100,
     margin: { top: 10, right: 10, bottom: 10, left: 10 },
   };
-  const lines = (props: string): Line[] => {
-    const part = loadBody(
-      paragraph(run('a', PLAIN)) +
-        paragraph(run('M00', PLAIN) + PTAB + run(`${labels}Yes Yes Yes •No`, props))
-    );
-    const options = { measurer: narrow, geometry, compatibilityMode: 15 };
-    const first = linesOf(layoutSemanticDocument(part, 0, options))[0]!;
-    const zone = squareWrapZone({
-      anchorParagraphId: first.spans[0]!.range.paragraphId,
-      top: 0,
-      height: 80,
-      left: 150,
-      width: 155,
-      contentWidth: 400,
-    });
-    const layout = layoutSemanticDocument(part, 0, {
-      ...options,
-      inlineDrawingLayout: {
-        ownerPartName: '/word/document.xml',
-        project: () => null,
-        resourceOf: () => {
-          throw new Error('this test projects no drawings');
-        },
+  const part = loadBody(paragraph(run('a', PLAIN)) + paragraph(run('M00', PLAIN) + PTAB + runs));
+  const options = { measurer: narrow, geometry, compatibilityMode: 15 };
+  const first = linesOf(layoutSemanticDocument(part, 0, options))[0]!;
+  const zone = squareWrapZone({
+    anchorParagraphId: first.spans[0]!.range.paragraphId,
+    top: 0,
+    height: 80,
+    left: 150,
+    width: floatWidth,
+    contentWidth: 400,
+  });
+  const layout = layoutSemanticDocument(part, 0, {
+    ...options,
+    inlineDrawingLayout: {
+      ownerPartName: '/word/document.xml',
+      project: () => null,
+      resourceOf: () => {
+        throw new Error('this test projects no drawings');
       },
-      drawingExclusionZonesByPage: new Map([[0, [zone]]]),
-      drawingExclusionPass: 0,
-    });
-    return linesOf(layout).slice(1);
-  };
+    },
+    drawingExclusionZonesByPage: new Map([[0, [zone]]]),
+    drawingExclusionPass: 0,
+  });
+  return linesOf(layout).slice(1);
+}
+
+test('a positional tab beside a float aligns whole labels in its passage', () => {
+  // The passages are 0 to 150 pt and 250 to 400 pt. `•Seven` measures 35.424 pt, and three labels
+  // with the two spaces between them 112.944 pt. After `M00` the first passage has 132 pt: the
+  // fourth bullet alone would fit there (120.36 pt), but its label would not (151.704 pt).
+  const labels = '•Seven •Seven •Seven •Seven •Seven •Seven';
+  const inOneRun = (props: string) => run(labels, props);
+  const divided = (props: string) =>
+    (run('•', props) + run('Seven ', PLAIN)).repeat(5) + run('•', props) + run('Seven', PLAIN);
+  const starts = [37.056, 75.816, 114.576, 250, 288.76, 327.52];
+  for (const runs of [inOneRun, divided])
+    for (const props of [PLAIN, HINTED]) {
+      const lines = besideFloat(runs(props), 100);
+      expect(texts(lines)).toEqual([`M00\t${labels}`]);
+      for (const [at, x] of starts.entries())
+        expect(xOf(lines[0]!, 'M00\t'.length + at * '•Seven '.length)).toBeCloseTo(x, 3);
+    }
+});
+
+test('a positional tab beside a float aligns in its passage, and later text reserves again', () => {
+  // The passages are 0 to 150 pt and 305 to 400 pt. Five labels fill the first passage to its end.
+  // The rest goes on in the second, where `Yes Yes Yes •No` measures 91.5 pt of 95 pt.
+  const labels = '•No •No •No •No •No ';
+  const lines = (props: string) => besideFloat(run(`${labels}Yes Yes Yes •No`, props), 155);
   const [plain, hinted] = [lines(PLAIN), lines(HINTED)];
   expect(texts(plain)).toEqual([`M00\t${labels}Yes Yes Yes •No`]);
   expect(texts(hinted)).toEqual([`M00\t${labels}Yes Yes Yes •`, 'No']);
