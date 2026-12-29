@@ -15,6 +15,7 @@ import { isInFlowTextTable } from './table-text-float-break.ts';
 import { tableTextFrame } from './framed-table-float.ts';
 import { tableWidthReuseScope } from './table-width-reuse-scope.ts';
 import { withoutFloatingTableZones } from './table-float-overlap.ts';
+import { floatingTableCellDeps } from './floating-table-squares.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 
 export interface FlowTable {
@@ -25,7 +26,7 @@ export interface FlowTable {
   readonly outOfFlow: boolean;
   /** A text-anchored table that breaks across pages in the body flow (`table-text-float-break.ts`). */
   readonly textFlow: boolean;
-  /** The deps its cells lay out with: the cells of a floating table never wrap around another. */
+  /** The deps its cells lay out with (`floatingTableCellDeps` for a floating table). */
   readonly cellDeps: TableFlowDeps;
 }
 
@@ -62,7 +63,9 @@ export function* readFlowTable(
   // breaks at the margin. Its cells must not wrap around its own previous fragments.
   const flowDeps =
     outOfFlow || textFlow || pinnedBreak
-      ? withoutFloatingTableZones(flow.deps, tableTextFrame(table) ? table.id : undefined)
+      ? tableTextFrame(table)
+        ? withoutFloatingTableZones(flow.deps, table.id)
+        : floatingTableCellDeps(table, flow.deps)
       : flow.deps;
   const cellDeps = withParentTableLayout(authored, flowDeps);
   return { structure, pinnedBreak, outOfFlow, textFlow, cellDeps };

@@ -27,9 +27,11 @@ const MODE_MATRIX = {
   anchorsLayOutInCell: 'modern',
   autofitMarkClampsIndents: 'modern',
   autofitMinimumHyphenatesWords: 'modern',
+  autofitMinimumNetsTrailingIndent: 'legacy',
   autofitMinimumSkipsFirstLine: 'legacy',
   autofitRefitsNestedCells: 'modern',
   balancedSpaceShrink: 'modern',
+  balancedSpacesSpreadAsCharacters: 'legacy',
   breakAfterInitialHyphen: 'modern',
   cellFloatMovedDownIndents: 'modern',
   customStopPastMarginOpensLine: 'modern',
@@ -38,11 +40,16 @@ const MODE_MATRIX = {
   fixedTableContentEdgeOrigin: 'legacy',
   rowExceptionAlignment: 'legacy',
   firstRowExceptionAlignsTable: 'modern',
-  floatingTableBandHoldsSpaceAfter: 'legacy',
+  floatingBandHoldsSpaceAfter: 'legacy',
   floatingTableContentOrigin: 'legacy',
   floatingTableTrailingSpace: 'modern',
+  floatingTableTextClearsOuterEdge: 'modern',
+  floatingTableGapMovesLines: 'modern',
   floatingTableIndentFrame: 'legacy',
   raisedFloatKeepsUnbalancedPlace: 'legacy',
+  columnHeightFollowsWidths: 'modern',
+  columnHeightAveragesLines: 'legacy',
+  raisedPictureMovesWholeTable: 'modern',
   floatingTableOverlapMovesLeft: 'modern',
   headerFooterAnchorsWrapText: 'modern',
   headerRowsKeepWithBody: 'modern',
@@ -71,6 +78,7 @@ const MODE_MATRIX = {
   floatingTableNoteSeparator: 'legacy',
   oversizedRowKeepGroupReleases: 'legacy',
   positionedTableBreaksAtMargin: 'modern',
+  positionedTableMovesCoveredLines: 'legacy',
   omittedRepeatEndsPage: 'modern',
   pageBreakBeforeKeepsSpace: 'legacy',
   pageBreakLinesStretch: 'legacy',
@@ -88,8 +96,11 @@ const MODE_MATRIX = {
   lineAnchorsBeforeBandPush: 'legacy',
   sectionEndnotesAfterTable: 'legacy',
   sectionMarkAfterTableKeepsLine: 'modern',
+  sectionMarkIgnoresOwnPageFrame: 'modern',
   leadingPageBreakTextKeepsSpaceBefore: 'legacy',
+  advanceFieldSetsLineBand: 'modern',
   wrapIgnoresMultipleSpacingExtra: 'modern',
+  lineBelowOwnTableKeepsSpaceBefore: 'modern',
   ownTableKeepsPageTopSpaceBefore: 'legacy',
   columnAlignmentFollowsIndents: 'legacy',
 } as const satisfies Record<ModeRuleName, 'legacy' | 'modern'>;
@@ -153,6 +164,10 @@ const PROFILE_MATRIX: Record<
     options: '<w:splitPgBreakAndParaMark/>',
     on: ['absent', '11', '12', '14', 'refused'],
   },
+  suppressSpacingAtTopOfPage: {
+    options: '<w:suppressSpacingAtTopOfPage/>',
+    on: ['absent', '11', '12', '14', 'refused'],
+  },
   suppressTopSpacing: { options: '<w:suppressTopSpacing/>', on: EVERY_MODE },
   spaceBreaksBeforeClosingMark: {
     options: '',
@@ -170,6 +185,32 @@ const PROFILE_MATRIX: Record<
     withoutOptions: ['14', '15', '16'],
   },
   // No option: the mode value turns it on, in mode 14 and in the modern modes.
+  pictureDefinitionLineBox: {
+    options: '',
+    on: ['14', '15', '16'],
+    withoutOptions: ['14', '15', '16'],
+  },
+  // No option: the mode value turns it on, in mode 14 and in the modern modes.
+  drawingSetsMinimumLine: {
+    options: '',
+    on: ['14', '15', '16'],
+    withoutOptions: ['14', '15', '16'],
+  },
+  // No option: the mode value turns it on, in mode 14 and in the modern modes.
+  floatingTableCellsIgnoreSquares: {
+    options: '',
+    on: ['14', '15', '16'],
+    withoutOptions: ['14', '15', '16'],
+  },
+  // No option: the mode value turns it on, in mode 14 only.
+  sectionMarkAfterPageFrameCollapses: { options: '', on: ['14'], withoutOptions: ['14'] },
+  // No option: the mode value turns it on, in mode 14 only.
+  spacedFloatingTableContentOrigin: { options: '', on: ['14'], withoutOptions: ['14'] },
+  // No option: the mode value turns it on, in mode 14 only.
+  wideDrawingWrapsAlone: { options: '', on: ['14'], withoutOptions: ['14'] },
+  // No option: the mode value turns it on, in mode 14 only.
+  leadingWhitespaceSpacesDrawing: { options: '', on: ['14'], withoutOptions: ['14'] },
+  // No option: the mode value turns it on, in mode 14 and in the modern modes.
   noBreakSpaceJoinsSpaces: {
     options: '',
     on: ['14', '15', '16'],
@@ -180,7 +221,12 @@ const PROFILE_MATRIX: Record<
     options: '<w:noColumnBalance/>',
     on: ['absent', '11', '12', '14', 'refused'],
   },
+  noLeading: { options: '<w:noLeading/>', on: ['absent', '11', '12', '14', 'refused'] },
   adjustLineHeightInTable: { options: '<w:adjustLineHeightInTable/>', on: EVERY_MODE },
+  allowSpaceOfSameStyleInTable: {
+    options: '<w:allowSpaceOfSameStyleInTable/>',
+    on: ['absent', '11', '12', '14', 'refused'],
+  },
   doNotBreakWrappedTables: {
     options: '<w:doNotBreakWrappedTables/>',
     on: ['absent', '11', '12', '14', 'refused'],

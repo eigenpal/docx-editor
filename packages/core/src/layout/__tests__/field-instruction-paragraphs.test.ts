@@ -4,10 +4,17 @@
 // list counter.
 
 import { describe, expect, test } from 'bun:test';
-import { readOoxmlPart, type OoxmlPart } from '@docx-editor.dev/core/store';
+import {
+  readOoxmlPart,
+  serializeOoxmlPart,
+  type OoxmlElement,
+  type OoxmlPart,
+} from '@docx-editor.dev/core/store';
 import { buildNumberingIndex } from '../numbering-index.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { linesOf, type PageGeometry } from '../semantic-records.ts';
+import { mergedFlowBlocks, paragraphMergeGroupOf } from '../story-roots.ts';
+import { paragraphOffsetIndex } from '../../store/store/tree-op-segments.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -249,6 +256,109 @@ describe('the paragraphs on either side of the field codes', () => {
       `${fldChar('begin')}${instr('IF "B" = "B" "')}</w:p>` +
       para(`${instr('" ""')}${fldChar('separate')}${text('Next')}${fldChar('end')}`);
     expect(lineTexts(body)).toEqual(['before ', 'Result after', 'Next']);
+  });
+});
+
+// A nested field of `w:fldChar` and `w:instrText` only, in the paragraph that opens the outer
+// field. The store counts no offset for it there (§17.16.18, CT_FldChar; §17.16.23, CT_Text).
+describe('an instruction-only field nested in the paragraph that opens the field', () => {
+  const nested = (result: string, code = instr('MERGEFIELD Kind')) =>
+    `${fldChar('begin')}${code}${fldChar('separate')}${result}${fldChar('end')}`;
+  const opener = (inner: string, before = '') =>
+    para(`${before}${fldChar('begin')}${instr('IF ')}${inner}${instr(' = "x" "')}`);
+  /** Ten paragraphs: field codes from the first to the seventh, then the saved result. */
+  const story = (first: string) =>
+    [
+      first,
+      ...['one', 'two', 'three', 'four', 'five'].map((code) => para(instr(code))),
+      para(`${instr('" ""')}${fldChar('separate')}${text('First')}`),
+      para(text('Second')),
+      para(text('Third')),
+      para(`${text('Fourth')}${fldChar('end')}${text(' after')}`),
+    ].join('');
+  const cellOf = (content: string) => `<w:tbl><w:tr><w:tc>${content}</w:tc></w:tr></w:tbl><w:p/>`;
+  const RESULT = ['First', 'Second', 'Third', 'Fourth after'];
+  const documentOf = (body: string) =>
+    read(`<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`);
+  const blocksOf = (body: string) =>
+    mergedFlowBlocks((documentOf(body).root.children[0] as OoxmlElement).children, 'all-markup');
+
+  test('takes no blank line before the result, in a table cell and in the body', () => {
+    const body = story(opener(nested(instr('x'))));
+    expect(lineTexts(cellOf(body))).toEqual([...RESULT, '']);
+    expect(lineTexts(body)).toEqual(RESULT);
+    // The cell is as tall as one that holds only the four result lines.
+    const height = (content: string) =>
+      laidOut(cellOf(content)).layout.pages[0]!.fragments[0]!.box.height;
+    expect(height(body)).toBe(height(RESULT.map((line) => para(text(line))).join('')));
+  });
+
+  test('covers fields without a result, side by side, and inside each other', () => {
+    const noResult = `${fldChar('begin')}${instr('DATE')}${fldChar('end')}`;
+    const inside = nested(instr('x'), `${instr('IF ')}${nested(instr('y'))}${instr(' = "y"')}`);
+    for (const inner of [noResult, nested(''), nested(instr('x')) + noResult, inside])
+      expect(lineTexts(cellOf(story(opener(inner))))).toEqual([...RESULT, '']);
+  });
+
+  test('keeps the offsets of the text on both sides', () => {
+    const spans = linesOf(laidOut(story(opener(nested(instr('x')), text('before ')))).layout)[0]!
+      .spans;
+    expect(spans.map((span) => [span.text, span.range.paragraphId, span.range.start])).toEqual([
+      ['before ', '/word/document.xml#0.0.0', 0],
+      ['First', '/word/document.xml#0.0.6', 0],
+    ]);
+  });
+
+  test('counts the merged copy as the store counts its members, and keeps a bookmark', () => {
+    const bookmark = '<w:bookmarkStart w:id="1" w:name="Mark"/><w:bookmarkEnd w:id="1"/>';
+    const [merged] = blocksOf(story(opener(nested(bookmark + instr('x')))));
+    const group = paragraphMergeGroupOf(merged!)!;
+    const length = (block: OoxmlElement) =>
+      block.kind === 'paragraph' ? paragraphOffsetIndex(block).length : -1;
+    expect(group.members.map(length)).toEqual([0, 'First'.length]);
+    expect(length(merged!)).toBe('First'.length);
+    expect(merged!.children.map((child) => child.kind)).toContain('bookmarkStart');
+    expect(merged!.children.map((child) => child.kind)).toContain('bookmarkEnd');
+  });
+
+  test('leaves the source as it was', () => {
+    const part = documentOf(cellOf(story(opener(nested(instr('x'))))));
+    const before = serializeOoxmlPart(part);
+    layoutSemanticDocument(part, 1, { measurer, geometry: PAGE, numberingIndex });
+    expect(serializeOoxmlPart(part)).toBe(before);
+    expect(before.match(/<w:instrText/g)).toHaveLength(10);
+    expect(before.match(/<w:fldChar /g)).toHaveLength(6);
+  });
+
+  // Each of these holds something other than live field code, so the two paragraphs stay apart.
+  const formData =
+    '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:checkBox><w:sizeAuto/></w:checkBox></w:ffData></w:fldChar></w:r>';
+  const unsafe: Record<string, string> = {
+    'saved text': nested(text('long')),
+    'a tab': nested('<w:r><w:tab/><w:tab/></w:r>'),
+    'saved text beside an instruction-only field': nested(instr('x')) + nested(text('long')),
+    'a simple field':
+      nested(instr('x')) + '<w:fldSimple w:instr="DATE"><w:r><w:t>1</w:t></w:r></w:fldSimple>',
+    'an inserted run': nested(`<w:ins w:id="2" w:author="Reviewer">${instr('x')}</w:ins>`),
+    'deleted field code': nested(
+      `<w:del w:id="2" w:author="Reviewer"><w:r><w:delInstrText>x</w:delInstrText></w:r></w:del>`
+    ),
+    'form data': `${formData}${instr('FORMCHECKBOX')}${fldChar('end')}`,
+    'a second separator': nested(`${instr('x')}${fldChar('separate')}`),
+  };
+  for (const [label, inner] of Object.entries(unsafe)) {
+    test(`keeps the paragraphs apart for ${label}`, () => {
+      const [first] = blocksOf(story(opener(inner)));
+      expect(paragraphMergeGroupOf(first!)).toBeNull();
+      expect(first!.id).toBe('/word/document.xml#0.0.0');
+      expect(lineTexts(story(opener(inner))).slice(-4)).toEqual(RESULT);
+    });
+  }
+
+  test('keeps the paragraphs apart when a field does not close', () => {
+    const open = `${fldChar('begin')}${instr('MERGEFIELD Kind')}`;
+    const [first] = blocksOf(story(opener(open)));
+    expect(paragraphMergeGroupOf(first!)).toBeNull();
   });
 });
 

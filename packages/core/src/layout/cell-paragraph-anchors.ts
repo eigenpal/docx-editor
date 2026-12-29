@@ -14,11 +14,14 @@ import { layoutBoxBottomBelowExtentTop } from './turned-float-layout.ts';
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { wrapsText } from './anchor-content-top.ts';
 import { anchorParagraphBox } from './cell-lifted-anchors.ts';
+import { cellAnchorLines } from './cell-aligned-squares.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import {
   alignsToCellFrameTop,
   anchorLaidOutInCell,
   cellAnchorScope,
+  holdsOnlyAnchors,
+  isAlignedCellSquare,
   type CellAnchorScope,
 } from './cell-anchor-layout.ts';
 import {
@@ -38,7 +41,13 @@ import {
   type RevisionAttribution,
 } from './revision-projection.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
-import type { BlockFragmentRecord, LayoutBox, LineRecord } from './semantic-records.ts';
+import type {
+  BlockFragmentRecord,
+  LayoutBox,
+  LineRecord,
+  ParagraphBorderStrokeRecord,
+  ParagraphSpacing,
+} from './semantic-records.ts';
 import type { ExclusionZone } from './drawing-exclusion.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 import type { CellParagraphPlacementOptions } from './table-cell-paragraph-options.ts';
@@ -112,6 +121,8 @@ interface ParagraphAnchorEntry {
   readonly offset: number;
   /** The object wraps text, so it claims room in its cell; others only align with it. */
   readonly wraps: boolean;
+  /** An aligned square of a paragraph that holds only anchored objects; its offset is zero. */
+  readonly aligned: boolean;
 }
 
 /** A {@link ParagraphAnchorEntry} with how far below its frame's top the object ends. */
@@ -163,13 +174,16 @@ function paragraphAnchorEntries(
   const entries: ParagraphAnchorEntry[] = [];
   const atoms = anchoredDrawingAtomsInParagraph(paragraph, drawingLayout);
   const offsets = atoms.length > 0 ? drawingModelOffsetsInParagraph(paragraph) : null;
+  const anchorOnly = holdsOnlyAnchors(paragraph, atoms.length);
   for (const atom of atoms) {
     const projection = atom.projection;
     const vertical = projection.position?.vertical;
     // In a w:tc (CT_Tc, ECMA-376 Part 1 §17.4.65), a wp:anchor (CT_Anchor,
     // §20.4.2.3) with wp:wrapSquare (CT_WrapSquare, §20.4.2.17) can have a
     // wp:posOffset (ST_PositionOffset, §§20.4.2.12 and 20.4.3.3) from the
-    // content margin. Aligned pictures use fixedCellSquares instead.
+    // content margin. An aligned square starts at the top of its frame. Beside text,
+    // fixedCellSquares holds the ones that align to the margin.
+    const aligned = anchorOnly && isAlignedCellSquare(projection);
     const marginOffset =
       vertical?.relativeFrom === 'margin' &&
       vertical.offsetEmu !== null &&
@@ -180,11 +194,12 @@ function paragraphAnchorEntries(
       projection.anchor?.simplePos ||
       (vertical?.relativeFrom !== 'paragraph' &&
         vertical?.relativeFrom !== 'line' &&
-        !marginOffset) ||
-      vertical.align !== null
+        vertical?.relativeFrom !== 'margin') ||
+      (!aligned &&
+        (vertical.align !== null || (vertical.relativeFrom === 'margin' && !marginOffset)))
     )
       continue;
-    const offset = emuToPointsSafe(vertical.offsetEmu ?? 0);
+    const offset = aligned ? 0 : emuToPointsSafe(vertical.offsetEmu ?? 0);
     const start = offsets?.get(atom.atomId);
     if (offset === null || start === undefined) continue;
     const frame = vertical.relativeFrom;
@@ -200,6 +215,7 @@ function paragraphAnchorEntries(
       frame,
       offset: top,
       wraps,
+      aligned,
     });
   }
   const frozen = Object.freeze(entries);
@@ -233,6 +249,8 @@ function paragraphAnchorBottom(
   fragment: {
     readonly box: LayoutBox;
     readonly lines: readonly LineRecord[];
+    readonly spacing: ParagraphSpacing;
+    readonly borders?: readonly ParagraphBorderStrokeRecord[];
     readonly anchorDisplacement?: number;
   },
   deps: TableFlowDeps,
@@ -244,8 +262,13 @@ function paragraphAnchorBottom(
   // A paragraph moved below its own lifted object keeps that object where it was.
   const paragraphTop = anchorParagraphBox(fragment).y;
   let lowest: number | undefined;
-  for (const anchor of visibleInCellReaches(paragraph, deps, scope, wrappingOnly)) {
-    const line = fragment.lines.find(
+  const anchors = visibleInCellReaches(paragraph, deps, scope, wrappingOnly);
+  if (anchors.length === 0) return undefined;
+  const lines = cellAnchorLines(paragraph, fragment, deps, scope);
+  for (const anchor of anchors) {
+    // w:vAlign (CT_VerticalJc, §17.4.83) moves the text, not an object that the margin holds.
+    if (!wrappingOnly && anchor.aligned && anchor.frame === 'margin') continue;
+    const line = lines.find(
       (candidate) => anchor.start >= candidate.range.start && anchor.start < candidate.range.end
     );
     if (!line) continue;
@@ -270,7 +293,8 @@ function visibleInCellReaches(
   if (entries.length === 0) return [];
   return entries
     .filter(
-      ({ projection, revisions }) =>
+      ({ projection, revisions, aligned }) =>
+        !(aligned && scope.headerFooterCell) &&
         !revisionMarkupHidesDrawing(revisions, displayMode, deps.revisionAuthorFilter) &&
         projectedRevisions(revisions, displayMode, deps.revisionAuthorFilter) !== null &&
         anchorLaidOutInCell(projection, scope)
@@ -310,7 +334,13 @@ export function cellAnchorPageFit(
   // The margin base of wp:positionV (CT_PosV, §20.4.2.11; ST_RelFromV,
   // §20.4.3.5) excludes the height of earlier paragraphs in the same cell.
   const cellTop = top - (options.contentAbove ?? 0);
-  return (line, lineTop, placed) => {
+  const holdsAligned = anchors.some((anchor) => anchor.aligned);
+  return (line, placedTop, placed) => {
+    // An aligned square keeps its line's place when only the empty mark moves below it.
+    const lineTop =
+      holdsAligned && line.anchorClearanceBefore !== undefined
+        ? placedTop - Math.max(0, (line.exclusionSkipBefore ?? 0) - line.anchorClearanceBefore)
+        : placedTop;
     const crosses = anchors.some(
       (anchor) =>
         anchor.start >= line.start &&
@@ -327,6 +357,8 @@ export function cellAnchorPageFit(
 interface AnchorLineRange {
   readonly start: number;
   readonly end: number;
+  readonly exclusionSkipBefore?: number;
+  readonly anchorClearanceBefore?: number;
 }
 
 /** Points a bottom may pass the page by and still count as ending on it (float rounding). */

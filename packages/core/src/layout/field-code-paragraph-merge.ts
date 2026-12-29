@@ -38,9 +38,21 @@
 // are left out of the merged copy. That copy must then count exactly what the store counts for
 // each half, and hold no other field that crosses into a third paragraph. When either check
 // fails, the two paragraphs keep their own lines.
+//
+// A field nested in the first half's codes needs one more step. The store counts no offset for
+// its characters or its `w:instrText` (CT_Text, §17.16.23), because the field around it does
+// not close in that paragraph. Without the crossing `begin`, the nested field would close as
+// one atomic offset in the copy. So when the codes hold only field characters and instruction
+// text, the copy leaves out the nested fields' characters and instructions too. Any other
+// content in the codes keeps the nested fields in the copy, and the count decides as above.
 
 import type { OoxmlElement, OoxmlNode, OoxmlParagraphNode } from '@docx-editor.dev/core/store';
-import { fldCharType, isInstrText } from '../store/package/field-nodes.ts';
+import {
+  fldCharType,
+  isDeletedInstrText,
+  isInstrText,
+  MAX_FIELD_NESTING,
+} from '../store/package/field-nodes.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-tree.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 
@@ -49,6 +61,9 @@ const OWN_STORIES = new Set(['drawing', 'pict', 'object', 'AlternateContent', 't
 
 /** Spacing attributes that belong to the paragraph mark at the end of the line. */
 const AFTER_ATTRIBUTES = new Set(['after', 'afterLines', 'afterAutospacing']);
+
+/** Empty paragraph children that take no offset and stay in the copy. */
+const POINT_MARKERS = ['bookmarkStart', 'bookmarkEnd', 'proofErr'];
 
 /** What the caller supplies from the story collector. */
 export interface FieldCodeMergeHooks {
@@ -75,12 +90,58 @@ function isParagraphProperties(node: OoxmlNode): boolean {
 }
 
 /**
+ * The characters and instructions of the fields nested in the codes of the field `paragraph`
+ * leaves open, when those codes hold nothing else. Empty otherwise: for text, a tracked change,
+ * form data, or a container in the codes, and for a nested field that is malformed or too deep.
+ *
+ * One pass over the paragraph's own runs. Each node found counts no offset in the store.
+ */
+function instructionOnlyNestedFields(paragraph: OoxmlElement): readonly OoxmlNode[] {
+  /** One entry per open field: whether its `separate` was seen. */
+  const open: boolean[] = [];
+  let nested: OoxmlNode[] = [];
+  let only = true;
+  const visit = (node: OoxmlNode): void => {
+    const type = fldCharType(node);
+    if (type === 'begin') {
+      if (open.length === 0) {
+        nested = [];
+        only = true;
+      } else nested.push(node);
+      open.push(false);
+      // `w:ffData` (CT_FFData, §17.16.17) is form data, not field code.
+      if (open.length > MAX_FIELD_NESTING || (node.kind !== 'textValue' && node.children.length))
+        only = false;
+      return;
+    }
+    if (open.length === 0) return;
+    if (type === null) {
+      if (!isInstrText(node) || isDeletedInstrText(node)) only = false;
+      else if (open.length > 1) nested.push(node);
+      return;
+    }
+    if (open.length > 1) nested.push(node);
+    if (type === 'end') open.pop();
+    // The crossing field's codes do not end here, and a field has one `separate`.
+    else if (open.length === 1 || open.at(-1)) only = false;
+    else open[open.length - 1] = true;
+  };
+  for (const child of paragraph.children) {
+    if (child.kind === 'run') {
+      for (const node of child.children) if (node.kind !== 'runProperties') visit(node);
+    } else if (open.length > 0 && !POINT_MARKERS.some((name) => isWml(child, name))) only = false;
+  }
+  return only && open.length === 1 ? nested : [];
+}
+
+/**
  * The paragraph without the crossing field's own characters and instruction.
  *
  * `side` names where the crossing field sits: `opens` for the paragraph that holds its `begin`
  * (the field is still open at the paragraph's end), `closes` for the paragraph where its field
  * codes end (the field is open, in its field codes, at the paragraph's start). Fields nested in
- * the crossing field's instruction stay. Null when nothing crosses as expected.
+ * the crossing field's instruction stay, except as {@link instructionOnlyNestedFields} says.
+ * Null when nothing crosses as expected.
  */
 function withoutCrossingField(
   paragraph: OoxmlElement,
@@ -154,6 +215,8 @@ function withoutCrossingField(
   visit(paragraph);
   if (side === 'opens' && !(crossing && depth === 1)) return null;
   if (drop.size === 0) return null;
+  // The paragraph where the codes end counts a whole nested field as one unit in the store too.
+  if (side === 'opens') for (const node of instructionOnlyNestedFields(paragraph)) drop.add(node);
   const rebuild = (node: OoxmlNode): OoxmlNode | null => {
     if (drop.has(node)) {
       removedAny = true;

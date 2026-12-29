@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A paragraph with an explicit automatic line spacing of zero uses single line spacing.",
+  "after": "A paragraph with an explicit automatic line spacing of zero gives each line one 240th of its natural height.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/zero-automatic-line-spacing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-zero-automatic-line-spacing.test.ts"
+  ],
+  "changeset": "zero-automatic-line-spacing",
+  "migration": null
+}

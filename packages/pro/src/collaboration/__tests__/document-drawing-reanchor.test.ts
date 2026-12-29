@@ -8,7 +8,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
-import { packageFingerprint, saveReopenDigest } from './document-support.ts';
+import { mainPart, packageFingerprint, saveReopenDigest, walk } from './document-support.ts';
 
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 const harness = createPeerHarness('drawing-reanchor-room', { offlineEditing: true });
@@ -188,6 +188,60 @@ test('a downward picture move and typing between paragraphs keep the same positi
   check(bob, top);
   check(await join(), top);
 });
+
+/** The wrap polygon points of the first floating picture, as `name x,y`. */
+function wrapPoints(editor: Editor): string[] {
+  const id = firstFloat(editor)!.drawingNodeId;
+  const points: string[] = [];
+  walk(mainPart(editor.surface!.session.currentPackage()).root, (drawing) => {
+    if (drawing.id !== id) return;
+    walk(drawing, (node) => {
+      if (node.kind === 'textValue' || node.localName !== 'wrapPolygon') return;
+      for (const point of node.children) {
+        if (point.kind === 'textValue') continue;
+        const value = (name: string) => point.attributes.find((a) => a.localName === name)?.value;
+        points.push(`${point.localName} ${value('x')},${value('y')}`);
+      }
+    });
+  });
+  return points;
+}
+
+for (const wrap of ['tight', 'through'] as const) {
+  test(`a change to ${wrap} wrapping and a downward move agree on both peers and after reopen`, async () => {
+    const { alice, bob, paragraphId, converged } = await withWrappedPicture();
+    expect(alice.exec({ type: 'setImageWrapType', target: wrap }).ok).toBe(true);
+    converged();
+    const top = paragraphTop(alice, alice.surface!.session.paragraphIds()[5]!) + 3;
+    expect(
+      alice.exec({
+        type: 'setImagePosition',
+        verticalEmu: Math.round((top - firstFloat(alice)!.verticalFrameOrigin) * EMU),
+      }).ok
+    ).toBe(true);
+    converged();
+    const reopened = createDocxEditor({
+      container: document.createElement('div'),
+      document: new Uint8Array(await bob.save()),
+    });
+    editors.push(reopened);
+    for (const editor of [alice, bob, reopened]) {
+      const picture = firstFloat(editor)!;
+      expect(picture.wrap).toBe(wrap);
+      expect(picture.y).toBeCloseTo(top, 3);
+      expect(wrapPoints(editor)).toEqual([
+        'start 0,0',
+        'lineTo 21600,0',
+        'lineTo 21600,21600',
+        'lineTo 0,21600',
+        'lineTo 0,0',
+      ]);
+    }
+    for (const editor of [alice, bob]) {
+      expect(firstFloat(editor)!.anchorParagraphId).toBe(paragraphId);
+    }
+  });
+}
 
 for (const distance of [1, 352]) {
   test(`a concurrent delete wins over a ${distance} pt move of the wrapped picture`, async () => {

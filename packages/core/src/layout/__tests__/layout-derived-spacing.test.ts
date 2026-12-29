@@ -5,6 +5,8 @@ import {
   revisionMarkupStyleForEditing,
 } from '../revision-markup-style.ts';
 import {
+  authoredTrackingPt,
+  withBalancedTracking,
   withLayoutDerivedSpacing,
   layoutDerivedSpacingStyleForEditing,
   layoutDerivedSpacingSourcesEqual,
@@ -47,4 +49,17 @@ test('revision emphasis and line fitting restore their separate authored propert
   expect(visible.bold).toBe(true);
   expect(() => withLayoutDerivedSpacing(source, NaN)).toThrow(RangeError);
   expect(() => withLayoutDerivedSpacing(source, Infinity)).toThrow(RangeError);
+});
+
+test('authored tracking excludes the spacing that a fit or compression generates', () => {
+  const base = resolveRunStyle([]);
+  for (const characterSpacingPt of [1, -0.55, 0]) {
+    const source = { ...base, characterSpacingPt };
+    expect(authoredTrackingPt(source)).toBe(characterSpacingPt);
+    // Doubled for a full-width character, the run still has its authored value.
+    const balanced = withBalancedTracking(source);
+    expect(authoredTrackingPt({ ...balanced, fontSizePt: 18 })).toBe(characterSpacingPt);
+    expect(authoredTrackingPt(withLayoutDerivedSpacing(source, -2))).toBeUndefined();
+    expect(authoredTrackingPt(withLayoutDerivedSpacing(balanced, -3))).toBeUndefined();
+  }
 });

@@ -13,6 +13,10 @@ import type { StyleSpanRecord } from './semantic-records.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import { NO_SPAN_METADATA, paragraphSpanMetadata } from './paragraph-span-metadata.ts';
 import { balancedSpaceWidth, widenBalancedSpaces } from './balanced-space-widths.ts';
+import { doubleBalancedTracking } from './balanced-character-tracking.ts';
+import { trackCharacterGrid } from './character-grid-tracking.ts';
+import { fitTextGroupOf } from './fit-text-groups.ts';
+import { authoredTrackingPt } from './layout-derived-spacing.ts';
 
 interface TextBoundary {
   readonly text: string;
@@ -52,6 +56,21 @@ export function automaticTextSpacingBefore(value: {
   return marker?.start === value.range.start ? marker.gap : 0;
 }
 
+/**
+ * Whether the character spacing of `item` is authored `w:spacing` (CT_SignedTwipsMeasure,
+ * ECMA-376 Part 1 §17.3.2.35) or none. Spacing that layout generates, in a fitted group
+ * (`w:fitText`) or to fit a line, takes no automatic gap.
+ */
+function authoredTracking(item: TextBoundary): boolean {
+  const { style } = item;
+  return (
+    style.characterSpacingPt === 0 ||
+    (Number.isFinite(style.characterSpacingPt) &&
+      authoredTrackingPt(style) !== undefined &&
+      fitTextGroupOf(item) === undefined)
+  );
+}
+
 function ordinaryText(item: TextBoundary): boolean {
   const style = item.style;
   return (
@@ -64,7 +83,7 @@ function ordinaryText(item: TextBoundary): boolean {
     !item.noteSeparator &&
     !style.latinLane &&
     style.shaping?.direction !== 'rtl' &&
-    style.characterSpacingPt === 0 &&
+    authoredTracking(item) &&
     style.horizontalScalePercent === 100 &&
     style.verticalAlign === 'baseline' &&
     style.baselineShiftPt === 0
@@ -106,7 +125,15 @@ function boundaryMayBeEastAsian(before: string, after: string): boolean {
   return !(before.charCodeAt(before.length - 1) < 0x0300 && after.charCodeAt(0) < 0x1100);
 }
 
-/** A same-line boundary advance; callers omit it after a break or an exclusion jump. */
+/**
+ * A same-line boundary advance; callers omit it after a break or an exclusion jump.
+ *
+ * The authored character spacing of the run before the boundary (`w:rPr/w:spacing`,
+ * CT_SignedTwipsMeasure, ECMA-376 Part 1 §17.3.2.35) changes the gap of `w:autoSpaceDE` and
+ * `w:autoSpaceDN` (CT_OnOff, §§17.3.1.2 and 17.3.1.3) by a quarter of that spacing, or by half
+ * of it with `w:balanceSingleByteDoubleByteWidth` (CT_OnOff, §17.15.3.3). The spacing of the
+ * run after the boundary does not matter. Condensed text never makes the gap negative.
+ */
 export function automaticTextGap(
   before: TextBoundary,
   after: TextBoundary,
@@ -130,20 +157,21 @@ export function automaticTextGap(
   const eastAsianSide = left === 'eastAsian' ? before.style : after.style;
   if (policy.automaticSpacingNeedsEastAsianFont && eastAsianSide.eastAsianFontAuthored !== true)
     return 0;
-  if (left === 'eastAsian') {
-    const size = before.style.fontSizePt;
-    return Number.isFinite(size) && size > 0 ? size / 4 : 0;
-  }
+  const balanced = policy.settings?.balancedWidths === true;
+  const size = before.style.fontSizePt;
   // Only the authored Latin/digit face owns the reverse boundary metric. An absent authored
   // face cannot borrow a substitute file's average width; a known family uses its recorded one.
   // Balanced widths make it half the balanced space width: a quarter em beside an East Asian face.
-  const gap =
-    policy.settings?.balancedWidths === true
-      ? (balancedSpaceWidth(before.style, measurer) ?? NaN) / 2
-      : (authoredCjkGapMetric(measurer, before.style) ?? knownFamilyReverseGap(before.style));
-  return gap !== undefined && Number.isFinite(gap) && gap >= 0 && gap <= before.style.fontSizePt
-    ? gap
-    : 0;
+  const base =
+    left === 'eastAsian'
+      ? size / 4
+      : balanced
+        ? (balancedSpaceWidth(before.style, measurer) ?? NaN) / 2
+        : (authoredCjkGapMetric(measurer, before.style) ?? knownFamilyReverseGap(before.style));
+  // Without a usable base there is no gap for the authored spacing to change.
+  if (base === undefined || !Number.isFinite(base) || base <= 0 || base > size) return 0;
+  const tracking = authoredTrackingPt(before.style) ?? 0;
+  return Math.max(0, base + tracking / (balanced ? 2 : 4));
 }
 
 interface SourceTextBoundary extends TextBoundary {
@@ -181,14 +209,19 @@ const LATIN_OR_DIGIT_TEXT = /[0-9\p{Script=Latin}]/u;
  * advance only at a span seam, so text that cannot break between its East Asian and Latin
  * sides (one font, kinsoku before small kana) would otherwise draw without the advance that
  * table AutoFit counts. Spaces at the balanced width become pieces of their own first
- * ({@link widenBalancedSpaces}). Pieces with no such boundary are returned as they are.
+ * ({@link widenBalancedSpaces}), and so does full-width text whose authored spacing counts twice
+ * ({@link doubleBalancedTracking}). Text on a character grid takes its pitch after both
+ * ({@link trackCharacterGrid}). Pieces with no such boundary are returned as they are.
  */
 export function splitAtAutomaticSpacing(
   source: FieldAwarePiece[],
   policy: CjkParagraphTypography,
   measurer?: TextMeasurer
 ): FieldAwarePiece[] {
-  const pieces = widenBalancedSpaces(source, policy, measurer);
+  const pieces = trackCharacterGrid(
+    doubleBalancedTracking(widenBalancedSpaces(source, policy, measurer), policy),
+    policy
+  );
   if (policy.autoSpaceDE === false && policy.autoSpaceDN === false) return pieces;
   let out: FieldAwarePiece[] | null = null;
   for (let index = 0; index < pieces.length; index += 1) {

@@ -7,6 +7,7 @@
 // revision marks then run on across the gap. The PDF writer extends the same marks over the
 // same gaps, so both outputs read one rule, {@link followingGapPaint}.
 import { segmentGraphemes } from '../layout/grapheme.ts';
+import { paintedTrackingPt } from '../layout/layout-derived-spacing.ts';
 import type { StyleSpanRecord } from '../layout/semantic-records.ts';
 import { syntheticBoldAdvancePt, unspacedBlankRuns } from '../layout/synthetic-bold.ts';
 import { withoutTrailingZeroWidthSpaces } from '../layout/trailing-spaces.ts';
@@ -137,7 +138,7 @@ export function paintedLetterSpacingPx(
   scale: number,
   horizontalFactor = 1
 ): number {
-  const own = (span.style.characterSpacingPt * scale) / horizontalFactor;
+  const own = (paintedTrackingPt(span.style) * scale) / horizontalFactor;
   const bold = syntheticBoldSpacingPt(span);
   return bold === 0 ? own : own + bold * scale - browserBoldWideningPx(element, span);
 }
@@ -187,7 +188,7 @@ export function paintUnspacedBlanks(
   for (const blank of blanks) {
     if (blank.from > from) nodes.push(document.createTextNode(text.slice(from, blank.from)));
     const child = document.createElement('span');
-    child.style.letterSpacing = `${span.style.characterSpacingPt * scale - widening}px`;
+    child.style.letterSpacing = `${paintedTrackingPt(span.style) * scale - widening}px`;
     child.textContent = text.slice(blank.from, blank.to); // SAFE: textContent, never innerHTML
     nodes.push(child);
     from = blank.to;

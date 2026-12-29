@@ -190,10 +190,13 @@ function pictureBulletShape(
  * Duplicate ids keep the first declaration, matching the rest of the numbering projection.
  * An entry whose shape has no readable size or no embedded image relationship is DROPPED,
  * so the level that names it falls back to its `w:lvlText`.
+ *
+ * `isNamed` tells whether a level names an id. Only a named definition reads its image header.
  */
 export function readNumberingPictureBullets(
   root: OoxmlElement | null | undefined,
-  pixelHeightOf?: (relationshipId: string) => number | undefined
+  pixelHeightOf?: (relationshipId: string) => number | undefined,
+  isNamed: (picBulletId: string) => boolean = () => true
 ): ReadonlyMap<string, NumberingPictureBullet> {
   const bullets = new Map<string, NumberingPictureBullet>();
   if (!root) return bullets;
@@ -208,7 +211,7 @@ export function readNumberingPictureBullets(
     if (bullets.has(picBulletId)) continue;
     const shape = pictureBulletShape(child);
     if (!shape) continue;
-    const pixelHeight = pixelHeightOf?.(shape.relationshipId);
+    const pixelHeight = isNamed(picBulletId) ? pixelHeightOf?.(shape.relationshipId) : undefined;
     bullets.set(picBulletId, {
       picBulletId,
       ...shape,

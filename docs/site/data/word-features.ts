@@ -297,7 +297,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Solid, opaque RGB text outlines display, and lines keep the height that shadows and glows need. Shadows, glows, other outlines, embossing, and emphasis marks remain saved but do not display. The editor has no text-effect controls.',
+      'Solid, opaque RGB text outlines display, and lines keep the height that shadows and glows need. Shadows, glows, other outlines, embossing, and emphasis marks remain saved but do not display. Text borders display, except around only spaces at a paragraph end, and the editor has no text-effect controls.',
   },
   {
     id: 'text.fit-text',
@@ -355,7 +355,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Center mixed sizes vertically across wrapped lines without including the extra font gap, or distribute spaces and characters. Justification considers tabs, breaks, punctuation, nonbreaking spaces across runs, hyphenated numbers, leading decimals, and final-line spacing. In mode 15, a hyphen after a space can end a line before a Latin letter.',
+      'Center mixed text sizes vertically, including in exact-height lines or beside a taller inline picture, or distribute spaces and characters. Justification considers tabs, breaks, punctuation, nonbreaking spaces across runs, hyphenated numbers, decimals, leader dots, final blank fields, and final-line spacing. Latin text can wrap after a zero-width non-joiner or, in mode 15, after a hyphen that follows a space.',
   },
   {
     id: 'paragraphs.east-asian-typography',
@@ -366,7 +366,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Settings control wrapping, punctuation compression, leading spaces, and spacing between scripts or beside page numbers. Cell punctuation can wrap with the preceding Latin word in older files or after a nonbreaking space. The editor has no typography controls or vertical Japanese composition.',
+      'Languages, settings, font hints, and grids control wrapping, punctuation compression, spacing, and gaps between scripts or beside page numbers. Cell punctuation can wrap with the preceding Latin word in older files or after a nonbreaking space. The editor has no typography controls or vertical Japanese composition.',
     docsLink: '/docs/2.x/guides/cjk',
   },
   {
@@ -390,7 +390,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set single, multiple, minimum, or exact spacing with either decimal separator. Contextual spacing suppresses matching style gaps and preserves independent fixed gaps. The last space or tab sets a wrapped blank line’s height with automatic spacing.',
+      'Set single, multiple, minimum, or exact spacing with either decimal separator; an explicit zero multiple shows almost no height. Contextual spacing suppresses matching style gaps, even across section breaks, and preserves independent fixed gaps. Automatic spacing follows whitespace fonts on wrapped blank lines and, in mode 14, before inline pictures; drawing-only lines follow minimums.',
   },
   {
     id: 'paragraphs.pagination',
@@ -401,7 +401,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set keep-with-next, keep-lines, widow control, and page-break-before options in the Paragraph dialog. Continuous sections honor widow and keep-lines settings, and kept groups clear floating tables. Explicit page breaks and section boundaries end keep-with-next groups.',
+      'Set keep-with-next, keep-lines, widow control, and page-break-before options in the Paragraph dialog. Continuous sections honor widow and keep-lines settings, and kept groups clear floating tables and footnotes. Explicit page breaks and section boundaries end keep-with-next groups.',
   },
   {
     id: 'paragraphs.indentation',
@@ -412,7 +412,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set left, right, first-line, and hanging indents. Indent controls change the level of list items. Tab and Shift+Tab adjust paragraph indents, but move between cells inside tables.',
+      'Set left, right, first-line, and hanging indents; plain first lines with hanging indents stay inside narrow cells. Indent controls change the level of list items. Tab and Shift+Tab adjust paragraph indents, but move between cells inside tables.',
   },
   {
     id: 'paragraphs.styles',
@@ -434,7 +434,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit shading in the editor and borders through the editing API. PDF export accounts for paragraph borders and their gaps when placing text. Wave borders display as approximations.',
+      'Edit shading in the editor and borders through the editing API. Layout and PDF export join paragraphs with matching outer borders and include border gaps, even for `none` borders. Wave borders display as approximations.',
   },
   {
     id: 'paragraphs.tabs',
@@ -445,7 +445,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set tab stops, alignment, and leaders in the Paragraph dialog. Imported stops can position text or list items inside the margin and keep left tabs with wrapped words. The editor preserves bar tabs but cannot display or edit them.',
+      'Set tab stops, alignment, and leaders in the Paragraph dialog; right-aligned positional tabs end text beside floating objects. Imported stops can position text or list items inside the margin and keep left tabs with wrapped words. Out-of-order stops can have no effect, and the editor preserves bar tabs but cannot display or edit them.',
   },
   {
     id: 'paragraphs.frames',
@@ -456,7 +456,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Single columns support indented tables in shared frames, some anchored pictures, and single-line left-to-right drop caps. Fixed-width frames support columns and moving anchors, and body text skips narrow gaps between frames. Frames are read-only, exact heights can clip content, and unsupported frames use paragraph flow.',
+      'Single columns support indented tables and some pictures in body and header frames, and single-line left-to-right drop caps. Fixed-width frames support columns, moving anchors, stacked content, and some footer frames, and body text skips narrow gaps between frames. Frames are read-only, exact heights can clip content, unsupported frames use paragraph flow, and empty section marks can overlap frames.',
   },
   {
     id: 'paragraphs.hyphenation',
@@ -467,7 +467,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'premium',
     notes:
-      'The hyphenation module uses your language patterns and document settings. Latin words can hyphenate across matching runs, including in footnotes and endnotes. Optional hyphens still work without patterns.',
+      'The hyphenation module uses document settings and your patterns for each language or region. Latin words can hyphenate across runs that differ only in color or underline, including in footnotes and endnotes. Optional hyphens still work without patterns.',
     docsLink: '/docs/2.x/pro/hyphenation',
   },
 
@@ -527,7 +527,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Existing picture bullets display in the editor and PDF export. Missing or unsupported images use the bullet text instead. Saving preserves picture bullet definitions, but you cannot choose or change them through the editor.',
+      'Picture bullets display in the editor and PDF export, and unsupported images use the bullet text instead. A single picture definition can reserve space on the first body line, even an empty one. Saving preserves definitions, but you cannot choose or change them through the editor.',
   },
 
   // --- Tables -------------------------------------------------------------
@@ -541,7 +541,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'AutoFit accounts for negative indents, shared borders, merged cells, and empty final paragraphs. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'AutoFit handles percentages, negative indents, shared borders (also in centered tables), empty columns, empty final paragraphs, and overlapping merged cells. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',
@@ -575,7 +575,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit cell borders and fill in both adapters. Cell resets preserve table borders, spaced cells keep separate shading, and PDF export aligns inset rows across different border widths. Diagonal borders display, but you cannot edit or copy them through HTML.',
+      'Edit cell borders and fill; zero-width single borders display as quarter-point lines, and explicit zero spacing keeps borders separate. Cell resets keep table borders, spaced cells shade separately, and centered tables and PDF exports align text across unequal borders. Diagonal borders display, but you cannot edit or copy them through HTML.',
   },
   {
     id: 'tables.merge',
@@ -586,7 +586,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Merge or split cells, or suggest either change inside your own pending table insertion. Redo needs both cells for moved text and protects typing received in a paragraph that the merge omitted. Concurrent edits that arrive after the merge or redo can still disappear.',
+      'Merge or split cells, or suggest either inside your own pending table insertion; merged cells align in fixed spaced tables. Redo needs both cells for moved text and protects typing received in a paragraph that the merge omitted. Concurrent edits that arrive after the merge or redo can still disappear.',
   },
   {
     id: 'tables.page-break',
@@ -597,7 +597,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Use the table context menu to split rows across pages and repeat header rows. Collapsed borders reserve space beside vertical merges and below the last row for the widest closing border. Overlapping merges can continue across pages and share a taller last row unless its height is fixed.',
+      'Use the table context menu to split rows across pages and repeat header rows. Collapsed borders reserve space beside vertical merges, including repeated bottom borders, and below the last row. Overlapping merges can continue across pages and share a taller last row unless its height is fixed.',
   },
   {
     id: 'tables.nested',
@@ -608,7 +608,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit nested tables and resize their dividers independently of adjacent outer dividers. Columns can share edges across different side borders, and exact rows reserve space for closing grid borders. Header rows and merges affect page breaks, and fixed tables can extend past their cells.',
+      'Edit nested tables and resize their dividers independently of adjacent outer dividers. Columns can share edges across different side borders, and exact rows reserve space for closing grid borders. Leading header rows stay whole without repeating, rows need room for their minimum height, and merges can move page breaks.',
   },
   {
     id: 'tables.conditional-formatting',
@@ -630,7 +630,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Floating tables keep their vertical offset from the anchor paragraph. In mode 15, they can overlap extra line spacing below the text. You cannot edit floating table positions from the interface.',
+      'Text-anchored tables keep anchor offset, bottom border room, legacy cell insets and centering, and cell widths beside earlier square-wrapped drawings. Blocked lines move below tables; mode 15 keeps space before, moves covered lines, overlaps line spacing, and clears right borders. Text fills space above tables, including merged rows; row minimums and bottom alignment guide breaks; you cannot edit table positions.',
     docsLink: '/docs/2.x/docx-fidelity#floating-tables',
   },
   {
@@ -656,7 +656,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters insert, paste, move, and resize inline PNG, JPEG, GIF, and TIFF images within the active editing region. Arrow keys leave the image, typing shows no text while it stays selected, and pasting replaces it. Drops show a destination caret, explain blocked positions, scroll near viewport edges, and accept image bytes from custom handlers.',
+      'Both adapters insert, paste, move, and resize inline PNG, JPEG, GIF, and TIFF images within the active editing region. Arrow keys leave a selected image, typing shows no text, pasting replaces it, and trailing spaces stay beside wide images. Drops show a destination caret, explain blocked positions, scroll near viewport edges, and accept image bytes from custom handlers.',
   },
   {
     id: 'images.anchored',
@@ -668,7 +668,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both React and Vue support nine wrap modes, dragging, keyboard movement, and resizing. Paragraph-relative images that wrap text keep their anchors when you move them down or into gaps between paragraphs. Cell margins can affect picture placement and row height.',
+      'Both adapters support nine wrap modes, dragging, keyboard movement, and resizing; new tight or through wraps fit the frame. Paragraph-relative images that wrap text keep their anchors when you move them down or into gaps between paragraphs. Cell margins, larger words, wrap polygons, spacing, and earlier images affect rows, marks, and text; raised images can move tables.',
   },
   {
     id: 'images.bmp-webp',
@@ -763,7 +763,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Legacy VML pictures, simple shapes, and annotation groups preserve their source, including alignment for fixed-width picture rules. Modes 14 and later reserve at least one point below thin horizontal rules with top and bottom wrapping. Unsupported rotation, clipping, or group members prevent the whole group from displaying.',
+      'Legacy VML pictures, simple shapes, and annotation groups preserve their source, including alignment for fixed-width picture rules. Text below horizontal lines with top and bottom wrapping clears part of the stroke, except thin lines before mode 14. Unsupported rotation, clipping, or group members prevent the whole group from displaying.',
   },
   {
     id: 'images.crop',
@@ -879,7 +879,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert manual page breaks in separate paragraphs and show their marks. Saved positions and legacy settings can affect which page holds an empty paragraph mark. Inserted breaks split tables before the current row, while existing cell breaks start no page.',
+      'Insert manual page breaks in separate paragraphs and show their marks, with normal spacing below any line after a break. The paragraph mark sets a lone break’s line height unless a legacy setting moves the mark to the next page. Inserted breaks split tables before the current row, while existing cell breaks start no page.',
   },
   {
     id: 'layout.sections',
@@ -890,7 +890,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set page size, orientation, and margins, and edit next-page or continuous section breaks. A section break can keep spacing after a table with a bottom border or a specified final row height. You can display odd-page and even-page breaks but cannot insert them.',
+      'Set page size, orientation, and margins, and edit next-page or continuous section breaks. In mode 15 or later, a continuous section break keeps the space above its empty paragraph after an inline table. You can display odd-page and even-page breaks but cannot insert them.',
   },
   {
     id: 'layout.headers-footers',
@@ -937,7 +937,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Existing sections display equal or unequal columns, gaps, and separators. After a leading column break, mode 15 omits the gap at the page top. Older settings can disable balancing, and the editor has no column editing controls.',
+      'Sections display equal or unequal columns, gaps, and separators, and spacing can collapse across columns when paragraphs move whole. Columns balance by width before a continuous section, unless older settings disable balancing. After a leading column break, mode 15 omits the page-top gap, and the editor has no column editing controls.',
   },
   {
     id: 'layout.page-borders',
@@ -1183,7 +1183,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'ADVANCE fields move the text after them on the same line: down, up, left, right, or to a column position. The move ends at the line end, or on the next line for a field that ends its line. Moves past the line end, values above 1,584 points, and vertical page positions do not apply.',
+      'ADVANCE fields move the text after them down, up, left, right, or to a column position on the same line. Vertical fields before the text also set the line height. Moves past the line end, values above 1,584 points, and vertical page positions do not apply.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {
@@ -1218,7 +1218,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Fill supported text, number, and date fields, toggle checkboxes, and select dropdown entries, including under forms protection. Tabs align blank fields, checkboxes use balanced spacing, and blank dropdown choices keep their size. Unsupported formats, complex results, disabled fields, viewing mode, and suggesting mode can restrict changes.',
+      'Fill supported text, number, and date fields, toggle checkboxes, and select dropdown entries, including under forms protection. Tabs align blank fields, checkboxes use balanced spacing and size their table rows, and blank dropdown choices keep their size. Unsupported formats, complex results, disabled fields, viewing mode, and suggesting mode can restrict changes.',
   },
 
   // --- Document structure & content controls ---------------------------------

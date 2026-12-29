@@ -4,7 +4,7 @@
 
 import { setCharacterFillBand } from './character-fill-band.ts';
 import { inlineExtentSpacing, lineSpacingBand } from './equation-line-spacing.ts';
-import type { ParagraphLineSpacing } from './paragraph-style.ts';
+import { applyLineSpacing, type ParagraphLineSpacing } from './paragraph-style.ts';
 import {
   clipLineDrawingsAtTop,
   growPendingLineDrawingExtent,
@@ -49,7 +49,9 @@ export function spacePendingLine(
   const bandBaseline = band?.baseline ?? line.baseline;
   const spaced = spacedLine(lineSpacing, spacingBase, bandBaseline, line.spans, measurer, {
     unscaledRise: band || inputs.empty ? 0 : inputs.markerRise,
+    advanceBandPt: line.advanceBandPt,
   });
+  if (line.advanceBandPt !== undefined) delete line.advanceBandPt;
   // Below single spacing, scale the descent of a mixed picture
   // and text line, including a drop from w:position (CT_SignedHpsMeasure,
   // ECMA-376 Part 1 §17.3.2.24). Only the text band loses height under
@@ -74,6 +76,12 @@ export function spacePendingLine(
   line.baseline += markerFloor;
   // Space ABOVE the glyph band only (exact baseline placement, not auto/atLeast). Never negative.
   line.leading = Math.max(0, line.baseline - inputs.glyphBaseline);
+  if (lineSpacing.rule === 'atLeast' && spaced.height > naturalHeight) {
+    // The same line without its minimum still snaps to the grid and still holds its marker.
+    const free = applyLineSpacing({ ...lineSpacing, value: 0 }, naturalHeight, naturalBaseline);
+    const rise = line.baseline - Math.max(free.baseline, inputs.markerFloor);
+    if (rise > 0.001) line.minimumRise = rise;
+  }
   const textBandExtra = equationBand
     ? spaced.height - spacingBase
     : addsTextBandExtra

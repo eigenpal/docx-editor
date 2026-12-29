@@ -64,8 +64,9 @@ export function ownTableCoversTop(
  * spacing, and the line keeps `ownAnchor.spaceAbove` below it. That spacing includes space
  * before that the top of a page suppressed, because the line no longer opens the page. So does
  * a text frame (§17.3.1.11 framePr) that `paragraphId`, the line's paragraph, anchors: the frame
- * is positioned from the top of that paragraph, above its spacing. Other floating tables,
- * frames, and tables in a header or footer clear the band without adding that gap.
+ * is positioned from the top of that paragraph, above its spacing. An earlier paragraph whose
+ * line crosses the space above a later table also keeps its spacing (`keepsSpaceBelow`); the
+ * spacing alone does not move it. Other floating tables, frames, and tables in a header or footer clear the band without adding that gap.
  */
 export function topAndBottomSkipBeforeLine(
   lineTopY: number,
@@ -92,14 +93,15 @@ export function topAndBottomSkipBeforeLine(
         paragraphId !== undefined &&
         zone.sourceKind === 'frame' &&
         zone.anchorParagraphId === paragraphId;
-      if (zone.input.mode !== 'topAndBottom' || (!drawing && !own && !ownFrame)) continue;
+      const gap = zone.keepsSpaceBelow === true && zone.anchorParagraphId !== paragraphId;
+      if (zone.input.mode !== 'topAndBottom' || (!drawing && !own && !ownFrame && !gap)) continue;
       const kept = own ? Math.max(spaceAbove, ownAnchor.spaceAbove) : spaceAbove;
       if (kept <= 0.001) continue;
       const bandTop = zone.verticalBand.y;
       const bandBottom = bandTop + zone.verticalBand.height;
       if (
         lineIntervalIntersectsTopAndBottomBand(
-          lineTopY - spaceAbove,
+          drawing || own || ownFrame ? lineTopY - spaceAbove : lineTopY,
           lineTopY + lineHeight,
           bandTop,
           bandBottom

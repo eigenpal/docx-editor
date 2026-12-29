@@ -12,6 +12,7 @@ import { readTableStructure, type TableFloatPosition } from './semantic-table.ts
 import type { StyleCascadeTable } from './style-cascade.ts';
 import { noteFloatStack } from './table-float-frame.ts';
 import { sameTablePosition } from './table-float-stack.ts';
+import { bodyFloatPosition } from './table-float-trailing-edge.ts';
 import type { ExclusionZone } from './drawing-exclusion.ts';
 
 type PositionedTableFragment = TableFragmentRecord & { readonly outOfFlow: true };
@@ -105,15 +106,18 @@ export function positionedTableAnchors(
   compatibilityMode?: number
 ): PositionedTableAnchor[] {
   const floatOf = (table: OoxmlElement) =>
-    readTableStructure(
-      table,
-      contentWidth,
-      0,
-      styleCascade,
-      displayMode,
-      authorFilter,
+    bodyFloatPosition(
+      readTableStructure(
+        table,
+        contentWidth,
+        0,
+        styleCascade,
+        displayMode,
+        authorFilter,
+        compatibilityMode
+      ),
       compatibilityMode
-    )?.float;
+    );
   // Only a table with `w:tblpPr` (CT_TblPPr, ECMA-376 Part 1 §17.4.57) that is not inline needs
   // an anchor. Find one before reading `w:framePr` (CT_FramePr, §17.3.1.11) on each paragraph:
   // a body without one gets no anchors. The floats read here serve the walk below, which reads

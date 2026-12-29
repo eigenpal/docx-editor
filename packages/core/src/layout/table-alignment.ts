@@ -1,7 +1,29 @@
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import { wmlChildNamed as childNamed } from '../store/store/tree-op-table-shared.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+import type { SideRuleTableShape } from './legacy-table-side-rules.ts';
 import type { TableAlignment } from './semantic-table.ts';
+
+/**
+ * True when a mode-15 table that shares its grid lines keeps sharing them at any column
+ * widths. A percentage width does. So does a centered `w:jc` (CT_JcTable, ECMA-376 Part 1
+ * §17.4.28) with an absolute or automatic width and AutoFit `w:tblLayout` (CT_TblLayoutType,
+ * §17.4.52): its choice of shared lines reads no `w:tblGrid` width (CT_TblGrid, §17.4.48).
+ * A column that widens for its content therefore still measures `w:tcMar` (CT_TcMar,
+ * §17.4.68) from the center of each simple `w:tcBorders` side (CT_TcBorders, §17.4.66).
+ * Left and right alignment compare the grid with its container, so widening can end the
+ * sharing there. Right-to-left, floating and text box tables have their own rules.
+ */
+export function modernSharedGridHolds(
+  table: Pick<
+    SideRuleTableShape,
+    'alignment' | 'bidiVisual' | 'floating' | 'layoutFixed' | 'textBox' | 'widthType'
+  >
+): boolean {
+  if (table.widthType === 'pct') return true;
+  if (table.alignment !== 'center' || table.layoutFixed) return false;
+  return !table.floating && !table.bidiVisual && !table.textBox;
+}
 
 /** `w:tblPr/w:jc`, defaulting to left when absent or unrecognised. */
 export function readTableAlignment(

@@ -1,5 +1,6 @@
 // Line pieces around the combining kana sound marks, U+3099 and U+309A (`sound-mark-spacing.ts`).
 import type { FieldAwarePiece } from './field-pieces.ts';
+import { unpitchedStyle } from './layout-derived-spacing.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import { hasSoundMark, isSoundMark } from './sound-mark-spacing.ts';
@@ -13,8 +14,9 @@ const EPSILON_PT = 0.001;
  * such a mark are returned as they are. Line breaking still keeps each mark with its base.
  *
  * The face decides, through the measurer: a mark spaces when its base and the mark together
- * measure wider than the base alone. Measuring the mark alone is not enough: some faces draw a
- * lone mark on a dotted circle, which they never draw after a base.
+ * measure wider than the base alone, without the pitch of a character grid. Measuring the mark
+ * alone is not enough: some faces draw a lone mark on a dotted circle, which they never draw
+ * after a base.
  *
  * - A face that draws the mark in a cell of its own: the mark lays out, and paints, as its own
  *   span, so a renderer that composes a base and a mark in one string draws them apart.
@@ -88,7 +90,7 @@ function baseOverlayOffset(
   if (!previous || mark === undefined || !isSoundMark(mark) || !ordinaryPiece(piece))
     return undefined;
   const base = previous.text.at(-1)!;
-  const style = styleForFontSlot(piece.style, piece.fontSlot);
+  const style = styleForFontSlot(unpitchedStyle(piece.style), piece.fontSlot);
   if (addedAdvance(base, mark, style, measurer) > EPSILON_PT) return undefined;
   if (measurer.measure(mark, style) > EPSILON_PT) return undefined;
   const ink = measurer.inkBounds?.(mark, style);
@@ -115,7 +117,7 @@ function spacedSoundMarkCuts(
   measurer: TextMeasurer
 ): number[] {
   if (!hasSoundMark(piece.text) || !ordinaryPiece(piece)) return [];
-  const style = styleForFontSlot(piece.style, piece.fontSlot);
+  const style = styleForFontSlot(unpitchedStyle(piece.style), piece.fontSlot);
   const cuts: number[] = [];
   let base = previous?.text.at(-1);
   for (let offset = 0; offset < piece.text.length; offset += 1) {

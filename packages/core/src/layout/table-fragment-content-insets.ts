@@ -6,6 +6,7 @@ import { withExactOpeningExtension } from './table-exact-terminal-border.ts';
 import { borderContentInset, cellContentInsets, ownTopBandWidthPt } from './table-cell-geometry.ts';
 import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 // The first row has one top border band across all its cells, including
 // any vertical merge that continues from the preceding page.
@@ -31,7 +32,7 @@ export function firstRowContentDeps(
 ): TableFlowDeps {
   // A spaced table's cells keep their borders inside; a row below its first opens the
   // fragment at a page break (`rowOpeningGapPt`).
-  if (structure.cellSpacingPt > 0)
+  if (!tableBordersCollapse(structure))
     return row.spacingFrame && !row.spacingFrame.first ? { ...deps, opensTableBreak: true } : deps;
   const insets = new Map(deps.cellContentInsets);
   const minimumInsets = new Map(deps.cellMinimumContentInsets);
@@ -69,7 +70,7 @@ export function openingBorderDeltaPt(
     row === structure.rows[0] ||
     deps.tableNestingOffset ||
     deps.textBoxStory ||
-    structure.cellSpacingPt > 0
+    !tableBordersCollapse(structure)
   )
     return 0;
   // A row with no top rule of its own (`w:tcBorders` top or the table's `w:insideH`,
@@ -85,10 +86,12 @@ export function openingBorderDeltaPt(
     extension = Math.max(extension, top - before.top);
     borrowed = Math.max(borrowed, before.top - top);
     ownsTop ||=
-      effectiveBorderSide(
-        cell.borders.top,
-        (cell.rowTableBorders ?? structure.tableBorders).insideH
-      ).state === 'edge';
+      borderExtentPt(
+        effectiveBorderSide(
+          cell.borders.top,
+          (cell.rowTableBorders ?? structure.tableBorders).insideH
+        )
+      ) > 0;
   }
   return extension > 0.001 || ownsTop ? extension : -borrowed;
 }
@@ -120,7 +123,7 @@ function closingRowContentDeps(
   deps: TableFlowDeps,
   edge: 'bottom' | 'insideH'
 ): TableFlowDeps {
-  if (structure.cellSpacingPt > 0) return deps;
+  if (!tableBordersCollapse(structure)) return deps;
   const insets = new Map(deps.cellContentInsets);
   const minimumInsets = new Map(deps.cellMinimumContentInsets);
   let changed = false;
@@ -168,15 +171,13 @@ export function repeatedHeaderContinuationDeps(
   row: SemanticTableRow,
   deps: TableFlowDeps
 ): TableFlowDeps {
-  if (structure.cellSpacingPt > 0) return deps;
+  if (!tableBordersCollapse(structure)) return deps;
+  // A top hairline that reserves no height counts as no rule.
   const reserve = row.cells.reduce(
-    (widest, cell) =>
-      cell.borders.top.state === 'edge'
-        ? Math.max(widest, borderExtentPt(cell.borders.top))
-        : widest,
-    -1
+    (widest, cell) => Math.max(widest, borderExtentPt(cell.borders.top)),
+    0
   );
-  if (reserve < 0) return deps;
+  if (reserve === 0) return deps;
   const insets = new Map(deps.cellContentInsets);
   for (const cell of row.cells) {
     const before = insets.get(cell.id) ?? cellContentInsets(cell, true);
@@ -201,7 +202,7 @@ export function repeatBoundaryBandPt(
   deps: TableFlowDeps
 ): number | undefined {
   if (
-    structure.cellSpacingPt > 0 ||
+    !tableBordersCollapse(structure) ||
     !hasCompatibilityRule(deps.compatibilityMode, 'repeatBoundaryUsesHeaderRule')
   )
     return undefined;

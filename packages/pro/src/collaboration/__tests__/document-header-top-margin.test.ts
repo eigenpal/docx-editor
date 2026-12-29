@@ -20,7 +20,20 @@ afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
   harness.cleanup();
 });
-function fixture(topAndBottom: boolean, mode: number) {
+/**
+ * How the header paragraph anchors its own box.
+ *
+ * `page` is a square box across the text area, measured from the page edge: `wp:positionH`
+ * (CT_PosH, ECMA-376 Part 1, 20.4.2.10) with `relativeFrom="page"` (ST_RelFromH, 20.4.3.4).
+ */
+type BoxKind = 'square' | 'band' | 'page';
+/** The header starts 24 pt below the page top, and the box is 80 pt high. */
+const PAGE_BOX_BOTTOM = 24 + 80;
+function fixture(kind: BoxKind, mode: number) {
+  const topAndBottom = kind === 'band';
+  const position = (axis: 'H' | 'V', from: string, emu: number) =>
+    `<wp:position${axis} relativeFrom="${from}"><wp:posOffset>${emu}</wp:posOffset></wp:position${axis}>`;
+  const width = kind === 'page' ? 468 * 12700 : 1016000;
   const header =
     `<w:hdr xmlns:w="${W}" xmlns:r="${R}" ` +
     'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
@@ -29,13 +42,15 @@ function fixture(topAndBottom: boolean, mode: number) {
     '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" ' +
     'simplePos="0" behindDoc="0" locked="0" allowOverlap="1" layoutInCell="1" relativeHeight="1">' +
     '<wp:simplePos x="0" y="0"/>' +
-    '<wp:positionH relativeFrom="margin"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
-    `<wp:positionV relativeFrom="topMargin"><wp:posOffset>${topAndBottom ? 0 : 1016000}</wp:posOffset></wp:positionV>` +
-    '<wp:extent cx="1016000" cy="1016000"/><wp:effectExtent l="0" t="0" r="0" b="0"/>' +
+    (kind === 'page'
+      ? position('H', 'page', 914400) + position('V', 'paragraph', 0)
+      : position('H', 'margin', 0) + position('V', 'topMargin', topAndBottom ? 0 : 1016000)) +
+    `<wp:extent cx="${width}" cy="1016000"/>` +
+    '<wp:effectExtent l="0" t="0" r="0" b="0"/>' +
     (topAndBottom ? '<wp:wrapTopAndBottom/>' : '<wp:wrapSquare wrapText="bothSides"/>') +
     '<wp:docPr id="1" name="Box"/>' +
     '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">' +
-    '<wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1016000" cy="1016000"/></a:xfrm>' +
+    `<wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${width}" cy="1016000"/></a:xfrm>` +
     '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="4472C4"/>' +
     '</a:solidFill></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic>' +
     '</wp:anchor></w:drawing></w:r></w:p></w:hdr>';
@@ -73,13 +88,15 @@ const savedGeometry = (layout: SemanticLayout) =>
     )
   );
 
-for (const [topAndBottom, mode] of [
-  [false, 15],
-  [true, 15],
-  [true, 14],
+for (const [kind, mode] of [
+  ['square', 15],
+  ['band', 15],
+  ['band', 14],
+  ['page', 15],
 ] as const) {
-  test(`header top-margin ${topAndBottom ? 'band' : 'square'} in mode ${mode} survives collaboration, history, conflicts, and reopen`, async () => {
-    const peers = await harness.pair(fixture(topAndBottom, mode));
+  const topAndBottom = kind === 'band';
+  test(`header ${kind === 'page' ? 'page-positioned square' : `top-margin ${kind}`} in mode ${mode} survives collaboration, history, conflicts, and reopen`, async () => {
+    const peers = await harness.pair(fixture(kind, mode));
     const mounted = [peers.alice, peers.bob].map((peer) => {
       peer.detach();
       const editor = createDocxEditor({
@@ -113,7 +130,18 @@ for (const [topAndBottom, mode] of [
       expect(saveReopenDigest(left)).toEqual(saveReopenDigest(right));
       const story = surface(alice).layout().pages[0]!.header!;
       const drawing = story.anchoredDrawings![0]!;
-      expect(story.box.y + drawing.y).toBeCloseTo(topAndBottom ? 0 : 80, 5);
+      expect(story.box.y + drawing.y).toBeCloseTo({ square: 80, band: 0, page: 24 }[kind], 5);
+      if (kind === 'page') {
+        // The box leaves no room beside it, so the header line and the body start below it.
+        const block = story.fragments[0]!;
+        if (block.kind !== 'paragraph') throw Error('Missing header paragraph');
+        const line = block.lines[0]!.box;
+        expect(story.box.y + line.y).toBeCloseTo(PAGE_BOX_BOTTOM, 5);
+        expect(surface(alice).layout().pages[0]!.contentBox.y).toBeCloseTo(
+          PAGE_BOX_BOTTOM + line.height,
+          5
+        );
+      }
       if (topAndBottom) {
         const line = story.fragments.flatMap((fragment) =>
           fragment.kind === 'paragraph' ? fragment.lines : []
@@ -180,5 +208,24 @@ for (const [topAndBottom, mode] of [
     peers.resume();
     converge();
     expect(bob.findMatches('Z')).toHaveLength(1);
+    if (kind !== 'page') return;
+    // One peer types on the header line while the other peer types in the body.
+    const line = surface(alice).layout().pages[0]!.header!.fragments[0]!;
+    if (line.kind !== 'paragraph') throw Error('Missing header paragraph');
+    const end = { paragraphId: line.paragraphId, offset: line.lines[0]!.range.end };
+    peers.pause();
+    surface(alice).setActiveScope({ kind: 'headerFooter', rId: 'rIdHeader' });
+    surface(alice).setSelection({ anchor: end, head: end });
+    surface(alice).type('Heading');
+    select(bob, 0);
+    surface(bob).type('Q');
+    flush();
+    peers.resume();
+    converge();
+    const typed = surface(bob).layout().pages[0]!.header!.fragments[0]!;
+    if (typed.kind !== 'paragraph') throw Error('Missing header paragraph');
+    const span = typed.lines[0]!.spans.find(({ text }) => text.includes('Heading'))!;
+    expect(span.box.x).toBeCloseTo(0, 5);
+    expect(bob.findMatches('Q')).toHaveLength(1);
   });
 }

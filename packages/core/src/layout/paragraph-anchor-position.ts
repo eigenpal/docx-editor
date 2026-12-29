@@ -39,7 +39,7 @@ export function resolveParagraphAnchorPosition(
   const layoutInCell = options.cellBox != null;
   return resolveAnchoredDrawingPosition(projection, {
     pageNumber: 1,
-    pageWidth: options.contentRight + options.contentLeft + contentWidth,
+    pageWidth: options.contentLeft + contentWidth,
     pageHeight: 792,
     marginLeft: options.contentLeft,
     marginRight: 0,

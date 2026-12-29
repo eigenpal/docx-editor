@@ -1,7 +1,8 @@
 // How far a raised text-anchored table pushes the lines before its anchor on its page.
 //
 // A text-anchored table with a negative `w:tblpY` that leaves no passage beside it moves the
-// earlier lines it covers below it (`reachesEarlierLines` zones). The anchor follows them, but
+// earlier lines it covers below it (`reachesEarlierLines` zones). Since mode 15 the space above
+// the table does too (`bandMovesCoveredLines`). The anchor follows them, but
 // the table keeps the place its anchor had before the move: its top is the anchor top minus
 // this push, plus the offset. The first earlier line the band pushes sets the push; the lines
 // after it follow without a skip of their own. A table of the same anchor that comes after the

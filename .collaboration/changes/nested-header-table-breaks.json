@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A nested table with a header row moves whole to the next page when it does not fit below earlier content.",
+  "after": "The nested table breaks between its rows at the page end, and its header rows do not repeat. Shared document state and operations are unchanged.",
+  "reason": "The change is confined to layout. Replicas compute the same layout from the same tree, and saved documents keep the same XML.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-nested-header-rows.test.ts",
+    "packages/core/src/layout/__tests__/nested-table-pagination.test.ts"
+  ],
+  "changeset": "nested-header-table-breaks",
+  "migration": null
+}

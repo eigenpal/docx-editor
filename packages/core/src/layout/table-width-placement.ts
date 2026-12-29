@@ -21,6 +21,7 @@ import type { TableBorderBox } from './table-borders.ts';
 import { simpleRulePt } from './table-cell-geometry.ts';
 import { outerBandPt } from './table-spacing-band.ts';
 import type { CellWidthClaim, PreferredWidth } from './table-widths.ts';
+import { separatesBorders } from './table-cell-spacing.ts';
 
 /** Space reserved for the two visual outer side rules, where they are simple. */
 function outerSideRulesPt(
@@ -103,7 +104,7 @@ export function legacySpacedPercentWidth(
   rows: readonly SemanticTableRow[],
   columnCount: number
 ): PreferredWidth {
-  if (tableWidth.type !== 'pct' || !(containerWidthPt > 0) || !(cellSpacingPt > 0))
+  if (tableWidth.type !== 'pct' || !(containerWidthPt > 0) || !(cellSpacingPt >= 0))
     return tableWidth;
   const margins = outerCellMarginsPt(rows, columnCount);
   const leftMarginPt = Math.max(margins.left, 0.5);
@@ -132,7 +133,7 @@ export function legacySpacedBidiPercentWidth(
   borders: TableBorderBox,
   margins: { readonly left: number; readonly right: number }
 ): PreferredWidth {
-  if (tableWidth.type !== 'pct' || !(containerWidthPt > 0) || !(cellSpacingPt > 0))
+  if (tableWidth.type !== 'pct' || !(containerWidthPt > 0) || !(cellSpacingPt >= 0))
     return tableWidth;
   const marginsPt = Math.max(margins.left, 0.5) + Math.max(margins.right, 0.5);
   const rulesPt = outerBandPt(borders.left) + outerBandPt(borders.right);
@@ -207,12 +208,13 @@ function spacedFrameShiftPt(
     readonly textBox?: boolean;
     readonly floating?: boolean;
     readonly cellSpacingPt: number;
+    readonly separatedBorders?: boolean;
     readonly compatibilityMode?: number;
     /** The `w:left` margin of the first cell, which a right-to-left table moves by. */
     readonly leadingLeftMarginPt?: number;
   }
 ): number {
-  if (table.depth > 0 || table.textBox || table.floating || !(table.cellSpacingPt > 0)) return 0;
+  if (table.depth > 0 || table.textBox || table.floating || !separatesBorders(table)) return 0;
   // The visual right rule of a right-to-left table is its `w:left` border.
   const right = outerBandPt(table.bidiVisual ? borders.left : borders.right);
   const left = outerBandPt(table.bidiVisual ? borders.right : borders.left);
@@ -250,6 +252,8 @@ export function resolveTableWidthPlacement(input: {
   readonly depth: number;
   readonly tableWidth: PreferredWidth;
   readonly cellSpacingPt: number;
+  /** See `TableCellSpacing.separatedBorders`. */
+  readonly separatedBorders?: boolean;
   readonly floating: boolean;
   readonly layoutFixed: boolean;
   readonly alignment: TableAlignment;
@@ -278,10 +282,15 @@ export function resolveTableWidthPlacement(input: {
   );
   // A nested table, and every table outside the legacy modes, adds its outer rule to the share.
   // A top-level spaced inline table in the legacy modes widens its share by its frame.
-  const legacySpaced = legacy === undefined && legacyPercent && depth === 0 && !input.floating;
+  const legacySpaced =
+    legacy === undefined &&
+    legacyPercent &&
+    depth === 0 &&
+    !input.floating &&
+    separatesBorders(input);
   // Only a spaced right-to-left table reads its outer cell margins.
   const outerMargins =
-    input.bidiVisual && input.cellSpacingPt > 0
+    input.bidiVisual && separatesBorders(input)
       ? outerCellMarginsPt(rows, input.columnCount)
       : { left: 0, right: 0 };
   const resolvedWidth =
@@ -347,7 +356,7 @@ export function resolveTableWidthPlacement(input: {
     depth === 0 &&
     !input.textBox &&
     !input.floating &&
-    input.cellSpacingPt === 0 &&
+    !separatesBorders(input) &&
     hasCompatibilityRule(input.compatibilityMode, 'modernBidiTableRuleShift')
       ? outerSideRulesPt(input.tableBorders, rows, true)
       : undefined;
@@ -359,11 +368,7 @@ export function resolveTableWidthPlacement(input: {
         leadingLeftMarginPt: outerMargins.left,
       });
   const textBoxShift =
-    input.bidiVisual &&
-    input.textBox &&
-    depth === 0 &&
-    !input.floating &&
-    input.cellSpacingPt === 0;
+    input.bidiVisual && input.textBox && depth === 0 && !input.floating && !separatesBorders(input);
   return {
     ...(shift < 0 ? { ruleShiftPt: shift } : {}),
     ...(textBoxShift ? { textBoxBidiShiftPt: TEXT_BOX_BIDI_SHIFT_PT } : {}),

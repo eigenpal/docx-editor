@@ -9,18 +9,25 @@
 //   style (17.7.4.17 `w:default`) of most documents; see `row-end-mark-style.ts`;
 // - in the first row of a table, it compares with the block before the table: a paragraph, or
 //   the end mark of the last row of a table (17.4.37 `w:tbl`). A table that opens a cell
-//   continues the walk before that cell. A table that opens a story has no block before it,
-//   and nothing matches;
+//   continues the walk before that cell, and a table that opens a section (17.6.18
+//   `w:sectPr`) compares with the last block of the section before. A table that opens a
+//   story has no block before it, and nothing matches;
 // - the last paragraph of a cell compares with the first paragraph of the next cell, and in
 //   the row's last cell with the row end mark;
 // - a cell that opens with a nested table gives the first paragraph of that table.
 
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
-import { neighbourBlockStyle, type TableEdgeFlow } from './contextual-paragraph-spacing.ts';
+import {
+  blockOrEdge,
+  neighbourBlockStyle,
+  type SectionEdge,
+  type SectionEdges,
+  type TableEdgeFlow,
+} from './contextual-paragraph-spacing.ts';
 import { rowEndMarkStyle } from './row-end-mark-style.ts';
 import { extendedFlowKey } from './flow-key-intern.ts';
 import type { SemanticTableCell, SemanticTableRow } from './semantic-table.ts';
-import type { PreparedBlock } from './section-prepass-types.ts';
+import type { PreparedBlock, SectionPrepass } from './section-prepass-types.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 import { tableOpening } from './table-opening.ts';
 
@@ -39,15 +46,17 @@ const NONE: EdgeNeighbour = { style: undefined };
 
 /**
  * The style of the block before a body table: a paragraph as the prepass resolved it, or the
- * end mark of the last row of a table with a row in the view.
+ * end mark of the last row of a table with a row in the view, or what stands across the edge
+ * of the section.
  */
 function leadOf(
-  previous: PreparedBlock | undefined,
+  previous: PreparedBlock | SectionEdge | undefined,
   styles: StyleCascadeTable | undefined
 ): string | null | undefined {
   if (previous?.kind === 'table') {
     return openingOf(previous).rowId === undefined ? undefined : rowEndMarkStyle(styles);
   }
+  if (previous?.kind === 'edge') return previous.style;
   return previous?.kind === 'paragraph' ? previous.styleId : undefined;
 }
 
@@ -59,14 +68,31 @@ function openingOf(entry: Extract<PreparedBlock, { kind: 'table' }>) {
 /** Each body table's first row id, mapped to the block before the table. */
 export function tableTopLeads(
   prepared: readonly PreparedBlock[],
-  styles: StyleCascadeTable | undefined
+  styles: StyleCascadeTable | undefined,
+  edges?: SectionEdges
 ): ReadonlyMap<string, EdgeNeighbour> {
   const leads = new Map<string, EdgeNeighbour>();
   prepared.forEach((entry, index) => {
     const id = entry.kind === 'table' ? openingOf(entry).rowId : undefined;
-    if (id !== undefined) leads.set(id, { style: leadOf(prepared[index - 1], styles) });
+    if (id === undefined) return;
+    leads.set(id, { style: leadOf(blockOrEdge(prepared, index - 1, edges), styles) });
   });
   return leads;
+}
+
+/**
+ * Whether the block at `index` compares with the same style above it in both passes. An edit
+ * can restyle the block before a table and leave the table node as it was, so a reader that
+ * compares only the table must not keep the table's first row.
+ */
+export function sameTableLead(
+  previous: SectionPrepass | null | undefined,
+  next: SectionPrepass,
+  index: number
+): boolean {
+  const lead = (prepass: SectionPrepass) =>
+    leadOf(blockOrEdge(prepass.prepared, index - 1, prepass.edges), prepass.styleCascade);
+  return !!previous && lead(previous) === lead(next);
 }
 
 /**
@@ -76,12 +102,13 @@ export function tableTopLeads(
 export function tableLeadFlowKeys(
   keys: string[],
   prepared: readonly PreparedBlock[],
-  styles: StyleCascadeTable | undefined
+  styles: StyleCascadeTable | undefined,
+  edges?: SectionEdges
 ): string[] {
   let flow = keys;
   prepared.forEach((entry, index) => {
     if (entry.kind !== 'table' || flow[index] === undefined) return;
-    const style = leadOf(prepared[index - 1], styles);
+    const style = leadOf(blockOrEdge(prepared, index - 1, edges), styles);
     if (flow === keys) flow = [...keys];
     flow[index] = extendedFlowKey(flow[index]!, '~tl~', style === undefined ? '-' : `=${style}`);
   });

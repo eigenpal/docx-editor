@@ -7,6 +7,7 @@ import {
 import { storePendingLines } from './paragraph-break-cache-store.ts';
 import { paragraphAlignment } from './paragraph-alignment.ts';
 import { centersLineRuns } from './run-vertical-alignment.ts';
+import { drawingOnlyLineFlow } from './drawing-only-line.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 /** Internal contract shared by body flow and bounded/table stories. */
 import type { OoxmlNode, OoxmlProperty } from '@docx-editor.dev/core/store';
@@ -333,11 +334,20 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         'inlineObjectStaysBesideFloat'
       ),
       largestWrapTieLeft: hasCompatibilityRule(request.compatibilityMode, 'largestWrapTieLeft'),
+      advanceFieldSetsLineBand: hasCompatibilityRule(
+        request.compatibilityMode,
+        'advanceFieldSetsLineBand'
+      ),
       koreanHangingLineFills: hasCompatibilityRule(
         request.compatibilityMode,
         'koreanHangingLineFills'
       ),
+      anchorOnlyParagraphWrapExclusion: hasCompatibilityRule(
+        request.compatibilityMode,
+        'anchorOnlyParagraphWrapExclusion'
+      ),
       ...(centersLineRuns(formatting.props) ? { centersLineRuns: true } : {}),
+      ...drawingOnlyLineFlow(request),
       cjkPunctuationFit: justified,
       justified,
       lineSpacing:

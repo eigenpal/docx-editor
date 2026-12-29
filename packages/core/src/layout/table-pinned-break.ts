@@ -5,7 +5,11 @@
 // bottom margin, it breaks across pages in the body flow instead:
 //
 // - Its leading part is what fits between the body cursor and the bottom margin: the whole
-//   rows that fit and the lines of the next row that fit below them.
+//   rows that fit and the lines of the next row that fit below them. The next row adds no
+//   lines when its `w:trHeight` minimum (`hRule="atLeast"`) does not fit there, or when it has
+//   `w:cantSplit` (`CT_OnOff`, 17.4.6) and a fresh page holds it (`nextRowStarts`). Since
+//   mode 15, `w:tblpYSpec="bottom"` (`ST_YAlign`, 22.9.2.20) against the margin aligns a part
+//   that counts the lines of such a `w:cantSplit` row; its minimum height must still fit.
 // - It starts at the higher of two tops: the authored position of a box as tall as the
 //   leading part, and the top that puts the leading part's bottom at the bottom page edge.
 //   A box that ends above the page edge therefore keeps its `w:tblpY`, and bottom alignment
@@ -20,9 +24,18 @@
 //   on the last page as after a breaking text-anchored table (`resumeAfterBreak` in `table-text-float-break.ts`): below the last row
 //   and `w:bottomFromText`, or beside a last part that leaves a passage for text.
 // - When the start lies above the body cursor, the table would cover text already on the
-//   page, so it opens the next page and starts there by the same rule.
+//   page. Before mode 15 the covered lines move below the leading part, and the first fragment
+//   keeps the rows that the moved lines leave room for (`table-covered-lines.ts`). Where the
+//   lines cannot move, and since mode 15, the table opens the next page and starts there by the
+//   same rule.
 //
 // - Earlier modes break only a table that reaches below the page edge.
+// - A table positioned by the text frame its cell paragraphs share (`w:framePr`, `CT_FramePr`,
+//   17.3.1.11), with no `w:tblpPr` of its own, follows the earlier modes in every mode: it breaks
+//   only below the page edge, and its first fragment can reach that edge.
+// - A vertical merge (`w:vMerge`, `CT_VMerge`, 17.4.84) shares its text among its rows. When the
+//   rows fit at the authored place with that text shared, the table does not break
+//   (`mergedRowsFit`).
 //
 // Limits, each keeping the sheet-pinned placement:
 // - A table entirely outside the text column.
@@ -30,6 +43,13 @@
 // - A table whose authored top is already in the bottom margin.
 // - Multi-column sections, and `w:doNotBreakWrappedTables`.
 // - A table that the page band holds, below an anchor that keeps whole-table placement.
+// A merged table that does break still takes its leading part from rows that hold the whole
+// merged text in the first row of the merge. So does one whose merged height is not known here:
+// beside a wrapping picture or frame, or with a merge that crosses the end of the header rows.
+// A next row that belongs to a vertical merge, or that is a header row, always adds its lines.
+// Page-anchored bottom alignment, and bottom alignment in earlier modes, leave out a next row
+// with `w:cantSplit`, as numeric offsets do.
+// Paragraphs that share a text frame with a table do not count toward the height judged here.
 // Further differences: `inside`/`outside` alignment resolve as top/bottom, and a nested table row
 // moves whole, as it does in every table, instead of splitting at line boundaries.
 // A table of one exact-height row that the room holds, but not at its authored top, opens the
@@ -38,13 +58,26 @@
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { TableRowFragmentRecord } from './semantic-records.ts';
 import { measureTableForPagination, tallestRowPiece } from './table-pagination-measure.ts';
+import { measureKeptMergeRows } from './table-kept-merge-measure.ts';
+import { measureRowHeight } from './table-row-probes.ts';
+import { rowMinimumFits } from './table-row-minimum-fit.ts';
+import { closingCellSpacingPt } from './table-cell-spacing.ts';
+import { floatingTableCellDeps } from './floating-table-squares.ts';
 import { tableRefusesOverlap } from './table-float-overlap.ts';
-import type { TableFlowDeps } from './semantic-table-layout.ts';
+import {
+  createTableBorderOwnershipBudget,
+  createTableVMergeResolveBudget,
+  type TableFlowDeps,
+} from './semantic-table-layout.ts';
 import type { SemanticTableStructure, TableAnchorFrames } from './semantic-table.ts';
 import { tableFloatOriginY, type TableVerticalAnchorFrames } from './table-float-position.ts';
 import { positionedTableOriginX } from './table-origin.ts';
+import { tableTextFrame } from './framed-table-float.ts';
 import type { TableFlowCursor } from './table-flow-cursor.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+import { fragmentCitesFootnote } from './note-area-fit.ts';
+import { leavesNoPassage } from './table-wrap-zone.ts';
+import type { CoveredBand } from './table-covered-lines.ts';
 
 const EPSILON = 0.001;
 
@@ -89,6 +122,16 @@ export interface PinnedTableBreak {
   readonly top: number;
   /** Bottom of the band the first fragment may fill, in page-content points. */
   readonly firstBottom: number;
+  /** Set where the lines that the leading part covers can move below it. */
+  readonly covers?: LeadingPartCover;
+}
+
+/** What a leading part that starts above the body cursor covers, in page-content points. */
+interface LeadingPartCover {
+  /** The leading part with its text distances above and below. */
+  readonly band: CoveredBand;
+  /** Bottom of the least part that stays on the page: the header rows and the first body row. */
+  readonly leastBottom: number;
 }
 
 type TableBreakMeasure = ReturnType<typeof measureTableForPagination>;
@@ -218,16 +261,52 @@ function paginates(
 }
 
 /**
- * Height of the leading part of a probed table that fits `room`: the whole rows that fit, and
- * the lines of the next row that fit below them. A split row keeps the space its cells leave
- * below their last line. Every box of the probe shares one frame, with the table top at 0.
+ * Whether the row at `index`, which does not fit `room` whole, starts below the whole rows
+ * above it. ECMA-376 Part 1: its `w:trHeight` minimum (CT_Height, §17.4.80, with
+ * `w:hRule="atLeast"`, ST_HeightRule, §17.18.37) must fit there, and a `w:cantSplit` row
+ * (CT_OnOff, §17.4.6) starts on a fresh page of `band` points that holds it. A taller row
+ * still starts here, so the table makes progress. With `countsKeptRow`, `w:cantSplit` does not
+ * hold the row back, but its minimum still does.
  */
-export function leadingPartHeight(fragment: TableBreakMeasure, room: number): number {
+function nextRowStarts(
+  structure: SemanticTableStructure,
+  probe: TableBreakMeasure,
+  deps: TableFlowDeps,
+  band: number,
+  room: number,
+  index: number,
+  countsKeptRow: boolean
+): boolean {
+  const { rows, cellSpacingPt } = structure;
+  const row = rows[index]!;
+  // The probe holds the whole text of a merge (w:vMerge, CT_VMerge, §17.4.84) in its first row,
+  // and header rows move as one group (`openingHeight`), so neither is judged alone.
+  const merged = [row, rows[index + 1]].some((at) => at?.cells.some((cell) => cell.vMergeContinue));
+  if (row.isHeader || merged) return true;
+  // The first body row starts where the header rows end, and those repeat above it.
+  const fresh = band - (probe.rows.find((at) => !at.isHeaderRow)?.box.y ?? 0);
+  const { y, height } = probe.rows[index]!.box;
+  if (!countsKeptRow && row.cantSplit && height <= fresh + EPSILON) return false;
+  return rowMinimumFits(row, deps, cellSpacingPt, fresh, room - y);
+}
+
+/**
+ * Height of the leading part of a probed table that fits `room`: the whole rows that fit, and
+ * the lines of the next row that fit below them where `starts` lets that row start. A split row
+ * keeps the space its cells leave below their last line. Every box of the probe shares one
+ * frame, with the table top at 0.
+ */
+export function leadingPartHeight(
+  fragment: TableBreakMeasure,
+  room: number,
+  starts: (index: number) => boolean = () => true
+): number {
   let whole = 0;
   let next: TableRowFragmentRecord | undefined;
-  for (const row of fragment.rows) {
+  for (const [index, row] of fragment.rows.entries()) {
     const bottom = row.box.y + row.box.height;
     if (bottom > room + EPSILON) {
+      if (whole > 0 && !starts(index)) return whole;
       next = row;
       break;
     }
@@ -243,6 +322,62 @@ export function leadingPartHeight(fragment: TableBreakMeasure, room: number): nu
     if (bottom + below <= room + EPSILON) fit = Math.max(fit, bottom + below);
   }
   return fit;
+}
+
+/**
+ * Whether the rows fit once each vertical merge (`w:vMerge`, `CT_VMerge`, ECMA-376 Part 1
+ * §17.4.84) shares its text among its rows, as placement lays them out. `probe` holds that text
+ * in the first row of the merge, so its height is only an upper bound. `fits` judges a height
+ * and never accepts a taller one after refusing a shorter one.
+ *
+ * The probe answers first: rows that start no merge keep at least their probed height. Only a
+ * table those rows leave room for is measured, and only until its rows stop fitting.
+ */
+function mergedRowsFit(
+  table: OoxmlElement,
+  structure: SemanticTableStructure,
+  probe: TableBreakMeasure,
+  source: TableFlowDeps,
+  fits: (height: number) => boolean
+): boolean {
+  const { rows } = structure;
+  let probed = 0;
+  let headRows = 0;
+  for (const [index, { box }] of probe.rows.entries()) {
+    probed = box.y + box.height;
+    const startsMerge = rows[index + 1]?.cells.some(
+      (below) =>
+        below.vMergeContinue &&
+        rows[index]!.cells.some(
+          (cell) => cell.gridColumn === below.gridColumn && !cell.vMergeContinue
+        )
+    );
+    if (startsMerge) headRows += box.height;
+  }
+  if (!fits(probed - headRows)) return false;
+  const mergesBelow = rows
+    .slice(probe.rows.length)
+    .some((row) => row.cells.some((cell) => cell.vMergeContinue));
+  if (!mergesBelow && (headRows === 0 || !fits(probe.box.height - headRows))) return false;
+  // Placement plans the header rows and the body rows apart, so neither plan holds this merge.
+  const body = rows.findIndex((row) => !row.isHeader);
+  if (body > 0 && rows[body]!.cells.some((cell) => cell.vMergeContinue)) return false;
+  const deps: TableFlowDeps = {
+    // Measured as placed: the cells skip the zones that placement skips.
+    ...floatingTableCellDeps(table, source),
+    onCellBreakKey: undefined,
+    borderOwnershipBudget: createTableBorderOwnershipBudget(),
+    vMergeResolveBudget: createTableVMergeResolveBudget(),
+  };
+  const closing = closingCellSpacingPt(structure);
+  const heightOf = (index: number) =>
+    probe.rows[index]?.box.height ??
+    measureRowHeight(rows[index]!, structure.columnWidthsPt, 0, 0, deps, structure.cellSpacingPt);
+  return (
+    measureKeptMergeRows(structure, rows, 0, rows.length - 1, 0, deps, heightOf, (bottom) =>
+      fits(bottom + closing)
+    ) !== null
+  );
 }
 
 /**
@@ -287,32 +422,77 @@ export function pinnedTableBreak(
   const margin = flow.verticalFrames.margin;
   const marginBottom = Math.max(flow.bottom, margin.top + margin.height);
   const pageEdge = flow.verticalFrames.page.top + flow.verticalFrames.page.height;
-  const atMargin = hasCompatibilityRule(deps.compatibilityMode, 'positionedTableBreaksAtMargin');
-  // Earlier modes break only a table that reaches below the page edge itself.
+  // The margin rule belongs to a table's own w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57).
+  // A text frame (w:framePr, CT_FramePr, §17.3.1.11) can fill the bottom margin in every mode.
+  const atMargin =
+    !tableTextFrame(table) &&
+    hasCompatibilityRule(deps.compatibilityMode, 'positionedTableBreaksAtMargin');
+  // Earlier modes and text frames break only a table that reaches below the page edge itself.
   const breakLine = atMargin ? marginBottom : Math.max(marginBottom, pageEdge);
   if (
     authored >= marginBottom - EPSILON ||
     authored + height <= breakLine + EPSILON ||
-    !paginates(structure, probe, flow.bottom)
+    !paginates(structure, probe, flow.bottom) ||
+    mergedRowsFit(
+      table,
+      structure,
+      probe,
+      deps,
+      (merged) =>
+        tableFloatOriginY(float, merged, flow.verticalFrames) + merged <= breakLine + EPSILON
+    )
   )
     return undefined;
-  const leading = leadingPartHeight(probe, flow.bottom - flow.top);
+  const room = flow.bottom - flow.top;
+  // w:tblpYSpec="bottom" (ST_YAlign, ECMA-376 Part 1 §22.9.2.20) with w:vertAnchor="margin"
+  // (ST_VAnchor, §17.18.100) aligns the part that fills the room, lines of a w:cantSplit row
+  // included. This height only places the table; the paginator decides where that row goes.
+  const countsKeptRow = atMargin && float.ySpec === 'bottom' && float.vertAnchor === 'margin';
+  const leading = leadingPartHeight(probe, room, (index) =>
+    nextRowStarts(structure, probe, deps, marginBottom, room, index, countsKeptRow)
+  );
   // The band below the start must still hold the header rows and the first body line, unless
   // that opening is taller than the band itself, where the paginator degrades the group.
   const opening = openingHeight(probe);
-  // A note reserve that shortens the band also stops an earlier mode's run to the page edge.
+  // A note reserve that shortens the band also stops a run to the page edge.
   const limit = atMargin || flow.bottom < marginBottom ? flow.bottom : pageEdge;
   const top = Math.min(
     tableFloatOriginY(float, leading, flow.verticalFrames),
     pageEdge - leading,
     opening <= flow.bottom ? limit - opening : Infinity
   );
-  return { top, firstBottom: Math.min(limit, top + flow.bottom - flow.top) };
+  const firstBottom = Math.min(limit, top + flow.bottom - flow.top);
+  if (
+    top >= flow.top - EPSILON ||
+    leading < opening - EPSILON ||
+    !hasCompatibilityRule(deps.compatibilityMode, 'positionedTableMovesCoveredLines') ||
+    tableTextFrame(table) ||
+    !leavesNoPassage(
+      left - distances.left,
+      left + width + distances.right,
+      column.left,
+      column.width
+    ) ||
+    // A citation in the leading part would open a footnote area, which shortens this page.
+    probe.rows.some((row) => row.cells.some((cell) => cell.blocks.some(fragmentCitesFootnote)))
+  )
+    return { top, firstBottom };
+  const firstRow = probe.rows.find((row) => !row.isHeaderRow)?.box;
+  const least = Math.min(leading, firstRow ? firstRow.y + firstRow.height : opening);
+  return {
+    top,
+    firstBottom,
+    covers: {
+      band: { top: top - distances.top, bottom: top + leading + distances.bottom },
+      leastBottom: top + least,
+    },
+  };
 }
 
 /**
- * {@link pinnedTableBreak} for the paginator's cursor, after moving to the next page when the
- * start would cover body content already above the cursor.
+ * {@link pinnedTableBreak} for the paginator's cursor. A start that would cover body content
+ * already above the cursor moves that content below the leading part, or else moves the table
+ * to the next page.
  */
 export function pinnedBreakAtCursor(
   table: OoxmlElement,
@@ -329,6 +509,12 @@ export function pinnedBreakAtCursor(
   const placed = pinnedTableBreak(table, structure, flow.deps, at());
   if (!placed || placed.top >= flow.cursorY - EPSILON || !flow.pageHoldsContent(flow.cursorY))
     return placed;
+  const { covers, top, firstBottom } = placed;
+  const dy = covers && flow.moveCoveredLines?.(covers.band);
+  if (covers && dy !== undefined) {
+    const room = flow.contentHeight() - (flow.cursorY + dy);
+    return { top, firstBottom: Math.min(firstBottom, Math.max(covers.leastBottom, top + room)) };
+  }
   flow.advancePage();
   return pinnedTableBreak(table, structure, flow.deps, at()) ?? placed;
 }

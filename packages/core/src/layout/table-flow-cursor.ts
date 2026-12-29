@@ -5,6 +5,7 @@ import type { StyleCascadeTable } from './style-cascade.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
 import type { BlockFragmentRecord } from './semantic-records.ts';
 import type { TableFlowPageState, TableResume } from './table-page-restart.ts';
+import type { CoveredBand } from './table-covered-lines.ts';
 
 /** The body flow a table is placed into: the cursor it moves, and what it publishes to. */
 export interface TableFlowCursor {
@@ -36,6 +37,12 @@ export interface TableFlowCursor {
   readonly advanceColumn: () => void;
   /** End the page being filled, skipping any columns left on it. */
   readonly advancePage: () => void;
+  /**
+   * Moves the body lines of the page being filled that `band` covers below it, with every line
+   * after them (`table-covered-lines.ts`). The distance they moved, or `undefined` when the page
+   * keeps them. Absent means they never move.
+   */
+  readonly moveCoveredLines?: (band: CoveredBand) => number | undefined;
   /** Whether the page being filled holds content above `top`, including earlier columns. */
   readonly pageHoldsContent: (top: number) => boolean;
   /** Top of the column region a column advance opens at. Absent means 0. */
@@ -69,9 +76,10 @@ export interface TableFlowCursor {
   /**
    * Opening height of the body content after the table, which a kept last row needs beside
    * it with `room` left (`followingKeepOpening` in `pagination-keeps.ts`). `undefined` when
-   * nothing follows; null when it cannot be priced.
+   * nothing follows; null when it cannot be priced. `fresh` prices it on a fresh page instead
+   * of above the note area of the page being filled.
    */
-  readonly followingKeepOpening?: (room: number) => number | null | undefined;
+  readonly followingKeepOpening?: (room: number, fresh?: boolean) => number | null | undefined;
   /**
    * Restart the pagination at the top of the page the flow stands at, with this row next
    * (`table-page-restart.ts`). The flow keeps the earlier pages.

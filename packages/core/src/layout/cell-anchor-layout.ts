@@ -11,6 +11,8 @@ import type {
   DrawingProjection,
   DrawingVerticalReferenceFrame,
 } from '../store/package/drawing-projection.ts';
+import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
+import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { LayoutBox } from './semantic-records.ts';
 
@@ -183,5 +185,29 @@ export function alignsToCellFrameTop(
     frame === 'line' ||
     frame === 'topMargin' ||
     frame === 'bottomMargin'
+  );
+}
+
+/**
+ * Whether a table cell places this wp:wrapSquare object (CT_WrapSquare, ECMA-376 Part 1
+ * §20.4.2.17) at the top of its line, paragraph, or margin because wp:positionV (CT_PosV,
+ * §20.4.2.11) aligns it there while the cell height is unknown.
+ */
+export function isAlignedCellSquare(
+  projection: Pick<DrawingProjection, 'anchor' | 'position' | 'wrap'>
+): boolean {
+  const vertical = projection.position?.vertical;
+  if (!vertical || projection.wrap !== 'square' || projection.anchor?.simplePos) return false;
+  const { relativeFrom: frame, align } = vertical;
+  if (frame !== 'paragraph' && frame !== 'line' && frame !== 'margin') return false;
+  return align === 'top' || alignsToCellFrameTop(frame, align);
+}
+
+/** Whether the paragraph holds nothing but its `anchorCount` anchored objects. */
+export function holdsOnlyAnchors(paragraph: OoxmlNode, anchorCount: number): boolean {
+  return (
+    anchorCount > 0 &&
+    paragraph.kind === 'paragraph' &&
+    paragraphOffsetIndex(paragraph).length === anchorCount
   );
 }

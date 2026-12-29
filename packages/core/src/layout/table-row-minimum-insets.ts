@@ -79,7 +79,8 @@ export function stampRowMinimumContentInsets(
     })),
     tableBorders,
     columns,
-    collapsed
+    collapsed,
+    visualRows
   );
   return contentRows.map((row, rowIndex) =>
     !takesRowMinimum(row)

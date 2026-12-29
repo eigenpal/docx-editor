@@ -2,7 +2,8 @@
 // (ECMA-376 Part 1, 17.4.57) together with its space after (17.3.1.33): a line that clears the
 // band while its space after reaches into it moves below the band, as the line itself would.
 // This holds for the band of the table the paragraph anchors and for a raised table that reaches
-// back over earlier lines. Mode 15 tests the line alone.
+// back over earlier lines. Mode 15 tests the line alone. `drawing-band-space-after.ts` holds the
+// same rule for the drawings of earlier paragraphs.
 //
 // Limit: only a band that leaves no passage moves the line. A narrower table that the space after
 // alone reaches would wrap the line beside it; the line keeps its full width.
@@ -15,9 +16,12 @@ import {
   topAndBottomSkipBeforeLine,
 } from './top-and-bottom-clearance.ts';
 
-/** The space after a line adds to its extent against floating table bands. */
-export function tableBandSpaceAfter(compatibilityMode: number | undefined, after: number): number {
-  return after > 0 && hasCompatibilityRule(compatibilityMode, 'floatingTableBandHoldsSpaceAfter')
+/** The space after a line adds to its extent against floating table and drawing bands. */
+export function floatingBandSpaceAfter(
+  compatibilityMode: number | undefined,
+  after: number
+): number {
+  return after > 0 && hasCompatibilityRule(compatibilityMode, 'floatingBandHoldsSpaceAfter')
     ? after
     : 0;
 }

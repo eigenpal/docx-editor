@@ -2,6 +2,7 @@
 // Keep authored borders separate: conflict resolution still needs their provenance.
 import {
   borderExtentPt,
+  reservedStrokePt,
   resolveTableCellBorderGrid,
   type CellBorderBox,
   type TableBorderBox,
@@ -78,6 +79,11 @@ function spansSeveralCells(
  * column's stroke then starts at the shared boundary and runs DOWNWARD by its own width, so
  * a wider rule in one column reaches further into the row below without moving the boundary.
  *
+ * `own` is the part of the band that always adds to the top cell margin (`w:tcMar`, CT_TcMar,
+ * ECMA-376 Part 1 §17.4.68): the row's widest top rule. A wider `w:bottom` (CT_Border, §17.4.3)
+ * of the row above can use that margin. The first row, and a row at a boundary that touches a
+ * vertical merge or a `w:tblPrEx` exception, adds its whole band when it has a top rule.
+ *
  * Resolved per authored ROW, including rows made of `w:vMerge` continuation cells, which own
  * no content and therefore appear nowhere in the span-scoped content border grid.
  */
@@ -87,8 +93,9 @@ function resolveRowTopBands(
   resolved: readonly (readonly ResolvedCellBorders[])[],
   merged: ReadonlyMap<string, number>,
   ownership: ColumnOwnershipIndexes,
-  columns: number
-): readonly { readonly band: number; readonly ownsTop: boolean }[] {
+  columns: number,
+  authoredRows: readonly SemanticTableRow[]
+): readonly { readonly band: number; readonly own: number }[] {
   // Painted band width feeding each row, per grid column: the rule published by whichever
   // cell's span ENDS on the boundary above. A suppressed vMerge seam leaves it at zero.
   const bandPt = rows.map(() => new Float64Array(columns));
@@ -110,13 +117,21 @@ function resolveRowTopBands(
   }
   // One boundary carries one content band, so the row's widest reserve sets it for every
   // cell: the captured mixed-width control charges `m3` and `m6` by their single 4pt column.
+  let specialAbove = false;
+  let plainAbove = false;
   return rows.map((row, rowIndex) => {
     let widest = 0;
-    let ownsTop = rowIndex === 0;
+    let ownWidest = 0;
+    let repeatedWidest = 0;
+    let special = false;
+    // No cell has a top margin or takes borders from a `w:tblPrEx` exception.
+    let plain = true;
     // Inside w:vMerge (CT_VMerge, ECMA-376 Part 1, 17.4.84), the border grid
     // omits the seam. For clearance, a row that inherits a visible w:top
     // (CT_Border, 17.4.74) or splits or joins cells also clears the preceding
-    // member's w:bottom (CT_Border, 17.4.3). Otherwise its own top rules suffice.
+    // member's w:bottom (CT_Border, 17.4.3). So does a row whose aligned continuation
+    // repeats that single rule, when neither row has a top margin (w:tcMar, CT_TcMar,
+    // 17.4.68) or border exceptions. Otherwise its own top rules suffice.
     const above = rows[rowIndex - 1];
     const shareMergeBand =
       above &&
@@ -125,37 +140,55 @@ function resolveRowTopBands(
       (row.cells.some((cell) => !cell.vMergeContinue && cell.borders.top.state === 'omitted') ||
         spansSeveralCells(row, rowIndex - 1, ownership) ||
         spansSeveralCells(above, rowIndex, ownership));
-    for (const cell of row.cells) {
-      if (shareMergeBand && cell.vMergeContinue) {
+    for (let cellIndex = 0; cellIndex < row.cells.length; cellIndex += 1) {
+      const cell = row.cells[cellIndex]!;
+      if (cell.rowTableBorders || authoredRows[rowIndex]!.cells[cellIndex]!.vMergeContinue)
+        special = true;
+      if (cell.rowTableBorders || cell.margins.top !== 0) plain = false;
+      const mayRepeat = plainAbove && plain && cell.borders.bottom.state === 'edge';
+      if (cell.vMergeContinue && (shareMergeBand || mayRepeat)) {
         const member = ownerAt(ownership, rowIndex - 1, cell.gridColumn)?.cell;
-        if (member?.gridColumn === cell.gridColumn && member.gridSpan === cell.gridSpan)
-          widest = Math.max(widest, borderExtentPt(member.borders.bottom));
+        if (member?.gridColumn === cell.gridColumn && member.gridSpan === cell.gridSpan) {
+          const extent = borderExtentPt(member.borders.bottom);
+          if (shareMergeBand) widest = Math.max(widest, extent);
+          else if (sameSingleRule(member.borders.bottom, cell.borders.bottom))
+            repeatedWidest = Math.max(repeatedWidest, extent);
+        }
       }
       // A row's `w:tblPrEx` (CT_TblPrEx, ECMA-376 §17.4.60) can state `w:tblBorders`
       // (CT_TblBorders, §17.4.39), which replace the table's `w:tblBorders` (§17.4.38) for
       // that row. The rule the row inherits above it is then the exception's `w:insideH`
       // (CT_Border, §17.4.22), or its `w:top` in the first row. A row whose exception clears
       // that rule states no top rule: it reserves only the band a cell or the row above still
-      // paints, and that band shares the row's top margin (`ownsTop` below).
+      // paints, and that band shares the row's top margin (`own` is zero).
       const rowTable = cell.rowTableBorders ?? table;
       const tableSide = rowIndex === 0 ? rowTable.top : rowTable.insideH;
       const own = ownTopBandWidthPt(cell.borders.top, tableSide);
-      if (own > 0) ownsTop = true;
+      ownWidest = Math.max(ownWidest, own);
       widest = Math.max(widest, own);
       const last = Math.min(cell.gridColumn + cell.gridSpan, columns);
       for (let column = cell.gridColumn; column < last; column += 1)
         widest = Math.max(widest, bandPt[rowIndex]?.[column] ?? 0);
     }
-    return { band: widest, ownsTop };
+    // A later cell can still state a margin or an exception, so decide after the whole row.
+    if (plain) widest = Math.max(widest, repeatedWidest);
+    const addsWholeBand = rowIndex === 0 || (ownWidest > 0 && (special || specialAbove));
+    specialAbove = special;
+    plainAbove = plain;
+    return { band: widest, own: addsWholeBand ? widest : ownWidest };
   });
 }
 
-/** Resolve the same winners as paint before their clearance affects wrapping and row height. */
+/**
+ * Resolve the same winners as paint before their clearance affects wrapping and row height.
+ * `authoredRows` keeps the vertical merges of a caller that resolves `rows` without them.
+ */
 export function withTableContentBorders(
   rows: readonly SemanticTableRow[],
   table: TableBorderBox,
   columns: number,
-  collapsed = true
+  collapsed = true,
+  authoredRows = rows
 ): readonly SemanticTableRow[] {
   if (!collapsed) return separatedContentBorders(rows, table, columns);
   const merged = resolveVMergeSpans(rows);
@@ -269,7 +302,7 @@ export function withTableContentBorders(
           // (w:trHeight, CT_Height, §17.4.80). A w:vMerge (CT_VMerge, §17.4.84) can
           // prevent a later row probe. Reserve the band here without changing paint.
           if (neighborRow === rows.length) {
-            if (!closingRule || segment.edge.widthPt > closingRule.widthPt)
+            if (!closingRule || reservedStrokePt(segment.edge) > reservedStrokePt(closingRule))
               closingRule = { state: 'edge', ...segment.edge };
             continue;
           }
@@ -294,7 +327,15 @@ export function withTableContentBorders(
     const side = effectiveBorderSide(cell.borders.left, (cell.rowTableBorders ?? table).insideV);
     return side.state === 'edge' ? side : { state: 'none' };
   };
-  const topBands = resolveRowTopBands(rows, table, resolved, merged, ownership, columns);
+  const topBands = resolveRowTopBands(
+    rows,
+    table,
+    resolved,
+    merged,
+    ownership,
+    columns,
+    authoredRows
+  );
   // Content borders answer for the merged head's whole SPAN; band clearance answers for the
   // authored ROW, so a continuation cell carries one and not the other.
   return rows.map((row, index) => {
@@ -306,12 +347,12 @@ export function withTableContentBorders(
     return {
       ...row,
       cells: row.cells.map((cell) => {
-        const { band, ownsTop } = topBands[index]!;
-        // A row that states no top rule of its own, directly or through `w:insideH`, lets the
-        // band of the row above share its top margin: its content starts at the wider of the
-        // two rather than below both. This holds for `w:tcBorders` (ECMA-376 §17.4.66)
-        // and `w:tcMar` (§17.4.68) in every compatibility mode, nested or not.
-        const topBandClearancePt = ownsTop ? band : Math.max(0, band - cell.margins.top);
+        const { band, own } = topBands[index]!;
+        // The row's own top rule, set directly or through `w:insideH`, adds to its top margin.
+        // A wider rule of the row above lets the rest of its band share that margin: the
+        // content starts below the wider of the two. This holds for `w:tcBorders` (ECMA-376
+        // §17.4.66) and `w:tcMar` (§17.4.68) in every compatibility mode, nested or not.
+        const topBandClearancePt = Math.max(own, band - cell.margins.top);
         if (cell.vMergeContinue) return { ...cell, topBandClearancePt };
         const contentBorders = boxes.get(cell.id)!;
         const left = cell !== first ? ownLeftRule(cell) : contentBorders.left;
@@ -390,7 +431,22 @@ function separatedContentBorders(
   }));
 }
 
+/** Both sides state the same plain `single` rule (`w:val`, ST_Border, §17.18.2). */
+function sameSingleRule(a: TableBorderSide, b: TableBorderSide): boolean {
+  return (
+    a.state === 'edge' &&
+    b.state === 'edge' &&
+    a.style === 'single' &&
+    b.style === 'single' &&
+    !a.line &&
+    !b.line &&
+    a.widthPt === b.widthPt &&
+    a.sizePt === b.sizePt &&
+    a.color === b.color
+  );
+}
+
 function sameSide(a: TableBorderSide, b: TableBorderSide): boolean {
   if (a.state !== 'edge' || b.state !== 'edge') return a.state !== 'edge' && b.state !== 'edge';
-  return a.widthPt === b.widthPt && a.style === b.style;
+  return reservedStrokePt(a) === reservedStrokePt(b) && a.style === b.style;
 }

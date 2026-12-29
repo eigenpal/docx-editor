@@ -32,6 +32,7 @@ import type {
   PageRecord,
   TableRowFragmentRecord,
 } from './semantic-records.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 /** Re-place an ordinary complete row only when its flow extent stays unchanged. */
 export function updateTableText(
@@ -149,7 +150,7 @@ export function updateTableText(
     header &&
     (structure.rows[0] !== source ||
       structure.rows[1]?.isHeader ||
-      structure.cellSpacingPt ||
+      !tableBordersCollapse(structure) ||
       continued.size ||
       heads.size ||
       occurrences.length !== fragmentCount ||

@@ -79,6 +79,7 @@ import type {
   TableFragmentRecord,
   TableRowFragmentRecord,
 } from './semantic-records.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 type TableFragment = Extract<BlockFragmentRecord, { kind: 'table' }>;
 
@@ -146,7 +147,7 @@ function eligibleStructure(structure: SemanticTableStructure, deps: TableFlowDep
     known =
       !structure.float &&
       !structure.bidiVisual &&
-      structure.cellSpacingPt === 0 &&
+      tableBordersCollapse(structure) &&
       structure.rows.every(eligibleRow);
     eligibleStructures.set(structure, known);
   }

@@ -3,6 +3,7 @@ import {
   glyphSizeFactorOf,
   type ResolvedRunStyle,
 } from '../layout/run-style.ts';
+import { paintedTrackingPt } from '../layout/layout-derived-spacing.ts';
 import { isRunKerningEnabled, kernsText } from '../layout/run-kerning.ts';
 import { automaticTextCss } from './semantic-paint-automatic-text.ts';
 import { paintedFontFamily, type PaintedFontContext } from './semantic-paint-font-family.ts';
@@ -77,7 +78,8 @@ function finishFace(element: HTMLElement, style: ResolvedRunStyle, scale: number
     css.position = 'relative';
     css.top = `${-shiftPt * scale}px`;
   }
-  if (style.characterSpacingPt !== 0) css.letterSpacing = `${style.characterSpacingPt * scale}px`;
+  const tracking = paintedTrackingPt(style);
+  if (tracking !== 0) css.letterSpacing = `${tracking * scale}px`;
   if (style.horizontalScalePercent !== 100) {
     // `w:w` stretches glyphs horizontally, and a transform does not change the space the
     // element occupies — so the stretched glyphs, and the selection band drawn over them,

@@ -36,9 +36,14 @@ const picture =
   '</w:drawing></w:r>';
 const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 
-function firstLine(runs: string, width: number, compatibilityMode = 15): LineRecord {
+function firstLine(
+  runs: string,
+  width: number,
+  compatibilityMode = 15,
+  align = 'both'
+): LineRecord {
   const part = load(
-    `<w:document ${NS}><w:body><w:p><w:pPr><w:jc w:val="both"/></w:pPr>${runs}</w:p>` +
+    `<w:document ${NS}><w:body><w:p><w:pPr><w:jc w:val="${align}"/></w:pPr>${runs}</w:p>` +
       `<w:sectPr><w:pgSz w:w="${(width + 50) * 20}" w:h="6000"/>` +
       '<w:pgMar w:left="500" w:right="500" w:top="500" w:bottom="500"/></w:sectPr></w:body></w:document>'
   );
@@ -110,6 +115,70 @@ test('a form field placeholder that overflows inside its spaces borrows space wi
   expect(text(firstLine(runs, 217)).replace(/ /g, '_')).toBe('a b c d e f g h i j k l _____.');
   // At 214pt the word needs 14pt, so the placeholder and the period move to the next line.
   expect(text(firstLine(runs, 214)).trimEnd()).toBe('a b c d e f g h i j k l');
+});
+
+const WORDS = 'a b c d e f g h i j k l ';
+const EN_SPACES = '\u2002'.repeat(5);
+/** The same field with its five spaces in one run. */
+const singleRunField = formField(5).replace(run('\u2002').repeat(5), run(EN_SPACES));
+const textField = { split: formField(5), single: singleRunField };
+
+for (const [name, field] of Object.entries(textField)) {
+  test(`a ${name} form field placeholder that ends the paragraph borrows space as digits do`, () => {
+    // The label is 168pt with twelve lending spaces, and the placeholder is 50pt: 218pt.
+    for (const [width, fits] of [
+      [218, true],
+      [217, true],
+      [212, true],
+      [206.5, true],
+      [205.5, false],
+      [204, false],
+    ] as const) {
+      const line = firstLine(run(WORDS) + field, width);
+      const digits = firstLine(run(WORDS) + run('00000'), width);
+      expect(text(line)).toBe(fits ? WORDS + EN_SPACES : WORDS);
+      expect(text(digits)).toBe(fits ? WORDS + '00000' : WORDS);
+      if (!fits) continue;
+      // The U+0020 spaces give up the shortfall. Each placeholder space keeps its 10pt.
+      const spans = line.spans.filter((span) => span.text.startsWith('\u2002'));
+      const last = spans.at(-1)!;
+      expect(spans.reduce((sum, span) => sum + span.box.width, 0)).toBeCloseTo(50, 6);
+      expect(last.box.x + last.box.width - line.spans[0]!.box.x).toBeCloseTo(width, 6);
+      expect(startOf(line, '\u2002')).toBeCloseTo(startOf(digits, '0'), 6);
+      // The field text keeps its model offsets.
+      expect(spans[0]!.range.start).toBe(WORDS.length);
+      expect(last.range.end).toBe(WORDS.length + 5);
+    }
+  });
+
+  test(`a ${name} placeholder before the paragraph's closing spaces borrows space too`, () => {
+    const line = firstLine(run(WORDS) + field + run('  '), 212);
+    expect(text(line)).toBe(WORDS + EN_SPACES + '  ');
+    const last = line.spans.filter((span) => span.text.startsWith('\u2002')).at(-1)!;
+    expect(last.box.x + last.box.width - line.spans[0]!.box.x).toBeCloseTo(212, 6);
+  });
+
+  test(`a ${name} placeholder keeps the wrap without a space-shrink rule`, () => {
+    for (const mode of [14, 12]) {
+      expect(text(firstLine(run(WORDS) + field, 217, mode))).toBe(WORDS);
+    }
+    for (const align of ['left', 'center', 'right']) {
+      expect(text(firstLine(run(WORDS) + field, 217, 15, align))).toBe(WORDS);
+    }
+    // No U+0020 stands before the field, so nothing can lend: the placeholder lends no space.
+    expect(text(firstLine(run('aa') + field, 69))).not.toBe('aa' + EN_SPACES);
+  });
+}
+
+test('other U+2002 text and other fields keep their line-end behavior', () => {
+  // Ordinary U+2002 hangs at the line end, and the U+0020 spaces keep their width.
+  const plain = firstLine(run(WORDS) + run(EN_SPACES), 212);
+  expect(text(plain)).toBe(WORDS + EN_SPACES);
+  expect(startOf(plain, '\u2002') - plain.spans[0]!.box.x).toBeCloseTo(168, 6);
+  // A FORMTEXT field without w:ffData (CT_FFData, §17.16.17) is no text form field.
+  const withoutData = singleRunField.replace(/<w:ffData>.*<\/w:ffData>/, '');
+  expect(withoutData).not.toBe(singleRunField);
+  expect(text(firstLine(run(WORDS) + withoutData, 212))).toBe(WORDS);
 });
 
 test('punctuation in its own run borrows from the same spaces as the last word', () => {

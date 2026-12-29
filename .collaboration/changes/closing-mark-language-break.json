@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "In compatibility mode 14 and later, a space before a closing mark in Latin text never ended a line.",
+  "after": "The space can end a line when w:kinsoku is off, or when the run's effective w:eastAsia language is not Chinese, Japanese, or Korean. Table AutoFit minimums use the same break.",
+  "reason": "Only derived line layout changes. Shared nodes, canonical UTF-16 offsets, operations, and package serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/closing-mark-language.test.ts",
+    "packages/pro/src/collaboration/__tests__/closing-mark-language-editors.test.ts"
+  ],
+  "changeset": "closing-mark-language-break",
+  "migration": null
+}

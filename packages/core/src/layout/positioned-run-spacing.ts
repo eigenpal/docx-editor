@@ -1,5 +1,6 @@
 // Automatic spacing for mixed fonts, raised or lowered runs, and list markers.
 
+import { spacedAdvanceLine } from './advance-line-box.ts';
 import { applyLineSpacing, type ParagraphLineSpacing } from './paragraph-style.ts';
 import { isHeightlessSpan, lineBandText } from './pending-line.ts';
 import { lineBoxMetrics } from './run-text-effect-extent.ts';
@@ -111,7 +112,8 @@ function withUnscaledRise(
 /**
  * {@link applyLineSpacing} for a laid-out line, with {@link withTextRunSpacing} applied,
  * or else the list marker's `unscaledRise`. A caller passes no rise for a line without text:
- * the marker is then the line's only band, and the multiple scales all of it.
+ * the marker is then the line's only band, and the multiple scales all of it. A line that ADVANCE
+ * fields open states its band in `advanceBandPt`, which replaces both adjustments.
  */
 export function spacedLine(
   spacing: ParagraphLineSpacing,
@@ -119,8 +121,15 @@ export function spacedLine(
   naturalBaseline: number,
   spans: readonly StyleSpanRecord[],
   measurer: Pick<TextMeasurer, 'lineMetrics'>,
-  options: { readonly unscaledRise?: number } = {}
+  options: { readonly unscaledRise?: number; readonly advanceBandPt?: number | undefined } = {}
 ): ReturnType<typeof applyLineSpacing> {
+  if (options.advanceBandPt !== undefined && spacing.rule === 'auto')
+    return spacedAdvanceLine(
+      spacing.value / 240,
+      naturalHeight,
+      naturalBaseline,
+      options.advanceBandPt
+    );
   const spaced = applyLineSpacing(spacing, naturalHeight, naturalBaseline);
   const adjusted = withTextRunSpacing(spaced, spacing, naturalHeight, spans, measurer);
   // A positioned line's band already leaves the marker out of the multiple.

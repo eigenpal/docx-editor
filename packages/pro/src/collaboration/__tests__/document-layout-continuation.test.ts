@@ -51,8 +51,40 @@ function cachedPictureDocument() {
     ),
   });
 }
+/**
+ * One square-wrapped picture (CT_WrapSquare, ECMA-376 Part 1 §20.4.2.17) and then a page break
+ * (CT_Br, §17.3.3.1), with 80pt left on the page. The 20pt line and the 40pt picture fit there,
+ * but not with the 50pt space after (CT_Spacing, §17.3.1.33).
+ */
+function pictureBreakDocument() {
+  const picture =
+    '<w:r><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>1016000</wp:posOffset></wp:positionV><wp:extent cx="508000" cy="508000"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="1" name="Picture"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name=""/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="image"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="508000" cy="508000"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
+  const bytes = zipDocument(
+    p('LEAD', 100) +
+      p('', 20)
+        .replace('w:after="0"', 'w:after="1000"')
+        .replace('</w:p>', picture + '<w:r><w:br w:type="page"/></w:r></w:p>') +
+      p('TARGET') +
+      sect(),
+    {
+      overrides:
+        '<Default Extension="png" ContentType="image/png"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
+      documentRels:
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="image" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image.png"/><Relationship Id="settings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>',
+      extraXml: {
+        'word/settings.xml':
+          '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>',
+      },
+    }
+  );
+  return zipSync({
+    ...unzipSync(bytes),
+    'word/media/image.png': unzipSync(cachedPictureDocument())['word/media/image.png']!,
+  });
+}
 const fixtures = [
   { name: 'cached field picture', bytes: cachedPictureDocument() },
+  { name: 'floating picture and then a page break', bytes: pictureBreakDocument() },
   {
     name: 'footer frame',
     bytes: zipDocument(
@@ -80,6 +112,20 @@ const fixtures = [
     ),
   },
   {
+    // Lines of 195, 195, 184, and 195 twips in balanced columns (w:cols, CT_Columns, ECMA-376
+    // Part 1 §17.6.4) before a continuous section (w:type, CT_SectType, §17.6.22).
+    name: 'column balance in line steps',
+    bytes: zipDocument(
+      p('S0', 9.75) +
+        p('S1', 9.75) +
+        p('S2', 9.2) +
+        p('S3', 9.75) +
+        p('', 1, sect(2)) +
+        p('TARGET') +
+        sect()
+    ),
+  },
+  {
     name: 'unbalanced column continuation',
     bytes: zipDocument(
       Array.from({ length: 18 }, (_, i) => p('B' + i, 30)).join('') +
@@ -96,6 +142,76 @@ const fixtures = [
             '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:compat><w:noColumnBalance/></w:compat></w:settings>',
         },
       }
+    ),
+  },
+  {
+    name: 'lines without font leading',
+    bytes: zipDocument(
+      p('LEAD') +
+        p('TARGET').replace(/<w:spacing[^>]*>/, '<w:spacing w:before="0" w:after="0"/>') +
+        sect(),
+      {
+        overrides:
+          '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
+        documentRels:
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="settings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>',
+        extraXml: {
+          'word/settings.xml':
+            '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:compat><w:noLeading/></w:compat></w:settings>',
+        },
+      }
+    ),
+  },
+  {
+    name: 'page top without its minimum line height',
+    bytes: zipDocument(
+      p('TARGET', 40)
+        .replace('"exact"', '"atLeast"')
+        .replace('</w:t>', '</w:t><w:br/><w:t>SECOND</w:t>') + sect(),
+      {
+        overrides:
+          '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
+        documentRels:
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="settings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>',
+        extraXml: {
+          'word/settings.xml':
+            '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:compat><w:suppressSpacingAtTopOfPage/></w:compat></w:settings>',
+        },
+      }
+    ),
+  },
+  {
+    // `w:line="0"` with `atLeast` (CT_Spacing, ECMA-376 Part 1 §17.3.1.33) stays off the grid
+    // (CT_DocGrid, §17.6.5) in body text and, with adjustLineHeightInTable, in cells.
+    name: 'zero minimum line height on a line grid',
+    bytes: zipDocument(
+      '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>' +
+        p('CELL', 0).replace('"exact"', '"atLeast"') +
+        '</w:tc></w:tr></w:tbl>' +
+        p('GRID', 12).replace('"exact"', '"auto"') +
+        p('TARGET', 0).replace('"exact"', '"atLeast"') +
+        sect().replace('</w:sectPr>', '<w:docGrid w:type="lines" w:linePitch="800"/></w:sectPr>'),
+      {
+        overrides:
+          '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
+        documentRels:
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="settings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>',
+        extraXml: {
+          'word/settings.xml':
+            '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:compat><w:adjustLineHeightInTable/></w:compat></w:settings>',
+        },
+      }
+    ),
+  },
+  {
+    // The paragraph mark (CT_ParaRPr, ECMA-376 Part 1 §17.3.1.29) sizes the line of a lone page
+    // break (CT_Br, §17.3.3.1), so the line needs more than the 20pt left on the page.
+    name: 'page break with a larger paragraph mark',
+    bytes: zipDocument(
+      p('LEAD', 160) +
+        '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:rPr><w:sz w:val="56"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:br w:type="page"/></w:r></w:p>' +
+        p('TARGET') +
+        sect()
     ),
   },
   {
@@ -187,6 +303,32 @@ test.each(fixtures)(
         packageFingerprint(b.surface!.session.currentPackage())
       );
       expect(geometry(a)).toEqual(geometry(b));
+      if (name === 'lines without font leading')
+        for (const e of [a, b])
+          for (const block of e.surface!.layout().pages[0]!.fragments)
+            if (block.kind === 'paragraph')
+              for (const line of block.lines)
+                for (const span of line.spans) expect(span.style.noLeading).toBe(true);
+      if (name === 'zero minimum line height on a line grid')
+        for (const e of [a, b]) {
+          const [table, grid, target] = e.surface!.layout().pages[0]!.fragments;
+          const cell = table?.kind === 'table' ? table.rows[0]!.cells[0]!.blocks[0] : undefined;
+          if (cell?.kind !== 'paragraph' || grid?.kind !== 'paragraph')
+            throw new Error('Missing cell or grid paragraph');
+          if (target?.kind !== 'paragraph') throw new Error('Missing target paragraph');
+          expect(cell.lines[0]!.box.height).toBeLessThan(40);
+          expect(grid.lines[0]!.box.height).toBe(40);
+          expect(target.lines[0]!.box.height).toBeLessThan(40);
+        }
+      if (name === 'page top without its minimum line height')
+        for (const e of [a, b]) {
+          const [block] = e.surface!.layout().pages[0]!.fragments;
+          if (block?.kind !== 'paragraph') throw new Error('Missing first paragraph');
+          const [first, second] = block.lines;
+          expect(first!.box.height).toBeLessThan(20);
+          expect(second!.box.y - first!.box.y).toBeCloseTo(first!.box.height, 6);
+          expect(second!.box.height).toBe(40);
+        }
     };
     const select = (e: MountedEditor, offset = 0) => {
       const ids = e.surface!.session.paragraphIds();
@@ -273,6 +415,25 @@ test.each(fixtures)(
       );
       expect(target?.box.y).toBe(0);
     }
+    /** Every editor puts `left` and `right` in the two columns, and the last section at `top`. */
+    const expectColumns = (left: string[], right: string[], top: number) => {
+      for (const e of [a, b]) {
+        const blocks = e
+          .surface!.layout()
+          .pages[0]!.fragments.filter((block) => block.kind === 'paragraph' && !block.outOfFlow);
+        const target = blocks.pop()!;
+        const texts = (second: boolean) =>
+          blocks.flatMap((block) =>
+            block.kind === 'paragraph' && block.box.x > 0 === second
+              ? [block.lines.flatMap((line) => line.spans.map((span) => span.text)).join('')]
+              : []
+          );
+        expect([texts(false), texts(true)]).toEqual([left, right]);
+        expect(target.box.y).toBeCloseTo(top, 6);
+      }
+    };
+    const steps = name === 'column balance in line steps';
+    if (steps) expectColumns(['S0', 'S1', 'S2'], ['S3'], 28.7);
     const aid = select(a),
       bid = select(b);
     peers.pause();
@@ -310,6 +471,69 @@ test.each(fixtures)(
     expect(saveReopenDigest(late.store.currentPackage())).toEqual(
       saveReopenDigest(a.surface!.session.currentPackage())
     );
+    const pictureBreak = name === 'floating picture and then a page break';
+    if (pictureBreak)
+      for (const e of [a, b])
+        expect(e.surface!.layout().pages.map((page) => page.anchoredDrawings?.length ?? 0)).toEqual(
+          [0, 1, 0]
+        );
+    if (pictureBreak || name === 'page break with a larger paragraph mark') {
+      // The break follows the picture, which takes one position.
+      const at = pictureBreak ? 1 : 0;
+      const pages = () => [a, b].map((e) => e.surface!.layout().pages.length);
+      expect(pages()).toEqual([3, 3]);
+      const selectBreak = (e: MountedEditor, from: number, to: number) => {
+        const paragraphId = e.surface!.session.paragraphIds()[1]!;
+        e.surface!.setSelection({
+          anchor: { paragraphId, offset: from },
+          head: { paragraphId, offset: to },
+        });
+      };
+      // One participant deletes the break while the other types beside it.
+      peers.pause();
+      selectBreak(a, at, at + 1);
+      expect(a.exec({ type: 'deleteText' }).ok).toBe(true);
+      selectBreak(b, at + 1, at + 1);
+      b.surface!.type('Beside');
+      sync();
+      peers.resume();
+      check();
+      expect(a.findMatches('Beside')).toHaveLength(1);
+      // The typed line fits below LEAD, and TARGET follows it on the second page.
+      expect(pages()).toEqual([2, 2]);
+      expect(b.exec({ type: 'undo' }).ok).toBe(true);
+      check();
+      expect(a.exec({ type: 'undo' }).ok).toBe(true);
+      check();
+      expect(pages()).toEqual([3, 3]);
+    }
+    if (steps) {
+      const selectText = (e: MountedEditor, at: number, from: number, to: number) => {
+        const paragraphId = e.surface!.session.paragraphIds()[at]!;
+        e.surface!.setSelection({
+          anchor: { paragraphId, offset: from },
+          head: { paragraphId, offset: to },
+        });
+      };
+      // One participant adds a line to the first column while the other deletes in the second.
+      peers.pause();
+      selectText(a, 0, 2, 2);
+      a.surface!.splitParagraph();
+      selectText(b, 3, 1, 2);
+      expect(b.exec({ type: 'deleteText' }).ok).toBe(true);
+      sync();
+      peers.resume();
+      check();
+      expectColumns(['S0', '', 'S1'], ['S2', 'S'], 29.25);
+      expect(b.exec({ type: 'undo' }).ok).toBe(true);
+      check();
+      expect(a.exec({ type: 'undo' }).ok).toBe(true);
+      check();
+      expectColumns(['S0', 'S1', 'S2'], ['S3'], 28.7);
+      expect(a.exec({ type: 'redo' }).ok).toBe(true);
+      check();
+      expectColumns(['S0', '', 'S1'], ['S2', 'S3'], 29.25);
+    }
     if (name === 'cached field picture') {
       const part = a.surface!.session.currentPackage().parts.get('/word/document.xml')!;
       const text = paragraphTextOf(part, aid);

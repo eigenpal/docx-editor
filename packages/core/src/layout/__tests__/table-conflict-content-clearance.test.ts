@@ -15,7 +15,7 @@ const cell = (properties: string, text = 'A') =>
 function layout(rows: string, rtl = false, spacing = 0, tableBorders = '') {
   const read = readOoxmlPart(
     `<w:document xmlns:w="${W}"><w:body><w:tbl><w:tblPr>
-    ${rtl ? '<w:bidiVisual/>' : ''}<w:tblCellSpacing w:w="${spacing}" w:type="dxa"/>
+    ${rtl ? '<w:bidiVisual/>' : ''}${spacing ? `<w:tblCellSpacing w:w="${spacing}" w:type="dxa"/>` : ''}
     <w:tblBorders>${tableBorders}</w:tblBorders><w:tblCellMar>
     ${['top', 'left', 'bottom', 'right'].map((side) => `<w:${side} w:w="0" w:type="dxa"/>`).join('')}
     </w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>

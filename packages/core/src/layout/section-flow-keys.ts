@@ -4,14 +4,13 @@
 // markers, and keep chains. A block whose flow key is unchanged lays out the same at the
 // same flow position.
 
-import { contextualFlowInputs } from './contextual-paragraph-spacing.ts';
+import { contextualFlowInputs, type SectionEdges } from './contextual-paragraph-spacing.ts';
 import { withFlowKeyIntern, type FlowKeyIntern } from './flow-key-intern.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
 import { listAutoSpacingFlowKeys } from './list-auto-spacing.ts';
 import { markerFlowToken } from './list-marker-reuse.ts';
 import { composeFlowKeyFolds } from './pagination-keeps.ts';
 import { paragraphFrameFlowKeys } from './paragraph-frame-flow.ts';
-import { savedBreakFlowKeys } from './saved-page-boundary.ts';
 import { paragraphSectionNode } from './section-properties.ts';
 import type { PreparedBlock } from './section-prepass-types.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
@@ -27,6 +26,8 @@ export interface SectionFlowKeyInputs {
   readonly positioned: PositionedTableFlowPolicy;
   readonly terminalTextTables: TerminalTextTableGroup | undefined;
   readonly styleCascade: StyleCascadeTable | undefined;
+  /** What stands before and after the section's blocks in the story. */
+  readonly edges: SectionEdges | undefined;
   readonly listItems: ReadonlyMap<string, ResolvedListItem> | undefined;
   /** Empty when the part has no TOC field, which skips the TOC scan. */
   readonly tocToken: string;
@@ -42,13 +43,11 @@ export function sectionFlowKeys(input: SectionFlowKeyInputs): {
   readonly flowKeys: string[];
   /** The flow keys before the keep-chain fold (`composeFlowKeyFolds`). */
   readonly keepBaseKeys: string[];
-  /** Bare marks immediately before a recorded text boundary. */
-  readonly savedMarks: ReadonlySet<number>;
   readonly keepsNext: boolean[];
   readonly markerTexts: (string | undefined)[];
   readonly flowKeyIntern: FlowKeyIntern;
 } {
-  const { prepared, styleCascade, listItems, tocIds } = input;
+  const { prepared, styleCascade, edges, listItems, tocIds } = input;
   const keepsNext = prepared.map((entry) => entry.kind === 'paragraph' && entry.keeps.keepNext);
   const markerTexts = prepared.map((entry) =>
     entry.kind === 'paragraph' ? markerFlowToken(listItems?.get(entry.paragraph.id)) : undefined
@@ -74,23 +73,18 @@ export function sectionFlowKeys(input: SectionFlowKeyInputs): {
 
   const lastBlock = prepared.at(-1);
   const { result, intern } = withFlowKeyIntern(input.flowKeyIntern, () => {
-    const { keys, savedMarks } = savedBreakFlowKeys(
-      input.keys,
-      prepared,
-      input.positioned.positionedTables
-    );
     const tableKeys = anchorFlowKeys(
-      tableLeadFlowKeys(keys, prepared, styleCascade),
+      tableLeadFlowKeys(input.keys, prepared, styleCascade, edges),
       input.positioned
     );
     const frameKeys = paragraphFrameFlowKeys(tableKeys, prepared);
     const groupKeys = input.leadingBreakFlowKeys(
-      listAutoSpacingFlowKeys(frameKeys, prepared),
+      listAutoSpacingFlowKeys(frameKeys, prepared, edges),
       prepared
     );
-    const folds = composeFlowKeyFolds(groupKeys, {
+    return composeFlowKeyFolds(groupKeys, {
       terminalTableGroup: input.terminalTextTables,
-      ...contextualFlowInputs(prepared, styleCascade),
+      ...contextualFlowInputs(prepared, styleCascade, edges),
       borderGroupKeyAt: (index) => borderGroupKeys[index]!,
       fillGroupKeyAt: (index) => fillGroupKeys[index]!,
       tocVerdicts,
@@ -101,7 +95,6 @@ export function sectionFlowKeys(input: SectionFlowKeyInputs): {
         lastBlock?.kind === 'paragraph' && !!paragraphSectionNode(lastBlock.paragraph),
       skipKeepNextAt: (index) => prepared[index]?.kind === 'paragraph' && !!prepared[index].frame,
     });
-    return { ...folds, savedMarks };
   });
   return { ...result, keepsNext, markerTexts, flowKeyIntern: intern };
 }

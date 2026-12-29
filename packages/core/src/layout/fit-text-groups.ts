@@ -25,6 +25,7 @@
 import type { OoxmlProperty } from '@docx-editor.dev/core/store';
 import { lineOpenDecisionAt, type LineOpenDecision } from './cjk-line-break.ts';
 import type { CjkParagraphBreaks } from './cjk-paragraph-breaks.ts';
+import { markOpensAfterSpace } from './closing-mark-language.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
 import { isFormFieldPlaceholder, placeholderSeam } from './fixed-width-spaces.ts';
 import { isLayoutOwnedPiece } from './layout-owned-piece.ts';
@@ -365,6 +366,20 @@ export function fittedLineOpenDecision(
     seam
       ? lineOpenDecisionAt(seam.lastEmitted, seam.candidate, false)
       : (cjkBreaks?.decision(piece, consumed, lastEmitted, candidate) ??
-          lineOpenDecisionAt(lastEmitted, candidate, consumed > 0))
+          ordinaryDecision(piece, consumed, lastEmitted, candidate))
   );
+}
+
+/** The decision without paragraph analysis. `w:kinsoku` is on: off always selects analysis. */
+function ordinaryDecision(
+  piece: FieldAwarePiece,
+  consumed: number,
+  lastEmitted: string,
+  candidate: string
+): LineOpenDecision {
+  const decision = lineOpenDecisionAt(lastEmitted, candidate, consumed > 0);
+  // Inside a piece only a held mark continues, so other words never read the language.
+  return decision === 'continues' && consumed > 0 && markOpensAfterSpace(piece, consumed, true)
+    ? 'opens'
+    : decision;
 }

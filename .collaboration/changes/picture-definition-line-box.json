@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A picture bullet definition changes layout only where a list level uses it.",
+  "after": "The only inline picture bullet definition also reserves an empty box on an unnumbered first body line in mode 14 and modern modes.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/picture-definition-line-box.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-picture-definition-line-box.test.ts"
+  ],
+  "changeset": "picture-definition-line-box",
+  "migration": null
+}

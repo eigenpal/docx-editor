@@ -12,7 +12,18 @@ import { holdsOnlyPageBreak } from './pending-line.ts';
 import { drawingModelOffsetsInParagraph } from './drawing-atom-walk.ts';
 import { marginInset } from './page-body-margins.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
-import { paragraphBorderExtentPt, type ParagraphBorders } from './paragraph-style.ts';
+import {
+  contextualParagraphSpacing,
+  flowNeighbourBeside,
+  type SectionEdges,
+} from './contextual-paragraph-spacing.ts';
+import type { PreparedBlock } from './section-prepass-types.ts';
+import type { StyleCascadeTable } from './style-cascade.ts';
+import {
+  drawsParagraphBorders,
+  paragraphBorderExtentPt,
+  type ParagraphBorders,
+} from './paragraph-style.ts';
 import type { LayoutBox } from './semantic-records.ts';
 
 /** The page and column facts an anchored drawing or table resolves its frame against. */
@@ -106,8 +117,7 @@ export function paragraphHoldsNothing(
   drawingContext: InlineDrawingLayoutContext | undefined
 ): boolean {
   if (entry.listItem !== undefined) return false;
-  const { top, bottom, left, right, between, bar } = entry.borders;
-  if (top ?? bottom ?? left ?? right ?? between ?? bar) return false;
+  if (drawsParagraphBorders(entry.borders)) return false;
   if (
     drawingContext &&
     anchoredDrawingAtomsInParagraph(entry.paragraph, drawingContext).length > 0
@@ -227,6 +237,29 @@ export function holdsDrawingIn(
   for (const offset of drawingModelOffsetsInParagraph(paragraph).values())
     if (offset >= range.start && offset < range.end) return true;
   return false;
+}
+
+/**
+ * The space after that a plain paragraph applies (`w:spacing`, CT_Spacing, ECMA-376 Part 1,
+ * §17.3.1.33), without the part `w:contextualSpacing` (CT_OnOff, §17.3.1.9) drops. A list item
+ * and a bordered paragraph return 0: page fit keeps its rule of the line height for them.
+ */
+export function plainSpaceAfter(
+  prepared: readonly PreparedBlock[],
+  index: number,
+  styles: StyleCascadeTable | undefined,
+  edges: SectionEdges | undefined
+): number {
+  const entry = prepared[index];
+  if (entry?.kind !== 'paragraph' || entry.listItem) return 0;
+  if (drawsParagraphBorders(entry.borders)) return 0;
+  return contextualParagraphSpacing(
+    entry.spacing,
+    entry.contextualSpacing,
+    entry.styleId,
+    flowNeighbourBeside(prepared, index, -1, styles, edges),
+    flowNeighbourBeside(prepared, index, 1, styles, edges)
+  ).after;
 }
 
 /**

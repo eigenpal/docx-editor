@@ -283,7 +283,8 @@ function withBorder(
 /**
  * A w:top (CT_Border, §17.3.1.42) or w:between (CT_Border, §17.3.1.5)
  * opens the first line. Only count w:spacing (CT_Spacing, §17.3.1.33)
- * when the paragraph kept its space above that line.
+ * when the paragraph kept its space above that line. A `none` edge draws
+ * no rule but keeps its gap.
  */
 function spaceBeforeLine(
   line: SemanticSpanVisit['line'],
@@ -296,12 +297,14 @@ function spaceBeforeLine(
   const opening = paragraph.borders?.find(
     (stroke) => stroke.side === 'top' || stroke.side === 'between'
   );
-  return opening ? withBorder(gap, opening, available) : gap;
+  if (opening) return withBorder(gap, opening, available);
+  return gap + (paragraph.undrawnBorderSpace?.above ?? 0);
 }
 
 /**
  * Only the final line has the applied space after the paragraph and its
- * w:bottom rule (CT_Border, ECMA-376 Part 1 §17.3.1.7).
+ * w:bottom rule (CT_Border, ECMA-376 Part 1 §17.3.1.7). A `none` edge
+ * keeps its gap, also before an identical paragraph.
  */
 function spaceAfterLine(
   line: SemanticSpanVisit['line'],
@@ -309,7 +312,7 @@ function spaceAfterLine(
 ): number {
   if (!paragraph.paragraphEnd || paragraph.lines.at(-1) !== line) return 0;
   const gap = Math.max(0, paragraph.spacing.after);
-  if (!paragraph.bottomBorder) return gap;
+  if (!paragraph.bottomBorder) return gap + (paragraph.undrawnBorderSpace?.below ?? 0);
   const available = paragraph.box.y + paragraph.box.height - line.box.y - line.box.height;
   return withBorder(gap, paragraph.bottomBorder, available);
 }

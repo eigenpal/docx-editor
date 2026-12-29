@@ -112,7 +112,12 @@ test('a bordered section mark leaves the following table in place in both editor
   });
 });
 
-test('both editors keep a trailing mark before the first text on the next page', async () => {
+// `w:lastRenderedPageBreak` (CT_Empty, ECMA-376 Part 1 §17.3.3.13) records an earlier layout. The
+// 15pt line of the empty paragraph (`w:p`, CT_P, §17.3.1.22) does not fit in the last 5pt.
+test.each([
+  ['no saved position', ''],
+  ['a saved position', '<w:lastRenderedPageBreak/>'],
+])('both editors move an empty paragraph to the next page with %s', async (_, record) => {
   const spacing =
     '<w:pPr><w:spacing w:before="0" w:after="0" w:line="300" w:lineRule="exact"/></w:pPr>';
   const source =
@@ -120,14 +125,12 @@ test('both editors keep a trailing mark before the first text on the next page',
     '<w:tr><w:trPr><w:trHeight w:val="1900" w:hRule="exact"/></w:trPr>' +
     `<w:tc><w:p>${spacing}<w:r><w:t>Lead</w:t></w:r></w:p></w:tc></w:tr></w:tbl>` +
     `<w:p>${spacing}</w:p>` +
-    `<w:p>${spacing}<w:r><w:lastRenderedPageBreak/><w:t>Next</w:t></w:r></w:p>` +
+    `<w:p>${spacing}<w:r>${record}<w:t>Next</w:t></w:r></w:p>` +
     '<w:sectPr><w:pgSz w:w="4800" w:h="2800"/><w:pgMar w:left="400" w:right="400" w:top="400" w:bottom="400"/></w:sectPr>';
   await checkPeers(source, 15, [['Lead'], ['Next']], {
     checkTable(table, page) {
-      const mark = page.fragments.at(-1);
-      expect(mark?.kind).toBe('paragraph');
-      expect(mark?.box.y).toBeCloseTo(table.box.y + table.box.height, 5);
-      expect(mark?.kind === 'paragraph' && mark.outOfFlow).toBe(true);
+      expect(page.fragments).toEqual([table]);
+      expect(table.box.height).toBeCloseTo(95, 5);
     },
   });
 });

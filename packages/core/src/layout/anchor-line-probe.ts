@@ -33,6 +33,7 @@ import { legacyCheckboxAdvancePt } from './field-pieces.ts';
 import { isAnchorPlaceholder } from './paragraph-piece-metrics.ts';
 import { clipWordEnd, isCollapsibleLineEndWhitespace } from './line-end-whitespace.ts';
 import { fittedLineOpenDecision } from './fit-text-groups.ts';
+import { closingMarkSpaces } from './spaces-before-closing-mark.ts';
 
 /** Model offset of the first character of the line each anchor start falls on. */
 export function anchorLineStartsByModelOffset(input: {
@@ -65,6 +66,7 @@ export function anchorLineStartsByModelOffset(input: {
   let previousText: (FieldAwarePiece & { modelEnd: number }) | undefined;
   let probeWordStart = 0;
   let probeWordStartWidth = -1;
+  const markSpaces = closingMarkSpaces<number>(input.cjkBreaks);
   const probeLineOffset = (): number => (probeLineIndex === 0 ? firstLineOffset : 0);
   const probeLineAvail = (): number => Math.max(1, available - probeLineOffset());
   const closeProbeLine = (nextStart: number): void => {
@@ -153,8 +155,10 @@ export function anchorLineStartsByModelOffset(input: {
       // A space that joins a no-break space keeps its advance, as in line placement. In a
       // group that opens its line the space hangs where it does not fit. Under character
       // wrapping, spaces take room (`breaksAtCharacters`).
+      // So does a space before a full-width closing mark (`closingMarkSpaces`).
       const joinedEnd =
-        input.cjkBreaks?.joinedAt(piece, boundary) === true && probeWordStartWidth > 0;
+        (input.cjkBreaks?.joinedAt(piece, boundary) === true || markSpaces.held(piece, boundary)) &&
+        probeWordStartWidth > 0;
       const keepsEnd = joinedEnd || breaksAtCharacters(input.typography ?? DEFAULT_CJK_TYPOGRAPHY);
       if (!probePieceLayoutOwned && piece.measureText === undefined && !keepsEnd) {
         const remaining = probeLineAvail() - probeWidth - gap();
@@ -168,6 +172,7 @@ export function anchorLineStartsByModelOffset(input: {
           width = Math.min(width, Math.max(0, remaining));
       }
       const hangs =
+        !markSpaces.clippedOn(probeLineIndex) &&
         (input.typography?.hangingPunctuation ?? input.typography?.overflowPunctuation) &&
         canHangCjkPunctuation(candidate, piece, probeLineAvail() - probeWidth, width, measurer, {
           paragraphFinal: paragraphFinal(pieceIndex, boundary),
@@ -192,6 +197,7 @@ export function anchorLineStartsByModelOffset(input: {
         probeWordStartWidth = 0;
       }
       probeWidth += gap() + width;
+      markSpaces.placed(probeLineIndex, piece, boundary, candidate, width, measure);
       previousText = {
         ...piece,
         text: candidate,

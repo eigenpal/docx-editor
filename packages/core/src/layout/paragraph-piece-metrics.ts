@@ -232,6 +232,8 @@ function tabMeasureText(piece: Piece, text: string, style: ResolvedRunStyle): st
 export interface WordAfterTab {
   readonly width: number;
   readonly choppable: boolean;
+  /** The visible text of the word, piece by piece. */
+  readonly parts: readonly { readonly piece: Piece; readonly text: string }[];
 }
 
 /**
@@ -254,7 +256,8 @@ export function measureWordAfterTab(
   let width = 0;
   let word = '';
   let choppable = true;
-  const result = (): WordAfterTab => ({ width, choppable });
+  const parts: { piece: Piece; text: string }[] = [];
+  const result = (): WordAfterTab => ({ width, choppable, parts });
   for (let index = pieceIndex; index < pieces.length; index += 1) {
     const piece = pieces[index]!;
     if (piece.unsupported || piece.inlineDrawing || piece.equation) return result();
@@ -297,6 +300,7 @@ export function measureWordAfterTab(
       width +=
         piece.noteAdvancePt ?? measurer.measure(tabMeasureText(piece, visible, style), style);
       if (!canChopPiece(piece)) choppable = false;
+      parts.push({ piece, text: visible });
     }
     if (ended) return result();
     word += slice;

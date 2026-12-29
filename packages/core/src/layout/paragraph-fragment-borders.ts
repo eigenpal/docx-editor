@@ -1,24 +1,31 @@
 // The border rules one placed paragraph fragment draws, and the box they close.
 
-import { paragraphBorderExtentPt, paragraphBorderStrokeWidthPt } from './paragraph-style.ts';
+import {
+  drawsParagraphBorder,
+  paragraphBorderExtentPt,
+  paragraphBorderStrokeWidthPt,
+} from './paragraph-style.ts';
 import type { ParagraphBorderEdge, ParagraphBorders } from './paragraph-style.ts';
 import type {
   LayoutBox,
   ParagraphBorderStrokeRecord,
   ParagraphBottomBorderRecord,
+  ParagraphFragmentRecord,
 } from './semantic-records.ts';
 
 export interface ParagraphFragmentBorderInput {
   readonly borders: ParagraphBorders;
-  /** The top rule, or the `w:between` rule when the paragraph continues a group. */
+  /** The rule that opens the paragraph (`groupOpeningEdge`). */
   readonly topEdge: ParagraphBorderEdge | undefined;
   /** The bottom rule; undefined when the group continues below (`groupOpeningEdge`). */
   readonly closingEdge: ParagraphBorderEdge | undefined;
-  readonly continuesAbove: boolean;
-  readonly continuesBelow: boolean;
+  /** The boundary with the paragraph above; undefined when this paragraph opens a group. */
+  readonly boundaryAbove: GroupBoundary | undefined;
+  /** The boundary with the paragraph below; undefined when this paragraph closes a group. */
+  readonly boundaryBelow: GroupBoundary | undefined;
   /**
    * The paragraph above paints the same fill (`paragraphFillGroupKey`), so this fill runs up
-   * through the space before. Defaults to `continuesAbove`.
+   * through the space before. Defaults to whether the border group continues above.
    */
   readonly fillContinuesAbove?: boolean;
   /** As `fillContinuesAbove`, for the space after and the paragraph below. */
@@ -62,6 +69,54 @@ export interface ParagraphFragmentBorders {
   /** Where the flow continues after the fragment: below its closing rule and space after. */
   readonly bottom: number;
   readonly height: number;
+  readonly undrawn: UndrawnBorderFields;
+}
+
+type UndrawnBorderFields = Pick<ParagraphFragmentRecord, 'undrawnBorderSpace'>;
+
+/** A boundary inside a border group: two adjacent paragraphs that share one box. */
+export interface GroupBoundary {
+  /** The rule on the boundary, with the space below it. */
+  readonly rule: ParagraphBorderEdge | undefined;
+  /** The space above the rule, in points. It stays when the boundary has no rule. */
+  readonly gapAbovePt: number;
+}
+
+/**
+ * The boundary between two joined paragraphs, from the `w:between` edge (CT_Border, ECMA-376
+ * Part 1 §17.3.1.5) of each one.
+ *
+ * Observed exception: §17.3.1.5 gives the between border only to paragraphs whose borders are
+ * all identical, and says that its `w:space` is ignored. Measured output joins paragraphs whose
+ * `w:between` differs. The paragraph above supplies the rule and the space below it. The
+ * paragraph below supplies the space above the rule. An omitted edge supplies nothing.
+ */
+export function groupBoundary(
+  above: ParagraphBorderEdge | undefined,
+  below: ParagraphBorderEdge | undefined
+): GroupBoundary {
+  return { rule: above, gapAbovePt: below?.spacePt ?? 0 };
+}
+
+/**
+ * The record field for the space that opens or closes a fragment without a rule: a `none` edge
+ * (`ParagraphBorderEdge.val`), or the space above a group boundary that draws no rule.
+ * Pass the edges on a side only when the fragment ends its paragraph there.
+ */
+export function undrawnBorderFields(
+  above: ParagraphBorderEdge | undefined,
+  closing: ParagraphBorderEdge | undefined,
+  boundaryBelow: GroupBoundary | undefined
+): UndrawnBorderFields {
+  const space = (edge: ParagraphBorderEdge | undefined): number =>
+    edge && !drawsParagraphBorder(edge) ? edge.spacePt : 0;
+  const boundaryGap =
+    boundaryBelow && !drawsParagraphBorder(boundaryBelow.rule) ? boundaryBelow.gapAbovePt : 0;
+  const undrawnBorderSpace = {
+    above: space(above),
+    below: closing ? space(closing) : boundaryGap,
+  };
+  return undrawnBorderSpace.above || undrawnBorderSpace.below ? { undrawnBorderSpace } : {};
 }
 
 /**
@@ -112,29 +167,29 @@ export function paragraphFillBox(input: {
  *
  * The between rule is "located at the bottom of each paragraph with an identical following
  * paragraph, taking into account any space after": below the space after of the paragraph
- * above, with its `w:space` above it (`groupOpeningGapPt`) and the same space again below
- * it. The paragraph below owns the rule and both spaces, so when the group breaks across
- * pages the rule opens the next page with that paragraph, and the space above it drops there
- * as a space before does.
+ * above, with a space above it (`groupOpeningGapPt`) and a space below it (`groupBoundary`).
+ * The fragment of the paragraph below holds the rule and both spaces, so when the group breaks
+ * across pages the rule opens the next page with that paragraph, and the space above it drops
+ * there as a space before does.
  */
 export function groupOpeningEdge(
-  continuesAbove: boolean,
+  boundary: GroupBoundary | undefined,
   borders: ParagraphBorders
 ): ParagraphBorderEdge | undefined {
-  return continuesAbove ? borders.between : borders.top;
+  return boundary ? boundary.rule : borders.top;
 }
 
-/** The `w:space` above a `w:between` opening rule; 0 for a top rule or no rule. */
-export function groupOpeningGapPt(continuesAbove: boolean, borders: ParagraphBorders): number {
-  return continuesAbove && borders.between ? borders.between.spacePt : 0;
+/** The space above the rule on a group boundary; 0 for a paragraph that opens its group. */
+export function groupOpeningGapPt(boundary: GroupBoundary | undefined): number {
+  return boundary?.gapAbovePt ?? 0;
 }
 
 /** The flow height above the first line for the opening rule, its spaces included. */
-export function groupOpeningExtentPt(continuesAbove: boolean, borders: ParagraphBorders): number {
-  return (
-    paragraphBorderExtentPt(groupOpeningEdge(continuesAbove, borders)) +
-    groupOpeningGapPt(continuesAbove, borders)
-  );
+export function groupOpeningExtentPt(
+  boundary: GroupBoundary | undefined,
+  borders: ParagraphBorders
+): number {
+  return paragraphBorderExtentPt(groupOpeningEdge(boundary, borders)) + groupOpeningGapPt(boundary);
 }
 
 /**
@@ -169,7 +224,9 @@ function shadowBand(edge: ParagraphBorderEdge): ParagraphBorderEdge {
 export function paragraphFragmentBorders(
   input: ParagraphFragmentBorderInput
 ): ParagraphFragmentBorders {
-  const { topEdge, closingEdge, continuesAbove, continuesBelow, isLast, top } = input;
+  const { topEdge, closingEdge, boundaryBelow, isLast, top } = input;
+  const continuesAbove = input.boundaryAbove !== undefined;
+  const continuesBelow = boundaryBelow !== undefined;
   const { linesTop, linesBottom, regionX, indentLeft, available, appliedAfter } = input;
   const borders: ParagraphBorders = input.drawn ? input.borders : {};
   const strokes: ParagraphBorderStrokeRecord[] = [];
@@ -210,11 +267,13 @@ export function paragraphFragmentBorders(
     topDrawn = true;
     contentTopRule = ruleY;
     topStrokeWidth = topStroke;
-    strokes.push({
-      side: continuesAbove ? 'between' : 'top',
-      edge: topEdge,
-      box: { x: boxLeft, y: ruleY, width: boxWidth, height: topStroke },
-    });
+    if (drawsParagraphBorder(topEdge)) {
+      strokes.push({
+        side: continuesAbove ? 'between' : 'top',
+        edge: topEdge,
+        box: { x: boxLeft, y: ruleY, width: boxWidth, height: topStroke },
+      });
+    }
     contentTop = ruleY;
   }
   // Inside a text frame the paragraph's space after lies INSIDE the frame, above its
@@ -223,15 +282,18 @@ export function paragraphFragmentBorders(
   // shows its rule 110pt under the heading, just above the entries. A free paragraph
   // keeps the rule under its text and its space after below the rule.
   const drawnClosing = input.drawn ? closingEdge : undefined;
-  const afterInsideBorder = input.inFrame && drawnClosing && !continuesBelow ? appliedAfter : 0;
+  const afterInsideBorder =
+    input.inFrame && drawsParagraphBorder(drawnClosing) && !continuesBelow ? appliedAfter : 0;
   if (isLast && drawnClosing) {
     const closeStroke = paragraphBorderStrokeWidthPt(drawnClosing);
     const ruleY = linesBottom + afterInsideBorder + drawnClosing.spacePt;
     const box = { x: boxLeft, y: ruleY, width: boxWidth, height: closeStroke };
     // A paragraph that continues a group below closes with no rule: the `w:between` rule
     // opens the paragraph after it (`groupOpeningEdge`).
-    strokes.push({ side: 'bottom', edge: drawnClosing, box });
-    bottomBorder = { edge: drawnClosing, box };
+    if (drawsParagraphBorder(drawnClosing)) {
+      strokes.push({ side: 'bottom', edge: drawnClosing, box });
+      bottomBorder = { edge: drawnClosing, box };
+    }
     contentBottom = ruleY + closeStroke;
     // The shadow is a band of the rule's width below it, from inside the left rule to the end
     // of the right shadow band.
@@ -317,5 +379,10 @@ export function paragraphFragmentBorders(
     fillBox,
     bottom: contentBottom + afterBelowBorder,
     height,
+    undrawn: undrawnBorderFields(
+      topDrawn ? topEdge : undefined,
+      isLast ? drawnClosing : undefined,
+      isLast ? boundaryBelow : undefined
+    ),
   };
 }

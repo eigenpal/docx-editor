@@ -45,3 +45,22 @@ test('unsupported border variants remain explicit strict-export failures', async
     diagnostics: expect.arrayContaining([expect.objectContaining({ code: 'run-border-style' })]),
   });
 });
+
+// `w:bdr` (CT_Border, ECMA-376 Part 1, 17.3.2.4) around only spaces that end the paragraph.
+test('PDF draws no border around only spaces that end a paragraph', async () => {
+  const border = '<w:bdr w:val="single" w:sz="4" w:space="0" w:color="FF0000"/>';
+  const spaces = `<w:r><w:rPr>${border}</w:rPr><w:t xml:space="preserve">     </w:t></w:r>`;
+  const strokes = async (tail: string) => {
+    const result = await exportPdf(docx(`<w:p><w:r><w:t>Label</w:t></w:r>${spaces}${tail}</w:p>`));
+    const parsed = await PDFDocument.load(result.bytes);
+    return parsed.context
+      .enumerateIndirectObjects()
+      .flatMap(([, object]) =>
+        object instanceof PDFRawStream
+          ? [...new TextDecoder().decode(decodePDFRawStream(object).decode()).matchAll(/1 0 0 rg/g)]
+          : []
+      ).length;
+  };
+  expect(await strokes('')).toBe(0);
+  expect(await strokes('<w:r><w:t>or</w:t></w:r>')).toBeGreaterThan(0);
+});

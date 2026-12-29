@@ -8,15 +8,30 @@
 // 350pt one goes (the story would reach 420.8pt and 425.8pt); 420pt stays and 430pt goes on the
 // taller sheet. Margins and the header distance do not move the limit. Text after a cut line is
 // cut too. Limit: a table that crosses the limit is cut whole, not row by row.
+//
+// The room above a header's first line does not count when the line starts below a square object
+// of its own paragraph (`header-object-clearance.ts`). Measured on a sheet 792pt tall: the line
+// stays below objects from 372pt to 406pt tall, and so does a paragraph after it. On a sheet
+// 841.9pt tall, the line stays below an object that ends at 417pt. Limit: objects that end more
+// than 10pt past half the sheet are not measured, and one that fills the sheet would leave the
+// body no room. The room above such a line counts, so the line is cut.
 
 import type { HeaderFooterStoryLayout } from './hf-layout.ts';
 import type { BlockFragmentRecord } from './semantic-records.ts';
 
 const TOLERANCE_PT = 0.01;
+/** How far past half the sheet a measured object ends with the first line kept below it. */
+const MEASURED_OVERRUN_PT = 10;
 
 /** The story height limit on a sheet `pageHeight` tall. */
 export function furnitureStoryLimit(pageHeight: number): number {
   return pageHeight / 2;
+}
+
+/** The room above the first line of `story` that does not count against the limit `half`. */
+function uncountedClearance(story: HeaderFooterStoryLayout, half: number): number {
+  const clearance = story.objectClearance ?? 0;
+  return clearance <= half + MEASURED_OVERRUN_PT + TOLERANCE_PT ? clearance : 0;
 }
 
 /** The fragments that fit in `limit`, and whether anything was cut. */
@@ -69,12 +84,13 @@ export function limitFurnitureStory(
   story: HeaderFooterStoryLayout,
   pageHeight: number
 ): HeaderFooterStoryLayout {
-  const limit = furnitureStoryLimit(pageHeight);
+  const half = furnitureStoryLimit(pageHeight);
   const withPageContext: HeaderFooterStoryLayout['withPageContext'] = (context) => {
     const next = story.withPageContext(context);
     return next === story ? limited : limitFurnitureStory(next, pageHeight);
   };
-  if (story.flowHeight <= limit + TOLERANCE_PT) return story;
+  if (story.flowHeight <= half + TOLERANCE_PT) return story;
+  const limit = half + uncountedClearance(story, half);
   const { kept, cut } = cutFragments(story.fragments, limit);
   let flowHeight = 0;
   for (const fragment of kept) {

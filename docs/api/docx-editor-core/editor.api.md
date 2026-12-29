@@ -5678,6 +5678,8 @@ export interface SectionProperties {
     readonly breakType: SectionBreakType;
     // (undocumented)
     readonly columns: SectionColumns;
+    // @internal
+    readonly gridCharacterSpace?: number;
     readonly gridLinePitchTwips?: number;
     // (undocumented)
     readonly landscape: boolean;

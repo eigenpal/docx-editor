@@ -66,6 +66,7 @@ import {
   type HeadRowEdits,
   type HeadRowKind,
 } from './table-vmerge-head-rows.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 const blockBottom = (block: BlockFragmentRecord): number => block.box.y + block.box.height;
 
@@ -282,7 +283,8 @@ export function createVMergeFragmentCarry(
     // Predict a later merge start from the heights of the rows above it. Cell
     // spacing adds gaps between rows that the prediction does not hold, so such a table keeps
     // families to one head row.
-    if (structure.cellSpacingPt > 0 && cluster.some((group) => group.first !== first)) return false;
+    if (!tableBordersCollapse(structure) && cluster.some((group) => group.first !== first))
+      return false;
     for (let index = first; index <= last; index++) {
       const { height, cantSplit } = rows[index]!;
       if (height.rule === 'exact') continue;
@@ -290,7 +292,7 @@ export function createVMergeFragmentCarry(
         !cantSplit ||
         height.rule !== 'atLeast' ||
         height.valuePt <= 0 ||
-        structure.cellSpacingPt > 0
+        !tableBordersCollapse(structure)
       ) {
         return false;
       }
@@ -426,7 +428,7 @@ export function createVMergeFragmentCarry(
     group: Group,
     index: number
   ): ReadonlyMap<string, CellContentInsets> | undefined {
-    if (index <= group.first || structure.cellSpacingPt > 0 || structure.rows[0]?.isHeader)
+    if (index <= group.first || !tableBordersCollapse(structure) || structure.rows[0]?.isHeader)
       return undefined;
     let band = openingBands.get(index);
     if (band === undefined) {
@@ -714,7 +716,7 @@ export function createVMergeFragmentCarry(
     opening: ReadonlyMap<string, CellContentInsets> | undefined,
     insets: ReadonlyMap<TableRowFragmentRecord, ReadonlyMap<string, CellContentInsets>>
   ): ReadonlyMap<string, CellContentInsets> | undefined {
-    if (structure.cellSpacingPt > 0) return undefined;
+    if (!tableBordersCollapse(structure)) return undefined;
     const lastRow = rows[rowIndex.get(last.id)!]!;
     const cut = new Map(opening);
     for (const { cell } of group.heads) {

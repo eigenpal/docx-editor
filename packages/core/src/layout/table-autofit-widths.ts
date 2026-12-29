@@ -13,6 +13,7 @@ import {
   columnsAroundCells,
   spacedCellWidths,
   spacingGapsPt,
+  tableBordersCollapse,
 } from './table-cell-spacing.ts';
 import {
   MIN_COLUMN_PT,
@@ -38,7 +39,7 @@ import {
   wordBoundaries,
   ZERO_WIDTH_SPACE,
 } from './cjk-line-break.ts';
-import { opensWithBreakingSpace, holdsSpace, visibleWordCuts } from './paragraph-word-cuts.ts';
+import { opensAtRunStart, holdsSpace, visibleWordCuts } from './paragraph-word-cuts.ts';
 import {
   automaticAutofitSpacing,
   cjkAutofitBreaks,
@@ -81,10 +82,12 @@ import {
   legacyProportionalGrid,
   percentShareWidths,
   preferredSpreadWidths,
+  spannedPercentShareWidths,
 } from './table-autofit-spread.ts';
 import {
   emptyColumnContent,
   mergeMarkupNeeds,
+  noteSpareWeight,
   type AutofitColumnContent,
 } from './table-autofit-column-content.ts';
 export type { AutofitColumnContent } from './table-autofit-column-content.ts';
@@ -261,9 +264,13 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
   // Tab stops count from the leading indent, which is the right one in right-to-left text.
   // The line breaker clamps a negative leading indent at the content edge.
   const leading = Math.max(0, rtl ? right : left);
-  // A negative leading indent moves text into the cell margin and lowers the minimum; a
-  // negative trailing indent does not (the line still ends at the cell's content edge).
-  const sides = rtl ? Math.max(0, left) + right : left + Math.max(0, right);
+  // A negative leading w:ind (CT_Ind, ECMA-376 Part 1 §17.3.1.12) moves text into the cell margin
+  // and lowers the AutoFit minimum (ST_TblLayoutType, §17.18.87). Legacy modes add a negative
+  // trailing one too; in other modes the line still ends at the cell's content edge.
+  const netsTrailing =
+    (rtl ? left : right) >= 0 ||
+    hasCompatibilityRule(context.compatibilityMode, 'autofitMinimumNetsTrailingIndent');
+  const sides = netsTrailing ? left + right : rtl ? right : left;
   // Where a tab at `at` lands: the next stop the paragraph states, else the default grid.
   const nextTabStop = (at: number): number => nextAutofitTabStop(tabs, at);
   // Where each line starts: the first one shifted by its first-line indent or hanging. A list
@@ -354,9 +361,10 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
       close();
       continue;
     }
-    // A run that opens with a breaking space breaks before it, as the line breaker does,
-    // unless it continues a fitted group or is a form field placeholder: those never break.
-    if (opensWithBreakingSpace(wordCuts, piece) && !opensWithoutBreak(piece)) close();
+    // A run that opens with a breaking space, with the label of a hinted symbol in the run before
+    // it, or with a hinted symbol between two labels breaks before its text, as the line breaker
+    // does, unless it continues a fitted group or is a form field placeholder: those never break.
+    if (opensAtRunStart(wordCuts, piece) && !opensWithoutBreak(piece)) close();
     const style = styleForFontSlot(piece.style, piece.fontSlot);
     const measure = (text: string): number => measureDisplayText(text, style, measurer);
     // A legacy check box (`FORMCHECKBOX`, §17.16.5.20) takes the advance the line gives it,
@@ -460,7 +468,8 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
     min = separate
       ? Math.max(0, (rtl ? right : left) + minimumShift) + trailing
       : Math.max(0, left + right + minimumShift);
-    if (!pieces.length && !listItem) return { min: 0, minWidened: 0, max: 0, markWidth: min };
+    // A list marker (w:numPr, CT_NumPr, §17.3.1.19) is not content: it adds no minimum here.
+    if (!pieces.length) return { min: 0, minWidened: 0, max: 0, markWidth: min };
   }
   const minWidened = Math.max(min, widestWidened);
   return { min, max: Math.max(minWidened, longest), minWidened };
@@ -640,7 +649,7 @@ function* autofitColumnMinimumSteps(
   const wide = new Array<number>(columnCount).fill(-1);
   const widest = new Array<number>(columnCount).fill(-1);
   const preferred = new Array<boolean>(columnCount).fill(false);
-  const collapsed = structure.cellSpacingPt === 0;
+  const collapsed = tableBordersCollapse(structure);
   // Measured as cell widths: a spaced table's gaps sit between its cells, outside them.
   const gapPt = cellSpacingGapPt(structure.cellSpacingPt);
   const cellWidths = spacedCellWidths(structure);
@@ -665,6 +674,8 @@ function* autofitColumnMinimumSteps(
         : undefined;
     for (let cellIndex = 0; cellIndex < row.cells.length; cellIndex += 1) {
       const cell = row.cells[cellIndex]!;
+      if (content && !(cell.preferredWidth.type === 'pct' && cell.preferredWidth.value > 0))
+        content.percentOnly = false;
       if (cell.vMergeContinue) continue;
       if (cell.gridColumn < 0 || cell.gridColumn >= columnCount) continue;
       if (cell.gridSpan === 1 && cell.preferredWidth.value > 0) {
@@ -754,6 +765,7 @@ function* autofitColumnMinimumSteps(
       if (neededWide > wide[cell.gridColumn]!) wide[cell.gridColumn] = neededWide;
       const neededMost = Math.max(held, most + around);
       if (neededMost > widest[cell.gridColumn]!) widest[cell.gridColumn] = neededMost;
+      if (content) noteSpareWeight(content, cell.gridColumn, most, around, held);
       noteInsets(cell.gridColumn, measured);
     }
   }
@@ -843,7 +855,7 @@ function* fitAutofitColumns(
     mergeMarkupNeeds({ minimumsNow, ifWidened, content }, (widened, into) =>
       autofitColumnMinimumsPt(markup, context, markupView, widened, into)
     );
-  }
+  } else if (view.markupStructure) content.percentOnly = false;
   // Everything below works on cell widths; a spaced table's gaps come back at the end.
   const cellWidths = spacedCellWidths(structure);
   const frame = structure.rows[0]?.spacingFrame;
@@ -879,7 +891,7 @@ function* fitAutofitColumns(
           compatibilityMode: context.compatibilityMode,
         });
   const stretched =
-    refit || sizedByContent || gaps > 0 || content.spans.length > 0
+    refit || sizedByContent || gaps > 0 || frame || content.spans.length > 0
       ? undefined
       : columnFit.stretchAboveMinimums(structure.statedColumnWidthsPt, cellWidths, minimumsNow);
   if (stretched) return sameOrComputed(structure, stretched);
@@ -892,7 +904,8 @@ function* fitAutofitColumns(
         content,
         widens && !structure.legacyContentAlignment ? ifWidened : minimumsNow,
         roomWidthPt,
-        view.depth ?? 0
+        view.depth ?? 0,
+        { widened: widens && !structure.legacyContentAlignment, markup: view.markupStructure }
       );
   if (spread || (!widens && !sizedByContent)) {
     // A grid that fills the text column gives way by its outer rule, never further.
@@ -929,6 +942,17 @@ function* fitAutofitColumns(
   // A table wider than its text column grows to hold its minimums instead of scaling them.
   const roomPt = Math.max(0, (structure.pastTextColumn ? MAX_TABLE_GROWTH_PT : availablePt) - gaps);
   const ownWidth = structure.tableWidth.value > 0 && structure.tableWidth.type !== 'auto';
+  // Spans that widen a table of percentage cells settle against its resolved widths, once.
+  const depth = view.depth ?? 0;
+  const shared = spannedPercentShareWidths(
+    structure,
+    content,
+    cellWidths,
+    ifWidened,
+    targetPt,
+    depth
+  );
+  if (shared) return sameOrComputed(structure, shared);
   let base = cellWidths;
   const settle = (from: readonly number[] = base): readonly number[] =>
     sizedByContent
@@ -943,9 +967,10 @@ function* fitAutofitColumns(
           {
             currentPt: from.reduce((sum, width) => sum + width, 0),
             insets: content.insets,
+            spareWeights: content.spareWeights,
           }
         )
-      : (percentShareWidths(structure, content, from, minimums, targetPt, view.depth ?? 0) ??
+      : (percentShareWidths(structure, content, from, minimums, targetPt, depth) ??
         widenAutofitColumns(from, minimums, targetPt, roomPt, { insets: content.insets }));
   let cells = legacyProportionalGrid(structure, content, minimums, roomPt) ?? settle();
   const unstretched = columnFit.unstretchedBase(structure, cellWidths, cells, targetPt);

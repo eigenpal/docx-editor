@@ -11,12 +11,14 @@
 // cascade like any other paragraph property). `auto` and `atLeast` spacing snap; an `exact`
 // line keeps its authored height. An `atLeast` value above the snapped line keeps its own
 // height (a 20pt `atLeast` line of 11pt text under an 18pt pitch is 20pt, not two pitches),
-// and a value below it takes the snapped line.
+// and a value below it takes the snapped line. A stated zero is not such a value: `atLeast` with
+// `w:line="0"` (`w:spacing`, `CT_Spacing`, §17.3.1.33; `ST_LineSpacingRule`, §17.18.48) keeps
+// the natural line, in body text and in cells. The clauses do not state this; it is measured.
 // The run-level `w:rPr/w:snapToGrid` is the CHARACTER grid and never reaches this file.
 // Table cells do not snap unless the document sets the `w:adjustLineHeightInTable`
 // compatibility option (§17.15.3.1).
 
-import type { OoxmlProperty } from '@docx-editor.dev/core/store';
+import { readTwipsMeasure, type OoxmlProperty } from '@docx-editor.dev/core/store';
 import type { ParagraphLineSpacing } from './paragraph-style.ts';
 
 /**
@@ -32,17 +34,30 @@ function isOn(raw: string | undefined): boolean {
 }
 
 /**
- * Whether a paragraph's lines snap to an active line grid (`w:pPr/w:snapToGrid`).
+ * Whether a paragraph's lines snap to an active line grid (`w:pPr/w:snapToGrid`, §17.3.1.32).
  *
  * `props` is the flattened cascade, lowest precedence first, so the LAST entry wins. An
  * absent element snaps: the schema default is on whenever a grid exists.
+ *
+ * An effective `atLeast` rule with a stated `w:line` of zero opts out too. The two attributes
+ * cascade apart, as in `paragraphLineSpacing`, which resolves the pair to single spacing and so
+ * cannot tell it from a paragraph that states no line. A missing or unreadable `w:line` snaps.
  */
 export function paragraphSnapsToLineGrid(props: readonly OoxmlProperty[]): boolean {
   let snaps = true;
+  let atLeast = false;
+  let zeroLine = false;
   for (const property of props) {
-    if (property.localName === 'snapToGrid') snaps = isOn(property.attributes?.val);
+    if (property.localName === 'snapToGrid') {
+      snaps = isOn(property.attributes?.val);
+    } else if (property.localName === 'spacing') {
+      const rule = property.attributes?.lineRule;
+      if (rule === 'auto' || rule === 'exact' || rule === 'atLeast') atLeast = rule === 'atLeast';
+      const line = readTwipsMeasure(property.attributes?.line);
+      if (line !== null) zeroLine = line === 0;
+    }
   }
-  return snaps;
+  return snaps && !(atLeast && zeroLine);
 }
 
 /**

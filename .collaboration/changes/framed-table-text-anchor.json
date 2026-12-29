@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "In a text-anchored frame, a paragraph overlaps the adjacent table or pushes it down, and following text clears only one of them.",
+  "after": "Tables and paragraphs in a text-anchored frame stack in document order, and following text clears their combined height.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/framed-table-text-anchor.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-framed-table-text-anchor.test.ts"
+  ],
+  "changeset": "framed-table-text-anchor",
+  "migration": null
+}

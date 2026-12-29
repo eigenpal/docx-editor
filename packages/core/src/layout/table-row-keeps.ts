@@ -175,8 +175,9 @@ export interface KeptRowSource {
   /**
    * Opening of the body content after the table, when the group reaches the last row, with
    * `room` left beside it. `undefined` when nothing follows; `null` when it cannot be priced.
+   * `fresh` prices it on a fresh page, not above the note area of the page being filled.
    */
-  readonly following: (room: number) => number | null | undefined;
+  readonly following: (room: number, fresh?: boolean) => number | null | undefined;
 }
 
 /** A priced kept group. */
@@ -208,12 +209,14 @@ export interface KeptRowGroup {
  * only as exactly as the fit against what the kept rows leave of `room` needs: whole when it
  * fits whole there, that space when one probe starts every cell in it, otherwise whole.
  * Without `room`, the successor is priced at its smallest opening, found by a search.
- * The content after the table is priced for what the kept rows leave of `room`.
+ * The content after the table is priced for what the kept rows leave of `room`. `fresh` states
+ * that `room` is the room of a fresh page ({@link KeptRowSource.following}).
  */
 export function keptRowGroup(
   source: KeptRowSource,
   start: number,
-  room = Number.NEGATIVE_INFINITY
+  room = Number.NEGATIVE_INFINITY,
+  fresh = false
 ): KeptRowGroup | null {
   const { rows } = source;
   if (!source.keepsAt(start)) return null;
@@ -248,7 +251,7 @@ export function keptRowGroup(
         ? heightOf(next)
         : rowOpening(source, next, room - kept);
   } else {
-    successor = source.following(room - kept);
+    successor = source.following(room - kept, fresh);
     if (successor === undefined) return null;
   }
   if (successor === null) return null;
@@ -278,7 +281,7 @@ export function keptRowGroupMoves(
     return true;
   // A successor may open with fewer lines on a fresh page. Price that destination before
   // releasing the keep; the current-room price can include the successor's whole height.
-  const fresh = keptRowGroup(source, start, freshRoom);
+  const fresh = keptRowGroup(source, start, freshRoom, true);
   return !!fresh && fresh.kept + fresh.successor <= freshRoom + 0.001;
 }
 
@@ -296,16 +299,17 @@ function rowOpening(source: KeptRowSource, index: number, room: number): number 
 /**
  * Height the rows from `index` need where they start: their kept group with its successor's
  * opening, or the row's own opening when it does not keep. Undefined past the last row, and
- * 0 for a row that starts a new page. `room` has the meaning it has for {@link keptRowGroup}.
+ * 0 for a row that starts a new page. `room` and `fresh` mean what they do for {@link keptRowGroup}.
  */
 export function rowsOpening(
   source: KeptRowSource,
   index: number,
-  room = Number.NEGATIVE_INFINITY
+  room = Number.NEGATIVE_INFINITY,
+  fresh = false
 ): number | undefined {
   if (index >= source.rows.length) return undefined;
   if (source.breaksAt(index)) return 0;
-  const group = keptRowGroup(source, index, room);
+  const group = keptRowGroup(source, index, room, fresh);
   return group ? group.kept + group.successor : rowOpening(source, index, room);
 }
 
@@ -316,10 +320,11 @@ export function rowsOpening(
  * anyway ({@link KeptRowSource.movesToFreshPage}).
  */
 export function headerGroupMoves(body: KeptRowSource, room: number, freshRoom: number): boolean {
-  const opens = (space: number) => (rowsOpening(body, 0, space) ?? 0) <= space + 0.001;
+  const opens = (space: number, fresh = false) =>
+    (rowsOpening(body, 0, space, fresh) ?? 0) <= space + 0.001;
   if (opens(room)) return false;
   return (
-    opens(freshRoom) ||
+    opens(freshRoom, true) ||
     body.movesToFreshPage?.(0) === true ||
     keptRowGroup(body, 0, room)?.successorStartsFreshPage === true
   );
@@ -373,7 +378,7 @@ export interface KeptRowMeasure {
    */
   readonly fullPageHeight?: number;
   readonly heightOf: (index: number) => number;
-  readonly following: (room: number) => number | null | undefined;
+  readonly following: KeptRowSource['following'];
   /** Where the paginator records the rows a pricing reads (`table-read-horizon.ts`). */
   readonly horizon?: ReadHorizon;
 }

@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { test } from 'bun:test';
+import { createFixedMeasurer } from '@docx-editor.dev/core/layout';
 import { checkPeers } from './document-form-peer-support.ts';
 import { W } from './document-peer-support.ts';
 
@@ -75,3 +76,31 @@ test('both editors keep a note below a floating table and above the next section
   const body = floating + paragraph('Anchor') + end + paragraph('Next') + section;
   await checkPeers(body, 14, [['Cited', 'Anchor'], ['Next']], { footnotes, footnotePage: 0 });
 });
+
+// `w:keepNext` (CT_OnOff, ECMA-376 Part 1 §17.3.1.15) before double-spaced text. The 44 points
+// below the spacers hold the two rows and the glyphs of that text, but not its line spacing.
+for (const [mode, labels] of [
+  [15, [['Cited'], ['Kept', 'After', 'Last']]],
+  [14, [['Cited', 'Kept', 'After'], ['Last']]],
+] as const) {
+  test(`both editors place a kept table with the text below it above a note in mode ${mode}`, async () => {
+    const keep = '<w:keepNext/><w:keepLines/>';
+    const rows = table(paragraph('First', '', keep), paragraph('Kept', '', keep));
+    const after = paragraph('After').replace(
+      'w:line="280" w:lineRule="exact"',
+      'w:line="480" w:lineRule="auto"'
+    );
+    const body =
+      table(paragraph('Cited', reference)) +
+      paragraph('Before').repeat(5) +
+      rows +
+      after +
+      paragraph('Last');
+    await checkPeers(
+      body + section,
+      mode,
+      labels.map((names) => [...names]),
+      { footnotes, footnotePage: 0, measurer: createFixedMeasurer(6, 14) }
+    );
+  });
+}

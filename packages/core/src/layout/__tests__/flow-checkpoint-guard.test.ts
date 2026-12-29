@@ -29,6 +29,7 @@ import {
   type PositionedTableAnchor,
   type PositionedTableAnchorSignal,
 } from '../table-float-position.ts';
+import { createRaisedPictureTables } from '../raised-picture-tables.ts';
 import { TextTableCarry } from '../table-text-carry.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -89,8 +90,13 @@ function populatedCheckpoint() {
   // The carry reads only its held pages here.
   const textCarry = new TextTableCarry({} as ConstructorParameters<typeof TextTableCarry>[0]);
   textCarry.restore([[fragment]]);
+  const raisedPictures = createRaisedPictureTables({}, [], 1, () => source.pageCount);
+  raisedPictures.restore(source.pageCount, [
+    { tableId: 'table', from: 0, to: 12, anchorIds: ['anchor'] },
+  ]);
   const owner = new FlowCheckpointOwner({
     textCarry,
+    raisedPictures,
     paragraphFrames,
     positionedFlow,
     pendingFloatIds,
@@ -116,6 +122,7 @@ function populatedCheckpoint() {
     pendingFloatIds,
     floatSignals,
     anchorPageDeferCounts,
+    raisedPictures,
   };
 }
 
@@ -148,6 +155,10 @@ const changes = {
   pendingPositionedTableTokens: (c) => ({ ...c, pendingPositionedTableTokens: undefined }),
   heldTablePages: (c) => ({ ...c, heldTablePages: undefined }),
   markOnBreakSheet: (c) => ({ ...c, markOnBreakSheet: undefined }),
+  raisedPictureMoves: (c) => ({
+    ...c,
+    raisedPictureMoves: [{ ...c.raisedPictureMoves![0]!, to: 13 }],
+  }),
   positionedTableAnchorSignals: (c) => ({
     ...c,
     positionedTableAnchorSignals: [{ ...c.positionedTableAnchorSignals![0]!, anchorY: 99 }],
@@ -233,11 +244,14 @@ test('restoring an empty checkpoint clears pending owners and keeps shared empty
     pendingFloatIds,
     floatSignals,
     anchorPageDeferCounts,
+    raisedPictures,
   } = populatedCheckpoint();
+  expect(raisedPictures.pushOf(checkpoint.pageCount, 'anchor')).toBe(12);
   const empty = {
     ...checkpoint,
     pendingParagraphFrames: undefined,
     pendingPositionedTableTokens: undefined,
+    raisedPictureMoves: undefined,
     positionedTableAnchorSignals: undefined,
     deferredAnchoredDrawings: [],
     anchorPageDeferCounts: new Map<string, number>(),
@@ -246,6 +260,7 @@ test('restoring an empty checkpoint clears pending owners and keeps shared empty
   expect(paragraphFrames.checkpoint()).toBeUndefined();
   expect(pendingFloatIds.size).toBe(0);
   expect(floatSignals).toEqual([]);
+  expect(raisedPictures.pushOf(checkpoint.pageCount, 'anchor')).toBe(0);
   expect(anchorPageDeferCounts.size).toBe(0);
   const captured = owner.capture(state);
   const restored = owner.restore(captured);

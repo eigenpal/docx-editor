@@ -530,6 +530,8 @@ export interface ParagraphFragmentRecord {
    * — a `between` rule closing a grouped paragraph is not one.
    */
   readonly borders?: readonly ParagraphBorderStrokeRecord[];
+  /** @internal Space that borders keep above and below the lines without a rule, in points. */
+  readonly undrawnBorderSpace?: { readonly above: number; readonly below: number };
   /**
    * Validated 6-hex paragraph shading fill (`w:pPr/w:shd`), absent for none/auto.
    *
@@ -540,12 +542,10 @@ export interface ParagraphFragmentRecord {
    * Geometry of the paragraph shading band when {@link shading} is set. Absent when there
    * is no fill.
    *
-   * TWO SHAPES, because layout fills two different things. An UNBORDERED paragraph is filled
-   * across its line boxes (indent-aware width), and before/after spacing stays unfilled. A
-   * paragraph that publishes any {@link borders} stroke is filled across the rectangle those
-   * strokes draw instead — `w:space` padding and rule extent included — so a callout's fill
-   * reaches its frame rather than leaving a pale stripe floating inside an empty box. Paint
-   * draws the strokes after the fill, so the frame is never covered.
+   * An UNBORDERED paragraph is filled across its line boxes (indent-aware width), and
+   * before/after spacing stays unfilled. A bordered paragraph is filled across the rectangle of
+   * its borders, `w:space` padding and rule extent included, so a callout's fill reaches its
+   * frame. Paint draws the strokes after the fill, so the frame is never covered.
    */
   readonly shadingBox?: LayoutBox;
   /**

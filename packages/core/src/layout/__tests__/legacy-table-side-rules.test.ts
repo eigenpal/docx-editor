@@ -88,14 +88,17 @@ test('a legacy table with unequal side rules shares its grid lines', () => {
     expect(read(source(0.5, '', 8).table, mode).rows[0]!.cells[0]!.centeredSideRules).toBe(true);
 });
 
-test('separated, positioned and percentage tables retain their geometry policy', () => {
+test('separated, percentage and unmeasured positioned tables retain their geometry policy', () => {
+  const position = '<w:tblpPr w:horzAnchor="text" w:vertAnchor="text" w:tblpX="1" w:tblpY="1"/>';
   for (const table of [
     source(0.5, '<w:tblCellSpacing w:w="20" w:type="dxa"/>').table,
-    source(0.5, '<w:tblpPr w:horzAnchor="text" w:vertAnchor="text" w:tblpX="1" w:tblpY="1"/>')
-      .table,
+    source(0.5, position, 4, 'dotted').table,
+    source(0.5, position, 4, 'double').table,
     source(0.5, '', 4, 'single', 'pct').table,
   ])
     expect(read(table, 12).rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
+  // A positioned table with single rules shares its grid lines (`legacy-float-side-grid.test.ts`).
+  expect(read(source(0.5, position).table, 12).rows[0]!.cells[0]!.centeredSideRules).toBe(true);
 });
 
 // Nested tables with 0.5pt rules put each rule centre on a grid line that sits
@@ -159,7 +162,8 @@ test('mode 15 keeps the full-stroke inset for shapes its controls do not cover',
   // Left- and right-aligned `dxa` tables are covered in `modern-edge-aligned-side-rules.test.ts`,
   // percentage and right-to-left tables in `modern-percent-side-rules.test.ts`.
   for (const table of [
-    source(0.5, CENTRED, 8).table,
+    // Unequal simple rules are covered in `centered-unequal-side-rules.test.ts`.
+    source(0.5, CENTRED, 8, 'single', 'dxa', 'dashed').table,
     source(0.5, `${CENTRED}<w:tblCellSpacing w:w="20" w:type="dxa"/>`).table,
     source(
       0.5,

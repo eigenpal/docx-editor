@@ -57,6 +57,7 @@ function splitParagraphFragmentByBottom(
   const headLast = headLines[headLines.length - 1]!;
   const headTop = fragment.box.y;
   const headBottom = headLast.box.y + headLast.box.height;
+  const undrawn = fragment.undrawnBorderSpace;
   const headBorders = fragment.borders?.filter((stroke) => stroke.side !== 'bottom');
 
   const head: ParagraphFragmentRecord = {
@@ -70,6 +71,7 @@ function splitParagraphFragmentByBottom(
     lines: headLines,
     box: { ...fragment.box, height: Math.max(0, headBottom - headTop) },
     ...(headBorders && headBorders.length > 0 ? { borders: headBorders } : { borders: undefined }),
+    ...(undrawn ? { undrawnBorderSpace: { ...undrawn, below: 0 } } : {}),
     bottomBorder: undefined,
     ...(fragment.shadingBox
       ? {
@@ -109,6 +111,7 @@ function splitParagraphFragmentByBottom(
     },
     marker: undefined,
     ...(tailBorders && tailBorders.length > 0 ? { borders: tailBorders } : { borders: undefined }),
+    ...(undrawn ? { undrawnBorderSpace: { ...undrawn, above: 0 } } : {}),
     ...(fragment.bottomBorder ? { bottomBorder: fragment.bottomBorder } : {}),
     ...(fragment.shadingBox
       ? {

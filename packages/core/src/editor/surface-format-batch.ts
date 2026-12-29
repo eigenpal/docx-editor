@@ -406,7 +406,8 @@ export function createFormatBatch(host: Host) {
       job.pages,
       host.visible(),
       job.properties,
-      session.documentThemeFonts(),
+      // The cascade's fonts also carry `w:noLeading`, as the layout under the preview does.
+      host.styleCascade()?.themeFonts ?? session.documentThemeFonts(),
       job.plan.bounds
         ? { ...job.plan.bounds, ids: job.plan.ids, measurer: host.measurer() }
         : undefined

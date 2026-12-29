@@ -32,7 +32,8 @@ export interface WordCarryContext {
   readonly holdsContent: () => boolean;
   readonly closeLine: () => void;
   readonly ensurePlacementWidth: (width: number) => boolean;
-  readonly tryAdvanceToNextPassage: () => boolean;
+  /** Move the pen to the next passage. With `fits`, only ask whether it holds that width. */
+  readonly tryAdvanceToNextPassage: (fits?: number) => boolean;
   readonly lineAvailable: () => number;
   readonly lineOrigin: () => number;
   readonly applyNarrowWrapSkipIfNeeded: (
@@ -40,6 +41,8 @@ export interface WordCarryContext {
     style: PendingLine['spans'][number]['style']
   ) => void;
   readonly setProbeWidth: (width: number) => void;
+  /** Whether a floating object can narrow the line. */
+  readonly besideFloat: () => boolean;
 }
 
 /** The word start of a line that holds nothing yet. */

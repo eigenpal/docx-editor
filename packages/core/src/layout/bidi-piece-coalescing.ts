@@ -4,30 +4,33 @@ import { mergeBoundariesOf } from './merged-paragraph-ranges.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
 import { runStylesEqual } from './run-style.ts';
 
+/** What a plain text piece carries besides its text and style. Null for any other piece. */
+export function pieceSourceKey(piece: FieldAwarePiece): string | null {
+  if (
+    piece.projected ||
+    piece.inlineDrawing ||
+    piece.anchoredAtom ||
+    piece.equation ||
+    piece.positionalTab ||
+    piece.breakKind ||
+    piece.measureText !== undefined ||
+    piece.fieldAtom ||
+    piece.end - piece.start !== piece.text.length ||
+    /[\t\r\n]/u.test(piece.text)
+  )
+    return null;
+  // Include unknown future metadata as well. Only the text and its extent can change.
+  const { text: _text, start: _start, end: _end, style: _style, ...metadata } = piece;
+  return JSON.stringify(metadata);
+}
+
 /** Merge equivalent source runs before shaping, preserving every semantic boundary. */
 export function coalesceBidiPieces(
   pieces: readonly FieldAwarePiece[],
   sourceBoundaries?: ReadonlySet<number>,
   canJoin?: (previous: FieldAwarePiece, next: FieldAwarePiece) => boolean
 ): readonly FieldAwarePiece[] {
-  const keys = pieces.map((piece) => {
-    if (
-      piece.projected ||
-      piece.inlineDrawing ||
-      piece.anchoredAtom ||
-      piece.equation ||
-      piece.positionalTab ||
-      piece.breakKind ||
-      piece.measureText !== undefined ||
-      piece.fieldAtom ||
-      piece.end - piece.start !== piece.text.length ||
-      /[\t\r\n]/u.test(piece.text)
-    )
-      return null;
-    // Include unknown future metadata as well. Only the text and its extent can change.
-    const { text: _text, start: _start, end: _end, style: _style, ...metadata } = piece;
-    return JSON.stringify(metadata);
-  });
+  const keys = pieces.map(pieceSourceKey);
   const result: FieldAwarePiece[] = [];
   for (let start = 0; start < pieces.length;) {
     let end = start + 1;

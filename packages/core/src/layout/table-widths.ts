@@ -34,6 +34,7 @@ import {
   fitColumnsHoldingFrame,
   type SpacingTake,
 } from './table-column-fit.ts';
+import { SpannedCellSpacing } from './table-span-spacing.ts';
 
 export { MAX_TABLE_COLUMNS };
 
@@ -321,6 +322,60 @@ const MIN_DERIVED_COLUMN_PT = 1;
 const WIDTH_EPSILON_PT = 0.001;
 
 /**
+ * The columns that overlapping absolute cell widths settle without the grid, or `undefined`
+ * when they do not settle every column.
+ *
+ * Rows can split the same columns differently, so that a column has no cell of its own. Where
+ * a cell with an absolute w:tcW (CT_TblWidth, ECMA-376 Part 1 §17.4.71) ends at every column
+ * edge, the edges follow from those cells alone. From left to right, each edge is the furthest
+ * end of the cells that end there. A wide cell thus adds its excess to its last column, as
+ * ST_TblLayoutType (§17.18.87) describes, and the row order does not matter. The w:gridCol
+ * seed (CT_TblGridCol, §17.4.16) takes no part. Measured in modes 14 and 15: cells of
+ * 3100 + 1900 over 1700 + 4500 twips, split after w:gridSpan (CT_DecimalNumber, §17.4.17) two
+ * and one, lay out as 1700/1400/3100 on any grid.
+ *
+ * The grid still counts when an edge has no such cell, when a column would be narrower than
+ * the least column, or when a row states a percentage or skips columns. The work is linear in
+ * the claims and the columns.
+ */
+export function columnsFromCellEnds(
+  claims: readonly CellWidthClaim[],
+  columnCount: number
+): number[] | undefined {
+  // Without a spanning claim, every stated column has its own cell.
+  if (!claims.some((claim) => claim.span > 1)) return undefined;
+  const endingAt = new Map<number, CellWidthClaim[]>();
+  const ownWidth = new Set<number>();
+  for (const claim of claims) {
+    const { start, span, preferred } = claim;
+    if (preferred.type !== 'dxa' || start >= columnCount) continue;
+    const end = start + span;
+    if (start < 0 || span < 1 || end > columnCount) return undefined;
+    if (!Number.isFinite(preferred.value) || preferred.value <= 0) continue;
+    if (span === 1) ownWidth.add(start);
+    const ending = endingAt.get(end);
+    if (ending) ending.push(claim);
+    else endingAt.set(end, [claim]);
+  }
+  if (ownWidth.size === columnCount || endingAt.size !== columnCount) return undefined;
+  if (claims.some((claim) => claim.skipped || claim.preferred.type === 'pct')) return undefined;
+
+  // Absolute preferences are whole twips, so the edges stay exact.
+  const edges = [0];
+  const widths: number[] = [];
+  for (let end = 1; end <= columnCount; end += 1) {
+    let edge = 0;
+    for (const { start, preferred } of endingAt.get(end)!)
+      edge = Math.max(edge, edges[start]! + Math.round(preferred.value * 20));
+    const width = (edge - edges[end - 1]!) / 20;
+    if (!(width >= MIN_DERIVED_COLUMN_PT) || width > MAX_COLUMN_WIDTH_PT) return undefined;
+    edges.push(edge);
+    widths.push(width);
+  }
+  return widths;
+}
+
+/**
  * Lay the authored `w:tcW` preferences over the seed grid.
  *
  * 17.18.87 describes exactly this reconciliation: a cell's `tcW` sets the width of the grid
@@ -353,8 +408,15 @@ function applyWidthClaims(
   /** A row the view hides may hold the widths the grid kept, so the grid only widens. */
   gridOnlyWidens = false,
   /** A fixed table must shrink an absolute preference that spans its whole grid. */
-  fitWideSpan = false
+  fitWideSpan = false,
+  /** Whether cells that end at every column edge can replace the grid. */
+  settleByCellEnds = false,
+  /** The gap between cells that spanning cells and the grid include (`SpannedCellSpacing`). */
+  spannedGapPt = 0
 ): (number | undefined)[] {
+  const byCellEnds = settleByCellEnds ? columnsFromCellEnds(claims, columnCount) : undefined;
+  if (byCellEnds) return byCellEnds;
+
   const settled: (number | undefined)[] = [];
   for (let index = 0; index < columnCount; index += 1) settled.push(seed[index]);
 
@@ -370,6 +432,10 @@ function applyWidthClaims(
 
   // Columns a claim has stated: later claims there take the maximum, not the grid.
   const claimed = new Set<number>();
+  const spanned =
+    spannedGapPt > 0
+      ? new SpannedCellSpacing(spannedGapPt, columnCount, MIN_DERIVED_COLUMN_PT)
+      : undefined;
   for (const claim of ordered) {
     const last = Math.min(claim.start + claim.span, columnCount);
     if (last <= claim.start) continue;
@@ -394,7 +460,10 @@ function applyWidthClaims(
     // A span only gets to state the columns nothing narrower has settled, and only with
     // whatever of its total those settled columns leave over.
     const open: number[] = [];
-    let remaining = stated;
+    let remaining =
+      spanned && claim.preferred.type === 'dxa' && !claim.skipped
+        ? spanned.settle(settled, claimed, claim.start, last, stated)
+        : stated;
     for (let index = claim.start; index < last; index += 1) {
       const current = settled[index];
       if (current === undefined) open.push(index);
@@ -602,7 +671,12 @@ export function resolveColumnWidthsPt(input: {
           claim.span === columnCount &&
           claim.preferred.type === 'dxa' &&
           claim.preferred.value > statedTableWidth + WIDTH_EPSILON_PT
-      )
+      ),
+    // A stated table width and cell spacing keep the reconciliation above the grid.
+    !input.hasOmittedRows && statedTableWidth <= 0 && !((input.spacing?.gapsPt ?? 0) > 0),
+    input.layoutFixed && !input.hasOmittedRows && statedTableWidth <= 0
+      ? input.spacing?.cellGapPt
+      : 0
   );
 
   let stated = 0;
@@ -675,7 +749,8 @@ export function resolveColumnWidthsPt(input: {
   // the frame's outer extent, out to the far side of the right rule, which draws outward
   // from the table's box. Measured in modes 0 and 15 at 25, 50, 75 and 100%, with outer rules
   // of 0, 0.5 and 6pt on either side.
-  const frame = gaps > 0 ? input.spacing?.frame : undefined;
+  // An explicit zero spacing has a frame and no gaps (`resolveTableCellSpacing`).
+  const frame = input.spacing?.frame;
   const held = frame ? frame.leadPt + frame.trailPt : 0;
   const outside = !frame
     ? 0

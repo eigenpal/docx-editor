@@ -8,6 +8,7 @@ export interface CascadeCompatibility {
   readonly noColumnBalance?: true;
   readonly preserveExactLineBaseline?: true;
   readonly adjustLineHeightInTable?: true;
+  readonly allowSpaceOfSameStyleInTable?: true;
   readonly ignoreIndentAsNumberingTabStop?: true;
   readonly doNotBreakWrappedTables?: true;
   readonly fixedParagraphSpacing?: true;
@@ -17,12 +18,15 @@ export interface CascadeCompatibility {
   readonly pageBreakMarkOnNextPage?: true;
   readonly textBesideBrokenFloatingTable?: true;
   readonly suppressTopSpacing?: true;
+  readonly suppressSpacingAtTopOfPage?: true;
+  readonly noLeading?: true;
 }
 
 const CASCADE_RULES = [
   'noColumnBalance',
   'preserveExactLineBaseline',
   'adjustLineHeightInTable',
+  'allowSpaceOfSameStyleInTable',
   'ignoreIndentAsNumberingTabStop',
   'doNotBreakWrappedTables',
   'fixedParagraphSpacing',
@@ -32,6 +36,8 @@ const CASCADE_RULES = [
   'pageBreakMarkOnNextPage',
   'textBesideBrokenFloatingTable',
   'suppressTopSpacing',
+  'suppressSpacingAtTopOfPage',
+  'noLeading',
 ] as const satisfies readonly (keyof CascadeCompatibility)[];
 
 /** The cascade options a profile turns on, in a fixed key order. */

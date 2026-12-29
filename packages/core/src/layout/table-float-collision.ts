@@ -18,8 +18,12 @@
 //
 // The band is the float's wrap outline: a tight or through outline ends at its polygon, not
 // at the picture's extent, plus the wrap distances. Floats anchored inside the table keep
-// their own rules (`table-out-of-cell-floats.ts`, cell flow), and floats anchored after the
-// table cannot reach back to it. Floating tables are obstacles too; frames are not.
+// their own rules (`table-out-of-cell-floats.ts`, cell flow). Floating tables are obstacles too;
+// frames are not.
+//
+// A float anchored after the table does not reach back to it, except a picture that stands above
+// its own paragraph (`raised-picture-tables.ts`). Such a picture moves the whole table, and only
+// where the table opens and still ends on that page; it never splits a table.
 //
 // A kept row that exceeds the fresh band below a float can split inside that band.
 
@@ -27,6 +31,7 @@ import type { ExclusionZone } from './drawing-exclusion.ts';
 import { squareExclusionBounds } from './drawing-wrap.ts';
 import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
+import type { RaisedPictureReach } from './raised-picture-tables.ts';
 import { contentAlignedReachPt, tableOriginX } from './table-origin.ts';
 
 const EPSILON = 0.001;
@@ -38,6 +43,8 @@ interface CollisionBand {
   readonly bottom: number;
   readonly left: number;
   readonly right: number;
+  /** Set for a picture anchored after the table, which reaches back to it. */
+  readonly raised?: { readonly zone: ExclusionZone; readonly reach: RaisedPictureReach };
 }
 
 /**
@@ -47,6 +54,8 @@ interface CollisionBand {
 export interface PendingTableFragment {
   readonly reaches: (top: number, limit: number) => boolean;
   readonly fitsAt: (top: number) => boolean;
+  /** Whether the fragment opens with the table's own first row, whole. */
+  readonly opensTable: () => boolean;
 }
 
 /** What the clearance reads from, and moves, in the paginator that owns the table. */
@@ -78,6 +87,13 @@ export interface TableFloatClearanceHost {
   readonly moved: (top: number, opensRegion: boolean) => void;
   /** One row's natural height at `top`. */
   readonly heightOf: (row: SemanticTableRow, top: number) => number;
+}
+
+/** Where a fragment opens, or the band its rows end above when none can start below it. */
+interface ClearedPlace {
+  readonly top: number;
+  readonly left?: number;
+  readonly stop?: number;
 }
 
 export interface TableFloatClearance {
@@ -132,6 +148,17 @@ function collisionBand(zone: ExclusionZone): CollisionBand {
   if (input.mode === 'topAndBottom') {
     const band = zone.verticalBand;
     return { top: band.y, bottom: band.y + band.height, left: -Infinity, right: Infinity };
+  }
+  // The bounds a floating table gives to text can reach past the edge that places other tables
+  // (`floatingTableZone`).
+  if (zone.sourceKind === 'table') {
+    const band = zone.verticalBand;
+    return {
+      top: band.y,
+      bottom: band.y + band.height,
+      left: band.x,
+      right: band.x + band.width,
+    };
   }
   if (input.mode === 'square' || !input.polygon || input.polygon.length < 3) {
     const box = squareExclusionBounds(input.contentBounds, input.effectInsets, input.wrapDistances);
@@ -199,6 +226,7 @@ export function tableFloatClearance(
   const width = structure.columnWidthsPt.reduce((sum, column) => sum + column, 0);
   // A legacy table that puts its cell content on the text edges reaches past them.
   const inset = contentAlignedReachPt(structure);
+  const raisedPictures = structure.rows.length > 0 ? deps.raisedPictures : undefined;
   const reaches = (zone: ExclusionZone, column: number | undefined): boolean => {
     if (zone.sourceKind === 'furniture') return true;
     // A text frame stands in the way of the table it anchors at.
@@ -220,20 +248,35 @@ export function tableFloatClearance(
   let bandsFor: readonly ExclusionZone[] | undefined;
   let bandsColumn: number | undefined;
   let bands: readonly CollisionBand[] = [];
-  const clearedTop = (
-    top: number,
-    fragment: PendingTableFragment
-  ): { readonly top: number; readonly left?: number; readonly stop?: number } => {
+  let withRaised: readonly CollisionBand[] = [];
+  /** Reads the bands of the page being filled again when its zones or the column changed. */
+  const readBands = (): void => {
     const zones = zonesOf();
     const column = host.flow.flowColumn?.();
-    if (zones !== bandsFor || column !== bandsColumn) {
-      bandsFor = zones;
-      bandsColumn = column;
-      bands = zones
-        .filter((zone) => reaches(zone, column))
-        .map(collisionBand)
-        .sort((a, b) => a.top - b.top);
+    if (zones === bandsFor && column === bandsColumn) return;
+    bandsFor = zones;
+    bandsColumn = column;
+    const byTop = (a: CollisionBand, b: CollisionBand) => a.top - b.top;
+    bands = zones
+      .filter((zone) => reaches(zone, column))
+      .map(collisionBand)
+      .sort(byTop);
+    const raised: CollisionBand[] = [];
+    for (const zone of raisedPictures ? zones : []) {
+      const reach = reaches(zone, column) ? undefined : raisedPictures!.reachOf(zone, tableId);
+      if (reach) raised.push({ ...collisionBand(zone), raised: { zone, reach } });
     }
+    withRaised = raised.length > 0 ? [...bands, ...raised].sort(byTop) : bands;
+  };
+  /** Whether `band` counts for a fragment at `top`: some raised bands ask for the first row. */
+  const applies = (band: CollisionBand, top: number): boolean =>
+    !band.raised?.reach.firstRowOnly ||
+    band.top < top + host.heightOf(structure.rows[0]!, top) - EPSILON;
+  const clearedTop = (
+    top: number,
+    fragment: PendingTableFragment,
+    bands: readonly CollisionBand[]
+  ): ClearedPlace => {
     const left = host.left();
     const bottom = host.bottom();
     const crossing = bands.filter(
@@ -244,9 +287,11 @@ export function tableFloatClearance(
     for (let step = 0; step < MAX_CLEARANCE_STEPS; step += 1) {
       // Sorted by top: when the fragment does not reach the first band still below it, it
       // reaches none of the later ones.
-      const band = crossing.find((candidate) => candidate.bottom > y + EPSILON);
+      const band = crossing.find(
+        (candidate) => candidate.bottom > y + EPSILON && applies(candidate, y)
+      );
       if (!band || !fragment.reaches(y, band.top)) break;
-      const beside = passageLeft(y, fragment);
+      const beside = passageLeft(y, fragment, bands);
       if (beside !== undefined) return { top: y, left: beside };
       first ??= band;
       y = band.bottom;
@@ -256,13 +301,18 @@ export function tableFloatClearance(
     return { top: y };
   };
   /** Where the table stands in the first passage at `top` that holds it beside every band. */
-  const passageLeft = (top: number, fragment: PendingTableFragment): number | undefined => {
+  const passageLeft = (
+    top: number,
+    fragment: PendingTableFragment,
+    bands: readonly CollisionBand[]
+  ): number | undefined => {
     const { columnLeft, columnWidth } = host.flow;
     if (!columnLeft || !columnWidth || !host.place) return undefined;
     const column = { left: columnLeft(), width: columnWidth() };
     const reached = bands.filter(
       (band) =>
         band.bottom > top + EPSILON &&
+        applies(band, top) &&
         (band.top <= top + EPSILON || fragment.reaches(top, band.top))
     );
     const blocked = reached
@@ -282,11 +332,41 @@ export function tableFloatClearance(
     }
     return undefined;
   };
+  /**
+   * Where the fragment opens. The pictures anchored after the table count only when the table
+   * opens here and ends on this page from its new place, and then they are told of the move.
+   */
+  const placeOf = (top: number, fragment: PendingTableFragment): ClearedPlace => {
+    readBands();
+    const own = clearedTop(top, fragment, bands);
+    if (withRaised === bands || own.stop !== undefined || !fragment.opensTable()) return own;
+    const placed = clearedTop(top, fragment, withRaised);
+    const moved = placed.top > own.top + EPSILON;
+    if (!moved && placed.left === own.left) return own;
+    if (
+      placed.stop !== undefined ||
+      !fragment.fitsAt(placed.top) ||
+      fragment.reaches(placed.top, host.bottom())
+    )
+      return own;
+    if (moved)
+      raisedPictures!.moved(
+        tableId,
+        own.top,
+        placed.top,
+        withRaised.flatMap((band) =>
+          band.raised && band.bottom > own.top + EPSILON && band.bottom <= placed.top + EPSILON
+            ? [band.raised.zone]
+            : []
+        )
+      );
+    return placed;
+  };
   const clearance: TableFloatClearance = {
     pending: undefined,
     clear(fragment) {
       const top = host.flow.cursorY;
-      const placed = clearedTop(top, fragment);
+      const placed = placeOf(top, fragment);
       if (placed.left !== undefined) host.place!(placed.left);
       if (placed.stop !== undefined) {
         if (!host.opensRegion()) host.stopAt?.(placed.stop);
@@ -306,11 +386,13 @@ export function tableFloatClearance(
       clearance.clear({
         reaches: (top, limit) => limit <= top + EPSILON || pending.reaches(top + repeat, limit),
         fitsAt: (top) => pending.fitsAt(top + repeat),
+        opensTable: pending.opensTable,
       });
     },
     fragment: (from, fitsAt, lead, continued) => ({
       reaches: tableFragmentReach(structure.rows, from, host.heightOf, lead, continued),
       fitsAt,
+      opensTable: () => lead !== undefined || (from === 0 && !continued?.()),
     }),
   };
   return clearance;

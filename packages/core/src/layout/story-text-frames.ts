@@ -13,6 +13,8 @@
 // that wraps text around itself may do the same when it holds one line of inline content and
 // stays clear of the story's own content. The form of that line does not matter: `7`, `vii`,
 // `- 7 -` (`w:pgNumType/@w:fmt`, §17.6.12) and `Page 7 of 9` are sized and aligned alike.
+// `footer-number-frame.ts` admits more footer cases, for a page number at a page offset, and
+// `footer-margin-frame.ts` one for a lone centered frame at the top page margin.
 //
 // ECMA-376 Part 1 §17.3.1.11 (`framePr`): "Text frames are paragraphs of text in a document
 // which are positioned in a separate region or frame in the document". For `y`: "This absolute
@@ -34,7 +36,17 @@ import {
 } from './paragraph-frame.ts';
 import { lineBeforeCenteredFrame } from './centered-frame-line.ts';
 import { meetsOrdinaryContent } from './header-positioned-frames.ts';
+import { placeHeaderPictureFrame, type PictureFrameLayout } from './header-picture-frame.ts';
 import { characterStyleFields } from './field-character-style.ts';
+import { framesFooterAtTopMargin, isBareFrameLine } from './footer-margin-frame.ts';
+import {
+  anchorBesideNumber,
+  fixedNumberReach,
+  framesOneNumber,
+  holdsOnePageField,
+  numberClearsText,
+  sitsAtPageOffset,
+} from './footer-number-frame.ts';
 import type { ExclusionZone } from './drawing-exclusion.ts';
 import { hasStyleFrames } from './paragraph-frame-exclusion.ts';
 import { cascadeParagraphFormatting, type StyleCascadeTable } from './style-cascade.ts';
@@ -76,7 +88,10 @@ const REFUSED = new Set([
   'pageBreakBefore',
   'framePr',
 ]);
-/** Fields a wrapping frame of fixed width may not hold; a frame that sizes itself may hold any. */
+/**
+ * Fields a wrapping frame of fixed width may not hold, except one page field in a footer
+ * (`footer-number-frame.ts`); a frame that sizes itself may hold any.
+ */
 const FIELDS = new Set(['fldChar', 'fldSimple', 'instrText']);
 
 type Flow = { readonly blocks: BlockFragmentRecord[]; readonly bottom: number };
@@ -88,7 +103,10 @@ interface FrameGroup {
   readonly paragraphs: readonly OoxmlElement[];
   /** The next ordinary block; undefined for frames after the story's last one. */
   readonly anchorId?: string;
-  /** For a self-sized frame that wraps text: the fields its line holds. */
+  /**
+   * The fields in the line of a frame that wraps text and sizes itself, or that holds a footer's
+   * page number at a fixed width or without wrapping text.
+   */
   readonly fields?: FrameFieldCount;
 }
 
@@ -99,7 +117,7 @@ interface FrameGroup {
  * paragraphs by their frame properties; §17.7.2 resolves the style hierarchy). Undefined
  * when the paragraph is not a frame; null when its frame is outside this lane.
  */
-function frameOf(
+export function frameOf(
   paragraph: OoxmlElement,
   styles: StyleCascadeTable | undefined
 ): ParagraphFrame | null | undefined {
@@ -122,6 +140,15 @@ function readFrameOf(
   paragraph: OoxmlElement,
   styles: StyleCascadeTable | undefined
 ): ParagraphFrame | null | undefined {
+  const properties = frameProperties(paragraph, styles);
+  return properties && readParagraphFrame(properties);
+}
+
+/** The `w:framePr` of the paragraph's style chain, then its own; null when it states two. */
+function frameProperties(
+  paragraph: OoxmlElement,
+  styles: StyleCascadeTable | undefined
+): Parameters<typeof readParagraphFrame>[0] | null | undefined {
   const nodes: readonly OoxmlNode[] = paragraph.children;
   const properties = nodes.find((child) => child.kind === 'paragraphProperties');
   const children: readonly OoxmlNode[] =
@@ -142,10 +169,7 @@ function readFrameOf(
       )
     : [];
   if (!framed.length && !inherited.length) return undefined;
-  return readParagraphFrame([
-    ...inherited,
-    ...(framed.length ? [{ localName: 'framePr', attributes }] : []),
-  ]);
+  return [...inherited, ...(framed.length ? [{ localName: 'framePr', attributes }] : [])];
 }
 
 /**
@@ -240,7 +264,8 @@ function plainContent(paragraph: OoxmlElement, fields: boolean): boolean {
 /** Groups of adjacent frame paragraphs with equal properties, each with its anchor paragraph. */
 function textFrameGroups(
   blocks: readonly OoxmlElement[],
-  styles: StyleCascadeTable | undefined
+  styles: StyleCascadeTable | undefined,
+  footer: boolean
 ): readonly FrameGroup[] | null {
   type Open = { frame: ParagraphFrame; paragraphs: OoxmlElement[]; fields?: FrameFieldCount };
   const groups: Open[] = [];
@@ -275,7 +300,14 @@ function textFrameGroups(
     const sized = free || selfSized;
     // A frame of exact height (`w:hRule="exact"`, ST_HeightRule, §17.18.37) keeps its box
     // whatever its fields show, so a longer page number on a later page cannot reach the text.
-    const fields = sized || frame.heightRule === 'exact';
+    const held =
+      selfSized ||
+      (footer && free === frame.autoWidth && sitsAtPageOffset(frame) && plainFrameProperties(block))
+        ? countFrameFields(block)
+        : undefined;
+    const number = !selfSized && holdsOnePageField(held);
+    const fixedNumber = number && !free;
+    const fields = sized || fixedNumber || frame.heightRule === 'exact';
     if (
       (!sized && (frame.autoWidth || frame.xAlign !== undefined)) ||
       frame.xAlign === 'inside' ||
@@ -283,12 +315,15 @@ function textFrameGroups(
       !plainContent(block, fields)
     )
       return null;
-    if (open && open.frame.token === frame.token) open.paragraphs.push(block);
-    else {
+    if (open && open.frame.token === frame.token) {
+      // A page number at a fixed width is the only paragraph of its frame.
+      if (fixedNumber || (open.fields && !frame.autoWidth)) return null;
+      open.paragraphs.push(block);
+    } else {
       open = {
         frame,
         paragraphs: [block],
-        ...(selfSized ? { fields: countFrameFields(block) } : {}),
+        ...(held && (selfSized || number) ? { fields: held } : {}),
       };
       groups.push(open);
       if (groups.length + anchored.length > MAX_GROUPS) return null;
@@ -296,6 +331,30 @@ function textFrameGroups(
   }
   // Frames after the last ordinary block keep their place from the end of the story.
   return [...anchored, ...groups];
+}
+
+/**
+ * The one frame of a footer that sits at the top page margin (`footer-margin-frame.ts`), with
+ * its anchor resolved to the margin. Undefined for every other story, and for a frame that holds
+ * a field. `anchorsWrapText` limits it to the modes where footer objects move text.
+ */
+function topMarginFooterGroup(
+  blocks: readonly OoxmlElement[],
+  styles: StyleCascadeTable | undefined,
+  geometry: StoryFrameGeometry
+): FrameGroup | undefined {
+  const block = blocks.length === 1 ? blocks[0]! : undefined;
+  if (!geometry.footer || !geometry.anchorsWrapText || block?.kind !== 'paragraph')
+    return undefined;
+  const frame = frameOf(block, styles);
+  if (
+    !frame ||
+    !framesFooterAtTopMargin(frameProperties(block, styles) ?? []) ||
+    !plainFrameProperties(block) ||
+    !plainContent(block, false)
+  )
+    return undefined;
+  return { frame: { ...frame, verticalAnchor: 'margin' }, paragraphs: [block] };
 }
 
 /** Whether the paragraph's last cascaded `w:bidi` (CT_OnOff, §17.3.1.6) turns it on. */
@@ -617,7 +676,10 @@ export function placeStoryTextFrames(
   geometry: StoryFrameGeometry,
   overlapDecided = false
 ): Flow | null {
-  const groups = textFrameGroups(blocks, layout.styles);
+  const topMargin = topMarginFooterGroup(blocks, layout.styles, geometry);
+  const groups = topMargin
+    ? [topMargin]
+    : textFrameGroups(blocks, layout.styles, geometry.footer === true);
   if (!groups?.length) return null;
   const framed = new Set(groups.flatMap((group) => group.paragraphs.map((node) => node.id)));
   const source = blocks.filter((block) => !framed.has(block.id));
@@ -625,6 +687,7 @@ export function placeStoryTextFrames(
   const width = Math.max(1, geometry.contentWidth);
   const sizedGroups = sizeGroups(groups, layout.frame, width, overlapDecided);
   if (!sizedGroups) return null;
+  if (topMargin && !isBareFrameLine(sizedGroups[0]!.fragments[0]!)) return null;
   // The bands of frames that move the story's lines; the story lays out again below them.
   const zones: ExclusionZone[] = [];
   for (const [index, sized] of sizedGroups.entries()) {
@@ -651,17 +714,23 @@ export function placeStoryTextFrames(
     // A self-sized frame that would start past the sheet's edge could not be seen or reached,
     // so its story keeps ordinary flow. One that only ends past the edge stays, clipped by the
     // sheet.
-    if (!overlapDecided && selfSized && pastSheetEdge(box, ordinary.bottom, geometry)) return null;
+    const fixedNumber = !frame.autoWidth && group.fields !== undefined;
+    const wraps = selfSized || fixedNumber;
+    if (!overlapDecided && wraps && pastSheetEdge(box, ordinary.bottom, geometry)) return null;
     // A frame over the story's own paragraph text would wrap it; that stays in ordinary flow.
     // A self-sized frame that wraps text keeps clear of it on every page, however long its
     // page numbers grow, and of the story's tables too, which it would also wrap. A frame
     // that moved the story's lines below it already keeps clear of them.
-    const content = selfSized
+    const content = wraps
       ? ordinary.blocks
       : ordinary.blocks.filter((block) => block.kind === 'paragraph');
     const reach = selfSized
       ? selfSizedReach(box, fragments[0]!, frame, group.fields ?? { page: 0, other: 0 })
-      : box;
+      : fixedNumber
+        ? fixedNumberReach(box, fragments[0]!, frame, group.fields!)
+        : box;
+    // Only the page that decides needs the room; later pages keep that decision.
+    if (!reach && !overlapDecided) return null;
     const beside =
       geometry.anchorsWrapText &&
       selfSized &&
@@ -672,18 +741,44 @@ export function placeStoryTextFrames(
       frame.xAlign === 'center' &&
       frame.vSpace === 0 &&
       wrapZones.length === 0
-        ? lineBeforeCenteredFrame(ordinary.blocks, box, box.x - frame.hSpace, reach.x)
+        ? lineBeforeCenteredFrame(ordinary.blocks, box, box.x - frame.hSpace, reach!.x)
         : undefined;
     if (beside) ordinary = { ...ordinary, blocks: [beside] };
-    if (!overlapDecided && !pushesStory(sized, geometry)) {
+    // A footer page number at a page offset may cross its anchor's top border, or keep a fixed
+    // width, beside text whose place is known. The number may also move that text, and shorten
+    // the border in the modes where anchored objects wrap header and footer text.
+    const numbered =
+      geometry.footer === true &&
+      sizedGroups.length === 1 &&
+      fragments.length === 1 &&
+      framesOneNumber(frame, fragments[0]!, group.fields);
+    const anchor = numbered
+      ? ordinary.blocks.find((block) => key(block) === group.anchorId)
+      : undefined;
+    const numberReach =
+      numbered && frame.wrap === 'none'
+        ? selfSizedReach(box, fragments[0]!, frame, group.fields!)
+        : reach;
+    const placedAnchor = anchorBesideNumber(
+      anchor,
+      frame,
+      box,
+      geometry.anchorsWrapText === true,
+      overlapDecided ? undefined : numberReach
+    );
+    // Another floating object may already narrow the line, so its passage is not certain.
+    const besideNumber = placedAnchor !== anchor && wrapZones.length > 0 ? undefined : placedAnchor;
+    const passage = besideNumber !== anchor ? besideNumber : undefined;
+    if (reach && !overlapDecided && !pushesStory(sized, geometry)) {
+      const clears = numberClearsText(numberReach!, group.anchorId, besideNumber, ordinary.blocks);
       // Stacked lines that wrap no text (`w:wrap="none"`, §17.3.1.11) keep clear of the story
       // by their own ink: a long first line may pass over the story's band, while the short
       // lines beside its text leave that text in place.
       const meets =
         group.paragraphs.length > 1 && frame.wrap === 'none'
           ? stackedInkMeets(fragments, box, content)
-          : meetsOrdinaryContent(reach, content);
-      if (!beside && meets) return null;
+          : fixedNumber || meetsOrdinaryContent(reach, content);
+      if (!beside && !clears && meets) return null;
       // A footer frame that keeps text off its sides would move the story lines its band
       // crosses, and with them the footer's top; that stays in ordinary flow.
       if (frame.wrap === 'notBeside' && frame.verticalAnchor !== 'text' && geometry.footer) {
@@ -694,8 +789,13 @@ export function placeStoryTextFrames(
       }
       // A floating object that wraps the story's text would wrap the frame's text too. That
       // stays in ordinary flow; an object that wraps nothing may share the frame's band.
-      if (selfSized && wrapZones.some((zone) => crosses(reach, zone))) return null;
+      if (wraps && wrapZones.some((zone) => crosses(reach, zone))) return null;
     }
+    if (passage)
+      ordinary = {
+        ...ordinary,
+        blocks: ordinary.blocks.map((block) => (block === anchor ? passage : block)),
+      };
     for (const fragment of fragments) {
       const moved = translateParagraphFragment(fragment, box.x, box.y);
       placed.push(
@@ -714,7 +814,8 @@ export function placeStoryTextFrames(
 
 /**
  * Re-lay a header or footer story with its text-anchored frames placed, when it has any.
- * Returns whether the frames were placed, or undefined when the story has none.
+ * Returns whether the frames were placed, or undefined when the story has none. A header with one
+ * picture frame has its own lane (`header-picture-frame.ts`), tried first.
  *
  * `overlapDecided` skips the check that a frame meets the story's text. A caller sets it when a
  * layout without a page context already admitted the frames, because a longer page number
@@ -725,6 +826,7 @@ export function layoutStoryWithTextFrames(
   layout: {
     readonly story: (source: readonly OoxmlElement[], zones?: readonly ExclusionZone[]) => Flow;
     readonly frame: (paragraphs: readonly OoxmlElement[], width: number) => Flow;
+    readonly pictureFrame?: PictureFrameLayout;
     readonly styles?: StyleCascadeTable;
   },
   geometry: StoryFrameGeometry,
@@ -736,7 +838,14 @@ export function layoutStoryWithTextFrames(
   if (!hasStoryTextFrames(blocks, styles)) return undefined;
   const { story } = layout;
   // The trial lays the story out without its frames; a refusal lays all of it out again.
-  const placed = placeStoryTextFrames(blocks, { ...layout, styles }, geometry, overlapDecided);
+  const placed =
+    placeHeaderPictureFrame(
+      blocks,
+      layout,
+      geometry,
+      (paragraph) => frameOf(paragraph, styles),
+      overlapDecided
+    ) ?? placeStoryTextFrames(blocks, { ...layout, styles }, geometry, overlapDecided);
   publish(placed ?? story(blocks));
   return placed !== null;
 }

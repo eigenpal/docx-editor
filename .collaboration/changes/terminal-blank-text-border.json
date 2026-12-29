@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A text border around only spaces at the end of a paragraph drew a box, made the line taller, and moved the text on it.",
+  "after": "That border draws nothing and takes no room. Borders around text, and around spaces that text follows, stay.",
+  "reason": "Only derived local layout changes. Shared run properties, canonical UTF-16 offsets, operations, and package serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/terminal-blank-run-border.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-terminal-blank-border.test.ts"
+  ],
+  "changeset": "terminal-blank-text-border",
+  "migration": null
+}

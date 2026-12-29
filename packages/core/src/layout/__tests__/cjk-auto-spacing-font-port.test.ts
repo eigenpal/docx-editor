@@ -259,6 +259,8 @@ test('shaped measurer shares font resolution with the metric without shaping ext
   expect(authoredCjkGapMetric(measurer, value)).toBe(3.5);
   expect(authoredCjkGapMetric(measurer, { ...value, fontSizePt: 20 })).toBe(5);
   expect(resolves).toBe(2);
+  // The metric belongs to the face, so character spacing leaves it alone.
+  expect(authoredCjkGapMetric(measurer, { ...value, characterSpacingPt: 1 })).toBe(3.5);
   expect(shapes).toBe(0);
   expect(createResolvedCjkAutoSpacingGapMetric(() => font)!(value)).toBe(3.5);
 });
@@ -314,14 +316,19 @@ test('a known authored family keeps its recorded reverse gap without its font fi
     6
   );
   expect(automaticTextGap(authored('Unknown face', 10), after, policy)).toBe(0);
-  const spaced = authored('Arial', 10);
-  expect(
-    automaticTextGap(
-      { ...spaced, style: { ...spaced.style, characterSpacingPt: 1 } },
-      after,
-      policy
-    )
-  ).toBe(0);
+  // Authored character spacing (w:spacing, CT_SignedTwipsMeasure, ECMA-376 Part 1 §17.3.2.35)
+  // adds a quarter of its value to a recorded gap, and nothing where no gap is known.
+  const tracked = (family: string, characterSpacingPt: number) => {
+    const before = authored(family, 10);
+    return { ...before, style: { ...before.style, characterSpacingPt } };
+  };
+  const arial = automaticTextGap(authored('Arial', 10), after, policy);
+  for (const spacing of [1, -0.55])
+    expect(automaticTextGap(tracked('Arial', spacing), after, policy)).toBeCloseTo(
+      arial + spacing / 4,
+      8
+    );
+  expect(automaticTextGap(tracked('Unknown face', 1), after, policy)).toBe(0);
 });
 
 test('a substituted face uses the authored family value, not the substitute average', () => {

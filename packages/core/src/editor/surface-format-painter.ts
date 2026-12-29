@@ -33,6 +33,7 @@ import {
 import { wordRangeAt } from './surface-selection-ops.ts';
 import { inlineControlEdges } from '../layout/word-navigation-boundaries.ts';
 import { hiddenRevisionRanges, wordTextFromLayout } from '../layout/caret-word.ts';
+import { layoutRiseStyleForEditing } from '../layout/run-vertical-alignment.ts';
 import { FORMAT_PAINTER_OFF } from './surface-format-painter-contract.ts';
 import { MULTI_CLICK_MS } from './surface-multi-click.ts';
 import type {
@@ -302,7 +303,7 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     // the capture states none and the apply writes none rather than inventing a face.
     if (!style && paragraphProperties === null) return false;
     captured = {
-      runProperties: style ? runPropertiesOf(style) : [],
+      runProperties: style ? runPropertiesOf(layoutRiseStyleForEditing(style)) : [],
       paragraphProperties,
     };
     return true;

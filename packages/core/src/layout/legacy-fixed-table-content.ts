@@ -1,10 +1,10 @@
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '@docx-editor.dev/core/store';
 import { sameOoxmlProperty } from '../store/package/ooxml-property-content.ts';
 import type { SemanticTableCell, SemanticTableRow } from './semantic-table.ts';
-import { readBorderSide, type TableBorderBox } from './table-borders.ts';
+import { readBorderSide, reservedStrokePt, type TableBorderBox } from './table-borders.ts';
 import { legacyOuterHalfPt } from './legacy-table-border-insets.ts';
 import { cellContentInsets } from './table-cell-geometry.ts';
-import { cellSpacingGeometry } from './table-cell-spacing.ts';
+import { cellSpacingGeometry, separatesBorders } from './table-cell-spacing.ts';
 import { withSpacingFrame } from './table-spacing-frame.ts';
 import { outerBandPt } from './table-spacing-band.ts';
 import type { SideRuleTableShape } from './legacy-table-side-rules.ts';
@@ -51,14 +51,25 @@ function repeatsTableProperty(property: OoxmlElement, tableProperties?: OoxmlNod
   return own.length === 1 && sameOoxmlProperty(own[0]!, property);
 }
 
+/** The narrowest outer cell margins of a left-to-right table, in points. */
+interface EdgeMarginsPt {
+  readonly left: number;
+  readonly right: number;
+}
+
 /**
  * ECMA-376 Part 1 §17.4.60 w:tblPrEx (CT_TblPrEx) can override w:tblBorders
  * (§17.4.39, CT_TblBorders) for one row. Horizontal rules and cleared vertical
  * rules (CT_Border, §§17.4.36, 17.4.13, 17.4.24, ST_Border §17.18.2)
  * add no width to a shared grid. A visible stroke can also fit when
- * every cell margin covers its inner half.
+ * every cell margin covers its inner half. An outer stroke needs only
+ * the margin on its own side, when `edgeMarginsPt` states it.
  */
-function fitsSharedMargins(property: OoxmlElement, marginPt = 0): boolean {
+function fitsSharedMargins(
+  property: OoxmlElement,
+  marginPt = 0,
+  edgeMarginsPt?: EdgeMarginsPt
+): boolean {
   if (property.localName !== 'tblBorders' || property.namespaceUri !== WML_NAMESPACE_URI)
     return false;
   return property.children.every((side) => {
@@ -70,9 +81,17 @@ function fitsSharedMargins(property: OoxmlElement, marginPt = 0): boolean {
       (attr) => attr.namespaceUri === WML_NAMESPACE_URI && attr.localName === 'val'
     )?.value;
     if (value === 'none' || value === 'nil') return true;
-    if (marginPt <= 0 || (value !== 'single' && value !== 'thick')) return false;
+    const name = side.localName;
+    const limitPt =
+      name === 'insideV'
+        ? marginPt
+        : (edgeMarginsPt?.[name === 'left' || name === 'start' ? 'left' : 'right'] ?? marginPt);
+    if (value !== 'single' && value !== 'thick') return false;
     const edge = readBorderSide(side);
-    return edge.state === 'edge' && outerBandPt(edge) / 2 <= marginPt;
+    if (edge.state !== 'edge') return false;
+    const band = outerBandPt(edge);
+    // A hairline that reserves no width fits like a cleared rule.
+    return band === 0 || (limitPt > 0 && band / 2 <= limitPt);
   });
 }
 
@@ -84,6 +103,8 @@ function fitsSharedMargins(property: OoxmlElement, marginPt = 0): boolean {
  * resolves a row's own alignment and margins. Width and layout exceptions leave the rows where
  * they are, the first row's indent is the table's (`tableIndentNode`) and a later row's is
  * ignored, and border exceptions draw beside their row.
+ * `sharedMarginPt`: a merged cell shares the grid, so rows can also change their side margins.
+ * `edgeMarginsPt`: only the outer side rules of a row can change, within these margins.
  */
 export function hasUnsupportedRowGeometry(
   table: OoxmlElement,
@@ -92,11 +113,13 @@ export function hasUnsupportedRowGeometry(
     placedRows = false,
     sharedGrid = false,
     sharedMarginPt,
+    edgeMarginsPt,
   }: {
     allowGridSkips?: boolean;
     placedRows?: boolean;
     sharedGrid?: boolean;
     sharedMarginPt?: number;
+    edgeMarginsPt?: EdgeMarginsPt;
   } = {}
 ): boolean {
   const { overBudget, tableProperties, exceptions, skips } = rowGeometryOf(table);
@@ -113,7 +136,7 @@ export function hasUnsupportedRowGeometry(
           !(
             sharedGrid &&
             node.namespaceUri === WML_NAMESPACE_URI &&
-            fitsSharedMargins(child, sharedMarginPt)
+            fitsSharedMargins(child, sharedMarginPt, edgeMarginsPt)
           ) &&
           !repeatsTableProperty(child, tableProperties) &&
           (['tblW', 'jc', 'tblCellSpacing', 'tblInd', 'tblBorders', 'tblLayout'].includes(
@@ -230,7 +253,7 @@ export function legacyFixedTableContentOffset(
   /** The table's outer and inside borders, which place the cells of a spaced table. */
   tableBorders?: TableBorderBox
 ): number | undefined {
-  const spaced = shape.cellSpacingPt !== 0;
+  const spaced = separatesBorders(shape);
   // A left-to-right table without cell spacing outside a text box places its rows alone.
   const placed = !spaced && !shape.bidiVisual && !shape.textBox;
   if (
@@ -322,8 +345,7 @@ export function legacyFixedTableContentOffset(
   // draw another width are unmeasured, so they keep the outer edge.
   const edgeRuleOf = (row: SemanticTableRow): number => {
     const borders = edgeCell(row)?.contentBorders ?? edgeCell(row)?.borders;
-    const edge = borders?.[side];
-    return edge?.state === 'edge' ? edge.widthPt : 0;
+    return reservedStrokePt(borders?.[side]);
   };
   const edgeRule = edgeRow && edgeRuleOf(edgeRow);
   // ECMA-376 Part 1 §§17.4.38, 17.4.66 w:tblBorders (CT_TblBorders) and
@@ -348,9 +370,9 @@ export function legacyFixedTableContentOffset(
       const borders = cell.contentBorders ?? cell.borders;
       const differentWidths =
         !(placed && cell.rowTableBorders) &&
-        borders.left.state === 'edge' &&
-        borders.right.state === 'edge' &&
-        borders.left.widthPt !== borders.right.widthPt;
+        reservedStrokePt(borders.left) > 0 &&
+        reservedStrokePt(borders.right) > 0 &&
+        reservedStrokePt(borders.left) !== reservedStrokePt(borders.right);
       for (const cellSide of ['left', 'right'] as const) {
         const edge = borders[cellSide];
         const margin = cell.margins[cellSide];
@@ -374,10 +396,11 @@ export function legacyFixedTableContentOffset(
   const edge = edgeRow && edgeCell(edgeRow);
   if (!edge) return undefined;
   const rule = (edge.contentBorders ?? edge.borders)[side];
+  const halfRule = reservedStrokePt(rule) / 2;
   const inset = spaced
     ? spacedContentInsetPt(rows, edge, side, shape, tableBorders!)
     : leadingAlignment && rule.state === 'edge'
-      ? Math.max(leading, placed ? legacyOuterHalfPt(rule, rule.widthPt / 2) : rule.widthPt / 2)
+      ? Math.max(leading, placed ? legacyOuterHalfPt(rule, halfRule) : halfRule)
       : leading;
   if (inset === undefined) return undefined;
   return side === 'left' && inset !== 0 ? -inset : inset;
@@ -419,7 +442,7 @@ export function legacyConditionalLeadingShiftPt(
     shape.floating ||
     shape.bidiVisual ||
     shape.textBox ||
-    shape.cellSpacingPt !== 0 ||
+    separatesBorders(shape) ||
     shape.alignment !== 'left' ||
     shape.widthType !== 'dxa' ||
     rows[0]!.cells[0]?.gridColumn !== 0 ||
@@ -443,7 +466,13 @@ function spacedContentInsetPt(
   shape: SideRuleTableShape,
   borders: TableBorderBox
 ): number | undefined {
-  const frame = withSpacingFrame(rows.slice(0, 1), borders, shape.cellSpacingPt)[0]?.spacingFrame;
+  const [framed] = withSpacingFrame(
+    rows.slice(0, 1),
+    borders,
+    shape.cellSpacingPt,
+    shape.separatedBorders
+  );
+  const frame = framed?.spacingFrame;
   const geometry = cellSpacingGeometry(shape.columnWidthsPt, shape.cellSpacingPt, frame);
   if (!geometry) return undefined;
   const insets = cellContentInsets(cell, false);

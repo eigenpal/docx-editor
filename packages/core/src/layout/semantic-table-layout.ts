@@ -1,9 +1,17 @@
-import { DRAWING, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
+import {
+  DRAWING,
+  paragraphContentFlags,
+  paragraphHoldsTabOrDrawing,
+} from '../store/package/paragraph-content-flags.ts';
 import { withStoryLineGrid } from './line-grid.ts';
 import { cellEdgeNeighbours, withNestedTableLead } from './cell-edge-neighbours.ts';
 import { listLayoutToken } from './list-marker-reuse.ts';
 import { reuseParagraphAtWidth } from './paragraph-cache-width-reuse.ts';
-import { cellParagraphInputs, cellParagraphBreakInputs } from './cell-paragraph-inputs.ts';
+import {
+  cellBreakWidth,
+  cellParagraphInputs,
+  cellParagraphBreakInputs,
+} from './cell-paragraph-inputs.ts';
 import { adjustedBreakIndex, paragraphKeeps } from './pagination-keeps.ts';
 import {
   endRowInsets,
@@ -41,8 +49,7 @@ import { emptyParagraphStyleFields } from './empty-paragraph-style.ts';
 //     paragraph/line boundaries (a w:cantSplit row first moves to a fresh page), or fails
 //     closed under hRule=exact / unsupported nested cuts;
 //   - nested tables retain their own geometry and continue at row boundaries, also inside a
-//     vertical merge, or inside a row; a nested table with repeated headers stays whole while
-//     a page can hold it.
+//     vertical merge, or inside a row; the header rows of a nested table do not repeat.
 //
 // All coordinates are points, relative to the page content box — exactly the space body
 // paragraph fragments already live in. Cell paragraph breaks go through the shared
@@ -63,6 +70,7 @@ import {
   cellSpacingGeometry,
   spacedCellBox,
   sumCols,
+  bordersCollapse,
 } from './table-cell-spacing.ts';
 import { cellLineFits, clipsExactCellRow, rowFlowBounds } from './table-cell-paragraph-options.ts';
 import { exclusionLayoutToken } from './drawing-exclusion.ts';
@@ -107,9 +115,11 @@ import {
 } from './revision-projection.ts';
 import {
   collapsedSpaceBefore,
+  drawsParagraphBorder,
   paragraphBorderExtentPt,
   paragraphBorderStrokeWidthPt,
 } from './paragraph-style.ts';
+import { collapsingSpaceAfter } from './adjacent-paragraph-spacing.ts';
 import { cellAutoSpacing } from './table-cell-edge-spacing.ts';
 import {
   positionedParagraphExclusionToken,
@@ -118,7 +128,7 @@ import {
 import type { CellParagraphPlacementOptions } from './table-cell-paragraph-options.ts';
 import { cellReservedMarkHeights } from './table-cell-end-mark.ts';
 import { mergedRowSizing, unsizedRowFloorPt } from './table-unsized-row-floor.ts';
-import { DEFAULT_RUN_STYLE } from './run-style.ts';
+import { defaultRunStyleOf } from './run-style.ts';
 import { type TableCellStyleFormatting } from './style-cascade.ts';
 import { cellBorderContinuation, cellGroupKeys } from './cell-border-groups.ts';
 import {
@@ -127,6 +137,7 @@ import {
   groupOpeningGapPt,
   paragraphBarStroke,
   paragraphFillBox,
+  undrawnBorderFields,
 } from './paragraph-fragment-borders.ts';
 import { type SemanticTableCell, type SemanticTableRow } from './semantic-table.ts';
 import type {
@@ -160,6 +171,7 @@ import {
   publishCellParagraphAnchors,
 } from './cell-paragraph-anchors.ts';
 import { cellAnchorPageFit } from './cell-paragraph-anchors.ts';
+import { cellAnchorLines } from './cell-aligned-squares.ts';
 import { storyParagraphAnchorFlow } from './story-own-anchors.ts';
 export { finalizeTableRows } from './table-fragment-finalize.ts';
 import type { RowVMergeLayoutOptions } from './table-vmerge-heights.ts';
@@ -265,11 +277,13 @@ function placeCellParagraph(
     borders,
     shading,
   } = layoutInputs;
+  // In legacy modes, `w:allowSpaceOfSameStyleInTable` (CT_OnOff, ECMA-376 Part 4 §14.8.3.2)
+  // ignores `w:contextualSpacing` (CT_OnOff, Part 1 §17.3.1.9) for paragraphs in table cells only.
+  const contextualSpacing =
+    layoutInputs.contextualSpacing &&
+    !(options?.inTableCell === true && deps.styleCascade?.allowSpaceOfSameStyleInTable === true);
   const single =
-    !listItem &&
-    previousSpaceAfter === 0 &&
-    !layoutInputs.contextualSpacing &&
-    singleCellParagraph(options);
+    !listItem && previousSpaceAfter === 0 && !contextualSpacing && singleCellParagraph(options);
   if (single) {
     const placed = repeatSingleCellParagraph(paragraph, layoutInputs, originX, top, deps, options);
     if (placed) return placed;
@@ -284,19 +298,26 @@ function placeCellParagraph(
   });
   const spacing = cellContextualSpacing(
     edgeSpacing,
-    layoutInputs.contextualSpacing,
+    contextualSpacing,
     styleId,
     contextualCellNeighbours(paragraph, options?.borderNeighbours),
     deps,
     options?.inTableCell === true ? deps.cellEdges?.get(paragraph.id) : undefined
   );
+  // `w:contextualSpacing` (CT_OnOff, §17.3.1.9) subtracts this space after from the space between
+  // the paragraphs. The next `w:spacing` (CT_Spacing, §17.3.1.33) space before in the cell must
+  // collapse against it, as `list-auto-spacing.ts` does for the body.
+  const droppedAfter =
+    options?.inTableCell === true && spacing.after !== edgeSpacing.after
+      ? authoredSpacing.after
+      : 0;
   const rtl = paragraphIsRtl(props);
-  // `w:between` (§17.3.1.24): consecutive paragraphs with IDENTICAL border settings are ONE
+  // `w:between` (§17.3.1.24): consecutive paragraphs with the same outer borders are ONE
   // bordered block — the box opens above the first and closes below the last, and each
   // interior boundary carries `w:between` or nothing. This is the cell twin of the body
   // flow's rule, so one document cannot draw the same callout two ways depending on whether
   // it sits in a `w:tc`.
-  const { continuesAbove, continuesBelow, fillContinuesAbove, fillContinuesBelow } =
+  const { boundaryAbove, boundaryBelow, fillContinuesAbove, fillContinuesBelow } =
     cellBorderContinuation(
       paragraph,
       cellGroupKeys(layoutInputs),
@@ -307,9 +328,9 @@ function placeCellParagraph(
       },
       options?.borderNeighbours
     );
-  const topEdge = groupOpeningEdge(continuesAbove, borders);
+  const topEdge = groupOpeningEdge(boundaryAbove, borders);
   // What closes the paragraph: the bottom rule, or nothing when the group runs on below.
-  const closingEdge = continuesBelow ? undefined : bottomBorder;
+  const closingEdge = boundaryBelow ? undefined : bottomBorder;
   const { tabStops, properties: breakProperties } = cellParagraphBreakInputs(
     paragraph,
     layoutInputs,
@@ -360,7 +381,8 @@ function placeCellParagraph(
   // An empty final paragraph in a `w:hideMark` cell collapses (`cellTerminatorCollapses`).
   // In an otherwise empty cell, a paragraph border still draws and keeps the line.
   const keepsBorderedLine =
-    (options?.collapseInEmptyCell ?? false) && (topEdge !== undefined || closingEdge !== undefined);
+    (options?.collapseInEmptyCell ?? false) &&
+    (drawsParagraphBorder(topEdge) || drawsParagraphBorder(closingEdge));
   const collapseHeight =
     (options?.collapseHeight ?? false) && !keepsBorderedLine && !publishesPlacedGlyphs();
 
@@ -373,7 +395,7 @@ function placeCellParagraph(
   // paragraph's frame paints over the cell's own top border. Reserved on the FIRST fragment
   // only: a paragraph continued onto the next page opens once, the way it closes once.
   const topExtent =
-    startsParagraph && !collapseHeight ? groupOpeningExtentPt(continuesAbove, borders) : 0;
+    startsParagraph && !collapseHeight ? groupOpeningExtentPt(boundaryAbove, borders) : 0;
   // A square at a cell margin stays put when earlier paragraphs change height.
   // Include the distance in the break key only for paragraphs with anchored objects.
   const hasCellAnchor =
@@ -401,6 +423,17 @@ function placeCellParagraph(
     linesLeft: indent.left + Math.min(0, firstLineOffset),
     linesRight: cellBoxWidth - indent.right,
   });
+  // The paragraph's own `w:hanging`, not `firstLineOffset`: a continuation page names the held
+  // break of the whole paragraph, and must read the width that break used.
+  const breakWidth =
+    available === 1 &&
+    options?.inTableCell === true &&
+    !listItem &&
+    !rtl &&
+    pageZones.length === 0 &&
+    !paragraphHoldsTabOrDrawing(paragraph)
+      ? cellBreakWidth(cellContentWidth, indent.left, indent.right, -indent.hanging)
+      : available;
   // Zone geometry alone does NOT identify the break: these zones stay in page-content Y
   // (only x is localized to the cell), so which band a line crosses depends on where the
   // paragraph starts. Two cells of the same text and width under the same float would
@@ -422,9 +455,11 @@ function placeCellParagraph(
     options?.cellEndMark === true,
     anchorScope.rowsClearOutOfCellFloats
   );
+  // A break from a later offset holds continuation lines only.
+  const widthFrom = (offset: number): number => (offset === 0 ? breakWidth : available);
   const keyFrom = (offset: number, positioned = true): string =>
     keyFor({
-      ...cellBreakKeyInputs(paragraph, breakProperties, available, keyParts, offset),
+      ...cellBreakKeyInputs(paragraph, breakProperties, widthFrom(offset), keyParts, offset),
       ...(positioned && positionedExclusionToken
         ? { exclusionToken: positionedExclusionToken }
         : {}),
@@ -443,7 +478,7 @@ function placeCellParagraph(
         paragraph,
         paragraphId,
         indentLeft: indent.left,
-        available,
+        available: widthFrom(startOffset),
         measurer: deps.measurer,
         formatting: layoutInputs,
         producer: deps.producer,
@@ -606,7 +641,10 @@ function placeCellParagraph(
     const isLastLine = lineIndex === lines.length - 1;
     y = lineTops[lineIndex - lineStart]!;
     const lineIndent = originX + indent.left + (lineIndex === 0 && !rtl ? firstLineOffset : 0);
-    const lineAvailableWidth = Math.max(1, available - (lineIndex === 0 ? firstLineOffset : 0));
+    const lineAvailableWidth = Math.max(
+      1,
+      lineIndex === 0 ? widthFrom(startOffset) - firstLineOffset : available
+    );
     // Spans and inline drawings come from one pen, so they share one origin.
     const penX = originX - (rtl && lineIndex === 0 ? firstLineOffset : 0);
     const placedDrawings =
@@ -721,14 +759,16 @@ function placeCellParagraph(
   if (topExtent > 0 && topEdge) {
     const topStroke = paragraphBorderStrokeWidthPt(topEdge);
     // A `w:between` rule opens the fragment, above the space before (§17.3.1.5).
-    const ruleY = continuesAbove
-      ? top + groupOpeningGapPt(true, borders)
+    const ruleY = boundaryAbove
+      ? top + groupOpeningGapPt(boundaryAbove)
       : linesTop - topEdge.spacePt - topStroke;
-    strokes.push({
-      side: continuesAbove ? 'between' : 'top',
-      edge: topEdge,
-      box: { x: boxLeft, y: ruleY, width: boxWidth, height: topStroke },
-    });
+    if (drawsParagraphBorder(topEdge)) {
+      strokes.push({
+        side: boundaryAbove ? 'between' : 'top',
+        edge: topEdge,
+        box: { x: boxLeft, y: ruleY, width: boxWidth, height: topStroke },
+      });
+    }
     contentTop = ruleY;
   }
   // Gated on `collapseHeight` exactly as the fit test is: charging the rule here after the
@@ -744,8 +784,10 @@ function placeCellParagraph(
       width: boxWidth,
       height: closeStroke,
     };
-    bottomBorderRecord = { edge: closingEdge, box };
-    strokes.push({ side: 'bottom', edge: closingEdge, box });
+    if (drawsParagraphBorder(closingEdge)) {
+      bottomBorderRecord = { edge: closingEdge, box };
+      strokes.push({ side: 'bottom', edge: closingEdge, box });
+    }
     contentBottom = ruleY + closeStroke;
   }
   const appliedAfter = complete && includeAfter && !collapseHeight ? spacing.after : 0;
@@ -755,8 +797,8 @@ function placeCellParagraph(
   //
   // Inside a `w:between` group they run THROUGH the inter-paragraph gap instead, so the box
   // reads as one outline rather than a ladder — the body flow's rule, in the cell lane.
-  const sideTop = continuesAbove && startsParagraph ? top : contentTop;
-  const sideBottom = continuesBelow && complete ? contentBottom + appliedAfter : contentBottom;
+  const sideTop = boundaryAbove && startsParagraph ? top : contentTop;
+  const sideBottom = boundaryBelow && complete ? contentBottom + appliedAfter : contentBottom;
   const sideHeight = Math.max(sideBottom - sideTop, 0);
   if (borders.left) {
     strokes.push({
@@ -867,6 +909,11 @@ function placeCellParagraph(
     tabStops,
     ...(bottomBorderRecord ? { bottomBorder: bottomBorderRecord } : {}),
     ...(strokes.length > 0 ? { borders: strokes } : {}),
+    ...undrawnBorderFields(
+      topExtent > 0 ? topEdge : undefined,
+      complete && includeBottomBorder && !collapseHeight ? closingEdge : undefined,
+      complete && includeBottomBorder && !collapseHeight ? boundaryBelow : undefined
+    ),
     ...(shading === undefined ? {} : { shading }),
     ...(shadingBox === undefined ? {} : { shadingBox }),
     ...(marker ? { marker } : {}),
@@ -893,7 +940,7 @@ function placeCellParagraph(
       paragraph,
       paragraphId,
       paragraphBox: anchorParagraphBox(fragment),
-      lines: records,
+      lines: cellAnchorLines(paragraph, fragment, deps, anchorScope),
       originX,
       top,
       maxBottom,
@@ -928,7 +975,7 @@ function placeCellParagraph(
   return {
     fragment,
     bottom: placedBottom,
-    spaceAfter: deps.styleCascade?.fixedParagraphSpacing ? 0 : appliedAfter,
+    spaceAfter: collapsingSpaceAfter(appliedAfter || droppedAfter, deps.styleCascade),
     nextLineIndex: priorLineCount + nextLineIndex,
     nextStartOffset: lines[nextLineIndex]?.start ?? lines.at(-1)!.end,
     ...(complete ? {} : { heldBreak: placement.carry() }),
@@ -1312,7 +1359,9 @@ export function layoutRowFragmentBounded(
   // cells, and a cell and the table edge, sit twice that apart. The gaps come out of the
   // table's own width, and every column gives up its share in proportion to its width.
   const gap = cellSpacingGeometry(cols, cellSpacingPt, row.spacingFrame);
-  const defaultLineHeight = deps.measurer.lineMetrics(DEFAULT_RUN_STYLE).height;
+  const defaultLineHeight = deps.measurer.lineMetrics(
+    defaultRunStyleOf(deps.styleCascade?.themeFonts)
+  ).height;
   const heightRule = row.height;
   const exactHeightPt =
     heightRule.rule === 'exact'
@@ -1321,10 +1370,9 @@ export function layoutRowFragmentBounded(
         exactSpacingExtensionPt(row, cellSpacingPt)
       : undefined;
   const atLeastHeightPt = heightRule.rule === 'atLeast' ? heightRule.valuePt : undefined;
+  const collapsed = bordersCollapse(cellSpacingPt, row);
   const terminalBorderPt =
-    !isHeaderRepeat && !isContinuation && cellSpacingPt === 0
-      ? exactTerminalBorderPt(row, deps)
-      : 0;
+    !isHeaderRepeat && !isContinuation && collapsed ? exactTerminalBorderPt(row, deps) : 0;
   // The same spacing opens a gap above each row's cells, so content starts that much lower.
   const opening = isContinuation
     ? 'remainder'
@@ -1394,7 +1442,7 @@ export function layoutRowFragmentBounded(
         : null;
     const cellX = spaced ? left + spaced.x : slotX;
     const cellW = Math.max(spaced ? spaced.width : slotW, MIN_CELL_BOX_PT);
-    const ownInsets = endRowInsets(cell, deps, terminalBorderPt, rowTop, maxBottom, cellSpacingPt);
+    const ownInsets = endRowInsets(cell, deps, terminalBorderPt, rowTop, maxBottom, collapsed);
     const insets = rowGapPt > 0 ? { ...ownInsets, top: ownInsets.top + rowGapPt } : ownInsets;
     // Each page fragment retains the cell padding, even when its paragraph continues.
     const topInset = insets.top;
@@ -1442,6 +1490,9 @@ export function layoutRowFragmentBounded(
     } else if (flowDeps.cellFloatBox) {
       cellDeps = withCellFloatBox(flowDeps, cell.blocks, undefined, rowTop);
     }
+    // The rest of a merge can be shorter than a page, so moving a nested row there clips text.
+    if (isDetached || cell.headsVerticalMerge)
+      cellDeps = { ...cellDeps, nestedMinimumYields: true };
     const flowTo = (right: number, relayout = false): ReturnType<typeof flowBlocksInBoxBounded> =>
       flowBlocksInBoxBounded(
         cell.blocks,
@@ -1501,7 +1552,7 @@ export function layoutRowFragmentBounded(
 
     // Fitted content owns the height (including its final paragraph's spaceAfter). Do not
     // re-floor with defaultLineHeight — that invented bottom pad when the measured line was
-    // shorter than the DEFAULT_RUN_STYLE line. Continuations contribute no phantom line.
+    // shorter than the default run style's line. Continuations contribute no phantom line.
     const lastBlock = blocks.at(-1);
     const appliedMarkFloor =
       complete && lastBlock?.kind === 'paragraph' && lastBlock.box.height > 0 ? markFloor : 0;

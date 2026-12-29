@@ -50,6 +50,14 @@ export interface TableFloatPosition {
    * holds (`table-float-frame.ts`). Absent when the frame holds none.
    */
   readonly frameIndentPt?: number;
+  /**
+   * Derived, never read from `w:tblpPr`: how far the outside of the table reaches past the
+   * right edge of its grid (`table-float-trailing-edge.ts`). Absent where no control covers
+   * the table.
+   *
+   * @internal
+   */
+  readonly trailingEdgePt?: number;
 }
 
 function childNamed(node: OoxmlElement, localName: string): OoxmlElement | undefined {

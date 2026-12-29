@@ -152,7 +152,12 @@ function repeatsTableProperty(property: OoxmlElement, tableProperties?: OoxmlNod
   );
   return own.length === 1 && sameOoxmlProperty(own[0]!, property);
 }
-function fitsSharedMargins(property: OoxmlElement, marginPt = 0): boolean {
+type GeometryOptions = Parameters<typeof hasUnsupportedRowGeometry>[1];
+function fitsSharedMargins(
+  property: OoxmlElement,
+  marginPt = 0,
+  edges?: { readonly left: number; readonly right: number }
+): boolean {
   if (property.localName !== 'tblBorders' || property.namespaceUri !== W) return false;
   return property.children.every((side) => {
     if (side.kind === 'textValue') return true;
@@ -163,12 +168,14 @@ function fitsSharedMargins(property: OoxmlElement, marginPt = 0): boolean {
       (attr) => attr.namespaceUri === W && attr.localName === 'val'
     )?.value;
     if (value === 'none' || value === 'nil') return true;
-    if (marginPt <= 0 || (value !== 'single' && value !== 'thick')) return false;
+    let limit = marginPt;
+    if (edges && ['start', 'left'].includes(side.localName)) limit = edges.left;
+    if (edges && ['end', 'right'].includes(side.localName)) limit = edges.right;
+    if (limit <= 0 || (value !== 'single' && value !== 'thick')) return false;
     const edge = readBorderSide(side);
-    return edge.state === 'edge' && outerBandPt(edge) / 2 <= marginPt;
+    return edge.state === 'edge' && outerBandPt(edge) / 2 <= limit;
   });
 }
-type GeometryOptions = Parameters<typeof hasUnsupportedRowGeometry>[1];
 function referenceRowGeometry(
   table: OoxmlElement,
   {
@@ -176,6 +183,7 @@ function referenceRowGeometry(
     placedRows = false,
     sharedGrid = false,
     sharedMarginPt,
+    edgeMarginsPt,
   }: GeometryOptions = {}
 ): boolean {
   const tableProperties = table.children.find(
@@ -198,7 +206,11 @@ function referenceRowGeometry(
         (child) =>
           child.kind !== 'textValue' &&
           !(placedRows && PLACED_EXCEPTIONS.has(child.localName)) &&
-          !(sharedGrid && node.namespaceUri === W && fitsSharedMargins(child, sharedMarginPt)) &&
+          !(
+            sharedGrid &&
+            node.namespaceUri === W &&
+            fitsSharedMargins(child, sharedMarginPt, edgeMarginsPt)
+          ) &&
           !repeatsTableProperty(child, tableProperties) &&
           (['tblW', 'jc', 'tblCellSpacing', 'tblInd', 'tblBorders', 'tblLayout'].includes(
             child.localName
@@ -236,6 +248,7 @@ const OPTION_SETS: GeometryOptions[] = [
   { allowGridSkips: true, sharedGrid: true },
   { allowGridSkips: true, sharedGrid: true, sharedMarginPt: 5.4 },
   { sharedGrid: true, sharedMarginPt: 0 },
+  { allowGridSkips: true, sharedGrid: true, edgeMarginsPt: { left: 5.4, right: 0 } },
 ];
 const plainRow = '<w:tr><w:tc><w:p/></w:tc></w:tr>';
 const rowWith = (trPr: string, exception = '') =>
@@ -277,6 +290,18 @@ const GEOMETRY_TABLES: Record<string, OoxmlElement> = {
     rowWith(
       '',
       '<w:tblPrEx><w:tblBorders><w:insideV w:val="single" w:sz="4"/></w:tblBorders></w:tblPrEx>'
+    )
+  ),
+  'a visible left rule': tableWith(
+    rowWith(
+      '',
+      '<w:tblPrEx><w:tblBorders><w:left w:val="single" w:sz="4"/></w:tblBorders></w:tblPrEx>'
+    )
+  ),
+  'a visible right rule': tableWith(
+    rowWith(
+      '',
+      '<w:tblPrEx><w:tblBorders><w:right w:val="single" w:sz="4"/></w:tblBorders></w:tblPrEx>'
     )
   ),
   'a revision record': tableWith(

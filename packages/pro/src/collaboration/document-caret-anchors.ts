@@ -79,7 +79,8 @@ export class CaretAnchors {
   /**
    * The editor published its selection. Its stable ids name its paragraphs only right now.
    * The same selection published again, as presence is, keeps its anchors: the characters
-   * beside it still hold it, across any number of remote changes.
+   * beside it still hold it, across any number of remote changes. When the last change carried
+   * them elsewhere, the editor chose these offsets instead, and other characters hold them.
    */
   track(selection: CollaborationLocalSelection | null): void {
     const port = this.deps.port();
@@ -90,7 +91,10 @@ export class CaretAnchors {
     const anchor = selection ? point(selection.anchor) : null;
     const head = selection ? point(selection.head) : null;
     const next = anchor && head ? { anchor, head } : null;
-    if (next && this.selection && sameSelection(next, this.selection)) return;
+    if (next && this.selection && sameSelection(next, this.selection)) {
+      const carried = this.move();
+      if (!carried || sameSelection(next, carried.to)) return;
+    }
     this.selection = next;
     this.stale = true;
     this.anchored = null;

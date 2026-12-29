@@ -16,6 +16,7 @@ import {
 import type { BlockFragmentRecord, LayoutBox, PageRecord } from './semantic-records.ts';
 import { isOutOfFlowFragment } from './fragment-flow.ts';
 import {
+  bandMovesCoveredLines,
   bandRisesAboveText,
   floatingTableZone,
   leavesNoPassage,
@@ -41,7 +42,12 @@ import { positionedTableOriginX } from './table-origin.ts';
 import { pinnedTableBreak } from './table-pinned-break.ts';
 import { openingRowsBottom } from './table-text-float-break.ts';
 import {
-  withoutFloatingTableZones,
+  firstParagraphOrder,
+  floatingTableCellDeps,
+  ignoresEarlierSquares,
+  isBodySquare,
+} from './floating-table-squares.ts';
+import {
   noOverlapShift,
   tableRefusesOverlap,
   type NoOverlapObstacle,
@@ -81,7 +87,8 @@ export function addFloatingTableExclusions(
    * Whether the tables sit in the body flow they wrap, where a table that leaves no passage
    * moves the earlier lines it covers. A header or footer table keeps the plain wrap.
    */
-  inBodyFlow = true
+  inBodyFlow = true,
+  compatibilityMode?: number
 ): ReadonlyMap<number, readonly ExclusionZone[]> {
   let result: Map<number, readonly ExclusionZone[]> | undefined;
   for (const [pageIndex, page] of pages.entries()) {
@@ -99,7 +106,12 @@ export function addFloatingTableExclusions(
         columnIndex: column,
         pageFramed: inBodyFlow && metadata.float.vertAnchor !== 'text',
         // In every column: the anchor pricing (`coveredLinesAnchorBand`) reads the anchor's column.
-        reachesWhenSpanning: inBodyFlow && raisedAboveText(metadata.float),
+        // A table in the row flow follows the lines above it, so only a raised one moves them.
+        reachesWhenSpanning:
+          inBodyFlow &&
+          (isOutOfFlowFragment(block)
+            ? bandMovesCoveredLines(metadata.float, compatibilityMode)
+            : raisedAboveText(metadata.float)),
         // The earlier lines a rising band crosses wrap beside it, in every column too.
         wrapsWhenRising: inBodyFlow && bandRisesAboveText(metadata.float),
       });
@@ -146,9 +158,9 @@ export function floatingTableBand(
   deps: TableFlowDeps,
   stopAfter?: number
 ): number {
-  // Non-table wrap zones can move during a page. Measure with them every time.
+  // Zones that wrap the cells can move during a page. Measure with them every time.
   const frame = deps.inlineDrawingLayout
-    ? withoutFloatingTableZones(deps).pageExclusionZones?.().length
+    ? floatingTableCellDeps(table, deps).pageExclusionZones?.().length
       ? undefined
       : deps.tableProbeFrame?.()
     : '';
@@ -168,7 +180,7 @@ export function floatingTableBand(
   // Text-frame alignments need their own admission math; retain the existing row-flow path.
   // `w:tblOverlap` does not: it moves the table off other floating tables at placement.
   if (structure.float.ySpec) return Infinity;
-  const height = probeTableHeight(structure, deps, stopAfter);
+  const height = probeTableHeight(table, structure, deps, stopAfter);
   const band = Math.max(0, structure.float.yPt) + height + (structure.float.distances?.bottom ?? 0);
   // A capped probe only proves that the rows overflow. Placement and
   // overlap checks must still get the full band.
@@ -402,7 +414,8 @@ function breaksAtPageBottom(
 
 /**
  * Room an anchor needs when its table lands on body lines already placed on the anchor's page:
- * a page- or margin-framed table, or a text-anchored one raised above its anchor.
+ * a page- or margin-framed table, or a text-anchored one whose band rises above its anchor
+ * (`bandMovesCoveredLines`).
  *
  * The table's box does not follow the flow, so the lines before its anchor on that page must
  * clear it too. When the earlier lines no longer fit, the table follows its anchor to the
@@ -427,7 +440,7 @@ function coveredLinesAnchorBand(
   shared: boolean
 ): number {
   const column = placement.frames.text;
-  const raised = raisedAboveText(anchor.float);
+  const raised = bandMovesCoveredLines(anchor.float, deps.compatibilityMode);
   if (
     (anchor.float.vertAnchor === 'text' && !raised) ||
     (!raised &&
@@ -435,6 +448,16 @@ function coveredLinesAnchorBand(
         !singleColumn(column.width, placement.frames.margin.width)))
   )
     return 0;
+  const structure = floatTableStructure(anchor.table, width, deps);
+  const float = structure?.float;
+  if (!structure || !float || (float.vertAnchor === 'text' && !raised) || float.ySpec === 'inline')
+    return 0;
+  const distances = float.distances ?? NO_DISTANCES;
+  const left = positionedTableOriginX(structure, placement.frames, deps.compatibilityMode);
+  const tableWidth = structure.columnWidthsPt.reduce((sum, column) => sum + column, 0);
+  const bandLeft = left - distances.left;
+  const bandRight = left + tableWidth + distances.right;
+  if (!leavesNoPassage(bandLeft, bandRight, column.left, column.width)) return 0;
   // A raised table's band moves only paragraph lines: the flow never moves a table for it. Only
   // the lines of the anchor's column move the anchor; a band that crosses another column moves
   // the lines there on their own.
@@ -446,26 +469,18 @@ function coveredLinesAnchorBand(
     return block.lines.map(lineBoxForWrap).filter(inColumn);
   });
   if (lineBoxes.length === 0) return 0;
-  const structure = floatTableStructure(anchor.table, width, deps);
-  const float = structure?.float;
-  if (!structure || !float || (float.vertAnchor === 'text' && !raised) || float.ySpec === 'inline')
-    return 0;
-  const distances = float.distances ?? NO_DISTANCES;
-  const left = positionedTableOriginX(structure, placement.frames, deps.compatibilityMode);
-  const tableWidth = structure.columnWidthsPt.reduce((sum, column) => sum + column, 0);
-  const bandLeft = left - distances.left;
-  const bandRight = left + tableWidth + distances.right;
-  if (!leavesNoPassage(bandLeft, bandRight, column.left, column.width)) return 0;
   const topOf = (height: number) =>
     raised
       ? placement.anchorY - pushed + float.yPt
       : tableFloatOriginY(float, height, placement.verticalFrames);
   // An offset top does not depend on the table height: skip the probe when no line reaches it.
   const inkBottom = lineBoxes.reduce((bottom, box) => Math.max(bottom, box.y + box.height), 0);
-  if (!float.ySpec && inkBottom <= topOf(0) - distances.top) return 0;
-  const height = probeTableHeight(structure, deps);
+  // `w:topFromText` often equals the space after above, so a gap that only touches stays clear.
+  const touch = raised && !raisedAboveText(float) ? WRAP_EDGE_TOUCH_PT : 0;
+  if (!float.ySpec && inkBottom <= topOf(0) - distances.top + touch) return 0;
+  const height = probeTableHeight(anchor.table, structure, deps);
   const top = topOf(height);
-  const bandTop = top - distances.top;
+  const bandTop = top - distances.top + touch;
   const bandBottom = top + height + distances.bottom;
   let firstTop = Infinity;
   for (const box of lineBoxes) {
@@ -501,6 +516,8 @@ export function requiredAnchorBand(
     readonly signals?: readonly PositionedTableAnchorSignal[];
     /** How far a raised table's band pushed the lines before its anchor (`earlier-line-push.ts`). */
     readonly pushOf?: (tableId: string) => number;
+    /** Height of the other waiting content of the table's own text frame. */
+    readonly addedHeight?: (tableId: string, heightOf: (tableId: string) => number) => number;
   }
 ): number {
   if (pending.size === 0) return 0;
@@ -541,6 +558,14 @@ export function requiredAnchorBand(
       if (shift.band) prospective.push(shift.band);
     }
   }
+  const heightOf = (tableId: string): number => {
+    const anchor = here.find(({ table }) => table.id === tableId);
+    if (!anchor) return 0;
+    const { yPt, distances } = anchor.float;
+    return (
+      floatingTableBand(anchor.table, width, deps) - Math.max(0, yPt) - (distances?.bottom ?? 0)
+    );
+  };
   for (const anchor of here) {
     const pushed = placement.pushOf?.(anchor.table.id) ?? 0;
     const clearedY = clearEarlierText(
@@ -568,7 +593,8 @@ export function requiredAnchorBand(
       clearedY +
       shift.dy -
       placement.anchorY +
-      Math.min(0, anchor.float.yPt);
+      Math.min(0, anchor.float.yPt) +
+      (placement.addedHeight?.(anchor.table.id, heightOf) ?? 0);
     const covered = coveredLinesAnchorBand(anchor, width, deps, placement, pushed, here.length > 1);
     height = Math.max(height, band, covered);
   }
@@ -586,6 +612,7 @@ export interface AnchorTableBandState {
   readonly earlier: () => readonly BlockFragmentRecord[];
   readonly signals: readonly PositionedTableAnchorSignal[];
   readonly pushOf: (tableId: string) => number;
+  readonly addedHeight: (tableId: string, heightOf: (tableId: string) => number) => number;
 }
 
 /** Room below `anchorY` that the tables waiting for `anchorId` need on the current page. */
@@ -601,6 +628,7 @@ export function anchorTableBandOf(
       earlier: state.earlier(),
       signals: state.signals,
       pushOf: state.pushOf,
+      addedHeight: state.addedHeight,
     });
 }
 
@@ -656,12 +684,12 @@ export function positionedTableStart(
   width: number,
   frames: TableAnchorFrames,
   pageFragments: readonly BlockFragmentRecord[],
-  anchorFragmentIndex: number,
+  /** The content before the anchor, without the paragraphs of the table's own text frame. */
+  earlier: readonly BlockFragmentRecord[],
   deps: TableFlowDeps,
   /** The page content bottom. A move down never takes the table past it. */
   bottom: number
 ): { readonly anchorY: number; readonly dx: number } {
-  const earlier = pageFragments.slice(0, anchorFragmentIndex);
   const clearedY = clearEarlierText(table, anchorY, width, frames, earlier, deps);
   const refuses = (fragment: BlockFragmentRecord) =>
     fragment.kind === 'table' &&
@@ -775,12 +803,15 @@ export function clearEarlierText(
   // A band that rises above the anchor and leaves a passage clears only earlier in-flow tables:
   // the earlier lines it crosses wrap beside it instead (`wrapsEarlierLines`).
   const wrapsText = !spans && bandRisesAboveText(float);
+  // The space above a table that leaves no passage moves lines in the flow too. An earlier
+  // in-flow table or text frame does not move for it, so the table still clears those.
+  const movesText = spans && bandMovesCoveredLines(float, deps.compatibilityMode);
   const height = floatingTableBand(table, width, deps) - Math.max(0, float.yPt) + distances.top;
   let top = anchorY + float.yPt - distances.top;
   const ink = earlier
     .flatMap((block) => {
       if (block.kind === 'table') return block.floatingWrap ? [] : [block.box];
-      if (wrapsText) return [];
+      if (wrapsText || (movesText && !isOutOfFlowFragment(block))) return [];
       return block.lines.flatMap((line) => [
         ...line.spans.filter((span) => span.text.trim()).map((span) => span.box),
         ...(line.drawings ?? []).map((drawing) => drawing.paintBounds),
@@ -799,13 +830,13 @@ export function clearEarlierText(
   return top + distances.top - float.yPt;
 }
 
-const earliestExclusions = new WeakMap<
-  TableFlowDeps,
-  {
-    readonly zones: ReadonlyMap<number, readonly ExclusionZone[]>;
-    readonly remainingOrders: readonly (readonly [page: number, order: number])[];
-  }
->();
+interface EarliestExclusions {
+  readonly zones: ReadonlyMap<number, readonly ExclusionZone[]>;
+  readonly remainingOrders: readonly (readonly [page: number, order: number])[];
+}
+const earliestExclusions = new WeakMap<TableFlowDeps, EarliestExclusions>();
+/** The same orders for a table whose cells ignore earlier squares (`ignoresEarlierSquares`). */
+const earliestWithoutSquares = new WeakMap<TableFlowDeps, EarliestExclusions>();
 
 // A page-fixed wp:wrapSquare (CT_WrapSquare, ECMA-376 Part 1 §20.4.2.17)
 // cannot follow text down. When its band clears the w:tblpPr grid
@@ -842,7 +873,8 @@ function fixedSquareClearsGrid(
  * `CT_WrapTight`, 20.4.2.19; `wp:wrapThrough`, `CT_WrapThrough`, 20.4.2.18), and top-and-bottom
  * (`wp:wrapTopAndBottom`, `CT_WrapTopBottom`, 20.4.2.20). The table then floats, and the text
  * after it wraps beside it. A band that reaches down to the cells keeps the table in the row
- * flow unless a fixed square leaves the entire grid clear.
+ * flow unless a fixed square leaves the entire grid clear, or the cells ignore earlier squares
+ * (`floating-table-squares.ts`).
  */
 export function hasEarlierCellExclusions(
   table: OoxmlElement,
@@ -854,17 +886,21 @@ export function hasEarlierCellExclusions(
   frames?: TableAnchorFrames
 ): boolean {
   if (!deps.pageExclusionZones || !zones?.size) return false;
+  const skipsSquares = ignoresEarlierSquares(table, deps);
+  const reachesCells = (zone: ExclusionZone) =>
+    zone.sourceKind !== 'table' && !(skipsSquares && isBodySquare(zone, deps));
   if (cellsTop !== undefined) {
     const tableOrder = firstParagraphOrder(table, deps);
     const wrapsCells = (zone: ExclusionZone) =>
-      zone.sourceKind !== 'table' &&
+      reachesCells(zone) &&
       zone.verticalBand.y + zone.verticalBand.height > cellsTop + 0.001 &&
       !fixedSquareClearsGrid(zone, structure, frames, deps.compatibilityMode) &&
       (deps.paragraphOrderIndex?.(zone.anchorParagraphId) ?? zone.sourceOrder) < tableOrder;
     if (zones.get(firstPage)?.some(wrapsCells)) return true;
     return hasEarlierCellExclusions(table, zones, deps, firstPage + 1);
   }
-  let memo = earliestExclusions.get(deps);
+  const memos = skipsSquares ? earliestWithoutSquares : earliestExclusions;
+  let memo = memos.get(deps);
   if (memo?.zones !== zones) {
     const remainingOrders: [number, number][] = [];
     for (const [pageIndex, page] of zones) {
@@ -872,7 +908,7 @@ export function hasEarlierCellExclusions(
       // Another floating table never wraps this table's cells: the two overlap, or
       // `w:tblOverlap` moves this one off it at placement.
       for (const zone of page)
-        if (zone.sourceKind !== 'table')
+        if (reachesCells(zone))
           order = Math.min(
             order,
             deps.paragraphOrderIndex?.(zone.anchorParagraphId) ?? zone.sourceOrder
@@ -886,7 +922,7 @@ export function hasEarlierCellExclusions(
         remainingOrders[index + 1]![1]
       );
     memo = { zones, remainingOrders };
-    earliestExclusions.set(deps, memo);
+    memos.set(deps, memo);
   }
   // Completed pages cannot wrap this table's cells. Retain later-page exclusions
   // because an inline table can continue there; query the suffix without rescanning
@@ -904,22 +940,6 @@ export function hasEarlierCellExclusions(
   // one of the table's own cells (`wp:anchor`, ECMA-376 Part 1, 20.4.2.3) moves with the
   // table, so it never keeps the table from floating.
   return earliestOrder < firstParagraphOrder(table, deps);
-}
-
-/** The document order of the table's first paragraph, in a bounded preorder walk. */
-function firstParagraphOrder(table: OoxmlElement, deps: TableFlowDeps): number {
-  const pending: OoxmlNode[] = [table];
-  let visits = 0;
-  while (pending.length) {
-    const node = pending.pop()!;
-    if (++visits > 10000) break;
-    if (node.kind === 'textValue') continue;
-    if (node.kind === 'paragraph')
-      return deps.paragraphOrderIndex?.(node.id) ?? Number.MAX_SAFE_INTEGER;
-    for (let index = node.children.length - 1; index >= 0; index--)
-      pending.push(node.children[index]!);
-  }
-  return Number.MAX_SAFE_INTEGER;
 }
 
 /**

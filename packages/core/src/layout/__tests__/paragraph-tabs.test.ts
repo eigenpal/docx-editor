@@ -349,9 +349,9 @@ describe('trailing tabs past the right edge', () => {
 });
 
 describe('hanging-indent tabs', () => {
-  const row = (extra = '') =>
+  const row = (earlier = '') =>
     `<w:p><w:pPr><w:ind w:left="720" w:hanging="720"/><w:tabs>` +
-    `<w:tab w:val="right" w:pos="9000" w:leader="dot"/>${extra}</w:tabs></w:pPr>` +
+    `${earlier}<w:tab w:val="right" w:pos="9000" w:leader="dot"/></w:tabs></w:pPr>` +
     `<w:r><w:t>1</w:t><w:tab/><w:t>Alpha</w:t><w:tab/><w:t>3</w:t></w:r></w:p>`;
 
   test('number, title, and page number stay on one line', () => {

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A fixed-layout table with cell spacing and an automatic width counts the spacing inside merged cells twice.",
+  "after": "A fixed-layout table with cell spacing and an automatic width counts the spacing inside merged cells once, so rows with different merges share column edges.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/table-spanned-cell-spacing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-spanned-cell-spacing.test.ts"
+  ],
+  "changeset": "spanned-cell-spacing",
+  "migration": null
+}

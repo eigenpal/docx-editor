@@ -62,6 +62,10 @@ const PARAGRAPH_FIELDS = {
   // nothing else that is hashed here — `props` carries `pBdr` without its children — so
   // leaving it out kept the old frame drawn.
   borders: 'hashed',
+  // The `w:space` of a `none` top, bottom or between edge (CT_Border, ECMA-376 Part 1
+  // §17.3.1.24). It publishes no stroke, so `borders` cannot move with it. Cell drawing
+  // placement and note splitting read it, and a stale value would misplace them.
+  undrawnBorderSpace: 'hashed',
   shading: 'hashed',
   shadingBox: 'hashed',
   // The revisions on the paragraph MARK. Accepting or rejecting a tracked pilcrow rewrites

@@ -9,7 +9,8 @@
 //
 // What decides a row's vertical geometry, apart from its cells' lines, is recorded when the
 // row probe places it: the top, the per-cell content insets (top and bottom), the row-minimum
-// insets, vertical alignment, the authored row height, and the probe's own bottom, height and
+// insets, vertical alignment, the authored row height, the style that the first cell compares
+// `w:contextualSpacing` (17.3.1.9) with above the table, and the probe's own bottom, height and
 // `fitted`. The record is keyed by the first cell paragraph's `range` object, which survives
 // finalize, annotation and moves, so it dies with the fragments that share it. A row whose
 // final height differs from its probe (the terminal-row correction) is never reused.
@@ -24,6 +25,7 @@
 import { deferredWidthRecipe } from './table-deferred-width-fragment.ts';
 import type { BodyWidthRow } from './table-body-width-group.ts';
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import type { EdgeNeighbour } from './cell-edge-neighbours.ts';
 import { sharedCellContentInsets } from './cell-content-insets-memo.ts';
 import { exactTerminalBorderPt } from './table-exact-terminal-border.ts';
 import {
@@ -64,6 +66,8 @@ interface RowPlacement {
   readonly vertical: readonly (number | string)[];
   readonly heightRule: SemanticTableRow['height'];
   readonly terminalBorderPt: number;
+  /** What a table's first row compares with above the table; a later row has none. */
+  readonly lead: EdgeNeighbour | undefined;
 }
 
 /**
@@ -126,6 +130,10 @@ function sameVertical(
   return true;
 }
 
+function sameLead(known: EdgeNeighbour | undefined, next: EdgeNeighbour | undefined): boolean {
+  return (known === undefined) === (next === undefined) && known?.style === next?.style;
+}
+
 const keyOf = (record: TableRowFragmentRecord): object | undefined => {
   const block = record.cells[0]?.blocks[0];
   return block?.kind === 'paragraph' && record.cells.length > 0 ? block.range : undefined;
@@ -151,6 +159,7 @@ export function rememberRowPlacement(
     vertical: verticalInputs(row, deps),
     heightRule: row.height,
     terminalBorderPt: exactTerminalBorderPt(row, deps),
+    lead: deps.tableTopLeads?.get(row.id),
   });
 }
 
@@ -216,6 +225,7 @@ export function placementFromPrevious(
     row.height.rule !== known.heightRule.rule ||
     (row.height.rule !== 'auto' &&
       (known.heightRule.rule === 'auto' || row.height.valuePt !== known.heightRule.valuePt)) ||
+    !sameLead(known.lead, deps.tableTopLeads?.get(row.id)) ||
     !sameVertical(row, deps, known.vertical)
   )
     return previous.box.y === top ? null : noteShiftedRowRefusal('record');

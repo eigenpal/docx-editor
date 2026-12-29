@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A page break alone in its paragraph takes the line height of its own run when the paragraph mark is larger.",
+  "after": "The paragraph mark sizes the line of a lone page break, whether the mark is larger or smaller than the run.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/isolated-page-break-mark-size.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-layout-continuation.test.ts"
+  ],
+  "changeset": "isolated-page-break-mark-size",
+  "migration": null
+}

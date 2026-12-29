@@ -31,6 +31,7 @@ test('each page field counts once, and every other field counts apart', () => {
   expect(count(field(' PAGE ') + field(' NUMPAGES ') + field(' SECTIONPAGES '))).toEqual({
     page: 3,
     other: 0,
+    totals: 2,
   });
   expect(count(field(' AUTHOR ', 'Editor') + field(' PAGE '))).toEqual({ page: 1, other: 1 });
   expect(count('<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>')).toEqual({

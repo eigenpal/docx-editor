@@ -143,6 +143,9 @@ export function spanAdjustedMinimums(
  * its minimum toward its widest line by the same fraction. A table whose minimums do not fit
  * its room narrows their content alike (see {@link fitMinimumsToRoom}).
  *
+ * When every column is sized by content, `spareWeights` can weigh an empty column above its
+ * widest line in that sharing (see {@link shareSpareWidth}).
+ *
  * `targetPt` is the table's settled width; for a table with no width of its own, pass
  * `undefined` and it takes what its content asks for, up to `availablePt`.
  */
@@ -156,11 +159,14 @@ export function contentSizedWidths(
   {
     currentPt = 0,
     insets,
+    spareWeights,
   }: {
     /** What the table measured before; overflowing minimums never fit into less than this. */
     readonly currentPt?: number;
     /** Each column's content insets, which overflowing minimums keep whole. */
     readonly insets: readonly number[];
+    /** Each column's weight for spare width, where an empty cell weighs more than its margins. */
+    readonly spareWeights?: readonly number[];
   }
 ): readonly number[] {
   const count = widths.length;
@@ -183,6 +189,13 @@ export function contentSizedWidths(
   if (preferred + widest <= target + EPSILON_PT) {
     // Every column fits; the content-sized ones share the room left, by their widest lines.
     const extra = target - preferred - widest;
+    if (
+      extra > 0 &&
+      targetPt !== undefined &&
+      sizedByContent.every(Boolean) &&
+      spareWeights?.some((weight, index) => weight > maximums[index]!)
+    )
+      return shareSpareWidth(target, minimums, maximums, spareWeights);
     for (let index = 0; index < count; index++) {
       const minimum = Math.max(minimums[index]!, MIN_COLUMN_PT);
       if (!sizedByContent[index]) {
@@ -229,6 +242,48 @@ export function contentSizedWidths(
   // The minimums alone overflow. Never narrower than the table already was: an indent can
   // leave the text column no room.
   return fitMinimumsToRoom(minimums, Math.max(target, availablePt, currentPt), insets);
+}
+
+/**
+ * `room` shared by the columns in proportion to their weights, for a table whose every column
+ * is sized by content and holds its widest line with room to spare.
+ *
+ * With AutoFit (w:tblLayout, CT_TblLayoutType, ECMA-376 Part 1 §17.4.52; ST_TblLayoutType,
+ * §17.18.87), a stated w:tblW (CT_TblWidth, §17.4.63) and automatic w:tcW (CT_TblWidth,
+ * §17.4.71) leave that sharing to the application. An empty column weighs more than the width
+ * it holds, so a column whose share would not hold its widest line, or a hairline, keeps that,
+ * and the others share the rest.
+ */
+function shareSpareWidth(
+  room: number,
+  minimums: readonly number[],
+  maximums: readonly number[],
+  spareWeights: readonly number[]
+): readonly number[] {
+  const least = maximums.map((maximum, index) =>
+    Math.max(maximum, minimums[index]!, MIN_COLUMN_PT)
+  );
+  // The hairline is no content, so it does not count as a weight.
+  const weights = maximums.map((maximum, index) =>
+    Math.max(maximum, minimums[index]!, spareWeights[index] ?? 0)
+  );
+  const result = [...least];
+  let remaining = room;
+  let weight = weights.reduce((sum, value) => sum + value, 0);
+  // The column that needs the most per unit of weight is the first to fall short, so one pass
+  // in that order finds every column that keeps its own width.
+  const order = [...least.keys()].sort(
+    (a, b) => least[b]! * weights[a]! - least[a]! * weights[b]! || a - b
+  );
+  let next = 0;
+  for (; next < order.length; next++) {
+    const index = order[next]!;
+    if (remaining * weights[index]! >= least[index]! * weight) break;
+    remaining -= least[index]!;
+    weight -= weights[index]!;
+  }
+  for (const index of order.slice(next)) result[index] = (remaining * weights[index]!) / weight;
+  return result;
 }
 
 /**
@@ -294,15 +349,137 @@ export function equalShareWidenedWidths(
     return grows;
   });
   if (gain <= EPSILON_PT || givers === 0) return undefined;
-  const share = gain / givers;
+  return giveEqualShares(
+    widths,
+    floor,
+    widens.map((grows, index) => (grows ? floor[index] : undefined)),
+    gain / givers
+  );
+}
+
+/**
+ * The `grown` columns at their new widths, and every other one less an equal `share`. A column
+ * that this takes below its floor keeps the floor and passes the rest to the next one.
+ */
+function giveEqualShares(
+  widths: readonly number[],
+  floor: readonly number[],
+  grown: readonly (number | undefined)[],
+  share: number
+): readonly number[] | undefined {
   let carry = 0;
   const result = widths.map((width, index) => {
-    if (widens[index]) return floor[index]!;
+    const settledAt = grown[index];
+    if (settledAt !== undefined) return settledAt;
     const settled = width - share - carry;
     carry = Math.max(0, floor[index]! - settled);
     return Math.max(settled, floor[index]!);
   });
   return carry > EPSILON_PT ? undefined : result;
+}
+
+/** How far a sum of columns may miss a span's need through rounding alone. */
+const ROUNDING_PT = 1e-8;
+
+/**
+ * The columns of one spanning cell at exactly its minimum, by the weights of
+ * {@link spanAdjustedMinimums}. A column whose part falls below its floor keeps the floor, so a
+ * neighbour can narrow to pay for it. `undefined` when the floors alone pass the minimum.
+ */
+function columnsHoldingSpan(
+  widths: readonly number[],
+  floor: readonly number[],
+  maximums: readonly number[],
+  { from, count, minimum }: SpanRequirement
+): readonly number[] | undefined {
+  const floors = floor.slice(from, from + count);
+  if (floors.reduce((sum, value) => sum + value, 0) > minimum + ROUNDING_PT) return undefined;
+  const weights = floors.map(
+    (least, index) =>
+      Math.max(widths[from + index]!, least) + Math.max(maximums[from + index]!, least)
+  );
+  const held = new Array<boolean>(count).fill(false);
+  // Every round holds one more column at its floor, or settles.
+  for (let round = 0; round <= count; round++) {
+    let remaining = minimum;
+    let weight = 0;
+    for (let index = 0; index < count; index++) {
+      if (held[index]) remaining -= floors[index]!;
+      else weight += weights[index]!;
+    }
+    const parts = floors.map((least, index) =>
+      held[index] ? least : (remaining * weights[index]!) / weight
+    );
+    let settled = true;
+    for (let index = 0; index < count; index++) {
+      if (held[index] || parts[index]! >= floors[index]! - ROUNDING_PT) continue;
+      held[index] = true;
+      settled = false;
+    }
+    if (settled) return parts;
+  }
+  return undefined;
+}
+
+/**
+ * {@link equalShareWidenedWidths} for a table where some cells span columns.
+ *
+ * A spanning cell that needs more than its columns have widens them together, to exactly its
+ * minimum. Only that net gain counts, even where one of its columns grows by more and another
+ * narrows. The columns outside such a span that are narrower than their own minimum grow to it,
+ * and all the remaining columns give up equal parts of the total gain.
+ *
+ * Pass 0 as the minimum of a column that only spanning cells cover: it gives way down to a
+ * hairline. Returns `undefined` when two spans that share a column cannot both hold their
+ * content this way, or when the other columns cannot give up the gain.
+ */
+export function equalShareSpannedWidths(
+  widths: readonly number[],
+  minimums: readonly number[],
+  maximums: readonly number[],
+  spans: readonly SpanRequirement[]
+): readonly number[] | undefined {
+  const count = widths.length;
+  const floor = minimums.map((minimum) => Math.max(minimum, MIN_COLUMN_PT));
+  // Column edges, so each span reads its width without a walk over its columns.
+  const edgesOf = (columns: readonly number[]): readonly number[] => {
+    const edges = [0];
+    for (const width of columns) edges.push(edges[edges.length - 1]! + width);
+    return edges;
+  };
+  const isShort = (edges: readonly number[], { from, count: covered, minimum }: SpanRequirement) =>
+    edges[from + covered]! - edges[from]! < minimum - ROUNDING_PT;
+  if (spans.some((span) => span.from < 0 || span.count < 2 || span.from + span.count > count))
+    return undefined;
+  const start = edgesOf(widths);
+  const grown = new Array<number | undefined>(count).fill(undefined);
+  let gain = 0;
+  let givers = count;
+  // Narrower spans settle first. One that shares a column with them waits for the last check.
+  for (const span of spans
+    .filter((candidate) => isShort(start, candidate))
+    .sort((a, b) => a.count - b.count)) {
+    const end = span.from + span.count;
+    if (grown.slice(span.from, end).some((width) => width !== undefined)) continue;
+    const columns = columnsHoldingSpan(widths, floor, maximums, span);
+    if (!columns) return undefined;
+    for (const [index, width] of columns.entries()) grown[span.from + index] = width;
+    gain += span.minimum - (start[end]! - start[span.from]!);
+    givers -= span.count;
+  }
+  for (let column = 0; column < count; column++) {
+    // A hairline is no content: a column below it gives nothing up instead of growing first.
+    const needed = minimums[column]!;
+    if (grown[column] !== undefined || !(widths[column]! < needed - EPSILON_PT)) continue;
+    grown[column] = floor[column]!;
+    gain += floor[column]! - widths[column]!;
+    givers--;
+  }
+  if (gain <= EPSILON_PT || givers === 0) return undefined;
+  const settled = giveEqualShares(widths, floor, grown, gain / givers);
+  if (!settled) return undefined;
+  const edges = edgesOf(settled);
+  return spans.some((span) => isShort(edges, span)) ? undefined : settled;
 }
 
 /** Widths that match the resolved ones come back by identity, so the shared base stays. */

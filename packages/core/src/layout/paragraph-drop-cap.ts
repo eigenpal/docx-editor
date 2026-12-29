@@ -7,6 +7,7 @@ import {
   type ParagraphFrame,
 } from './paragraph-frame.ts';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
+import { drawsParagraphBorders } from './paragraph-style.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 import type { LineRecord, ParagraphFragmentRecord, TextMeasurer } from './semantic-records.ts';
 import type { ParagraphLayoutInputs, StyleCascadeTable } from './style-cascade.ts';
@@ -83,7 +84,7 @@ export function resolveParagraphFrame(
     inputs.spacing.before !== 0 ||
     inputs.spacing.after !== 0 ||
     inputs.shading !== undefined ||
-    Object.values(inputs.borders).some(Boolean)
+    drawsParagraphBorders(inputs.borders)
   )
     return undefined;
   const count = Number(attributes.lines ?? '1');

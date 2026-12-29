@@ -159,7 +159,7 @@ test('nonadditive full-group advance is preserved instead of summing its charact
     '（',
   ]);
 });
-test('pure ASCII spaces form a no-ink barrier without vetoing unrelated EA seams', () => {
+test('pure ASCII spaces keep their advances and need no outline while the marks beside them fit', () => {
   const measure: TextMeasurer = {
     ...measurer,
     textOutline(text, s) {
@@ -172,7 +172,16 @@ test('pure ASCII spaces form a no-ink barrier without vetoing unrelated EA seams
   expect(a.line.spans[0]!.box.width).toBe(a.before[0]!.box.width);
   expect(a.line.spans[0]!.style).toBe(a.before[0]!.style);
   expect(outlines).toEqual(['AV']);
-  unchanged(fit('   ', { measure }));
+  // Compress each mark on the side that faces the spaces.
+  const b = fit('   ', { measure });
+  expect(b.result).toBeDefined();
+  expect(b.line.width + b.result!.width).toBeCloseTo(b.available, 8);
+  const before = b.before[3]!;
+  const after = b.line.spans.find((s) => s.range.start === before.range.start)!;
+  expect(after.text).toBe('   ');
+  expect(after.box.width).toBe(before.box.width);
+  expect(after.style).toBe(before.style);
+  expect(after.glyphOffsetPt).toBe(before.glyphOffsetPt);
   expect(outlines).toEqual([]);
 });
 test('missing group outlines skip affected seams while unrelated eligible seams still fit', () => {

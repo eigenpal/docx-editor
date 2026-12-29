@@ -27,3 +27,22 @@ export function collapsingSpaceAfter(
 ): number {
   return settings?.fixedParagraphSpacing ? 0 : after;
 }
+
+/**
+ * The space after that a paragraph's space before collapses against when the paragraph does not
+ * fit its column and opens the next one (`w:cols`, CT_Columns, ECMA-376 Part 1 §17.6.4).
+ * `columnTop` is the flow position after the advance.
+ *
+ * In a continuous section (`w:type`, CT_SectType, §17.6.22) that starts below the page top, the
+ * two paragraphs still collapse their spacing (`w:spacing`, CT_Spacing, §17.3.1.33): only the
+ * excess of the space before shows at the top of the later column. The standard does not state
+ * this case. The rule applies in compatibility modes 11, 14, and 15. A column or
+ * sheet that opens at the page top has its own rule, so nothing carries there.
+ *
+ * The same space opens the column when some lines fit but `w:widowControl` or `w:keepLines`
+ * (CT_OnOff, §17.3.1.44 and §17.3.1.14) moves the whole paragraph there. The test for mode 15
+ * shows it. The rest of a paragraph that splits opens the column without space.
+ */
+export function columnOpeningSpaceAfter(spaceAbove: number, columnTop: number): number {
+  return columnTop > 0 ? spaceAbove : 0;
+}

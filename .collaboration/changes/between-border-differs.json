@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Adjacent paragraphs whose between borders differ each draw a separate box.",
+  "after": "Adjacent paragraphs with matching outer borders share one box. The paragraph above supplies the between rule, and the paragraph below supplies the gap above it.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/between-border-differs.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-between-border-differs.test.ts"
+  ],
+  "changeset": "between-border-differs",
+  "migration": null
+}

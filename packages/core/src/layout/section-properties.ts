@@ -118,6 +118,11 @@ export interface SectionPageNumbering {
 export interface SectionProperties {
   /** Active document grid line pitch: line-unit paragraph margins and line snapping. */
   readonly gridLinePitchTwips?: number;
+  /**
+   * Signed character pitch of a `linesAndChars` grid, in 1/4096 point; absent when zero.
+   * @internal
+   */
+  readonly gridCharacterSpace?: number;
   readonly pageSize: { readonly widthTwips: number; readonly heightTwips: number };
   readonly margins: SectionMargins;
   readonly columns: SectionColumns;
@@ -360,6 +365,9 @@ export function parsePageNumbering(sectPr: OoxmlNode): SectionPageNumbering | un
   return numbering;
 }
 
+/** 1584 points (31680 twips), the bound of a line pitch, in units of 1/4096 point. */
+const MAX_GRID_CHARACTER_SPACE = 1584 * 4096;
+
 /**
  * Memoized on the immutable `w:sectPr` node. Every layout pass re-enumerates sections over
  * the fresh part, and re-parsing each unchanged sectPr allocated a new properties object per
@@ -390,6 +398,11 @@ function parseSectionPropertiesUncached(sectPr: OoxmlNode): SectionProperties {
     rawPitch !== undefined && /^\d{1,7}$/.test(rawPitch) && Number(rawPitch) <= 31680
       ? Number(rawPitch)
       : 0;
+  // `w:charSpace` (ST_DecimalNumber, ECMA-376 Part 1 §17.6.5) adds 1/4096 point per unit to each
+  // character. `snapToChars` places characters by another rule, so only `linesAndChars` reads it.
+  const rawSpace = grid && gridType === 'linesAndChars' ? attribute(grid, 'charSpace') : undefined;
+  const gridSpace =
+    rawSpace !== undefined && /^[+-]?\d{1,7}$/.test(rawSpace) ? Number(rawSpace) : 0;
 
   const orientation = pgSz ? attribute(pgSz, 'orient') : undefined;
   const width = pgSz
@@ -431,6 +444,9 @@ function parseSectionPropertiesUncached(sectPr: OoxmlNode): SectionProperties {
     gridPitch > 0
       ? { gridLinePitchTwips: gridPitch }
       : {}),
+    ...(gridSpace !== 0 && Math.abs(gridSpace) <= MAX_GRID_CHARACTER_SPACE
+      ? { gridCharacterSpace: gridSpace }
+      : {}),
     pageSize: { widthTwips: width, heightTwips: height },
     margins,
     columns: {
@@ -465,6 +481,12 @@ function verticalAlignOf(sectPr: OoxmlNode): SectionVerticalAlign | undefined {
 export function sectionLineGridPt(section: SectionProperties | undefined): number | undefined {
   const pitch = section?.gridLinePitchTwips;
   return pitch === undefined ? undefined : pitch / 20;
+}
+
+/** The points a section's document grid adds after each character, or `undefined` for none. */
+export function sectionCharacterGridPt(section: SectionProperties | undefined): number | undefined {
+  const space = section?.gridCharacterSpace;
+  return space === undefined ? undefined : space / 4096;
 }
 
 /**

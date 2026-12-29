@@ -5,6 +5,7 @@ import { placeOrdinaryCellLine } from './ordinary-cell-line.ts';
 // arithmetic a fresh placement would.
 
 import type { OoxmlProperty } from '@docx-editor.dev/core/store';
+import { lineEastAsianSpacing } from './balanced-space-stretch.ts';
 import type { InlineDrawingRecord } from './drawing-layout.ts';
 import { alignLineWithPictures } from './line-picture-alignment.ts';
 import {
@@ -98,7 +99,7 @@ export function alignCellLine(
         pendingLine.spaceShrink === true,
         measure.passages,
         paragraphDistributedSpacing(shared.props, shared.styleCascade),
-        shared.styleCascade?.typography?.eastAsianSpacing !== false,
+        lineEastAsianSpacing(spans, alignment === 'both', shared.styleCascade?.typography),
         pendingLine,
         shared.styleCascade?.typography?.balancedSpaceShrink === true,
         undefined,

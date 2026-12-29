@@ -147,6 +147,25 @@ describe('a wrap reflow that runs out of passes', () => {
     expect(edit.pages).toEqual(withPassLimits(() => layout(edited, 2)).pages);
   }, 60_000);
 
+  // Without a w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) no reflow runs. The unsettled
+  // pages still wrap, so the ordinary pass must not resume from them.
+  test('lays the text out as a fresh layout does after the pictures are deleted', () => {
+    const without = (node: OoxmlNode): OoxmlNode =>
+      node.kind === 'textValue'
+        ? node
+        : ({
+            ...node,
+            children: node.children.filter((child) => child.kind !== 'drawing').map(without),
+          } as OoxmlNode);
+    const plain = { ...part, root: without(part.root) as OoxmlPart['root'] };
+    const session = createLayoutSession();
+    const warm = withPassLimits(() => {
+      layout(part, 1, session);
+      return layout(plain, 2, session);
+    });
+    expect(warm.pages).toEqual(layout(plain, 2).pages);
+  }, 60_000);
+
   test('settles an edit from scratch once, after one seeded pass', () => {
     const session = createLayoutSession();
     withPassLimits(() => layout(part, 1, session));

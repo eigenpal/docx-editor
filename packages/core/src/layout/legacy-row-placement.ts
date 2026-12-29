@@ -22,6 +22,8 @@ import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { readTableAlignment } from './table-alignment.ts';
 import { tableOriginX } from './table-origin.ts';
 import type { SemanticTableRow, SemanticTableStructure, TableAlignment } from './semantic-table.ts';
+import { reservedStrokePt } from './table-borders.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 /** The row's `w:tblPrEx/w:jc`, as a spread for the row record. */
 export function rowExceptionAlignment(row: OoxmlElement): Pick<SemanticTableRow, 'alignment'> {
@@ -50,7 +52,7 @@ export function rowAlignment(
 export function placesRowsAlone(
   structure: Pick<
     SemanticTableStructure,
-    'bidiVisual' | 'float' | 'textBox' | 'cellSpacingPt' | 'tableWidth'
+    'bidiVisual' | 'float' | 'textBox' | 'cellSpacingPt' | 'tableWidth' | 'rows'
   >,
   context: Pick<PlacementContext, 'compatibilityMode' | 'depth'>
 ): boolean {
@@ -60,7 +62,7 @@ export function placesRowsAlone(
     !structure.bidiVisual &&
     !structure.float &&
     !structure.textBox &&
-    structure.cellSpacingPt === 0 &&
+    tableBordersCollapse(structure) &&
     (structure.tableWidth.type === 'dxa' || structure.tableWidth.type === 'auto')
   );
 }
@@ -96,8 +98,7 @@ export function withLegacyRowPlacement(
   const leadingRule = (leadingCell?.contentBorders ?? leadingCell?.borders)?.left;
   // As a leading-aligned table places it: a margin narrower than half the rule starts there.
   const leadingInset =
-    leadingCell &&
-    Math.max(leadingCell.margins.left, leadingRule?.state === 'edge' ? leadingRule.widthPt / 2 : 0);
+    leadingCell && Math.max(leadingCell.margins.left, reservedStrokePt(leadingRule) / 2);
   const rows = structure.rows.map((row) => {
     const alignment = rowAlignment(row, structure);
     let x: number | undefined;

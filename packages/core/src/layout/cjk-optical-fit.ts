@@ -1,9 +1,11 @@
 // Demand-only line fitting.
 import type { FieldAwarePiece } from './field-pieces.ts';
 import type { PendingLine } from './pending-line.ts';
+import type { LineUnwrapped } from './line-exclusion-clearance.ts';
 import {
   eastAsianLanguage,
   kinsokuCharacters,
+  lineEndMarksMayHang,
   type CjkParagraphTypography,
 } from './cjk-typography.ts';
 import type { SourceRange, StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
@@ -19,16 +21,26 @@ import {
 import { styleForFontSlot } from './script-itemization.ts';
 import { isDefaultGraphemeBoundary, segmentGraphemes, type GraphemeSegment } from './grapheme.ts';
 import { isCjk, koreanText, type CjkParagraphBreaks } from './cjk-paragraph-breaks.ts';
+import { finalMarkPlacements, groupCandidateAfter } from './spaces-before-closing-mark.ts';
 import { hangingCjkPunctuationAdvance, hangsWithin } from './cjk-spacing.ts';
 import { alternateLineEndWraps, hangsInBlankSides } from './hanging-mark-blanks.ts';
+import {
+  blankGapBefore,
+  blankGapPlacements,
+  withoutBlankGap,
+  type BlankGap,
+} from './cjk-blank-gap-fit.ts';
 import { formatRevisionOf } from './revision-projection.ts';
-import { createObjectPlacer, lineObjectsInFlow } from './cjk-optical-objects.ts';
+import { createObjectPlacer, groupLineBox, lineObjectsInFlow } from './cjk-optical-objects.ts';
 import { withoutTrailingSpaces } from './trailing-spaces.ts';
 import { memoized, type ClusterMemo } from './cjk-optical-memo.ts';
 import {
+  authoredSpanTrackingPt,
+  BLANK_TEXT,
   CLOSING,
   curlyRole,
   EAST_ASIAN_OPAQUE,
+  facedBlank,
   finiteInk,
   fitNeighbour,
   HAS_PUNCTUATION,
@@ -36,9 +48,11 @@ import {
   OPENING,
   PUNCTUATION,
   TOLERANCE,
+  TRACKED_OPAQUE,
   type Cell,
 } from './cjk-optical-cell.ts';
 import {
+  balancedKoreanMarks,
   exceedsLegacyAdmission,
   expansionGate,
   isFullWidthKana,
@@ -50,6 +64,7 @@ import {
 } from './cjk-optical-capacity.ts';
 import {
   layoutDerivedSpacingStyleForEditing,
+  trackingBaselinePt,
   withLayoutDerivedSpacing,
 } from './layout-derived-spacing.ts';
 
@@ -73,7 +88,10 @@ export interface CjkOpticalFit {
   /** The candidate's final mark hangs past the margin; the rest of the line fills it. */
   readonly hangs?: true;
 }
-function allowedStyle(span: Pick<StyleSpanRecord, 'style' | 'props' | 'revisions'>): boolean {
+function allowedStyle(
+  span: Pick<StyleSpanRecord, 'style' | 'props' | 'revisions'>,
+  mayUnderline = false
+): boolean {
   const style = span.style;
   // Highlight (`w:highlight`) and shading (`w:shd`) fill the fitted box, and fitting keeps ink
   // inside it. A shifted glyph paints transparent text, which drops underline (`w:u`) and strike
@@ -81,7 +99,7 @@ function allowedStyle(span: Pick<StyleSpanRecord, 'style' | 'props' | 'revisions
   return (
     !span.revisions?.length &&
     !style.textOutline &&
-    !style.underline &&
+    (mayUnderline || !style.underline) &&
     !style.strike &&
     !style.doubleStrike &&
     style.shaping?.direction !== 'rtl' &&
@@ -114,7 +132,9 @@ export function canFitCjkOptically(pieces: readonly FieldAwarePiece[]): boolean 
 }
 function allowed(span: StyleSpanRecord): boolean {
   return (
-    allowedStyle(span) &&
+    // Spaces never shift or compress, so underlined ones (`w:u`, CT_Underline, ECMA-376 Part 1
+    // §17.3.2.40) keep their underline while marks elsewhere on the line compress.
+    allowedStyle(span, BLANK_TEXT.test(span.text)) &&
     !span.projected &&
     !span.fieldAtom &&
     !span.equation &&
@@ -160,10 +180,11 @@ function cellsOf(
   const cells: Cell[] = [];
   let length = 0;
   // Authored run tracking (`w:rPr/w:spacing`) qualifies a line only while it holds East Asian
-  // text, punctuation, and spaces alone: such a line fits as it would in a paragraph without
-  // Latin text.
+  // text, punctuation, spaces, and ASCII digits or parentheses. Those last keep their advances,
+  // and no side that faces them compresses.
   let tracked = false;
   let foreign = false;
+  const trackedOpaque: Cell[] = [];
   for (const [sourceIndex, span] of spans.entries()) {
     length += span.text.length;
     if (length > 4096 || !allowed(span)) return undefined;
@@ -172,7 +193,7 @@ function cellsOf(
     // Keep authored scaling, complex lanes, and unqualified faces intact.
     if (requireLocalQualification) {
       const authored = layoutDerivedSpacingStyleForEditing(face);
-      tracked ||= authored.characterSpacingPt !== 0;
+      tracked ||= authoredSpanTrackingPt(span) !== 0;
       // A refused line stops before it measures the rest of its spans.
       if (
         (tracked && foreign) ||
@@ -218,17 +239,27 @@ function cellsOf(
         // An all-space group has no ink: it blocks adjacent seams without vetoing others. A word,
         // a symbol, or a Latin-face curly quote is a glyph that an adjacent blank side can face.
         const ordinaryOpaque = numberMarker || /[^\p{White_Space}\p{Cf}\p{M}]/u.test(span.text);
-        foreign ||= ordinaryOpaque;
-        cells.push({
+        const mayTrack = ordinaryOpaque && TRACKED_OPAQUE.test(span.text);
+        // A mark in a run of its own joins the digit before it into another glyph.
+        const joinsDigit =
+          !ordinaryOpaque &&
+          trackedOpaque.length > 0 &&
+          trackedOpaque.at(-1) === cells.at(-1) &&
+          /[^ ]/u.test(span.text);
+        foreign ||= (ordinaryOpaque && !mayTrack) || joinsDigit;
+        const cell: Cell = {
           sourceIndex,
           alreadyReduced: 0,
-          natural: span.box.width,
+          // The shaped advance without its tracking, as for an East Asian cell.
+          natural: span.box.width - trackingBaselinePt(face) * span.text.length,
           ...(ordinaryOpaque ? { ordinaryOpaque: true as const } : {}),
           ink: undefined,
           reduction: 0,
           shift: 0,
           span,
-        });
+        };
+        cells.push(cell);
+        if (mayTrack) trackedOpaque.push(cell);
         continue;
       }
     }
@@ -256,13 +287,7 @@ function cellsOf(
       )
     );
     // Authored tracking is not a blank side; the rest of a narrower advance is already compressed.
-    const authoredSpacing = memoized(
-      memo,
-      span,
-      'authored',
-      '',
-      () => layoutDerivedSpacingStyleForEditing(face).characterSpacingPt
-    );
+    const authoredSpacing = memoized(memo, span, 'authored', '', () => trackingBaselinePt(face));
     let previous = 0;
     for (const [index, cluster] of clusters.entries()) {
       const end = cluster.utf16To === span.text.length ? span.box.width : ends[index]!;
@@ -316,6 +341,7 @@ function cellsOf(
     }
   }
   if (tracked && foreign) return undefined;
+  if (tracked) for (const cell of trackedOpaque) cell.barrier = true;
   return cells;
 }
 
@@ -329,6 +355,8 @@ interface FitContext {
    * limits what a candidate group may take from the line.
    */
   readonly legacyAdmission: boolean;
+  /** `w:balanceSingleByteDoubleByteWidth`: Korean marks keep their advances in every mode. */
+  readonly balancedWidths: boolean;
   readonly memo: ClusterMemo;
   /** The final mark keeps its blank half: the alternate line-break rules let it wrap only. */
   readonly finalKeepsBlank: boolean;
@@ -342,6 +370,12 @@ interface FitAttempt {
   /** The final mark may hang with this advance; the rest of the line fits without it. */
   readonly hangAdvance?: number;
   readonly kana?: KanaFitRules;
+  /** The spaces before the group count as room (`cjk-blank-gap-fit.ts`). */
+  readonly gap?: BlankGap;
+  /** The final mark keeps its whole advance inside the line. */
+  readonly keepsFinal?: true;
+  /** What the final mark can give to the expansion gate, however this attempt places it. */
+  readonly finalPotential?: number;
 }
 function lineCells(
   context: FitContext,
@@ -366,16 +400,18 @@ function fitCjkOptically(
   candidates: readonly StyleSpanRecord[],
   available: number,
   context: FitContext,
-  { hangAdvance, kana }: FitAttempt
+  { hangAdvance, kana, gap, keepsFinal, finalPotential = 0 }: FitAttempt
 ): CjkOpticalFit | undefined {
-  const { measurer, finalKeepsBlank } = context;
+  // A fit after spaces reads the line with those spaces unclipped.
+  const source = gap?.line ?? line;
+  const { measurer, finalKeepsBlank, legacyAdmission: legacy, balancedWidths } = context;
   const width = candidates.reduce((sum, candidate) => sum + candidate.box.width, 0);
-  let deficit = line.width + width - available;
+  let deficit = source.width + width - available;
   if (deficit <= TOLERANCE || !measurer.inkBounds) return undefined;
   if (
     !kana &&
     !candidates.some((span) => HAS_PUNCTUATION.test(span.text)) &&
-    !line.spans.some((span) => HAS_PUNCTUATION.test(span.text))
+    !source.spans.some((span) => HAS_PUNCTUATION.test(span.text))
   )
     return undefined;
   // A kana fit is gated, and the gate needs room left on the line. Check that and an upper
@@ -386,13 +422,15 @@ function fitCjkOptically(
       deficit > kanaFitBound(line, candidates))
   )
     return undefined;
-  const objects = lineObjectsInFlow(line, candidates);
+  const objects = lineObjectsInFlow(source, candidates);
   if (!objects) return undefined;
   const sourceCount = line.spans.length;
-  const cells = lineCells(context, line, candidates);
-  if (!cells) return undefined;
-  // A legacy mode compresses no Korean mark (`legacyKoreanMarks`); it keeps its advance.
-  const held = context.legacyAdmission ? legacyKoreanMarks(cells) : undefined;
+  const cells = lineCells(context, source, candidates);
+  // Kana keep their advances on a tracked line with digits or ASCII parentheses.
+  if (!cells || (kana && cells.some((cell) => cell.barrier))) return undefined;
+  // The Korean marks that keep their advances.
+  const modernHeld = balancedWidths ? balancedKoreanMarks(cells) : undefined;
+  const held = legacy ? legacyKoreanMarks(cells) : modernHeld;
   const first = cells.find((cell) => cell.sourceIndex === sourceCount)!;
   const last = cells.at(-1)!;
   const beforeLast = cells.at(-2);
@@ -415,6 +453,7 @@ function fitCjkOptically(
   // A semicolon gives up its blank only inside the line.
   const closingFinal = CLOSING.test(last.span.text) && last.span.text !== '；';
   let deferredFinal = 0;
+  let finalCapacity = 0;
   if (
     !hangsLast &&
     !finalKeepsBlank &&
@@ -424,16 +463,17 @@ function fitCjkOptically(
   ) {
     const inkEnd = curlyFinal ? 0 : last.ink.right + (last.span.glyphOffsetPt ?? 0);
     const extent = Math.max(last.natural / 2, inkEnd);
-    const finalCapacity = Math.max(0, last.span.box.width - extent);
+    finalCapacity = Math.max(0, last.span.box.width - extent);
     // A kana fit keeps the final trailing half for last, unless that half alone fits the line.
     if (kana && !kana.finalHalfFirst && deficit > finalCapacity + TOLERANCE)
       deferredFinal = finalCapacity;
-    else {
+    else if (!keepsFinal) {
       last.reduction = Math.min(deficit, finalCapacity);
       deficit -= last.reduction;
     }
   }
-  if (held && !kana && !hangsLast) {
+  if (keepsFinal && (finalCapacity === 0 || deficit <= finalCapacity + TOLERANCE)) return undefined;
+  if (legacy && held && !gap && !kana && !hangsLast) {
     // A Latin closing quote that ends the group counts as a closing mark that gave its half; a
     // final apostrophe is the same character and counts the same way.
     const quote =
@@ -456,15 +496,21 @@ function fitCjkOptically(
   );
   // Check the expansion gate against an upper bound before any word is shaped for its ink.
   // The final mark's relief (its hang or its dropped trailing half) counts as capacity.
-  const relief = fullDeficit - deficit;
+  const relief = Math.max(fullDeficit - deficit, finalPotential, gap ? finalCapacity : 0);
   // A kana fit gates every group, a word that opens it included. An East Asian face symbol
-  // joins like an ideograph.
+  // joins like an ideograph. In a legacy mode, an ideograph after spaces is not gated.
   const gate =
-    (kana !== undefined && !kana.ungated) ||
-    (isCjk(first.span.text.codePointAt(0)!) && !PUNCTUATION.test(first.span.text)) ||
-    first.opaqueGlyph === true ||
-    OPENING.test(first.span.text)
-      ? expansionGate(cells, sourceCount, available - line.width, fullDeficit)
+    !(gap && legacy) &&
+    ((kana !== undefined && !kana.ungated) ||
+      (isCjk(first.span.text.codePointAt(0)!) && !PUNCTUATION.test(first.span.text)) ||
+      first.opaqueGlyph === true ||
+      OPENING.test(first.span.text))
+      ? expansionGate(
+          gap ? withoutBlankGap(cells, sourceCount) : cells,
+          sourceCount,
+          gap ? gap.room : available - line.width,
+          fullDeficit
+        )
       : undefined;
   if (gate && !gate.admits(gate.capacityBound + relief + kanaCapacity + deferredFinal))
     return undefined;
@@ -481,12 +527,11 @@ function fitCjkOptically(
   };
   // A blank side compresses next to any glyph on the line: a closing mark's right side, a
   // colon's right side, and an opening mark's left side, each up to half its advance. A closing
-  // mark or colon before an opening mark gives both sides.
+  // mark or colon before an opening mark gives both sides. A space beside a mark counts as clear.
   const seams: { cell: Cell; capacity: number; left: boolean }[] = [];
   for (let index = 1; index < cells.length; index++) {
     const previous = cells[index - 1]!;
     const current = cells[index]!;
-    if (!fitNeighbour(previous) || !fitNeighbour(current)) continue;
     const right =
       (CLOSING.test(previous.span.text) ||
         previous.span.text === '：' ||
@@ -496,13 +541,18 @@ function fitCjkOptically(
       (OPENING.test(current.span.text) || current.qualifiedCurly === 'opening') &&
       !held?.has(current);
     if (!right && !left) continue;
+    // Spaces beside the mark are clear up to their far edge.
+    const before = (left && facedBlank(previous, 'left')) || previous;
+    const after = (right && facedBlank(current, 'right')) || current;
+    if (before === previous && !fitNeighbour(previous)) continue;
+    if (after === current && !fitNeighbour(current)) continue;
     if (
-      (!previous.ordinaryOpaque && !finiteInk(previous)) ||
-      (!current.ordinaryOpaque && !finiteInk(current))
+      (!before.ordinaryOpaque && !finiteInk(before)) ||
+      (!after.ordinaryOpaque && !finiteInk(after))
     )
       continue;
-    const previousBoundary = boundaryCell(previous);
-    const currentBoundary = boundaryCell(current);
+    const previousBoundary = boundaryCell(before);
+    const currentBoundary = boundaryCell(after);
     if (!finiteInk(previousBoundary) || !finiteInk(currentBoundary)) continue;
     let gap =
       previous.span.box.width +
@@ -648,6 +698,7 @@ export function createParagraphCjkOpticalFitter(
   breaks: CjkParagraphBreaks | null,
   measurer: TextMeasurer,
   typography: CjkParagraphTypography,
+  /** Turns fitting off beside floats; otherwise the caller tests each line (`unwrapped`). */
   hasPageExclusions: boolean,
   preserveColonAdvances: boolean,
   justified: boolean
@@ -696,7 +747,8 @@ export interface CjkOpticalFitterOptions {
   readonly hangingPunctuation: boolean;
   /**
    * Fit only text in qualified faces without authored scaling (`w:w`). Authored tracking
-   * (`w:rPr/w:spacing`) qualifies only on a line of East Asian text, punctuation, and spaces.
+   * (`w:rPr/w:spacing`) qualifies only on a line of East Asian text, punctuation, spaces, and
+   * ASCII digits or parentheses.
    */
   readonly requireLocalQualification?: boolean;
   /** The paragraph typography, for the line-start rules of hanging and kana fits. */
@@ -764,7 +816,9 @@ export function createCjkOpticalFitter(
     width: number,
     origin: number,
     available: number,
-    allowNewFit: boolean
+    allowNewFit: boolean,
+    /** On a page with floats, whether none of them narrows the line once it holds `box`. */
+    unwrapped?: LineUnwrapped
   ): CjkOpticalFit | undefined => {
     const pending = queued.get(range.start);
     if (pending) {
@@ -808,26 +862,25 @@ export function createCjkOpticalFitter(
         },
       });
       x += currentWidth;
-      if (currentRange.end < piece.end) break;
-      const next = pieces[currentIndex + 1];
-      if (!next || breaks.decision(next, 0, currentText, next.text) === 'opens') break;
-      currentIndex++;
-      const boundary = breaks.boundaries(next)[0] ?? next.text.length;
-      currentText = next.text.slice(0, boundary);
-      currentRange = { ...range, start: next.start, end: next.start + boundary };
-      currentWidth = measureDisplayText(
-        currentText,
-        styleForFontSlot(next.style, next.fontSlot),
-        measurer
-      );
+      const groupEnd = currentRange.end;
+      const following = groupCandidateAfter(breaks, pieces, currentIndex, groupEnd, currentText);
+      if (!following) break;
+      currentIndex = following.pieceIndex;
+      currentText = following.text;
+      currentRange = { ...range, ...following.range };
+      const { style, fontSlot } = pieces[currentIndex]!;
+      currentWidth = measureDisplayText(currentText, styleForFontSlot(style, fontSlot), measurer);
     }
     // A group that fits needs no fit, and no fit can change a line it does not overflow.
     if (line.width + x - origin - available <= TOLERANCE) return undefined;
-    // A legacy mode compresses no group with Korean text, by language (`w:lang` `w:eastAsia`)
-    // or Hangul, to fit a line.
-    for (let index = pieceIndex; legacy && index <= currentIndex; index++)
-      if (koreanText(candidates[index - pieceIndex]!.text, languageOf(pieces[index]!)))
-        return undefined;
+    if (unwrapped && !unwrapped(groupLineBox(candidates, measurer))) return undefined;
+    // A legacy mode compresses no group with Hangul to fit a line, and without balanced widths
+    // no group in a Korean language (`w:lang` `w:eastAsia`).
+    const balancedWidths = policy?.settings?.balancedWidths === true;
+    for (let index = pieceIndex; legacy && index <= currentIndex; index++) {
+      const language = balancedWidths ? '' : languageOf(pieces[index]!);
+      if (koreanText(candidates[index - pieceIndex]!.text, language)) return undefined;
+    }
     // Match clipWordEnd across run seams: a fitting word does not compress only
     // to retain its trailing separator inside the margin.
     let trailingWidth = 0;
@@ -865,6 +918,7 @@ export function createCjkOpticalFitter(
       baselinePieces: pieces,
       requireLocalQualification,
       legacyAdmission: legacy,
+      balancedWidths,
       memo,
       finalKeepsBlank:
         hangingPunctuation &&
@@ -880,10 +934,20 @@ export function createCjkOpticalFitter(
       ? fitCjkOptically(line, candidates, available, context, { kana: kanaRules })
       : undefined;
     if (!fitted && kanaFit?.only) return undefined;
+    const gap = blankGapBefore(line, candidates, available, measurer, policy);
+    if (gap) {
+      const finalPotential =
+        policy && lineEndMarksMayHang(policy, line.spans, measurer) ? hangAdvance : undefined;
+      const gapOverflow = gap.line.width + x - origin - available;
+      for (const placement of blankGapPlacements(finalPotential, gapOverflow)) {
+        const attempt = { ...placement, gap, finalPotential };
+        fitted = fitCjkOptically(line, candidates, available, context, attempt);
+        if (fitted) break;
+      }
+    }
     if (!fitted && hangsWithin(hangAdvance, available - line.width, x - origin)) return undefined;
-    fitted ??= fitCjkOptically(line, candidates, available, context, {
-      ...(hangAdvance !== undefined ? { hangAdvance } : {}),
-    });
+    for (const placement of finalMarkPlacements(breaks, finalPiece, currentRange.end, hangAdvance))
+      fitted ??= fitCjkOptically(line, candidates, available, context, placement);
     if (!fitted) return undefined;
     let first: CjkOpticalFit | undefined;
     let offset = 0;

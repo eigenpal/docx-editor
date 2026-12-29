@@ -22,16 +22,24 @@
 // - `paragraph`, in a header and in a footer;
 // - `topMargin`, in a header whose distance from the sheet top is known;
 // - `page`, in such a header, for an object that starts at or above the first line.
-// The other paragraphs of the story read the record of a `page` object in page-content
-// coordinates, so they do not wrap around the object where it is. An anchor paragraph that
-// stays above its `page` object would let them run across it. Such a paragraph keeps the
-// cell-flow position, which adds the height of the object to the paragraph.
+// A `page` object that starts below the first line keeps the cell-flow position, which adds the
+// height of the object to its anchor paragraph. The other paragraphs of the story wrap around a
+// square object where the sheet puts it (`hf-cell-anchor-wrap.ts`). They read a tight or through
+// object in page-content coordinates, so they do not wrap around it where it is.
 // A paragraph with an own side-wrapping object on any other base keeps the cell-flow position
 // for all its objects, and its empty paragraph keeps its place:
 // - a `line` base follows the line that the object can move;
 // - a `margin` base follows the height of the story;
 // - a footer moves with its own height, so the sheet does not position its objects before
 //   the footer is laid out.
+// Across the page, an object that the `leftMargin` or `rightMargin` base (§20.4.3.4
+// ST_RelFromH) positions is carved where the sheet puts it, for every vertical base. The cell
+// box of the story starts at the margin, so its side bands are empty and the object would
+// reach into the text. In a header, a square object on the `page` base is carved from the edge
+// of the sheet too, when its top is known as above. At the cell-flow top it keeps the cell-flow
+// position across the page, because a line above the object would meet it there. Other
+// horizontal bases, and `page` in a footer or for a tight or through object, keep the cell-flow
+// position.
 // Table cells, text boxes, and notes keep the cell-flow rule. So does a story whose text does
 // not wrap around its objects (before compatibility mode 15, §17.15.3.4 compatSetting).
 //
@@ -76,6 +84,46 @@ function headerSheetShift(frame: BodyAnchorFrameBase, relativeFrom: string): num
   return relativeFrom === 'page' ? frame.contentInsetTop + frame.topMarginFrameOrigin : null;
 }
 
+/**
+ * The frames that place a header or footer object across the page when `wp:positionH`
+ * (CT_PosH, ECMA-376 Part 1 §20.4.2.10) uses the sheet: a side margin, or in a header the
+ * `page` base (§20.4.3.4 ST_RelFromH) of an object with square wrap (CT_WrapSquare,
+ * §20.4.2.17). Publication reads the same frames, so the text wraps around the object where it
+ * paints. Undefined for every other base and flow.
+ *
+ * `atOwnTop` tells whether the object is carved at its own top. The `page` base needs that: at
+ * the cell-flow top, the object would block a line that is above it.
+ */
+export function storySheetFrame(
+  projection: DrawingProjection,
+  storyOwn: Pick<StoryOwnAnchor, 'frame'> | undefined,
+  atOwnTop: boolean
+): BodyAnchorFrameBase | undefined {
+  const frame = storyOwn?.frame;
+  if (!frame || projection.anchor?.simplePos) return undefined;
+  const from = projection.position?.horizontal.relativeFrom;
+  if (from === 'leftMargin' || from === 'rightMargin') return frame;
+  return from === 'page' && atOwnTop && frame.storyKind === 'header' && projection.wrap === 'square'
+    ? frame
+    : undefined;
+}
+
+/**
+ * The sheet facts that {@link storySheetFrame} positions `projection` from, for the cache
+ * identity of the break. Two sheets can have the same text width and different margins. Only
+ * `inside` and `outside` (§20.4.3.1 ST_AlignH) read whether the page is odd.
+ */
+function sheetFrameToken(
+  projection: DrawingProjection,
+  frame: BodyAnchorFrameBase,
+  atOwnTop: boolean
+): string {
+  if (!storySheetFrame(projection, { frame }, atOwnTop)) return '';
+  const align = projection.position?.horizontal.align;
+  const side = align === 'inside' || align === 'outside' ? `:${frame.pageNumber % 2}` : '';
+  return `|own-sheet-x:${frame.marginLeft}:${frame.marginRight}:${frame.pageWidth}${side}`;
+}
+
 /** A header or footer paragraph outside a table cell whose text wraps around its objects. */
 export interface StoryOwnAnchor {
   /** The frames of the story, which place the paragraph's own wrapping objects. */
@@ -102,7 +150,8 @@ export interface StoryParagraphAnchorFlow {
    * makes the caller key the break by the paragraph start. An object that the sheet positions
    * is carved at a place that depends on that start. An object that its paragraph positions
    * moves with the paragraph, so it adds only the space above the first line, when there is
-   * some: that space depends on the paragraph before.
+   * some: that space depends on the paragraph before. An object that the sheet positions
+   * across the page also adds the margins and the width of the sheet.
    */
   readonly token: string;
 }
@@ -129,6 +178,7 @@ export function storyParagraphAnchorFlow(
     return header ? { flow: { anchorFrameBase: frame }, token: '' } : NO_STORY;
   let sheetFramed = false;
   let carved = false;
+  let sheetFrames = '';
   if (deps.inlineDrawingLayout && drawingModelOffsetsInParagraph(paragraph).size > 0)
     for (const { projection } of anchoredDrawingAtomsInParagraph(
       paragraph,
@@ -138,7 +188,9 @@ export function storyParagraphAnchorFlow(
       const from = projection.position?.vertical.relativeFrom ?? '';
       const sheet = headerSheetShift(frame, from) !== null;
       sheetFramed ||= sheet;
-      carved ||= sheet || from === 'paragraph';
+      const atOwnTop = sheet || from === 'paragraph';
+      carved ||= atOwnTop;
+      sheetFrames += sheetFrameToken(projection, frame, atOwnTop);
     }
   return {
     flow: {
@@ -146,6 +198,7 @@ export function storyParagraphAnchorFlow(
       storyOwnAnchor: { frame, spaceAbove },
     },
     token:
+      sheetFrames +
       (sheetFramed ? '|own-sheet-framed' : '') +
       (carved && spaceAbove !== 0 ? `|own-space-above:${spaceAbove}` : ''),
   };

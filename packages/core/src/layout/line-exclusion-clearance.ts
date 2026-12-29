@@ -1,10 +1,19 @@
 import {
+  firstAvailableIntervalAtOrAfter,
   mergeAvailableIntervalsAtY,
+  TABLE_WRAP_MIN_PASSAGE_PT,
   topAndBottomSkipBeforeLine,
+  WRAP_EDGE_TOUCH_PT,
   type ExclusionZone,
 } from './drawing-exclusion.ts';
 import { shiftInlineDrawingRecord } from './drawing-layout.ts';
-import { narrowRectangularWrapSkip, type LinePassage } from './narrow-wrap-clearance.ts';
+import type { ScanlineInterval } from './drawing-wrap.ts';
+import {
+  narrowRectangularWrapSkip,
+  skipToPassages,
+  type LinePassage,
+} from './narrow-wrap-clearance.ts';
+import { coversLine } from './leading-tab-word.ts';
 import { breakClearanceSkip } from './text-wrapping-break-clear.ts';
 import { heightForWrap, type PendingLine } from './pending-line.ts';
 import { applyLineSpacing, type ParagraphLineSpacing } from './paragraph-style.ts';
@@ -40,6 +49,32 @@ export function inheritedPageZones(
       return exclusionZoneAppliesToLine(zone, paragraphId, line, starts);
     }) ?? []
   );
+}
+
+/**
+ * Where the wrapping objects of a paragraph start in its text, and whether its lines can still
+ * compress punctuation to fit (`w:characterSpacingControl`, CT_CharacterSpacing, ECMA-376
+ * Part 1 §17.15.1.18). A floating table (`w:tblpPr`, CT_TblPPr, §17.4.57) is placed from the
+ * paragraph that follows it, not from a line, so each line tests its own clearance. Any other
+ * object of the paragraph turns the fit off. So does a table in a cell, because the lines of a
+ * cell do not see it ({@link inheritedPageZones}).
+ */
+export function ownWrapAnchors(
+  pageZones: readonly ExclusionZone[] | undefined,
+  paragraphId: string,
+  drawings: { readonly topAndBottom: ReadonlySet<number>; readonly wrap: ReadonlySet<number> },
+  inCell: boolean
+): { readonly starts: readonly number[]; readonly fitsPunctuation: boolean } {
+  const starts: number[] = [];
+  let tablesOnly = true;
+  for (const zone of pageZones ?? []) {
+    if (zone.anchorParagraphId !== paragraphId) continue;
+    starts.push(zone.anchorModelStart);
+    tablesOnly &&= zone.sourceKind === 'table' && !inCell;
+  }
+  tablesOnly &&= drawings.topAndBottom.size === 0 && drawings.wrap.size === 0;
+  starts.push(...drawings.topAndBottom, ...drawings.wrap);
+  return { starts, fitsPunctuation: tablesOnly };
 }
 
 /** Whether an exclusion band has reached this line's logical text range. */
@@ -124,6 +159,41 @@ export function relocateLineForExclusionGrowth(
   return shift;
 }
 
+/** How many times the space before may move a paragraph mark into another band. */
+const MAX_SPACED_CLEARANCE_STEPS = 32;
+
+/** A drawing on the page whose wrap band is a rectangle, not a table, frame or header object. */
+function isRectangularDrawing(zone: ExclusionZone): boolean {
+  return (
+    !zone.sourceKind &&
+    !zone.earlierSection &&
+    (zone.input.mode === 'square' || zone.input.mode === 'topAndBottom')
+  );
+}
+
+/**
+ * The final clearance of a paragraph mark: the bottom of the last band that blocks it, plus
+ * `spaceAbove` (`w:spacing`, CT_Spacing, ECMA-376 Part 1, §17.3.1.33). `bottom` is the bottom of
+ * the bands that block the mark without its space. When the space moves the mark into another
+ * band, the mark clears that band and takes the space below it instead. `clear` returns how far
+ * a mark at the given clearance must still move.
+ */
+function clearanceWithSpace(
+  bottom: number,
+  spaceAbove: number,
+  clear: (clearance: number) => number
+): number {
+  let spaced = bottom + spaceAbove;
+  if (!(spaceAbove > 0.001)) return spaced;
+  for (let step = 0; step < MAX_SPACED_CLEARANCE_STEPS; step += 1) {
+    const further = clear(spaced);
+    if (!(further > 0.001)) return spaced;
+    // `further` ends at a band's bottom, so the space above it is not added twice.
+    spaced += further + spaceAbove;
+  }
+  return spaced + clear(spaced);
+}
+
 /** Keep clearance on the pending line so placement and pagination consume it once. */
 export function createLineExclusionClearance(context: {
   line: () => PendingLine;
@@ -145,6 +215,8 @@ export function createLineExclusionClearance(context: {
   lineSpacing: ParagraphLineSpacing;
   /** Whether the line holds content; see {@link lineHoldsContent}. */
   holdsContent: () => boolean;
+  /** The paragraph is a list item (`w:numPr`), so its first line holds a marker. */
+  listItem?: boolean;
   /** The paragraph being broken, whose own floats move with it to a later region. */
   paragraphId?: string;
   /** Page-content Y of the flow region's bottom, when the caller paginates. */
@@ -283,6 +355,78 @@ export function createLineExclusionClearance(context: {
     }
   };
   /**
+   * Whether a skip would take a line below the region while it clears a float of its own
+   * paragraph. Below the region that float moves on with the paragraph, and blocks the line again
+   * there. The line then stays beside the float instead of overlapping it.
+   */
+  const leavesRegionWithOwnFloat = (
+    line: PendingLine,
+    skip: number,
+    height: number,
+    zones: readonly ExclusionZone[]
+  ): boolean =>
+    context.regionBottom !== undefined &&
+    context.top() + (line.exclusionSkipBefore ?? 0) + skip + height >
+      context.regionBottom + 0.001 &&
+    zones.some(
+      (zone) => zone.anchorParagraphId === context.paragraphId && zone.input.mode !== 'topAndBottom'
+    );
+  /**
+   * Whether the paragraph takes the passage rules measured beside body tables: a body paragraph,
+   * which states its region bottom, outside a table cell and without a list marker.
+   */
+  const besideBodyTables =
+    context.regionBottom !== undefined &&
+    context.clearOwnEmptyAnchor !== false &&
+    !context.listItem;
+  /**
+   * Move an empty line that opens with a tab (`w:tab`, CT_Empty, ECMA-376 Part 1, 17.3.3.32)
+   * below the floats that keep the word after the tab out of the line, so the two stay together.
+   * A line that no float narrows keeps its place. `holds` accepts the passages of a narrowed
+   * line, and `height` is the band of the tab and the word. `tablesOnly` tests only the body's
+   * floating tables, for a tab without a word. `earlierDrawings` adds the drawings of other
+   * paragraphs to them. Returns whether the line moved.
+   */
+  const applyTabWordSkipIfNeeded = (
+    height: number,
+    holds: (passages: readonly ScanlineInterval[]) => boolean,
+    tablesOnly = false,
+    earlierDrawings = false
+  ): boolean => {
+    const line = context.line();
+    if (context.holdsContent() || (tablesOnly && !besideBodyTables)) return false;
+    applyTopAndBottomSkipIfNeeded();
+    const zones = tablesOnly
+      ? context
+          .zones()
+          .filter(
+            (zone) =>
+              !zone.furnitureSource &&
+              (zone.sourceKind === 'table' ||
+                (earlierDrawings &&
+                  zone.sourceKind === undefined &&
+                  zone.anchorParagraphId !== context.paragraphId))
+          )
+      : context.zones();
+    const left = context.left();
+    let moved = false;
+    // The first move also adds the spacing above the paragraph, so check the line once more there.
+    for (let pass = 0; pass < 2 && zones.length > 0; pass += 1) {
+      const skip = skipToPassages(
+        context.top() + (line.exclusionSkipBefore ?? 0),
+        height,
+        zones,
+        left,
+        context.right,
+        (passages) => coversLine(passages, left, context.right) || holds(passages)
+      );
+      if (!(skip > 0.001) || leavesRegionWithOwnFloat(line, skip, height, zones)) break;
+      pushTextLineDown(line, skip);
+      moved = true;
+    }
+    return moved;
+  };
+  /**
    * Move an empty line down when no passage beside the floats holds its opening segment.
    *
    * The segment is the line's first unbreakable piece: a word, an inline object, or the
@@ -306,19 +450,7 @@ export function createLineExclusionClearance(context: {
       Math.min(width, Math.max(0, context.right - context.left())),
       story
     );
-    if (!(skip > 0.001)) return false;
-    // Below the region a float anchored in this paragraph moves on with it, and blocks the
-    // line again there. Keep the line beside the float instead of overlapping it.
-    const bottom = context.regionBottom;
-    if (
-      bottom !== undefined &&
-      context.top() + (line.exclusionSkipBefore ?? 0) + skip + height > bottom + 0.001 &&
-      zones.some(
-        (zone) =>
-          zone.anchorParagraphId === context.paragraphId && zone.input.mode !== 'topAndBottom'
-      )
-    )
-      return false;
+    if (!(skip > 0.001) || leavesRegionWithOwnFloat(line, skip, height, zones)) return false;
     pushTextLineDown(line, skip);
     return true;
   };
@@ -424,19 +556,26 @@ export function createLineExclusionClearance(context: {
     );
     if (skip > 0.001) pushTextLineDown(line, skip);
   };
-  const clearEmptyParagraph = (paragraphId: string): void => {
+  /**
+   * `ownFromParagraphTop` states that every wrapping drawing of the paragraph is a rectangle
+   * placed from the paragraph's top, which the clearance of its mark does not move.
+   */
+  const clearEmptyParagraph = (paragraphId: string, ownFromParagraphTop = false): void => {
     // An anchor-only paragraph needs a passage for its floating objects' attachment.
     // Its own rectangles clear the mark too, but only inherited clearance moves their origin.
     const line = context.line();
     if (context.holdsContent()) return;
     const zones = context.zones();
-    const top = context.top() + (line.exclusionSkipBefore ?? 0);
+    const own = zones.filter((zone) => zone.anchorParagraphId === paragraphId);
+    const others = zones.filter((zone) => zone.anchorParagraphId !== paragraphId);
+    const prior = line.exclusionSkipBefore ?? 0;
+    const top = context.top() + prior;
     const width = context.measurer.measure('¶', context.emptyStyle);
     const height = heightForWrap(line);
     let inherited = narrowRectangularWrapSkip(
       top,
       height,
-      zones.filter((zone) => zone.anchorParagraphId !== paragraphId),
+      others,
       context.left(),
       context.right,
       width
@@ -447,45 +586,73 @@ export function createLineExclusionClearance(context: {
     // A wp:wrapSquare (CT_WrapSquare, ECMA-376 Part 1, §20.4.2.17) placed from the
     // paragraph in a w:tc (CT_Tc, §17.4.65) also displaces an empty paragraph mark.
     // Keep the object at its own origin when the mark moves below it.
-    const skip = narrowRectangularWrapSkip(
-      top,
-      height,
+    const blocking =
       context.clearOwnEmptyAnchor === false
         ? zones.filter(
             (zone) => zone.anchorParagraphId !== paragraphId || zone.storyPlaced || zone.cellPlaced
           )
-        : zones,
-      left,
-      context.right,
-      width,
-      story
+        : zones;
+    const clear = (from: number): number =>
+      narrowRectangularWrapSkip(top + from, height, blocking, left, context.right, width, story);
+    let skip = clear(0);
+    const spaceAbove = Math.max(0, context.spaceAbove?.() ?? 0);
+    // Only the body flow states a region bottom. Cells, headers and footers keep their own rules.
+    const inBody =
+      context.regionBottom !== undefined && context.clearOwnEmptyAnchor !== false && !story;
+    // `prior` holds the space below a wp:wrapTopAndBottom band (CT_WrapTopBottom, §20.4.2.20).
+    // Measure from that band's bottom, so that the space counts from the last band only.
+    const start = prior > 0.001 ? -spaceAbove : 0;
+    const bottom = start + clear(start);
+    const spaced =
+      inBody && prior + bottom > 0.001 ? clearanceWithSpace(bottom, spaceAbove, clear) : skip;
+    // The bands of other paragraphs between the paragraph's top and the final place of the mark.
+    const crossed = others.filter(
+      ({ verticalBand: band }) =>
+        band.y < top + spaced + height - WRAP_EDGE_TOUCH_PT &&
+        band.y + band.height > context.top() - spaceAbove + WRAP_EDGE_TOUCH_PT
     );
+    const crossesDrawingsOnly = inBody && crossed.every(isRectangularDrawing);
+    // A drawing of an earlier paragraph can cross a paragraph that holds only its own wp:anchor
+    // drawings (CT_Anchor, ECMA-376 Part 1, §20.4.2.3). The drawings keep the place that their
+    // wp:positionV gives them from the paragraph's top (CT_PosV, §20.4.2.11), and only the mark
+    // moves. A mark that would pass the region's bottom takes its drawings to the next region.
+    if (
+      ownFromParagraphTop &&
+      crossed.length > 0 &&
+      crossesDrawingsOnly &&
+      prior + spaced > 0.001 &&
+      top + spaced + height <= context.regionBottom! + 0.001
+    ) {
+      line.exclusionSkipBefore = prior + spaced;
+      line.anchorClearanceBefore = 0;
+      return;
+    }
     if (skip > 0.001) {
       const ownEnd =
         top +
         inherited +
-        narrowRectangularWrapSkip(
-          top + inherited,
-          height,
-          zones.filter((zone) => zone.anchorParagraphId === paragraphId),
-          left,
-          context.right,
-          width,
-          story
-        );
+        narrowRectangularWrapSkip(top + inherited, height, own, left, context.right, width, story);
       // Clearing an own band cannot jump through an earlier paragraph's blocking band.
       if (
-        narrowRectangularWrapSkip(
-          ownEnd,
-          height,
-          zones.filter((zone) => zone.anchorParagraphId !== paragraphId),
-          context.left(),
-          context.right,
-          width
-        ) > 0.001
+        narrowRectangularWrapSkip(ownEnd, height, others, context.left(), context.right, width) >
+        0.001
       )
         inherited = skip;
-      line.exclusionSkipBefore = (line.exclusionSkipBefore ?? 0) + skip;
+      // The mark keeps the paragraph's space before (w:spacing, CT_Spacing, ECMA-376 Part 1,
+      // §17.3.1.33) below its own wp:wrapSquare drawing, applied once, as a text line does. The
+      // drawing keeps its wp:positionV origin (CT_PosV, §20.4.2.11), so `inherited` stays as is.
+      const keepsSpace =
+        prior <= 0.001 &&
+        inherited <= 0.001 &&
+        own.every(
+          (zone) =>
+            !zone.sourceKind && (zone.input.mode === 'square' || zone.input.mode === 'topAndBottom')
+        );
+      if (keepsSpace && spaceAbove > 0.001) {
+        // Below a table, a frame or a contour wrap the mark clears the band without the space.
+        skip = crossesDrawingsOnly ? spaced : skip + spaceAbove + clear(skip + spaceAbove);
+      }
+      line.exclusionSkipBefore = prior + skip;
       line.anchorClearanceBefore = inherited;
     }
   };
@@ -508,18 +675,27 @@ export function createLineExclusionClearance(context: {
     // (`w:tblpPr`, CT_TblPPr, ECMA-376 Part 1, 17.4.57). A table leaves the mark a passage
     // only when it is wider than `TABLE_WRAP_MIN_PASSAGE_PT`, as for text. Empty paragraphs
     // beside a header or footer table keep their place.
+    //
+    // A blank body line on the right of a table takes its first-line indent (`w:ind`, CT_Ind,
+    // 17.3.1.12) again from the edge of the passage. The passage holds the line when it is at
+    // least as wide as that indent and as `TABLE_WRAP_MIN_PASSAGE_PT`, and the mark takes no
+    // width. The standard gives no minimum: mode-15 controls with marks of 8 to 16pt and
+    // indents of 0 to 36pt measure it.
     const zones = context.zones().filter((zone) => zone.furnitureSource?.kind !== 'table');
     if (zones.length === 0) return;
     const top = context.top() + (line.exclusionSkipBefore ?? 0);
     const width = context.measurer.measure('¶', context.emptyStyle);
     const left = context.left();
+    const blank = besideBodyTables && !line.manualBreakAfter && line.spans.length === 0;
     const skip = narrowRectangularWrapSkip(
       top,
       heightForWrap(line),
       zones,
       left,
       context.right,
-      width
+      width,
+      undefined,
+      blank ? Math.max(TABLE_WRAP_MIN_PASSAGE_PT, context.lead?.() ?? 0) : undefined
     );
     // Like a text line, it keeps its space before below the floats, applied once.
     if (skip > 0.001) pushTextLineDown(line, skip);
@@ -530,6 +706,7 @@ export function createLineExclusionClearance(context: {
     clearEmptyParagraph,
     clearBlockedEmptyLine,
     applyLeadingTabSkipIfNeeded,
+    applyTabWordSkipIfNeeded,
     applyTopAndBottomSkipIfNeeded,
     applyNarrowWrapSkipIfNeeded,
     applyInlineObjectSkipIfNeeded,
@@ -538,24 +715,43 @@ export function createLineExclusionClearance(context: {
   };
 }
 
+type LineBox = Pick<ReturnType<TextMeasurer['lineMetrics']>, 'height' | 'baseline'>;
+
+/** Whether no float narrows the line being built, with `box` (the candidate's by default) on it. */
+export type LineUnwrapped = (box?: LineBox) => boolean;
+
 /** Keep prospective metrics separate from the line until the candidate is actually placed. */
 export function createLineExclusionProbe(context: {
   line: () => PendingLine;
   top: () => number;
   left: number;
   right: number;
+  /** The margin, where a tab can place text past the right indent. Defaults to `right`. */
+  marginRight?: number;
   lineSpacing: ParagraphLineSpacing;
   initialMetrics: ReturnType<TextMeasurer['lineMetrics']>;
+  /** The least box for wrap, by line start (`ParagraphFlowOptions.wrapHeightFloors`). */
+  heightFloors?: ReadonlyMap<number, LineBox> | undefined;
 }) {
+  const reach = Math.max(context.right, context.marginRight ?? context.right);
+  // The end of the text at a right `w:ptab` on one line. A later line has its own passages.
+  let tabText: { readonly line: PendingLine; readonly end: number } | undefined;
+  const tabTextEnd = () => (tabText?.line === context.line() ? tabText.end : -Infinity);
   let candidate = context.initialMetrics;
   let candidateWidth = Infinity;
   let candidatePicture = false;
   const y = () => context.top() + (context.line().exclusionSkipBefore ?? 0) + 0.001;
-  const height = () => {
+  const height = (box: LineBox = candidate) => {
     const line = context.line();
-    const baseline = Math.max(line.baseline, candidate.baseline);
+    const floor = context.heightFloors?.get(line.start) ?? box;
+    const baseline = Math.max(line.baseline, box.baseline, floor.baseline);
     const extent =
-      baseline + Math.max(line.height - line.baseline, candidate.height - candidate.baseline);
+      baseline +
+      Math.max(
+        line.height - line.baseline,
+        box.height - box.baseline,
+        floor.height - floor.baseline
+      );
     const spacing = context.lineSpacing;
     // Modern modes test a band against the line's content only, not a multiple's extra below.
     if (spacing.wrapsContentOnly && spacing.gridPitch === undefined) return extent;
@@ -574,6 +770,13 @@ export function createLineExclusionProbe(context: {
       );
     }
     return applyLineSpacing(spacing, extent, baseline).height;
+  };
+  const narrows = (zones: readonly ExclusionZone[], box?: LineBox): boolean => {
+    if (!zones.length) return false;
+    const intervals = mergeAvailableIntervalsAtY(y(), zones, context.left, reach, height(box));
+    return (
+      intervals.length !== 1 || intervals[0]!.start > context.left || intervals[0]!.end < reach
+    );
   };
   return {
     setMetrics: (
@@ -597,16 +800,50 @@ export function createLineExclusionProbe(context: {
      * same band as the text for wp:wrapSquare (CT_WrapSquare, §20.4.2.17)
      * and the other wrapping modes.
      */
-    narrows: (zones: readonly ExclusionZone[], marginRight?: number) => {
-      if (!zones.length) return false;
-      const right = Math.max(context.right, marginRight ?? context.right);
-      const intervals = mergeAvailableIntervalsAtY(y(), zones, context.left, right, height());
-      return (
-        intervals.length !== 1 || intervals[0]!.start > context.left || intervals[0]!.end < right
-      );
+    narrows: (zones: readonly ExclusionZone[]) => narrows(zones),
+    /**
+     * The test for a line that no float of a page narrows, or undefined on a page without
+     * floats. A floating table (`w:tblpPr`, CT_TblPPr, ECMA-376 Part 1 §17.4.57) above or below
+     * a line leaves it one full passage, so its punctuation still compresses
+     * (`w:characterSpacingControl`, CT_CharacterSpacing, §17.15.1.18).
+     */
+    unwrapped: (
+      pageZones: readonly ExclusionZone[] | undefined,
+      active: () => readonly ExclusionZone[]
+    ): LineUnwrapped | undefined =>
+      pageZones?.length ? (box) => !narrows(active(), box) : undefined,
+    /**
+     * The end of the passage at the pen, up to the margin: the edge of the object less its
+     * wrap distance (`distL` of wp:wrapSquare, CT_WrapSquare, ECMA-376 Part 1 §20.4.2.17), or
+     * its contour (wp:wrapThrough, CT_WrapThrough, §20.4.2.18). Undefined past the last passage.
+     */
+    passageEnd: (zones: readonly ExclusionZone[], penX: number) =>
+      firstAvailableIntervalAtOrAfter(
+        penX,
+        mergeAvailableIntervalsAtY(y(), zones, context.left, reach, height())
+      )?.end,
+    /** Let the text after a right `w:ptab` run to `end` on this line, past the right indent. */
+    extendTo: (end: number | undefined) => {
+      if (end !== undefined) tabText = { line: context.line(), end: Math.max(tabTextEnd(), end) };
     },
+    /** How far `extendTo` lets this line run; no reach without one. */
+    tabTextEnd,
+    /** Whether the floating objects leave the line its whole measure from `left`. */
+    leavesLineWhole: (zones: readonly ExclusionZone[], left: number) =>
+      !zones.length ||
+      coversLine(
+        mergeAvailableIntervalsAtY(y(), zones, context.left, context.right, height()),
+        left,
+        context.right
+      ),
     intervals: (zones: readonly ExclusionZone[]) =>
-      mergeAvailableIntervalsAtY(y(), zones, context.left, context.right, height()),
+      mergeAvailableIntervalsAtY(
+        y(),
+        zones,
+        context.left,
+        Math.max(context.right, tabTextEnd()),
+        height()
+      ),
     relocate: (zones: readonly ExclusionZone[]) =>
       relocateLineForExclusionGrowth(
         context.line(),

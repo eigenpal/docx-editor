@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "In a centered mode 15 table, a cell with left and right borders of different widths measured its margins from the inner edge of each border.",
+  "after": "The cell measures its margins from the center of each border, as beside equal borders.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/centered-unequal-side-rules.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-grid-alignment.test.ts"
+  ],
+  "changeset": "centered-table-unequal-borders",
+  "migration": null
+}

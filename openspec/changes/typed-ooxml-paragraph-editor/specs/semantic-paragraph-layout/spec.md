@@ -1,5 +1,119 @@
 ## ADDED Requirements
 
+### Requirement: Paragraph spacing after a manual break inside a paragraph
+
+A paragraph with a line after a manual page or column break SHALL share one gap with the next paragraph (`w:br`, CT_Br, ECMA-376 Part 1 §17.3.3.1). The gap SHALL be the larger of the space after and the space before (`w:spacing`, CT_Spacing, §17.3.1.33). The line can hold text or only the empty paragraph mark.
+
+#### Scenario: Text follows the break
+
+- **GIVEN** a paragraph with text, a page or column break, more text, and 5pt of space after
+- **AND** a next paragraph with 13pt of space before
+- **WHEN** layout places both paragraphs in compatibility mode 11, 14, or 15
+- **THEN** the gap between them is 13pt
+
+#### Scenario: The document adds adjacent spacing
+
+- **GIVEN** the same paragraphs in a document that adds adjacent spacing
+- **WHEN** layout places both paragraphs
+- **THEN** the gap between them is the 18pt sum
+
+#### Scenario: The paragraph ends with a column break
+
+- **GIVEN** the same paragraphs with a column break and no text after it
+- **WHEN** layout places the next paragraph
+- **THEN** the empty paragraph mark takes one line in the next column
+- **AND** the gap between that line and the next paragraph is 13pt
+
+#### Scenario: The paragraph ends with a page break
+
+- **GIVEN** the same paragraphs with a page break, no text after it, and no `w:splitPgBreakAndParaMark`
+- **WHEN** layout places the next paragraph
+- **THEN** the empty paragraph mark takes no line on the next page
+- **AND** the next paragraph's position does not depend on the earlier paragraph's space after
+
+#### Scenario: A legacy setting splits the page break and the mark
+
+- **GIVEN** the same paragraphs with a page break, no text after it, and the legacy setting `w:splitPgBreakAndParaMark`
+- **WHEN** layout places the next paragraph
+- **THEN** the empty paragraph mark takes one line on the next page
+
+#### Scenario: An edit reflows the text after the break
+
+- **GIVEN** a laid-out document with text after a break
+- **WHEN** an edit changes that text, removes the break, or changes either spacing value
+- **THEN** the incremental layout equals a full layout of the edited document
+
+#### Scenario: Two participants edit around the break
+
+- **GIVEN** one participant types after the break while another changes the next paragraph's space before
+- **WHEN** the edits synchronize, and one participant then uses undo and redo
+- **THEN** both participants, a later participant, and the reopened file have the same gap
+
+### Requirement: Empty section mark after a page-anchored text frame
+
+An empty `w:sectPr` mark MAY follow one `w:framePr` text frame with `w:vAnchor="page"` and end a section before a continuous one. In mode 15 and later, a mark that starts above the frame SHALL keep its line there. In mode 14, the mark SHALL take no room. The frame SHALL stay a wrap obstacle for all other text.
+
+#### Scenario: The mark reaches the frame in mode 15
+
+- **GIVEN** a mode 15 package, a frame that leaves no room beside it, and an empty section mark whose line starts above the frame and ends inside it
+- **WHEN** layout places the mark and the continuous section
+- **THEN** the mark keeps its place and height above the frame
+- **AND** the next section starts at the frame bottom, without the height of the mark there
+- **AND** the mark adds no page
+
+#### Scenario: The next section fits above the frame
+
+- **GIVEN** the same content with a mark short enough that the next section's first line also fits above the frame
+- **WHEN** layout places the continuous section in mode 15
+- **THEN** its first line starts directly below the mark
+
+#### Scenario: The mark takes no room in mode 14
+
+- **GIVEN** the same content in a mode 14 package
+- **WHEN** layout places the continuous section
+- **THEN** its first line starts where the mark would start, or at the frame bottom when it would reach the frame
+
+#### Scenario: Other section marks keep their behavior
+
+- **GIVEN** a mark that holds text, a text- or margin-anchored frame, several different frames before the mark, or another or unspecified compatibility mode
+- **WHEN** layout places the mark
+- **THEN** the mark keeps its line and wraps around the frame as an ordinary paragraph does
+
+#### Scenario: Two participants edit the frame and the mark
+
+- **GIVEN** one participant adds a line to the frame while another types text on the empty mark
+- **WHEN** the edits synchronize, and one participant then uses undo and redo
+- **THEN** both participants and the reopened file place the next section at the same position
+
+### Requirement: First line of a hanging indent wider than its cell
+
+When the indents of a left-to-right `w:tc` paragraph with `w:hanging` leave less than the minimum width for its continuation lines, the first line SHALL still end at the cell's content edge, less `w:right`. Continuation lines SHALL keep their indent and minimum width. Paragraphs with list markers, tabs, drawings, a negative `w:right`, or a wrapping object beside them SHALL keep their existing widths.
+
+#### Scenario: The cell holds one character on a line
+
+- **GIVEN** a fixed 22.5pt cell with 5.4pt side margins, and a paragraph with 17.1pt left and hanging indents that holds two 6.12pt characters
+- **WHEN** layout breaks the paragraph
+- **THEN** each character takes its own line, as it does without the indents
+- **AND** the second line starts at the left indent
+
+#### Scenario: The cell holds both characters
+
+- **GIVEN** the same paragraph in a 23.25pt cell
+- **WHEN** layout breaks the paragraph
+- **THEN** both characters stay on the first line
+
+#### Scenario: The column width changes
+
+- **GIVEN** a layout session that placed the cell at one width
+- **WHEN** the column changes to another width that leaves the same minimum for the continuation lines
+- **THEN** the lines match a layout without the session
+
+#### Scenario: Two participants edit the paragraph
+
+- **GIVEN** one participant types at the end of the paragraph while another deletes its first character
+- **WHEN** the edits synchronize, and one participant then uses undo and redo
+- **THEN** both participants, a later participant, and the reopened file have the same lines
+
 ### Requirement: Distributed paragraph final lines
 
 The layout engine SHALL stretch the final line of a paragraph with `w:jc` set to `distribute`. It SHALL apply this rule in table cells and each passage beside a floating object. Ordinary justified paragraphs SHALL retain their existing final-line policy.
@@ -60,6 +174,32 @@ The layout engine SHALL stretch the final line of a paragraph with `w:jc` set to
 - **AND** when the last tab reaches a left stop, the text after it stretches from that stop to the line end as a distributed line does
 - **AND** when the last tab reaches a right, center, or decimal stop, or the text after it has nothing to stretch, the whole line is centered in its measure
 
+### Requirement: Larger text beside a picture in its cell
+
+When a larger word on a left-to-right text line in a `w:tc` reaches a `wp:wrapSquare` picture that its paragraph places, and the earlier text does not, layout SHALL break the whole line in the passage before the picture. The line SHALL keep its text height, and the picture SHALL keep its position. Layout SHALL limit these breaks. Lines with tabs or inline objects SHALL keep their first break.
+
+#### Scenario: A larger word reaches the picture
+
+- **GIVEN** a cell line that starts in 9pt text above a square-wrapped picture of its paragraph
+- **AND** a 13pt word that fits the cell width and whose height reaches the picture
+- **WHEN** layout breaks the paragraph
+- **THEN** the first line ends at the last break that fits the passage before the picture
+- **AND** the first line keeps the 9pt text height
+- **AND** the picture keeps its offset from the paragraph
+
+#### Scenario: Larger spaces above the picture
+
+- **GIVEN** the same line with a 9pt word and larger spaces after it
+- **WHEN** the 9pt text ends above the picture
+- **THEN** the line uses the full cell width
+
+#### Scenario: Two peers edit the line
+
+- **GIVEN** two peers that edit the text of the line at the same time
+- **WHEN** their documents converge
+- **THEN** both peers show the same line breaks
+- **AND** the saved document shows them again after reopening
+
 ### Requirement: Keeps beside a row taller than a page
 
 A `w:keepNext` paragraph, a chain of them, or a kept row before a `w:cantSplit` table row taller than a page SHALL move to the next page once, and the row SHALL start on the page after it. Content that already starts its page SHALL stay there. This rule SHALL apply in compatibility modes 14 and 15, for tables with one row or more.
@@ -76,6 +216,17 @@ A `w:keepNext` paragraph, a chain of them, or a kept row before a `w:cantSplit` 
 - **GIVEN** a `w:keepNext` paragraph at the top of a page, before a `w:cantSplit` row taller than a page
 - **WHEN** layout paginates the body
 - **THEN** the paragraph stays on its page and the row starts on the next page
+
+### Requirement: Keeps above a cited footnote area
+
+In compatibility mode 15, a `w:keepNext` group (ECMA-376 Part 1 §17.3.1.15) on a page that cites a footnote SHALL need room above the footnote area for the auto line spacing (`w:spacing`, §17.3.1.33) of the text it keeps with. This rule SHALL match the placement of that text. Without a citation on the page, on a fresh page, and in earlier modes, that spacing MAY cross the bottom of the text area.
+
+#### Scenario: A kept table before double-spaced text
+
+- **GIVEN** a page that cites a footnote, then a table whose rows all keep, then double-spaced text
+- **WHEN** the glyphs of the text fit above the footnote area and its line spacing does not
+- **THEN** the table and the text start the next page together in compatibility mode 15
+- **AND** both stay on the page in compatibility mode 14, or when the page has no footnote
 
 ### Requirement: A keep-with-next chain that must leave its page
 
@@ -162,6 +313,168 @@ Authored header rows SHALL NOT hold a `w:cantSplit` body row taller than a page 
 - **AND** the body row starts on the next page, below a repeated header row in compatibility mode 14 and earlier
 - **AND** in compatibility mode 15 and later, the body row takes that whole page and the header row repeats on the page after it
 
+### Requirement: In-flow tables under a picture anchored after them
+
+In compatibility mode 15 or later, when a wrapping body picture (`wp:anchor`, ECMA-376 Part 1 §20.4.2.3) stands above its body paragraph by a negative `wp:posOffset` (§20.4.3.3) and its wrap band reaches a row of an in-flow table (`w:tbl`, §17.4.37) before that paragraph, the whole table SHALL move below the band, or beside it when a passage holds the table. The picture SHALL NOT follow the table. The scenarios set the other cases.
+
+#### Scenario: A picture raised over the last row
+
+- **GIVEN** a table that fits its page, then a paragraph whose picture with `wp:wrapSquare` reaches only the last row
+- **WHEN** layout paginates the body in compatibility mode 15
+- **THEN** the table starts at the bottom of the picture's wrap band, and the paragraphs after it follow
+- **AND** the picture keeps its place
+- **AND** an incremental layout after an edit equals a full layout
+
+#### Scenario: A passage beside the picture holds the table
+
+- **GIVEN** a raised picture whose wrap band reaches a table, and a passage beside the band that holds the table
+- **WHEN** layout paginates the body
+- **THEN** the whole table moves beside the band, not below it
+
+#### Scenario: A legacy mode or a page position reaches only from the first row
+
+- **GIVEN** a wrapping body picture anchored in a body paragraph after an in-flow table
+- **AND** the picture is raised by a negative `wp:posOffset` in compatibility mode 14 or earlier or with no declared mode, or is positioned from the page or margin (`ST_RelFromV`, §20.4.3.5) in any mode
+- **WHEN** layout paginates the body
+- **THEN** the whole table moves only when the wrap band reaches its first row
+- **AND** the table keeps its place when the band reaches only later rows
+- **AND** the picture does not follow the table that it moved
+
+#### Scenario: A section with several columns
+
+- **GIVEN** a raised picture whose wrap band reaches a table in a section with several columns
+- **WHEN** layout paginates the body
+- **THEN** the table keeps its place
+
+#### Scenario: A table that cannot end on its page from the new place
+
+- **GIVEN** a raised picture whose wrap band reaches a table that cannot end on its page from the new place
+- **WHEN** layout paginates the body
+- **THEN** the table keeps its place
+
+#### Scenario: A move that would send the picture to the next page
+
+- **GIVEN** a table and an anchor paragraph that fit the page only while the table keeps its place
+- **WHEN** layout paginates the body
+- **THEN** the table and the picture keep their places on that page
+
+### Requirement: Text before a floating drawing below earlier objects
+
+When earlier paragraphs' `wp:wrapSquare` drawings (ECMA-376 Part 1 §20.4.2.17) leave no passage for a body line, text or a `w:tab` (§17.3.3.32) before the paragraph's own `wp:anchor` (§20.4.2.3) SHALL move below them. The line SHALL keep `w:spacing` (§17.3.1.33) once. The paragraph's `wp:wrapNone` drawings (§20.4.2.15) SHALL NOT move with it.
+
+#### Scenario: A full-width picture covers the line
+
+- **GIVEN** a full-width picture with square wrapping, and a next paragraph that holds text or a tab and then a picture with `wp:wrapNone`
+- **WHEN** the picture covers any part of that line, in compatibility mode 12, 14, or 15
+- **THEN** the line starts at the bottom of the first picture plus its space before, and the next paragraph follows it
+- **AND** the picture with `wp:wrapNone` keeps its place
+
+#### Scenario: A line that keeps its place
+
+- **GIVEN** an earlier picture that leaves a passage for the line or only touches it, or a picture of a later paragraph
+- **WHEN** layout paginates the body
+- **THEN** the line keeps its place
+
+### Requirement: Space after a last line above an earlier drawing
+
+Before compatibility mode 15, the last line of a body paragraph and its `w:spacing` after (ECMA-376 Part 1 §17.3.1.33) SHALL both clear a `wp:wrapTopAndBottom` drawing (§20.4.2.20), or a `wp:wrapSquare` drawing (§20.4.2.17) with `bothSides`, of an earlier paragraph that leaves no passage. Otherwise the line SHALL move below the drawing. Mode 15 and later SHALL test the line alone.
+
+#### Scenario: Only the space after reaches the drawing
+
+- **GIVEN** a blank or text line that ends above a full-width drawing of an earlier paragraph
+- **WHEN** the space after the paragraph reaches into the drawing in mode 12 or 14
+- **THEN** the line starts at the bottom of the drawing plus its space before, once
+- **AND** the next paragraph starts after the line and its space after
+- **AND** an incremental layout after an edit equals a full layout
+
+#### Scenario: A last line that keeps its place
+
+- **GIVEN** mode 15, a drawing that leaves a passage, or a space after that only touches the drawing
+- **WHEN** layout paginates the body
+- **THEN** the line keeps its place above the drawing
+
+#### Scenario: A paragraph with its own drawing
+
+- **GIVEN** a paragraph before mode 15 whose space after reaches into a full-width drawing of an earlier paragraph
+- **WHEN** the paragraph holds only `wp:wrapNone` drawings (§20.4.2.15)
+- **THEN** its mark moves below the earlier drawing, and its own drawings keep their places
+- **AND** a line that holds text and an own drawing keeps its place
+
+### Requirement: Marks of picture-only paragraphs below earlier objects
+
+When earlier paragraphs' `wp:wrapSquare` (ECMA-376 Part 1 §20.4.2.17) or `wp:wrapTopAndBottom` (§20.4.2.20) drawings, or text-anchored `w:tblpPr` tables (§17.4.57), leave no passage for the mark of a body paragraph that holds only drawings, the mark SHALL move below them. It SHALL keep its line height and `w:spacing` (§17.3.1.33) once. Its own `wp:wrapNone` drawings (§20.4.2.15) SHALL NOT move with the mark.
+
+#### Scenario: A full-width picture covers the mark
+
+- **GIVEN** a full-width picture with square or top-and-bottom wrapping, and a next paragraph that holds only a picture with `wp:wrapNone`
+- **WHEN** the picture covers any part of the next paragraph's line, in compatibility mode 12, 14, or 15
+- **THEN** the mark starts at the bottom of the first picture, and the following paragraph starts below the mark
+- **AND** the picture with `wp:wrapNone` keeps its place
+- **AND** an incremental layout after an edit equals a full layout
+
+#### Scenario: A table anchored to an earlier paragraph covers the mark
+
+- **GIVEN** a full-width text-anchored table that covers the line of a later paragraph that holds only a picture
+- **WHEN** layout paginates the body
+- **THEN** the mark starts at the bottom of the table, and the picture keeps its place
+
+#### Scenario: A mark that keeps its place
+
+- **GIVEN** an object that leaves a passage for the mark, only touches its line, has `wp:wrapNone`, or belongs to a later paragraph
+- **WHEN** layout paginates the body
+- **THEN** the mark keeps its place
+
+### Requirement: Explicit wrap polygons state the whole contour
+
+For `wp:wrapTight` (ECMA-376 Part 1 §20.4.2.19) and `wp:wrapThrough` (§20.4.2.18), the layout engine SHALL use a valid `wp:wrapPolygon` (`CT_WrapPath`, §20.4.2.16) plus the wrap distances as the whole exclusion. `wp:effectExtent` (`CT_EffectExtent`, §20.4.2.6) SHALL NOT enlarge the polygon, and the object's extent SHALL NOT cut it. Wraps without a polygon SHALL keep the effect extent.
+
+#### Scenario: An object with effects and an explicit polygon
+
+- **GIVEN** a floating object with a non-zero effect extent and tight or through wrapping with an explicit polygon, in compatibility mode 14 or 15
+- **WHEN** text wraps beside the object
+- **THEN** the text starts at the edge of the polygon plus the wrap distance, and a larger effect extent changes nothing
+- **AND** a line below the polygon and its bottom wrap distance starts at the margin
+- **AND** a polygon that ends beyond the object's extent keeps text off all of it
+
+#### Scenario: Square wrapping around an object with effects
+
+- **GIVEN** the same object with `wp:wrapSquare` (§20.4.2.17)
+- **WHEN** text wraps beside the object
+- **THEN** the effect extent adds to the wrap distances
+
+### Requirement: Right positional tabs beside floating objects
+
+On a left-to-right line that a floating object narrows, the layout engine SHALL end the text after a right-aligned `w:ptab` (`CT_PTab`, ECMA-376 Part 1 §17.3.3.23) at the stated position or at the end of the passage at the pen, whichever comes first. The passage ends at the wrap distance of `wp:wrapSquare` (§20.4.2.17) or at the contour of `wp:wrapThrough` (§20.4.2.18). Other alignments and right-to-left lines SHALL keep the stated position.
+
+#### Scenario: A floating object covers the right margin
+
+- **GIVEN** a right-aligned positional tab, relative to the margin or the indents, on a line to the left of a floating object
+- **WHEN** the text after the tab fits in the passage
+- **THEN** the text ends at the edge of the object less its left wrap distance
+- **AND** the text stays on its line, in the body, headers, and footers
+
+### Requirement: Lines of tabs that floating tables block
+
+When a body paragraph contains only `w:tab` characters (`CT_Empty`, ECMA-376 Part 1 §17.3.3.32), and floating tables (`w:tblpPr`, `CT_TblPPr`, §17.4.57) leave no usable passage on its first line, the layout engine SHALL move that line to the first height with a usable passage. Without a first-line indent, the paragraph MAY also contain plain spaces after the first tab.
+
+#### Scenario: Two floating tables block the first line
+
+- **GIVEN** an unindented paragraph of tabs, with or without spaces between them
+- **WHEN** two floating tables side by side leave no usable passage at the height of its line
+- **THEN** the line starts at the bottom of the shorter table, where a blank paragraph starts
+
+#### Scenario: A usable passage stays between the tables
+
+- **GIVEN** the same paragraph and a wider gap between the tables
+- **WHEN** a passage of the line can hold text
+- **THEN** the line keeps its height
+
+#### Scenario: Lines of tabs that keep their existing placement
+
+- **GIVEN** a list item, a paragraph in a table cell, header, or footer, a right-to-left paragraph, a paragraph with a hanging first line, or a line blocked only with the help of a picture
+- **WHEN** floating tables leave no usable passage on the first line of tabs
+- **THEN** the line keeps its existing placement
+
 ### Requirement: Right-to-left lines beside floating objects
 
 The layout engine SHALL fill the passages that a floating object leaves a right-to-left line from right to left. Each part of a bidirectional line SHALL align inside its own passage, and bidirectional reordering SHALL stay inside that passage.
@@ -183,6 +496,106 @@ The layout engine SHALL fill the passages that a floating object leaves a right-
 - **WHEN** layout breaks its lines
 - **THEN** the wrap side and the wrap distance keep their physical sides
 - **AND** square wrapping on the largest side with equal sides keeps text on the physical left in compatibility mode 15 and later, and on the physical right in earlier modes, in either paragraph direction
+
+### Requirement: Legacy whitespace before an inline drawing
+
+In mode 14, a body line with only `w:tab` or U+0020 spaces before one `wp:inline` SHALL use the whitespace font for `auto` spacing (`w:spacing`) above single. The line height SHALL be the larger of the drawing height and the natural height of that font, plus the spacing extra of that font. The drawing SHALL add no descent. Other modes, spacing rules, and lines with text SHALL keep their result.
+
+#### Scenario: A tab before a tall picture
+
+- **GIVEN** a mode 14 body paragraph with `w:line="276"` and `w:lineRule="auto"`
+- **AND** a tab whose font has a natural line height of 13.8 pt, then a 66 pt inline picture in a 1 pt run
+- **WHEN** the line is laid out
+- **THEN** the line is 68.07 pt high, and the picture ends 66 pt below the line top
+- **AND** with `w:line="360"` the line is 72.9 pt high
+- **AND** spaces, or two tabs, in the same font give the same heights
+
+#### Scenario: A picture shorter than the whitespace font
+
+- **GIVEN** the same paragraph with a 2 pt picture
+- **WHEN** the line is laid out with `w:line="276"`
+- **THEN** the line is 15.87 pt high
+
+#### Scenario: Lines that keep their height
+
+- **GIVEN** the same content in another compatibility mode, or with single, exact, or minimum spacing
+- **WHEN** the line is laid out
+- **THEN** the run of the picture and the paragraph mark size the line as before
+- **AND** text, whitespace after the picture, a list marker, a line grid, a right-to-left paragraph, and a table cell also keep the earlier result
+
+#### Scenario: Two peers edit the whitespace
+
+- **GIVEN** two peers that open the same mode 14 document
+- **WHEN** one peer changes the font size of the tab while the other adds or deletes a tab, and their documents converge
+- **THEN** both peers show the same line height
+- **AND** undo and redo change the height on both peers, and the saved document shows it again after reopening
+
+### Requirement: Trailing indents in AutoFit text minimums
+
+In compatibility modes 14, 12, and 11, and without a mode setting, an AutoFit column's text minimum SHALL add the signed leading and trailing paragraph indents (`w:ind`, `CT_Ind`, ECMA-376 Part 1 §17.3.1.12). In other modes, a negative trailing indent SHALL count as zero. The minimum SHALL NOT be negative.
+
+#### Scenario: Negative trailing indent in a legacy mode
+
+- **GIVEN** an AutoFit table in compatibility mode 14 with an unbreakable word wider than its cell
+- **WHEN** the paragraph has a negative trailing indent
+- **THEN** the column minimum decreases by that indent
+- **AND** the column keeps at least its stated width
+- **AND** the word stays on one line
+
+#### Scenario: Negative trailing indent in a modern mode
+
+- **GIVEN** the same table in compatibility mode 15
+- **WHEN** layout resolves the column widths
+- **THEN** the column holds the whole word and both cell margins
+
+### Requirement: Shared borders in centered AutoFit tables
+
+In compatibility mode 15, a centered (`w:jc`, `CT_JcTable`, ECMA-376 Part 1 §17.4.28), top-level, inline, left-to-right AutoFit table with an absolute or automatic width SHALL keep simple side borders (`w:tcBorders`, `CT_TcBorders`, §17.4.66) centered on its grid lines when a column widens. The column minimum SHALL measure cell margins from those lines.
+
+#### Scenario: A column widens for its content
+
+- **GIVEN** a centered AutoFit table with simple side borders of equal or different widths
+- **WHEN** an unbreakable word needs more than its column width and the table fits its container
+- **THEN** the column width is the word and both cell margins, when each margin covers half its border
+- **AND** the word stays on one line
+- **AND** the saved grid and borders remain unchanged
+
+#### Scenario: Other table shapes
+
+- **GIVEN** a left-aligned, right-aligned, fixed, floating, or right-to-left table in compatibility mode 15
+- **WHEN** layout resolves its column widths
+- **THEN** the table keeps its own border rules
+
+#### Scenario: Two participants widen columns
+
+- **GIVEN** two participants with the same centered AutoFit table
+- **WHEN** they widen different columns at the same time, undo, redo, or delete the text
+- **THEN** both participants see the same column widths
+- **AND** the saved document reopens with those widths
+
+### Requirement: Repeated bottom borders inside a vertical merge
+
+With collapsed borders, a row SHALL reserve the bottom border (`w:bottom`, `CT_Border`, ECMA-376 Part 1 §17.4.3) of the merged cell above when its aligned `w:vMerge` (`CT_VMerge`, §17.4.84) continuation repeats that visible single border. This applies when both rows have zero top cell margins and no `w:tblPrEx` borders. The inner border SHALL NOT paint.
+
+#### Scenario: Merged cells repeat one border
+
+- **GIVEN** 11pt lines beside merged cells that each state a 1.5pt single bottom border
+- **WHEN** the neighboring cells set their top border to `nil`, `none`, or a thinner line
+- **THEN** the text lines in the neighboring cells are 12.5pt apart
+- **AND** a thicker neighboring top border sets the space instead
+
+#### Scenario: Borders are omitted or different
+
+- **GIVEN** the same table where one of two consecutive merged cells omits or changes its bottom border
+- **WHEN** the neighboring cells state their own top borders
+- **THEN** the lower row reserves only its own top border
+
+#### Scenario: Two participants edit beside the merge
+
+- **GIVEN** two participants with the same table
+- **WHEN** one changes a neighboring border or deletes a merged row while the other types
+- **THEN** both participants see the same row heights
+- **AND** the saved document reopens with those heights
 
 ### Requirement: Native semantic layout records
 
@@ -220,6 +633,17 @@ Semantic layout SHALL implement the D8 paragraph property boundary and the secti
 
 - **WHEN** consecutive body paragraphs declare identical bounded `w:framePr` values with numeric page, margin, or text anchors and `w:h` paired with `w:hRule="exact"`
 - **THEN** layout stacks their content in one positioned frame, uses the authored width and height for wrapping exclusion, clips painted content to that frame, and preserves every paragraph identity and source range
+
+#### Scenario: A text-anchored frame holds tables and paragraphs
+
+- **WHEN** a table and adjacent paragraphs share identical `w:framePr` values with `w:vAnchor="text"`, and a page can hold them together
+- **THEN** layout stacks them in document order on one page, and the text after the frame clears their combined height under the frame's height rule, including paragraphs without text
+
+#### Scenario: A header table shares one text frame
+
+- **WHEN** a header holds one top-level table without `w:tblpPr`, all its cell paragraphs state the same direct `w:framePr` with numeric page or margin offsets and a fixed width, and an ordinary paragraph follows the group
+- **THEN** layout places the table and its matching blank paragraphs at the frame position, and only the ordinary paragraphs give the header height
+- **AND** a frame that is unmatched, ambiguous, or off the sheet keeps the table in the header flow
 
 #### Scenario: Invalid or unsupported frame data is encountered
 
@@ -324,16 +748,73 @@ Semantic layout SHALL implement the D8 paragraph property boundary and the secti
 
 - **WHEN** a multi-column section whose natural layout is one open sheet is followed by a `continuous` section break
 - **THEN** layout divides the section's content across its columns at the shortest fitting column height, splitting tables at row boundaries where needed, and the following section resumes below the whole balanced region
+- **AND** the scenarios below replace the shortest height for plain paragraphs in every listed mode, and for plain paragraphs with small lines in mode 13
+
+#### Scenario: Small paragraph lines balance in line steps
+
+- **GIVEN** compatibility mode 13, which has no mode rules, and a balanced region (`w:cols`, CT_Columns, ECMA-376 Part 1 §17.6.4) that holds only paragraphs, without a column break, anchored drawing, or text frame, and whose smallest line is at most 12 pt high
+- **WHEN** a `continuous` section (`w:type`, CT_SectType, §17.6.22) follows it
+- **THEN** the first trial column height is the smallest line height times the whole number of such lines in the average column, and each trial that does not fit adds 12 pt
+- **AND** the first height that fits is final, even when a shorter height also fits, and the following section starts below the tallest column, not below the unused trial height
+- **AND** two equal columns split lines of 195, 195, 184, and 195 twips after the third line, and four lines of 200 twips after the second line
+- **AND** when no trial fits, the shortest fitting height applies
+
+#### Scenario: Older columns grow by the average line height
+
+- **GIVEN** compatibility mode 11, 12, or 14, or no mode, and a balanced region (`w:cols`, CT_Columns, ECMA-376 Part 1 §17.6.4; `w:col`, CT_Column, §17.6.3) that holds only paragraphs, without a page or column break, anchored drawing, or text frame
+- **WHEN** a `continuous` section (`w:type`, CT_SectType, §17.6.22) follows it
+- **THEN** the first trial column height is the content height times the first column's share of the summed column widths, without the gaps, rounded down to a whole twip
+- **AND** a trial that cannot hold the first line adds 12 pt, and any other trial that does not fit adds the average height (`w:spacing`, CT_Spacing, §17.3.1.33) of the lines that fit, rounded down to a whole twip, with no minimum of 12 pt
+- **AND** the first height that fits is final, even when a shorter height also fits
+- **AND** two equal columns split lines of 147, 222, 190, and 217 twips after the third line, where mode 15 splits them after the second line
+- **AND** the number of trials stays bounded, and when no trial fits, the shortest fitting height applies
+
+#### Scenario: Mode 15 columns balance by their widths
+
+- **GIVEN** compatibility mode 15 or later and a balanced region (`w:cols`, CT_Columns, ECMA-376 Part 1 §17.6.4; `w:col`, CT_Column, §17.6.3) that holds only paragraphs, without a column break, anchored drawing, or text frame
+- **WHEN** a `continuous` section (`w:type`, CT_SectType, §17.6.22) follows it
+- **THEN** the first trial column height is the content height times the first column's share of the summed column widths, without the gaps, rounded down to a multiple of the smallest line height, at any line height
+- **AND** a trial that cannot hold the first line adds 12 pt, and any other trial that does not fit adds the smallest line height that it placed, or 12 pt if that is larger
+- **AND** when the first trial fits, the height goes down by the smallest line height, or 12 pt if that is larger, until a trial does not fit, and the last height that fits applies
+- **AND** lines of 200, 200, 200, 200, 120, 200, 200, and 200 twips put four lines in the first of two columns 3600 and 5040 twips wide, and five lines in the first of two equal columns
+- **AND** the number of trials stays bounded, and when no trial fits, the shortest fitting height applies
+
+#### Scenario: Spacing collapses when a paragraph opens a later column
+
+- **GIVEN** a `continuous` section (`w:type`, CT_SectType, ECMA-376 Part 1 §17.6.22) with several columns (`w:cols`, CT_Columns, §17.6.4) that starts below the page content top
+- **WHEN** a paragraph does not fit below the last paragraph of a column and moves to the next column on the same page
+- **THEN** the space above its first line is the larger of zero and its `w:spacing` before (CT_Spacing, §17.3.1.33) minus the space after of that last paragraph
+- **AND** the same space applies when its first lines fit but `w:widowControl` or `w:keepLines` (CT_OnOff, §17.3.1.44 and §17.3.1.14) moves the whole paragraph, and its lines, box, borders, and carets include that space
+- **AND** the rest of a paragraph that splits opens the next column without space before
+- **AND** a column that opens at the page top, a manual column break, and a column advance with no earlier paragraph in the column keep their own rules
 
 #### Scenario: Paragraph spacing and borders affect fragment boxes
 
 - **WHEN** adjacent paragraphs declare `w:spacing` before/after and/or a paragraph declares a `w:pBdr` box
 - **THEN** fragment vertical placement applies collapsed before/after spacing, reserves top- and bottom-border extent as flow height, and publishes the side and bar rules beside the unchanged text column
+- **AND** a `none` top, bottom, or between edge reserves its `w:space` without a published rule, while a `nil` edge reserves nothing
 
 #### Scenario: Consecutive identically bordered paragraphs form one box
 
 - **WHEN** adjacent body paragraphs resolve the same border set and the set declares `w:between`
-- **THEN** the group opens above its first member and closes below its last, interior boundaries carry the `between` rule rather than a bottom border, and a differing border set or an unbordered neighbour ends the group
+- **THEN** the group opens above its first member and closes below its last, interior boundaries carry the `between` rule rather than a bottom border, and a differing outer border, a differing box edge, or an unbordered neighbour ends the group
+
+#### Scenario: Paragraphs that differ only in the between border share one box
+
+- **GIVEN** adjacent paragraphs with equal `w:pBdr` (CT_PBdr, ECMA-376 Part 1 §17.3.1.24) edges except `w:between` (CT_Border, §17.3.1.5), at least one drawn outer edge, and equal box edges
+- **WHEN** their `w:between` edges differ or only one paragraph has the edge
+- **THEN** the paragraphs stay in one group, as an observed exception to §17.3.1.5, which requires all borders to be identical and ignores the `w:space` of the between border
+- **AND** the boundary draws the `w:between` rule of the paragraph above and counts its thickness once, and an omitted or `none` edge there draws no rule
+- **AND** the space above the rule is the `w:between` space of the paragraph below, the space below the rule is the `w:between` space of the paragraph above, and an omitted edge supplies 0
+- **AND** a change of either `w:between` edge places both paragraphs again
+- **AND** paragraphs without a drawn outer edge form a group only when their whole border sets are equal
+
+#### Scenario: A different bar border does not split a paragraph box
+
+- **GIVEN** adjacent paragraphs in the body or in a table cell with matching outer `w:pBdr` (CT_PBdr, ECMA-376 Part 1 §17.3.1.24) edges, at least one drawn outer edge, and equal box edges
+- **WHEN** their `w:bar` (CT_Border, §17.3.1.4) edges differ or only one paragraph has the edge
+- **THEN** the paragraphs stay in one group, as an observed exception to §17.3.1.5, which requires all borders to be identical
+- **AND** each paragraph publishes its own bar rule beside its own lines, without flow height
 
 #### Scenario: Continuous section shares the preceding sheet
 
@@ -575,6 +1056,32 @@ For modern left-to-right justified text beside floating objects, the layout engi
 - **THEN** the line's last word ends at the passage edge
 - **AND** no text of that line overlaps the floating object
 
+### Requirement: A final blank text form field borrows justified space
+
+In a modern justified paragraph (`w:jc`, `CT_Jc`, ECMA-376 Part 1 §17.3.1.13), the U+2002 placeholder of a final `FORMTEXT` field (§17.16.5.22) with `w:ffData` (`CT_FFData`, §17.16.17) SHALL fit its line as digits of the same width do. It SHALL use the existing space limit and cost test. Only U+0020 spaces before the field SHALL shrink.
+
+#### Scenario: The placeholder is in one run or several
+
+- **GIVEN** a justified mode 15 paragraph that ends with a five-space placeholder, in one run (`w:r`, `CT_R`, §17.3.2.25) or five
+- **WHEN** the placeholder overflows by no more than the spaces before it can give up
+- **THEN** the whole field stays on the line and ends at the text edge
+- **AND** the placeholder keeps its advance, and source text and offsets stay unchanged
+
+#### Scenario: The spaces cannot make room
+
+- **WHEN** the placeholder overflows by more than the spaces can give up
+- **THEN** the whole field moves to the next line
+
+#### Scenario: Other lines keep natural spaces
+
+- **WHEN** the paragraph is in mode 14 or earlier, or is not justified
+- **THEN** the final placeholder does not borrow space
+
+#### Scenario: Other content keeps its line fitting
+
+- **WHEN** a paragraph ends with U+2002 outside a text form field, a blank dropdown choice, or a field result that layout shows as one unit
+- **THEN** this requirement does not apply
+
 ### Requirement: Automatic inter-script spacing
 
 Semantic layout SHALL resolve `w:autoSpaceDE` and `w:autoSpaceDN` through the paragraph cascade, with enabled defaults. It SHALL add bounded layout advances at supported East Asian and Latin-letter or ASCII-digit boundaries. It SHALL preserve source text and canonical UTF-16 offsets. Line fitting, paint, caret geometry, and anchor prediction SHALL use the same advances. Authored character spacing and unsupported run forms SHALL retain their existing behavior.
@@ -660,6 +1167,23 @@ The layout engine SHALL move text that kinsoku keeps together to the next line a
 - **THEN** every character takes its own line, the full stops included
 - **AND** with a justified paragraph that allows hanging, each full stop hangs after its ideograph
 
+#### Scenario: Spaces before a full-width closing mark
+
+- **GIVEN** a justified zh-CN paragraph with kinsoku and hanging punctuation: six ideographs, four half-em U+0020 characters, then `，` and more ideographs
+- **WHEN** the measure holds the six ideographs but not all four spaces
+- **THEN** the sixth ideograph, the spaces, and the mark open the next line together
+- **AND** when the measure holds the spaces, the mark hangs after them
+- **AND** with kinsoku off, the spaces end the first line and the mark opens the next one
+
+#### Scenario: Compression makes room for spaces before a closing mark
+
+- **GIVEN** a left-aligned zh-CN paragraph in compatibility mode 14 with punctuation compression and balanced space widths: a symbol, a space, and 32 full-width characters with three marks, then 12 spaces and `。`, all at 10.5 pt
+- **WHEN** the measure is 410.4 pt, 14.85 pt less than the natural width
+- **THEN** the text stays on one line, and every space keeps its half em
+- **AND** the final mark gives its blank half and ends at the margin, and the other three marks share the rest equally
+- **AND** without compression, or when the marks cannot give enough, the last ideograph, the spaces, and the final mark open the next line together
+- **AND** balanced space widths do not count as authored character spacing (`w:rPr/w:spacing`)
+
 #### Scenario: A justified line gives back half of its automatic spacing
 
 - **GIVEN** the same `前文123ヵ月` paragraph, justified
@@ -712,6 +1236,26 @@ In a legacy compatibility mode (`w:compatSetting` `compatibilityMode` absent, 11
 - **WHEN** the measure is 54 pt, 6 pt short of the natural width
 - **THEN** `丙` joins the line at every alignment
 - **AND** at 53.9 pt it wraps, while compatibility mode 15 still fits the justified line
+
+### Requirement: Korean lines with balanced widths keep their punctuation
+
+With `w:balanceSingleByteDoubleByteWidth`, a justified line whose runs are all in a Korean language (`w:lang` `w:eastAsia`), the candidate group included, SHALL NOT compress punctuation to fit, in any compatibility mode. In compatibility mode 15, one run in another language SHALL let the marks on the line compress.
+
+#### Scenario: A balanced Korean line needs its natural width
+
+- **GIVEN** a justified 14 pt line `山水天地。    竹  石  风` with 7 pt spaces and `compressPunctuation`, in compatibility mode 14 or 15
+- **WHEN** every run has `w:eastAsia="ko-KR"`
+- **THEN** `风` fits at 168 pt and wraps at 161 pt
+- **AND** in mode 15, the same line in Chinese or Japanese fits at 161 pt
+
+#### Scenario: A balanced Korean line stretches only its spaces
+
+- **GIVEN** a justified nonfinal 14 pt line of ideographs, full-width punctuation, and U+0020 spaces with `w:balanceSingleByteDoubleByteWidth`, in compatibility mode 14 or 15
+- **WHEN** every run has `w:eastAsia="ko-KR"`
+- **THEN** each space between the characters takes an equal part of the slack, and no gap opens between two characters
+- **AND** `山水天地。    竹  石  ` at 167.75 pt puts `。` at 56 pt and `竹` at 116.5 pt
+- **AND** a line without spaces, such as `山水天地。竹石` at 111.75 pt, keeps its natural positions
+- **AND** a line with one run in another language still opens gaps between its ideographs
 
 ### Requirement: Korean text in legacy East Asian punctuation fitting
 
@@ -769,6 +1313,35 @@ A line that fits East Asian punctuation and holds inline objects (`wp:inline` in
 - **WHEN** the next ideograph fits only when the seams compress
 - **THEN** the seams compress and the picture moves left by the same amount
 - **AND** the picture keeps its width
+
+### Requirement: East Asian punctuation fitting on a page with floating objects
+
+On a page with a floating table (`w:tblpPr`) or another wrapping object, a line that no object narrows with its whole candidate group SHALL compress East Asian punctuation (`w:characterSpacingControl`) as without one. This includes lines of a body paragraph that anchors only tables. A narrowed or split line, a paragraph that anchors a wrapping drawing or text frame, and a paragraph with kana compression SHALL keep natural punctuation there.
+
+#### Scenario: A floating table below the paragraph changes no line
+
+- **GIVEN** a centered mode 14 paragraph with `compressPunctuation`, whose first line fits one more ideograph only when its parentheses compress
+- **WHEN** a full-width floating table starts below the paragraph
+- **THEN** the line takes the ideograph, and every line matches the same paragraph without the table
+
+#### Scenario: The paragraph anchors the table below it
+
+- **GIVEN** the same paragraph directly after a floating table that is placed below the paragraph's last line
+- **WHEN** the paragraph is laid out again around the table
+- **THEN** every line matches the same paragraph without the table
+- **AND** a line that the table narrows keeps natural punctuation
+
+#### Scenario: A line beside the table wraps
+
+- **GIVEN** the same paragraph beside a narrow floating table
+- **WHEN** the passage could hold one more ideograph only with compressed parentheses
+- **THEN** the ideograph moves to the next line and the parentheses keep their advances
+
+#### Scenario: A taller mark reaches the table
+
+- **GIVEN** a group whose larger mark would grow the line into a floating table just below it
+- **WHEN** the line fits the group only by compression
+- **THEN** the line keeps natural punctuation and the group moves to the next line
 
 ### Requirement: Punctuation pair classes by language
 
@@ -842,9 +1415,40 @@ With no compatibility mode, or in mode 11, 12, or 14, line-end punctuation SHALL
 - **WHEN** a line fits only when its punctuation compresses or hangs
 - **THEN** the line wraps instead
 
+### Requirement: Fitting a Simplified Chinese character after balanced spaces
+
+With `w:balanceSingleByteDoubleByteWidth` and `compressPunctuation`, U+0020 spaces before one Simplified Chinese ideograph SHALL count as room when the layout admits the ideograph. Their advances SHALL stay in the compression that the line needs. The text before the spaces SHALL fit the measure at its natural width. The legacy half-advance limit SHALL NOT apply. The requirement covers lines of only ideographs, full-width punctuation, quotes, and spaces.
+
+#### Scenario: Spaces before a character admit it
+
+- **GIVEN** a justified 16 pt line `草木草木草木，竹田，竹田，竹田   秋，` with 8 pt spaces, followed by more ideographs, in compatibility mode 12 or 15
+- **WHEN** the measure is 256 pt
+- **THEN** `秋` ends at the margin and its comma hangs
+- **AND** at 255 pt both wrap
+- **AND** with `w:overflowPunct` off, both fit at 264 pt and wrap at 263 pt
+
+#### Scenario: One space before a character
+
+- **GIVEN** the same line with one space
+- **WHEN** the measure is 240 pt
+- **THEN** compatibility mode 12 fits `秋`, and wraps it at 239 pt
+- **AND** compatibility mode 15 wraps it at 243 pt and fits it at 245 pt
+
+### Requirement: Placing a final mark after balanced spaces
+
+A closing mark that `w:kinsoku` keeps with an ideograph admitted after balanced spaces SHALL stay whole inside the measure when the other marks can give its overflow. Otherwise it SHALL give up its blank half, and otherwise it SHALL hang when `w:overflowPunct` allows it. An overflow within the blank half SHALL come from the mark alone.
+
+#### Scenario: The final mark stays inside when compression allows
+
+- **GIVEN** a justified 16 pt line `草木草木草木，竹田，竹田，竹田   秋，` with 8 pt spaces, followed by more ideographs
+- **WHEN** the measure is 264 pt
+- **THEN** the final comma keeps only its 8 pt ink half inside the margin
+- **AND** at 272 pt the whole 16 pt comma stays inside
+- **AND** at 288 pt the final comma alone gives 8 pt and the other commas keep their advances
+
 ### Requirement: Hanging the blank side of a mark
 
-With document punctuation compression (`w:characterSpacingControl`), in every compatibility mode, a line-end mark that hangs (`w:overflowPunct`) SHALL hang only its trailing blank side when it overflows by no more than its blank sides. The text before it SHALL fill the rest of the measure. A larger overflow, no compression, or a Korean run SHALL hang the whole mark. Kana compression SHALL NOT compress kana for a mark that hangs within its blank sides.
+With document punctuation compression (`w:characterSpacingControl`), in every compatibility mode, a line-end mark that hangs (`w:overflowPunct`) SHALL hang only its trailing blank side when it overflows by no more than its blank sides. The text before it SHALL fill the rest of the measure. Except after balanced spaces, a larger overflow, no compression, or a Korean run SHALL hang the whole mark. Kana compression SHALL NOT compress kana for a mark that hangs within its blank sides.
 
 #### Scenario: A closing mark hangs its blank half
 
@@ -973,13 +1577,39 @@ In compatibility mode 15 and later, a distributed line SHALL keep the word that 
 
 ### Requirement: Spaces take the balanced width with balanced widths
 
-With `w:balanceSingleByteDoubleByteWidth`, qualifying U+0020 spaces SHALL take the balanced width in every compatibility mode. Spaces SHALL qualify beside Hangul, CJK ideographs, or kana drawn with an East Asian face. Every space in a sequence of two or more spaces SHALL also qualify.
+With `w:balanceSingleByteDoubleByteWidth`, qualifying U+0020 spaces SHALL take the balanced width in every compatibility mode. Spaces SHALL qualify beside Hangul, CJK ideographs, or kana drawn with an East Asian face, and in a sequence of two or more spaces. A single space SHALL also qualify directly after a `w:tab` or a line break, as a leading space does, and directly before a `w:tab`.
 
 #### Scenario: Spaces beside Korean text widen
 
 - **GIVEN** Korean and English words in Batang 11 pt with `w:balanceSingleByteDoubleByteWidth`
 - **THEN** each space beside a Korean word is 5.5 pt wide
 - **AND** each single space between English words keeps its natural advance
+
+#### Scenario: A space after a tab or line break widens
+
+- **GIVEN** 11 pt Latin text, document defaults with an East Asian face, and `w:balanceSingleByteDoubleByteWidth`
+- **WHEN** a single space directly follows a `w:tab` or a line break
+- **THEN** the space is 5.5 pt wide, also when a run boundary separates the two
+- **AND** a label that no longer fits after the wider space moves to the next line
+
+#### Scenario: A space before a tab widens and can change the stop
+
+- **GIVEN** the same settings, with custom stops shortly after the text and farther right
+- **WHEN** a single space directly precedes a `w:tab`, and the near stop is past the natural space but not past the balanced one
+- **THEN** the space is 5.5 pt wide and the tab advances to the far stop
+- **AND** without balanced widths the tab stops at the near stop
+
+#### Scenario: Every space in a sequence widens
+
+- **GIVEN** the same settings
+- **WHEN** two or more spaces stand together between Latin words
+- **THEN** each space is 5.5 pt wide
+
+#### Scenario: A space before a line break or a positional tab keeps its width
+
+- **GIVEN** the same settings
+- **WHEN** a single space after a Latin word directly precedes a line break or a `w:ptab`
+- **THEN** the space keeps its natural advance
 
 ### Requirement: Balanced space width follows the selected face
 
@@ -1016,6 +1646,39 @@ A justified or distributed line that stretches only spaces SHALL give those spac
 - **WHEN** the line stretches only its spaces
 - **THEN** the Latin spaces widen first until they reach the balanced width
 - **AND** any remaining slack widens all spaces equally
+
+### Requirement: Legacy balanced spaces stretch as East Asian characters
+
+In compatibility mode 14 or earlier, or with no mode, a justified or distributed line with balanced widths SHALL stretch each U+0020 space between two East Asian characters as it stretches those characters. Equal steps SHALL open before, between, and after these spaces, and the spaces SHALL NOT take a separate share of the slack. Spaces that the scenarios exclude SHALL keep the ordinary rules.
+
+#### Scenario: Spaces between ideographs and punctuation take equal steps
+
+- **GIVEN** a justified mode 14 line with balanced widths, 11 full-width characters, and two sequences of ten spaces between them
+- **AND** 112.2 pt of slack
+- **THEN** each of the 30 boundaries opens by 3.74 pt, also before and between the spaces
+- **AND** the caret before each character stands at the start of that character
+
+#### Scenario: Run boundaries do not change the steps
+
+- **GIVEN** the same text in one run, and again with each character in its own run
+- **THEN** each character and space has the same position in both lines
+
+#### Scenario: Spaces that end a line hang
+
+- **GIVEN** a justified mode 14 line with balanced widths that ends with spaces between two East Asian characters
+- **THEN** the spaces hang after the last character and take no step
+
+#### Scenario: Excluded spaces keep the ordinary rules
+
+- **GIVEN** a justified or distributed mode 14 line with balanced widths
+- **WHEN** a space stands beside Hangul or Latin text, in Korean-language, right-to-left, or fitted text, or in text with authored `w:spacing`
+- **THEN** that space keeps the ordinary rules and does not stretch as an East Asian character
+
+#### Scenario: Mode 15 keeps the gap before a space closed
+
+- **GIVEN** the same line in compatibility mode 15 or later
+- **THEN** no gap opens between a character and the space after it
+- **AND** the line keeps the ordinary rules without change
 
 ### Requirement: Balanced spaces retain their width during modern shrinking
 
@@ -1055,6 +1718,74 @@ In compatibility mode 14 or earlier, or with no mode, when `w:characterSpacingCo
 - **AND** a Times New Roman or Calibri space, a quarter em or narrower, keeps its advance
 - **AND** with `w:useWord97LineBreakRules` as well, spaces in proportional faces keep their advance
 - **AND** a line in a proportional face that starts with spaces keeps natural spaces and hangs no final mark
+
+### Requirement: A leader after a space opens a line across runs
+
+In Latin text, a line SHALL be able to end after a space before a leader or a decimal. A leader is a closing mark followed by the same mark, a period, or U+2026. A decimal is a period followed by an ASCII digit. The two characters MAY be in separate runs or text elements, with the result of the unsplit text. A single closing mark SHALL stay with the word before the space, except under `spaceBreaksBeforeClosingMark` or by run language.
+
+#### Scenario: A period and its ellipses are in separate runs
+
+- **GIVEN** a justified paragraph with a label, a space, a period, and a row of U+2026, in one run or several
+- **WHEN** the label and the space fit the line and the leader does not
+- **THEN** the line ends after the space, and the period opens the next line
+
+#### Scenario: Split text gives the result of unsplit text
+
+- **GIVEN** a leader or a decimal in separate runs (`w:r`, `CT_R`, ECMA-376 Part 1 §17.3.2.25) or text elements (`w:t`, `CT_Text`, §17.3.3.31)
+- **WHEN** layout fits lines, shrinks justified spaces (`w:jc`, `CT_Jc`, §17.3.1.13), or finds table AutoFit minimums (`w:tblLayout`, `CT_TblLayoutType`, §17.4.52)
+- **THEN** each result is the same as for the unsplit text
+
+#### Scenario: A single period stays with its word
+
+- **GIVEN** a word, a space, and a period in its own run, with no leader or digit after it
+- **WHEN** the word fits the line and the period does not
+- **THEN** the word, the space, and the period move to the next line together
+
+### Requirement: The run language decides the break before a closing mark
+
+In Latin text of one run, a single U+0020 before one of `, : ; . ! ? ) ] %` SHALL be able to end a line in compatibility mode 14 or later when `w:kinsoku` is off, or when the run's effective `w:lang/@w:eastAsia` is set and is not Chinese, Japanese, or Korean. Otherwise the word, the space, and the mark SHALL stay together. No other property SHALL change this break.
+
+#### Scenario: The effective language opens the break
+
+- **GIVEN** `application ,including` in one run (`w:t`, `CT_Text`, ECMA-376 Part 1 §17.3.3.31), and a line that holds only `application`
+- **WHEN** the document defaults or the run set `w:eastAsia` to `en-US` (`w:lang`, `CT_Language`, §17.3.2.20)
+- **THEN** the line ends after the space, and the comma opens the next line
+- **AND** table AutoFit minimums use the same break
+
+#### Scenario: The mark stays with its word
+
+- **GIVEN** the same text with `w:kinsoku` on (`CT_OnOff`, §17.3.1.16)
+- **WHEN** no level sets `w:eastAsia`, or the run sets it to `ja-JP` over an `en-US` default
+- **THEN** the word, the space, and the comma move to the next line together
+
+#### Scenario: Other properties and runs
+
+- **GIVEN** a run whose `w:eastAsia` allows the break
+- **WHEN** `w:lang/@w:val`, the font, or the language of another run changes
+- **THEN** the break stays
+
+### Requirement: Latin text breaks after a zero-width non-joiner
+
+A line SHALL be able to end after U+200C in run text (`w:t`, `CT_Text`, ECMA-376 Part 1 §17.3.3.31) when the nearest character on each side, past ASCII punctuation, is a Latin letter or an ASCII digit. The character SHALL stay in the text and keep its offset. Beside any other script it SHALL only control shaping. U+200D, U+2060, and U+FEFF SHALL NOT open a line.
+
+#### Scenario: A URL wraps after the character
+
+- **GIVEN** a link `www.example.invalid/outline/editor/section/`, U+200C, `SampleCommunications.aspx?panel=Forms`, in one run or several
+- **WHEN** the text up to the character fits the line and the rest does not
+- **THEN** the line ends after the character, as it does after U+200B
+
+#### Scenario: The break applies in each text context
+
+- **GIVEN** U+200C between Latin letters or ASCII digits
+- **WHEN** the text crosses runs, is in `w:hyperlink` (`CT_Hyperlink`, §17.16.22), or has either `w:wordWrap` value (`CT_OnOff`, §17.3.1.45), in any compatibility mode
+- **THEN** the line can end after the character
+- **AND** table AutoFit minimums use the same break
+
+#### Scenario: A Persian word stays whole
+
+- **GIVEN** a Persian word that holds U+200C
+- **WHEN** the word does not fit the line
+- **THEN** the whole word moves to the next line
 
 ### Requirement: Legacy hyphens stay with the following text
 
@@ -1360,11 +2091,60 @@ Semantic layout SHALL place a supported terminal exact row's simple bottom rule 
 - **THEN** the content after the table starts on the next page, also when it fits below the last row
 - **AND** a table whose last page keeps its repeated header rows leaves that content on the page
 
+#### Scenario: A nested table with header rows crosses a page
+
+- **WHEN** a nested table with one or more header rows does not fit below earlier content, in a row that can split
+- **THEN** the rows that fit stay on the page, and the rest continue on the next page
+- **AND** no header row of the nested table repeats
+- **AND** an outer row with `w:cantSplit` still moves to a fresh page with its whole nested table
+
+#### Scenario: A page ends inside a header row of a nested table
+
+- **WHEN** a leading `w:tblHeader` row of a nested table does not fit below earlier content, in a row that can split
+- **THEN** the header row moves whole to the next page, as a `w:cantSplit` row does
+- **AND** a header row taller than a fresh page starts there and splits
+- **AND** a floating nested table (`w:tblpPr`) whose header row does not fit moves with its anchor paragraph
+- **AND** a row without the marker, a marked row below such a row, and a row that a vertical merge covers from above split where the page ends, subject to their minimum heights
+
+#### Scenario: A page ends above the minimum height of a nested row
+
+- **GIVEN** an ordinary row of a nested table with an `atLeast` height (`w:trHeight`, `CT_Height`, ECMA-376 Part 1 §17.4.80, `ST_HeightRule`, §17.18.37), or with a height and no `w:hRule`, which layout reads as `atLeast`
+- **WHEN** the row does not fit below earlier content, in an outer row that can split
+- **THEN** the row starts there and splits only when its minimum height and padding fit the room left, and otherwise moves to the next page
+- **AND** a row whose minimum or content is taller than a page starts on a fresh page and splits there
+- **AND** automatic and exact heights, continued rows, rows that start or continue a vertical merge, and nested tables in merged cells keep their rules
+- **AND** before compatibility mode 15, the minimum does not make the outer row run past the margin below repeated header rows
+
+#### Scenario: A merged cell over fixed-height rows holds a nested table with header rows
+
+- **WHEN** a page break falls inside a vertical merge over rows with `w:hRule="exact"`
+- **AND** the merged cell holds an unpositioned nested table with header rows
+- **THEN** the merged text and the nested rows continue on the next page, and each shows once
+- **AND** the text of other merges that share those rows also shows once
+- **AND** a positioned nested table (`w:tblpPr`) does not continue this way
+
 #### Scenario: Cell text uses the authored bottom
 
 - **WHEN** a terminal exact-row cell has center or bottom alignment
 - **THEN** text aligns within the authored height and cell margins
 - **AND** the bottom rule reserves no space inside that content box
+
+### Requirement: Bottom rule wider than the next row's top rule
+
+Between two rows with collapsed borders, the lower row SHALL add to its top cell margin (`CT_TblCellMar`, ECMA-376 Part 1 §17.4.42) the larger of its widest top rule (`w:top`, §17.4.74, or `w:insideH`, §17.4.22) and the part of the winning rule (`CT_TcBorders`, §17.4.66) wider than that margin. A `w:vMerge` (§17.4.84) or `w:tblPrEx` (§17.4.60) at that boundary SHALL keep the earlier rule. Painted widths SHALL NOT change.
+
+#### Scenario: The top margin holds the wider rule
+
+- **GIVEN** exact 11.5pt lines, cell margins of 2.85pt above and 4.25pt below, a 0.25pt `w:insideH`, and a 1.5pt `w:bottom` (§17.4.3) on the first row, from its cells or from `w:tblStylePr` (`CT_TblStylePr`, §17.7.6.6)
+- **WHEN** the document lays out in compatibility mode 14 or 15
+- **THEN** the second line starts 18.85pt below the first
+- **AND** the distance is 19.6pt with a 1pt `w:insideH`, and 20.1pt with a 1.5pt `w:top` on the lower row
+
+#### Scenario: The cells have no margins
+
+- **GIVEN** the same table with zero top and bottom cell margins
+- **WHEN** the document lays out
+- **THEN** the second line starts 13pt below the first
 
 ### Requirement: Terminal-rule table eligibility
 
@@ -1664,6 +2444,14 @@ A paragraph that starts and ends inside the field codes of one closed complex fi
 
 When field codes hold paragraph marks, the paragraph that holds `begin` and the paragraph where the field codes end SHALL lay out as one paragraph, with the first one's properties and the last one's direct space after (ECMA-376 §17.16.18). The tree SHALL keep both paragraphs, and each span SHALL map to its own paragraph. The first SHALL NOT advance a list counter. When the two cannot be addressed as one, each SHALL keep its line.
 
+#### Scenario: The first paragraph nests a field that holds only field codes
+
+- **GIVEN** the paragraph that holds `begin` nests a closed field, and its field codes hold only field characters and live `w:instrText` (`CT_Text`, §17.16.23)
+- **WHEN** the story lays out, in the body or a table cell
+- **THEN** the nested field takes no offset on the shared line, as in the stored paragraph, and no blank line shows before the result
+- **AND** the tree and the saved field codes do not change
+- **AND** other content in those field codes, such as saved text, a tracked change, or form data, keeps the nested field's own offsets, and the addressing check decides whether the two share a line
+
 #### Scenario: Editing on both sides of the shared line
 
 - **GIVEN** the shared line of an `IF` field whose field codes span paragraphs
@@ -1715,3 +2503,546 @@ Header and footer stories SHALL count list items on one shared count that the bo
 - **GIVEN** a section whose default header holds two items of a list and whose default footer holds two items of the same list
 - **WHEN** the document lays out on several pages
 - **THEN** every page shows `1.` and `2.` in the header and `3.` and `4.` in the footer
+
+### Requirement: Side rules of a legacy floating table
+
+Before compatibility mode 15, a top-level, left-to-right floating table (`w:tblpPr`, `CT_TblPPr`, ECMA-376 Part 1 §17.4.57) with an absolute `w:tblW` (`CT_TblWidth`, §17.4.63) and collapsed borders SHALL center its side rules on the grid lines. The table needs a side rule, only nonzero `single` side rules, and rows that all cover the grid. Each cell side SHALL take the larger of its margin and half its resolved rule. A `nil` or omitted side SHALL take only its margin.
+
+#### Scenario: Sources of the side rules and cell margins
+
+- **GIVEN** a floating table that the requirement covers
+- **WHEN** layout resolves the left and right side of each cell
+- **THEN** the rules come from `w:tblBorders` (`CT_TblBorders`, §17.4.38) and `w:tcBorders` (`CT_TcBorders`, §17.4.66)
+- **AND** the margins come from `w:tblCellMar` (`CT_TblCellMar`, §17.4.42) and `w:tcMar` (`CT_TcMar`, §17.4.68)
+
+#### Scenario: Position of a table with centered side rules
+
+- **GIVEN** a floating table that the requirement covers
+- **WHEN** `w:tblpPr` gives its horizontal position
+- **THEN** a numeric or left position places the first cell content
+- **AND** a center alignment centers the grid, except where "Content of a legacy centered floating table" applies
+
+#### Scenario: Tables that keep their side rules
+
+- **GIVEN** a floating table with a percentage width, separated borders, another rule style, or an incomplete grid, a table in a text box, or a table positioned by `w:framePr`
+- **WHEN** the document lays out before compatibility mode 15
+- **THEN** its side rules keep their earlier placement
+
+#### Scenario: Three columns with single side rules and no cell margins
+
+- **GIVEN** a floating table in mode 14 with three 108pt columns, 1pt single side rules, and zero cell margins
+- **WHEN** the document lays out
+- **THEN** each cell has 107pt for its content, each rule centers on its grid line, and the first text starts at the table position
+
+#### Scenario: Three columns with one side rule
+
+- **GIVEN** the same table with a 1pt rule on the left side of the table only, and `nil` for the other side rules
+- **WHEN** the document lays out
+- **THEN** the first cell has 107.5pt for its content and the other cells have 108pt
+
+### Requirement: Unequal side rules in a centered table
+
+In compatibility mode 15 or later, a centered (`w:jc`, `CT_JcTable`, ECMA-376 Part 1 §17.4.28), top-level, left-to-right, in-flow table with collapsed borders and a `dxa` or `auto` `w:tblW` (`CT_TblWidth`, §17.4.63) SHALL center the simple left and right rules of each cell on its grid lines, also when their widths differ. Each cell side SHALL take the larger of its margin and half its rule.
+
+#### Scenario: Rules of different widths on one cell
+
+- **GIVEN** a centered 540pt table with 5.4pt side margins (`w:tblCellMar`, `CT_TblCellMar`, §17.4.42) and `w:tcBorders` (`CT_TcBorders`, §17.4.66) of 0.5/0.25pt, 2/0.5pt, 1/3pt, or 3/1pt on a cell that spans the grid
+- **WHEN** the document lays out with fixed or AutoFit layout
+- **THEN** the text of that cell starts 5.4pt from the grid line, as beside 0.5pt rules on both sides
+
+#### Scenario: Centered tables that keep their insets
+
+- **GIVEN** a cell with a rule that is not simple, such as `dashed` (`ST_Border`, §17.18.2), or a table with cell spacing or right-to-left columns
+- **WHEN** its left and right rules differ in width
+- **THEN** the requirement does not change the cell insets
+
+### Requirement: Content of a legacy centered floating table
+
+Before compatibility mode 15, a top-level, left-to-right floating table with `w:tblpXSpec="center"` (`ST_XAlign`, ECMA-376 Part 1 §22.9.2.18) SHALL center its cell content on a margin or page horizontal anchor (`ST_HAnchor`, §17.18.35). The grid SHALL move right from its centered place by half of the trailing inset less the leading inset. The columns SHALL keep their widths.
+
+#### Scenario: Tables that center their content
+
+- **GIVEN** a centered floating table with a text or page vertical anchor (`ST_VAnchor`, §17.18.100), a fixed `w:tblLayout` (`CT_TblLayoutType`, §17.4.52), and an absolute or automatic `w:tblW` (`CT_TblWidth`, §17.4.63)
+- **AND** no `w:jc` alignment (`CT_JcTable`, §17.4.28) or a centered one, collapsed borders, only nonzero `single` side rules or none, and rows that all cover the grid
+- **WHEN** the document lays out before compatibility mode 15
+- **THEN** the requirement covers the table, with or without merged cells and table property exceptions (`w:tblPrEx`, `CT_TblPrEx`, §17.4.60)
+
+#### Scenario: Leading and trailing insets
+
+- **GIVEN** a table that the requirement covers
+- **WHEN** layout reads its insets
+- **THEN** the leading inset is the left inset of the first cell in the first row
+- **AND** the trailing inset is the smallest right inset of the cells that end a row
+- **AND** each inset is the larger of the cell margin (`w:tcMar`, `CT_TcMar`, §17.4.68) and half the side rule
+
+#### Scenario: Merged cells
+
+- **GIVEN** a 595.3pt page and a table that the requirement covers, with a 484.95pt grid of six columns and rows whose cells span 1, 1, 2, and 2 columns, then 1, 3, and 2, then 1, 2, 1, and 2 (`w:gridSpan`, `CT_DecimalNumber`, §17.4.17)
+- **AND** 0.5pt side rules and 3pt margins on every cell except the last cell of the second row, which has zero margins
+- **WHEN** the document lays out in compatibility mode 12 or 14
+- **THEN** the grid starts 1.375pt left of its centered place, and the first text starts 56.8pt from the left page edge
+- **AND** a `w:vMerge` cell (`CT_VMerge`, §17.4.84) counts once, with the insets of the cell that starts the merge
+
+#### Scenario: One cell in the last column without a margin
+
+- **GIVEN** a table that the requirement covers, with 0.5pt side rules and 3pt margins on every cell except the last cell of the second row, which has zero margins
+- **WHEN** the document lays out in compatibility mode 14
+- **THEN** the grid starts 1.375pt left of its centered place on every page
+
+#### Scenario: Centered tables that keep the grid centered
+
+- **GIVEN** a centered floating table in mode 15, or one with a table indent, a right `w:jc` alignment, a percentage width, a skipped grid column, another side rule style, right-to-left columns, separated borders, a margin vertical anchor, or a `w:framePr` position
+- **WHEN** the document lays out
+- **THEN** the cell margins do not move the grid
+
+### Requirement: Offset of a mode-14 floating table with cell spacing
+
+In compatibility mode 14, a top-level, left-to-right floating table with separated borders (`w:tblCellSpacing`, `CT_TblWidth`, ECMA-376 Part 1 §17.4.43 and §17.4.45) SHALL start the content of its first cell at a numeric `w:tblpX` offset (`CT_TblPPr`, §17.4.57) from the page or margin (`ST_HAnchor`, §17.18.35). The columns SHALL keep their widths.
+
+#### Scenario: Separated tables that place their content
+
+- **GIVEN** such a table with a fixed `w:tblLayout` (`CT_TblLayoutType`, §17.4.52) and an absolute or automatic `w:tblW` (`CT_TblWidth`, §17.4.63)
+- **WHEN** the document lays out in compatibility mode 14
+- **THEN** the outer border, the spacing, the cell border, and the cell margin sit before the offset
+
+#### Scenario: Spacing between bordered cells
+
+- **GIVEN** a table that the requirement covers, with 0.35pt spacing, 0.5pt single borders, and 4.5pt cell margins
+- **WHEN** the document lays out in compatibility mode 14
+- **THEN** the table starts 5.95pt left of the offset, and the first cell text starts at the offset
+
+#### Scenario: Separated tables that keep their outer edge
+
+- **GIVEN** a floating table with separated borders in another compatibility mode, or one with a `w:tblpXSpec` alignment, a text anchor, AutoFit layout, a percentage width, a table indent, a `w:jc` alignment, right-to-left columns, a skipped first grid column, or a `w:framePr` position
+- **WHEN** the document lays out
+- **THEN** the cell content does not move the table
+
+### Requirement: Cell spacing inside spanning cells
+
+In a fixed-layout table with an automatic width and positive `w:tblCellSpacing` (`CT_TblWidth`, ECMA-376 Part 1 §17.4.43 and §17.4.45), layout SHALL count each gap between columns once. The absolute width of a cell that spans columns SHALL include the gaps between them. A column that only such cells cover SHALL give up the spacing around its cell from its grid width, unless a spanning cell needs the room.
+
+#### Scenario: Rows that span the columns differently
+
+- **GIVEN** a table with `w:tblLayout` `fixed` (`CT_TblLayoutType`, §17.4.52) and an automatic `w:tblW` (`CT_TblWidth`, §17.4.63)
+- **AND** cells with an absolute `w:tcW` (`CT_TblWidth`, §17.4.71), some with `w:gridSpan` (`CT_DecimalNumber`, §17.4.17)
+- **AND** `w:gridCol` widths (`CT_TblGridCol`, §17.4.16) of 1412, 1412, 1412, 1412, 1412, and 1415 twips, and rows whose cells span 1, 1, 2, and 2 columns, then 1, 3, and 2, then 1, 2, 1, and 2
+- **AND** spacing of 7, 40, or 120 twips, and cells that state their grid columns less the spacing around them
+- **WHEN** the document lays out in compatibility mode 14 or 15
+- **THEN** the table is 423.75pt wide, each cell has its stated width, and the last cell of every row starts at the same position
+
+#### Scenario: Tables that keep their column rules
+
+- **GIVEN** a table with AutoFit layout, a stated table width, a hidden revision row, no spacing, or no absolute width on a spanning cell
+- **WHEN** the document lays out
+- **THEN** the requirement does not change its columns
+
+### Requirement: Spanning cells in a percentage AutoFit table
+
+When a cell with `w:gridSpan` (`CT_DecimalNumber`, ECMA-376 Part 1 §17.4.17) needs more width than its columns have in a top-level, in-flow AutoFit table of percentage widths with collapsed borders, those columns SHALL grow together to its minimum. The remaining columns that do not grow for their own content SHALL give up equal parts of the total gain. A column that only spanning cells cover SHALL have a 1pt minimum.
+
+#### Scenario: One span widens
+
+- **GIVEN** a table with `w:tblW` of type `pct` (`CT_TblWidth`, §17.4.63; `ST_TblWidth`, §17.18.90) at its settled width, a positive `pct` `w:tcW` (`CT_TblWidth`, §17.4.71) on every cell, and AutoFit layout (`ST_TblLayoutType`, §17.18.87)
+- **AND** columns of 105.386, 6.193, 24.973, and 275.502pt, and a cell across the second and third columns that needs 57.066pt
+- **WHEN** the document lays out in compatibility mode 14 or 15
+- **THEN** the two spanned columns grow in proportion to their widths, and the first and last columns each give up 12.95pt
+- **AND** the table keeps its width
+
+#### Scenario: A column inside the widened span has its own minimum
+
+- **GIVEN** the same kind of table, where a column inside the widened span is narrower than its own content minimum
+- **WHEN** that column grows and its neighbor in the span narrows
+- **THEN** the other columns give up only the net gain of the span
+
+#### Scenario: A column reaches its minimum
+
+- **WHEN** an equal part takes a column below its minimum
+- **THEN** the column keeps its minimum, and the next column that gives way also gives up the difference
+
+#### Scenario: Tables that keep their fit
+
+- **GIVEN** a table with a cell without a percentage width, vertical text, or another table width type, two overlapping spans that this rule cannot both hold, or columns that cannot give up the gain
+- **WHEN** the document lays out
+- **THEN** the requirement does not change the columns
+
+### Requirement: Spare width beside an empty AutoFit column
+
+When every column of an AutoFit table sizes to its content and the table states a width, the columns SHALL share spare width in proportion to their widest line plus cell margins. A cell without content SHALL count as 6 twips of content in that share only. No column SHALL become narrower than its widest line or the 1pt minimum.
+
+#### Scenario: One empty column
+
+- **GIVEN** a table with `w:tblW` (`CT_TblWidth`, ECMA-376 Part 1 §17.4.63) of 9360 twips, AutoFit layout (`ST_TblLayoutType`, §17.18.87), automatic `w:tcW` (`CT_TblWidth`, §17.4.71), and 43-twip side margins (`w:tblCellMar`, `CT_TblCellMar`, §17.4.42)
+- **AND** an empty first column beside a column whose widest line is 14.678pt
+- **WHEN** the document lays out in compatibility mode 14 or 15
+- **THEN** the first column takes 4.6 parts of 23.578, or 91.3pt
+
+#### Scenario: No side margins
+
+- **GIVEN** the same table with zero side margins
+- **WHEN** the document lays out
+- **THEN** the first column takes 0.3 parts of 14.978, or 9.4pt
+
+#### Scenario: Tables outside the rule
+
+- **GIVEN** a table with an automatic width, fixed layout, or a cell that states a width
+- **WHEN** the document lays out
+- **THEN** the weight of an empty cell does not change its columns
+
+### Requirement: Floating table cells beside an earlier square
+
+In compatibility mode 14 and in mode 15 or later, the cells of a floating table (`w:tblpPr`, `CT_TblPPr`, ECMA-376 Part 1 §17.4.57) SHALL ignore a body drawing with `wp:wrapSquare` on both sides (`CT_WrapSquare`, §20.4.2.17) that is anchored before the table (`wp:anchor`, `CT_Anchor`, §20.4.2.3). The drawing SHALL NOT keep the table in the text flow. In-flow tables, tables positioned by `w:framePr`, drawings anchored in the table, and other wrap modes SHALL keep their rules.
+
+#### Scenario: A square reaches the cells of a floating table
+
+- **GIVEN** a square-wrapped drawing in one paragraph, then a floating table anchored to the text or the page that the drawing overlaps
+- **WHEN** the document lays out in compatibility mode 14 or 15
+- **THEN** the rows, the cell text, and the table position match the same document without the drawing
+
+### Requirement: Minimum line height of a paragraph of inline drawings
+
+In compatibility mode 14 and in mode 15 or later, a body paragraph that holds only `wp:inline` drawings (`CT_Inline`, ECMA-376 Part 1 §20.4.2.8) and has a positive minimum line height (`w:spacing`, `CT_Spacing`, §17.3.1.33) SHALL give each line the larger of the minimum and its tallest drawing, with `wp:effectExtent` (`CT_EffectExtent`, §20.4.2.6). The run and mark fonts SHALL NOT raise the line. U+0020 spaces after the last drawing SHALL NOT change it.
+
+#### Scenario: A drawing shorter than the minimum
+
+- **GIVEN** a 2.4pt drawing in a 12pt run and a 4.5pt minimum line height
+- **WHEN** the document lays out in compatibility mode 14 or 15
+- **THEN** the line is 4.5pt high and the drawing stands on its foot
+
+#### Scenario: A drawing taller than the minimum
+
+- **GIVEN** a 7pt drawing with a 1pt bottom effect extent and a 4.5pt minimum line height
+- **WHEN** the document lays out in compatibility mode 14 or 15
+- **THEN** the line is 8pt high, and `distB` adds nothing
+
+#### Scenario: Paragraphs that keep the font height
+
+- **GIVEN** a paragraph with text, a line break, a list marker, an underlined or repositioned run, a `w:textAlignment` other than `auto`, or right-to-left direction, or a paragraph on a line grid, in a text frame, in a table cell, or outside the body
+- **WHEN** it holds an inline drawing and has a minimum line height
+- **THEN** the run font still sets the least height of the line
+
+### Requirement: Paragraph-end spaces after a wide inline drawing
+
+U+0020 spaces (`w:t`, `CT_Text`, ECMA-376 Part 1 §17.3.3.31) that end a paragraph directly after a `wp:inline` drawing (`CT_Inline`, §20.4.2.8) SHALL stay on the drawing's line, also when the drawing is wider than that line, except after a wide opening drawing in mode 14. They SHALL keep their source offsets and take no width past the line end.
+
+#### Scenario: Spaces end the paragraph
+
+- **GIVEN** a `wp:inline` drawing wider than the room of its line, then one or more U+0020 spaces in one or several runs
+- **WHEN** the paragraph lays out in compatibility mode 15
+- **THEN** the paragraph has one line, and each caret position after the drawing is on it
+
+#### Scenario: Other content follows the drawing
+
+- **GIVEN** the same drawing followed by text, a no-break space, or spaces and then text
+- **WHEN** the paragraph lays out
+- **THEN** that content starts a new line
+
+### Requirement: Wrapped text after an opening inline drawing in mode 14
+
+In compatibility mode 14, U+0020 spaces that end a body paragraph SHALL start a new line after an opening `wp:inline` drawing (`CT_Inline`, ECMA-376 Part 1 §20.4.2.8) wider than its line. When a space or text wraps after the drawing, single automatic spacing (`w:spacing`, `CT_Spacing`, §17.3.1.33) SHALL give the drawing's line the height of the drawing, without the run font.
+
+#### Scenario: A drawing wider than the line
+
+- **GIVEN** a 468pt line, a 469pt by 0.75pt drawing, one U+0020 space, and a 9.2pt font line
+- **WHEN** the document lays out in compatibility mode 14
+- **THEN** the lines are 0.75pt and 9.2pt high, and the space keeps its advance on the second line
+
+#### Scenario: Text wraps after a drawing that fits
+
+- **GIVEN** the same line, a 465pt by 0.75pt drawing, and `x` or a no-break space that does not fit
+- **WHEN** the document lays out in compatibility mode 14
+- **THEN** the lines are 0.75pt and 9.2pt high
+
+#### Scenario: Lines that keep their height
+
+- **GIVEN** a drawing alone in its paragraph, content before the drawing, a line break after it, an exact or minimum line height, a list marker, a line grid, a right-to-left paragraph, a line beside a float, or a paragraph in a table cell or outside the body
+- **WHEN** the document lays out in compatibility mode 14
+- **THEN** the earlier rules set the line height
+
+### Requirement: Lines covered by a legacy breaking floating table
+
+Before compatibility mode 15, a table with `w:tblpPr` (`CT_TblPPr`, ECMA-376 Part 1 §17.4.57) and a page or margin `w:vertAnchor` (`ST_VAnchor`, §17.18.100) that breaks across pages SHALL move the earlier body lines its first part covers below that part when they fit there. The room below the unmoved lines SHALL size the part. The page SHALL then keep the rows that fit, and at least one. Otherwise the table SHALL open the next page.
+
+#### Scenario: The covered line fits below the first part
+
+- **GIVEN** a 415.3pt body with two 39.2pt lines, then a full-width table 68.35pt below the body top with a 30pt row and nine 82pt rows
+- **WHEN** the document lays out in compatibility mode 14
+- **THEN** the first line stays, and the second line starts at 344.35pt, below the 276pt first part
+- **AND** the first page holds the 30pt row, and the other rows continue on the next page
+
+#### Scenario: The covered lines do not fit
+
+- **GIVEN** the same page with an empty 39.2pt line before the table
+- **WHEN** the document lays out in compatibility mode 14
+- **THEN** no line moves, and the table opens the next page at its authored position
+
+#### Scenario: Pages that keep their lines
+
+- **GIVEN** compatibility mode 15, a table positioned by `w:framePr` (`CT_FramePr`, §17.3.1.11), a text passage beside the table, or a page with another floating object, a text frame, or a footnote reference
+- **WHEN** the start of the table lies above the last body line
+- **THEN** the lines stay, and earlier rules place the table
+
+### Requirement: Next row in the first part of a breaking floating table
+
+The first part of a breaking `w:tblpPr` table (`CT_TblPPr`, ECMA-376 Part 1 §17.4.57) with a page or margin anchor SHALL count lines of the next body row only when its `atLeast` `w:trHeight` (`CT_Height`, §17.4.80) fits below the whole rows. Except for the alignment below, it SHALL omit a `w:cantSplit` row (`CT_OnOff`, §17.4.6) that a fresh page holds. A taller row SHALL still count. Vertical merges SHALL keep the earlier rule.
+
+#### Scenario: The minimum height of the next row does not fit
+
+- **GIVEN** a 415.3pt body with three 39.2pt lines, then a full-width table 68.35pt below the body top with `atLeast` rows of 30pt, 84pt, 128pt, and 106pt
+- **WHEN** the document lays out in compatibility mode 14
+- **THEN** the first part is 242pt tall, and the second line starts at 310.35pt
+- **AND** the first page holds one row
+
+#### Scenario: The next row cannot split
+
+- **GIVEN** the same page with automatic row heights of 16pt, 16pt, 128pt, 96pt, and 64pt, and `w:cantSplit` on each row
+- **WHEN** the document lays out in compatibility mode 14
+- **THEN** the first part is 256pt tall, and the second line starts at 324.35pt
+
+#### Scenario: The next row can split
+
+- **GIVEN** the same rows without `w:cantSplit`
+- **WHEN** the document lays out in compatibility mode 14
+- **THEN** two lines of the fifth row join the first part, and the table opens the next page
+
+### Requirement: Bottom alignment of a breaking floating table
+
+Since compatibility mode 15, a breaking table with `w:tblpYSpec="bottom"` (`ST_YAlign`, ECMA-376 Part 1 §22.9.2.20) and a margin `w:vertAnchor` (`ST_VAnchor`, §17.18.100) SHALL also count lines of a `w:cantSplit` next row (`CT_OnOff`, §17.4.6) in the first part it aligns. An `atLeast` minimum that does not fit SHALL still leave that row out. The alignment SHALL NOT change how rows paginate.
+
+#### Scenario: The next row cannot split
+
+- **GIVEN** a 648pt body with 24pt of text, then a bottom-aligned table with `w:cantSplit` rows of 480pt, 192pt, and 240pt
+- **WHEN** the document lays out in compatibility mode 15
+- **THEN** the first part is 624pt tall, and the table starts 24pt below the body top
+
+#### Scenario: The next row has a minimum height that does not fit
+
+- **GIVEN** the same table with a 192pt `atLeast` minimum on the second row
+- **WHEN** the document lays out in compatibility mode 15
+- **THEN** the first part is 480pt tall, and the table starts 168pt below the body top
+
+### Requirement: Lines covered by the space above a floating table
+
+Since compatibility mode 15, a body table with `w:tblpPr` (`CT_TblPPr`, ECMA-376 Part 1 §17.4.57) and a `text` `w:vertAnchor` (`ST_VAnchor`, §17.18.100) that leaves no text passage SHALL move the earlier body lines that its `w:topFromText` (`ST_TwipsMeasure`, §22.9.2.14) covers below it. The table SHALL keep its place. A line that the distance only touches SHALL stay.
+
+#### Scenario: The distance covers a blank line
+
+- **GIVEN** a 16pt line with 6pt after, then a blank 12.65pt line with 6pt before and after, then a full-width 90pt table with a zero offset and 9pt above and below
+- **WHEN** the document lays out in compatibility mode 15
+- **THEN** the table starts 40.65pt below the body top, where its anchor started
+- **AND** the blank line starts at 139.65pt, below the table, and the anchor follows it
+
+#### Scenario: The moved line keeps its space before
+
+- **GIVEN** the same content without the 6pt after the first line
+- **WHEN** the document lays out in compatibility mode 15
+- **THEN** the blank line starts at 145.65pt, with its 6pt before (`w:spacing`, `CT_Spacing`, §17.3.1.33) below the table
+
+#### Scenario: The distance only touches the line
+
+- **GIVEN** the same content with 6pt or less above the table, or with 9pt above and a 3pt offset
+- **WHEN** the document lays out in compatibility mode 15
+- **THEN** the blank line stays above the table
+
+#### Scenario: Tables that keep the earlier rules
+
+- **GIVEN** a mode before 15, a table with a text passage beside it, a table positioned by `w:framePr` (`CT_FramePr`, §17.3.1.11), a table in a cell, or a page or margin anchor
+- **WHEN** the distance above the table covers an earlier line
+- **THEN** the earlier rules for that table apply
+
+### Requirement: Text around a floating table with merged rows
+
+A body table with `w:tblpPr` (`CT_TblPPr`, ECMA-376 Part 1 §17.4.57) and a `text` `w:vertAnchor` (`ST_VAnchor`, §17.18.100) SHALL float whole when its rows fit on the page. Text in a vertical merge (`w:vMerge`, `CT_VMerge`, §17.4.84) SHALL count against all rows of the merge, not only the first. The text after the table SHALL fill the space above it.
+
+#### Scenario: A line fits above the table
+
+- **GIVEN** a 260pt body with a 12pt line, then a full-width table 25pt below its anchor with nine 20pt rows, whose first column is one merge with seven 16pt lines
+- **AND** a 12pt line and an 18pt line after the table
+- **WHEN** the document lays out in compatibility mode 14 or 15
+- **THEN** the table is 180pt tall and starts 37pt below the body top
+- **AND** the 12pt line starts at 12pt, above the table, and the 18pt line starts at 217pt, below it
+
+#### Scenario: The merged text is taller than its rows
+
+- **GIVEN** the same content with thirteen 16pt lines in the merge
+- **WHEN** the document lays out
+- **THEN** the last row grows, the table is 208pt tall, and the 12pt line stays above it
+
+#### Scenario: The rows do not fit
+
+- **GIVEN** the same content with fourteen rows
+- **WHEN** the document lays out
+- **THEN** the table breaks across pages, and the text after it starts below its last part
+
+#### Scenario: Tables that keep the larger height
+
+- **GIVEN** a wrapping object on the page that the cells do not ignore, or a merge that leaves the header rows (`w:tblHeader`, `CT_OnOff`, §17.4.49)
+- **WHEN** the table is measured
+- **THEN** the first row of each merge counts all of the merged text
+
+### Requirement: Space before after a leading floating table
+
+A body table with `w:tblpPr` (`CT_TblPPr`, ECMA-376 Part 1 §17.4.57) SHALL open its section for every `w:vertAnchor` (`ST_VAnchor`, §17.18.100). The next paragraph SHALL drop its space before (`w:spacing`, `CT_Spacing`, §17.3.1.33) when its first line starts at the page top. Below a table that leaves no passage, the line SHALL keep that space.
+
+#### Scenario: The text starts at the page top
+
+- **GIVEN** a section that opens with a page- or margin-anchored table, then a paragraph with 18pt before
+- **WHEN** the first line fits at the page top above or beside the table in compatibility mode 14 or 15
+- **THEN** the line starts at the top margin
+
+#### Scenario: The table fills the page top
+
+- **GIVEN** the same paragraph after a full-width table from 72pt to 249pt on a page with a 72pt top margin
+- **WHEN** the document lays out in compatibility mode 14 or 15
+- **THEN** the line starts 18pt below the table
+
+#### Scenario: Paragraphs that keep their space before
+
+- **GIVEN** a paragraph that opens the section without a table above it, one with a body paragraph before the table, or one after a table positioned by `w:framePr` (`CT_FramePr`, §17.3.1.11)
+- **WHEN** the document lays out
+- **THEN** the paragraph keeps its space before
+
+### Requirement: Space before below a table with narrow passages
+
+In compatibility mode 15, a first line at the page top that finds no room beside a floating table (`w:tblpPr`, `CT_TblPPr`, ECMA-376 Part 1 §17.4.57) of its own paragraph SHALL move below the table. It SHALL keep its space before (`w:spacing`, `CT_Spacing`, §17.3.1.33) there, once. The clauses do not state this, so it is an observed rule.
+
+#### Scenario: The first word is wider than both passages
+
+- **GIVEN** a page that opens with a centered 382.5pt table in a 468pt text area, then a paragraph with 30pt before
+- **WHEN** neither passage holds the first word
+- **THEN** the line starts 30pt below the table
+
+#### Scenario: The first line fits at the page top
+
+- **GIVEN** the same table, and a first word that fits beside it, or a table that starts below the first line
+- **WHEN** the document lays out
+- **THEN** the line starts at the top margin without its space before
+
+#### Scenario: Lines that keep their place
+
+- **GIVEN** a mode before 15, the later part of a table that breaks across pages, or another wrapping object that the moved paragraph would meet
+- **WHEN** the first line moves below the table
+- **THEN** the line starts at the bottom edge of the table's band
+
+### Requirement: Zero automatic line spacing
+
+A `w:spacing` (`CT_Spacing`, ECMA-376 Part 1 §17.3.1.33) that states `w:line="0"` with `w:lineRule="auto"` (`ST_LineSpacingRule`, §17.18.48) SHALL give each line one 240th of its natural height, as `w:line="1"` does. The clauses do not define this value, so it is an observed rule. A line height SHALL stay positive.
+
+#### Scenario: A zero automatic line
+
+- **GIVEN** a paragraph that states a zero line with the `auto` rule, directly or through its style
+- **WHEN** the document lays out without a line grid
+- **THEN** each line has one 240th of its natural height, and the space before and after stays
+
+#### Scenario: Many zero automatic lines
+
+- **GIVEN** more of these paragraphs than fit on one page
+- **WHEN** the document lays out
+- **THEN** each line starts below the previous line, and the text continues on the next page
+
+#### Scenario: Zero lines that keep their height
+
+- **GIVEN** a zero line with no rule or with the `atLeast` or `exact` rule, or a zero `auto` line on a line grid (`w:docGrid`, `CT_DocGrid`, §17.6.5)
+- **WHEN** the document lays out
+- **THEN** the zero without a grid keeps the natural height, and the `auto` line on a grid takes whole grid steps
+
+### Requirement: Footer frame at the top margin
+
+In compatibility mode 15, a footer that is one centered `w:framePr` (`CT_FramePr`, ECMA-376 Part 1 §17.3.1.11) with `w:wrap="notBeside"`, `w:hAnchor="text"`, and no vertical position SHALL sit at the top page margin. The body of each page that shows it SHALL start below the frame or the header, whichever ends lower. The clause makes the page the default anchor, so this is an observed rule.
+
+#### Scenario: An empty or plain-text footer frame
+
+- **GIVEN** the frame is the only footer paragraph, has no size, distance, spacing, or indent, and omits `w:vAnchor` or states `margin`
+- **WHEN** the document lays out with 72pt margins and a 13.8pt frame line
+- **THEN** the frame text is centered in the column at 72pt, and the body starts at 85.8pt
+
+#### Scenario: Pages that do not show the footer
+
+- **GIVEN** a first or even page with another footer, or a header that ends below the frame
+- **WHEN** the document lays out
+- **THEN** the header and the margin alone set the start of the body
+
+#### Scenario: Footers that keep ordinary flow
+
+- **GIVEN** compatibility mode 14, `w:wrap="around"`, a `page` or `text` vertical anchor, a field in the frame, or a second footer paragraph
+- **WHEN** the document lays out
+- **THEN** the frame takes no room at the top margin, and its text stays in the footer
+
+#### Scenario: Peers edit the frame
+
+- **GIVEN** two peers that type in the frame and in the body at the same time
+- **WHEN** their edits converge, and after undo, redo, and a reopen of the saved file
+- **THEN** both peers place the frame, the body, and the carets at the same points
+
+### Requirement: Centered text in an exact line
+
+With `w:textAlignment="center"` (`CT_TextAlignment`, ECMA-376 Part 1 §17.3.1.39) and `exact` line spacing (`ST_LineSpacingRule`, §17.18.48), each run of a text-only line SHALL center its single-spaced box, line gap included, in the line height. The line SHALL keep its height and flow position. The clauses do not name the box, so this is an observed rule.
+
+#### Scenario: Text of one size
+
+- **GIVEN** 16pt text with an 18.4pt single-spaced box and a baseline 15pt below its top, in the body or in a table cell
+- **WHEN** the document lays out with 36pt `exact` spacing
+- **THEN** the text baseline sits 23.8pt below the line top, whatever the size of the paragraph mark
+
+#### Scenario: Text of different sizes
+
+- **GIVEN** a line with runs of different sizes or faces
+- **WHEN** the document lays out
+- **THEN** each run centers its own box, so the runs can have different baselines
+
+#### Scenario: Lines that keep their placement
+
+- **GIVEN** another alignment or line rule, the legacy `w:noExtraLineSpacing` setting, an inline object, a run with `w:position` or `w:vertAlign`, or a paragraph with a list marker
+- **WHEN** the document lays out
+- **THEN** this requirement does not move the text or the marker
+
+#### Scenario: Peers edit the line
+
+- **GIVEN** two peers that type in the line at the same time
+- **WHEN** their edits converge, and after undo, redo, and a reopen of the saved file
+- **THEN** both peers place the text and the carets at the same points, and the file holds no `w:position`
+
+### Requirement: Text border around spaces that end a paragraph
+
+In a left-to-right paragraph, a text border (`w:bdr`, `CT_Border`, ECMA-376 Part 1 §17.3.2.4) SHALL draw nothing and take no room when its run border group ends the paragraph and holds only U+0020 spaces. The spaces SHALL keep their offsets, widths, and carets. The clause does not state this exception, so it is an observed rule.
+
+#### Scenario: Bordered spaces end the paragraph
+
+- **GIVEN** a paragraph of only bordered spaces, or bordered spaces after text without that border
+- **WHEN** the document lays out
+- **THEN** the line has the height and text positions that it has without the border
+- **AND** the editor and PDF export draw no rule around the spaces
+
+#### Scenario: Borders that stay
+
+- **GIVEN** bordered spaces before other text, or a group that also holds text, a no-break space, a tab, a break, a field, a note mark, or right-to-left text
+- **WHEN** the document lays out
+- **THEN** the border keeps its rules, its height, and its room on both sides
+
+#### Scenario: Peers edit beside the spaces
+
+- **GIVEN** two peers that type before, in, and after the spaces
+- **WHEN** their edits converge, and after undo, redo, and a reopen of the saved file
+- **THEN** both peers place the text, the border, and the carets at the same points, and the file keeps `w:bdr`
+
+### Requirement: Header table under a raised picture
+
+In mode 15 or later, a header (`w:hdr`, `CT_HdrFtr`, ECMA-376 Part 1 §17.10.4) SHALL move below a picture with `wp:wrapSquare` (`CT_WrapSquare`, §20.4.2.17) that a later paragraph raises over its opening table, when the table has no room beside it. The picture SHALL keep its place. `distB` and `wp:effectExtent` (§20.4.2.6) SHALL count. The clauses do not state this order, so it is an observed rule.
+
+#### Scenario: The picture covers the top of the table
+
+- **GIVEN** a header that opens with an in-flow table, and a later paragraph with the only floating object, positioned from the paragraph or the page
+- **WHEN** the picture starts at or above the table top and ends below it
+- **THEN** the table and all later header text move down once, until the table top meets the bottom of the picture band
+- **AND** the header height grows by the same distance, so the body can start lower
+
+#### Scenario: The table keeps its place
+
+- **GIVEN** a table that fits beside the picture, a picture that does not cover the table top, another wrap mode, a footer, or a mode before 15
+- **WHEN** the document lays out
+- **THEN** this requirement moves nothing
+
+#### Scenario: Peers edit the header
+
+- **GIVEN** two peers, where one deletes the picture while the other types in the table
+- **WHEN** their edits converge, and after undo, redo, and a reopen of the saved file
+- **THEN** both peers place the header, the picture, the carets, and the body at the same points

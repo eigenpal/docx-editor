@@ -1,10 +1,17 @@
 // Paragraph-wide boundary analysis. A formatting, revision, or font-slot seam is
 // not a Unicode boundary: segment the visible text once, then map cuts to pieces.
 import type { FieldAwarePiece } from './field-projection.ts';
+import {
+  honorsEastAsiaHint,
+  labelMarkMeetsLabel,
+  labelMarkParts,
+} from './east-asia-symbol-hint.ts';
+import { markOpensAfterSpace } from './closing-mark-language.ts';
 import { segmentGraphemes } from './grapheme.ts';
 import { isParagraphText, paragraphBreakText, paragraphWordCuts } from './paragraph-word-cuts.ts';
 import { looseMarkWordCuts, paragraphWordBreaks } from './paragraph-word-breaks.ts';
 import { pieceJoins } from './no-break-space-joins.ts';
+import { spacesBeforeClosingMarks, type SpacesBeforeMark } from './spaces-before-closing-mark.ts';
 import {
   CJK_NO_BREAK_AFTER,
   CJK_NO_BREAK_BEFORE,
@@ -88,6 +95,11 @@ export interface CjkParagraphBreaks {
    * before the whole group is known to fit.
    */
   joinedAt(piece: FieldAwarePiece, offset: number): boolean;
+  /**
+   * Whether `offset` follows a space, after East Asian text, that leads to a full-width closing
+   * mark (`spaces-before-closing-mark.ts`). `held` spaces keep their advance in the mark's group.
+   */
+  spacesBeforeMark(piece: FieldAwarePiece, offset: number): SpacesBeforeMark | undefined;
 }
 
 /** Whether a rule, kinsoku or not, protects the seam: the text on both sides is one group. */
@@ -186,8 +198,8 @@ export function cjkParagraphBreaks(
     const holdsMarks = policy.settings?.spaceBreaksBeforeClosingMark !== true;
     const cuts =
       paragraphWordCuts(pieces, undefined, policy.settings) ??
-      (holdsMarks ? null : looseMarkWordCuts());
-    return cuts ? paragraphWordBreaks(cuts, holdsMarks) : null;
+      (holdsMarks && policy.kinsoku ? null : looseMarkWordCuts());
+    return cuts ? paragraphWordBreaks(cuts, holdsMarks, policy.kinsoku) : null;
   }
   // Layout-owned atoms form barriers. Their display characters have no one-to-one
   // model mapping and must not become inter-character placement candidates.
@@ -363,7 +375,11 @@ export function cjkParagraphBreaks(
         }
       }
     }
-    if (forbidden) {
+    // A `w:lang/@w:val` in an East Asian language holds no mark against the run's `w:eastAsia`.
+    if (
+      forbidden &&
+      !markOpensAfterSpace(pieces[pieceIndex]!, at - pieceStarts[pieceIndex]!, true)
+    ) {
       decisions[at] = 'kinsoku';
       continue;
     }
@@ -402,7 +418,11 @@ export function cjkParagraphBreaks(
       (leftClass & SPACE_END) !== 0 ||
       (rightClass & SPACE_START) !== 0 ||
       eastAsian ||
-      wrapCharacters;
+      wrapCharacters ||
+      // A hinted symbol before its label or between two labels (`east-asia-symbol-hint.ts`).
+      (!policy.characterWrap &&
+        ((labelMarkMeetsLabel(text, at) && honorsEastAsiaHint(pieces[leftPieceIndex]!)) ||
+          (labelMarkParts(text, at) && honorsEastAsiaHint(pieces[pieceIndex]!))));
     decisions[at] = opens ? 'opens' : 'continues';
   }
   // Where Latin marks hang at every alignment, the mark stays in its word's candidate.
@@ -412,6 +432,21 @@ export function cjkParagraphBreaks(
     decisions,
     policy.settings?.legacyLineEndPunctuation !== true
   );
+  let markPieceIndex = 0;
+  const markSpaces =
+    eastAsianText && text.includes(' ')
+      ? spacesBeforeClosingMarks(
+          clusters,
+          classes,
+          (offset) => decisions[offset] === 'opens',
+          (offset) => {
+            // Marks come in text order, so one walk over the pieces finds each language.
+            while (pieceStarts[markPieceIndex + 1]! <= offset) markPieceIndex++;
+            const language = languages[markPieceIndex];
+            return language ? isKorean(language) : (present & HANGUL) !== 0;
+          }
+        )
+      : undefined;
   const boundaries = new Map<FieldAwarePiece, readonly number[]>();
   for (const piece of pieces) {
     const start = starts.get(piece)!;
@@ -447,6 +482,8 @@ export function cjkParagraphBreaks(
       return decision !== undefined && decision !== 'forbidden';
     },
     joinedAt: (piece, offset) => joins?.at(piece, offset) === true,
+    spacesBeforeMark: (piece, offset) =>
+      markSpaces && isText(piece) ? markSpaces.get(starts.get(piece)! + offset) : undefined,
   };
 }
 

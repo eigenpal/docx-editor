@@ -1,4 +1,5 @@
 import type { OoxmlElement } from '../store/package/ooxml-tree.ts';
+import { wrapsText } from './anchor-content-top.ts';
 import {
   anchoredDrawingAtomsInParagraph,
   drawingModelOffsetsInParagraph,
@@ -7,8 +8,11 @@ import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
 import {
   pageFramedVertically,
   synthesizeParagraphTopAndBottomZones,
+  WRAP_EDGE_TOUCH_PT,
   type ExclusionZone,
 } from './drawing-exclusion.ts';
+import { drawingBandSkip } from './drawing-band-space-after.ts';
+import { skipBelowOwnTable } from './own-table-space-before.ts';
 import { heightForWrap, lineHoldsContent, type PendingLine } from './pending-line.ts';
 import { lineBandSkip } from './table-band-space-after.ts';
 import { holdsClearingBreak } from './text-wrapping-break-clear.ts';
@@ -134,7 +138,10 @@ export function anchorsAnyDrawing(
   return value;
 }
 
-/** Placeholder lines preceding a floating atom do not inherit its placement skip. */
+/**
+ * Placeholder lines preceding a floating atom do not inherit its placement skip. A line with
+ * text keeps the clearance of earlier objects ({@link textSkipBelowEarlierObjects}).
+ */
 function anchorLineSkipsExclusion(
   paragraph: OoxmlElement,
   context: InlineDrawingLayoutContext | undefined,
@@ -173,6 +180,77 @@ function anchorLineSkipsExclusion(
   );
 }
 
+/**
+ * The skip that the line breaker gave an anchor-only line (`w:p`, CT_P, ECMA-376 Part 1
+ * §17.3.1.22) below the objects of earlier paragraphs. A `wp:wrapSquare` drawing
+ * (CT_WrapSquare, §20.4.2.17), a `wp:wrapTopAndBottom` drawing (CT_WrapTopBottom, §20.4.2.20)
+ * or a `w:tblpPr` table (CT_TblPPr, §17.4.57) can leave the paragraph mark no passage. The
+ * paragraph's own `wp:wrapNone` drawing (CT_WrapNone, §20.4.2.15) does not wrap text, so it
+ * cannot cause the skip and keeps its place. The skip already holds the clearance: do not add
+ * it to another one. The line stays where it was when any other object crosses the way down,
+ * such as a frame, a header or footer object, or the paragraph's own wrapping drawing.
+ */
+function skipBelowEarlierObjects(
+  line: PendingLine,
+  top: number,
+  spaceBefore: number,
+  zones: readonly ExclusionZone[],
+  isEarlier: (paragraphId: string) => boolean
+): number {
+  const skip = line.exclusionSkipBefore ?? 0;
+  if (!(skip > 0.001)) return 0;
+  const bottom = top + skip + spaceBefore + heightForWrap(line);
+  const crossed = zones.filter(
+    ({ verticalBand: band }) =>
+      band.y < bottom - WRAP_EDGE_TOUCH_PT && band.y + band.height > top + WRAP_EDGE_TOUCH_PT
+  );
+  const earlier = (zone: ExclusionZone): boolean =>
+    (zone.sourceKind === undefined || zone.sourceKind === 'table') &&
+    (zone.earlierSection === true || isEarlier(zone.anchorParagraphId));
+  return crossed.length > 0 && crossed.every(earlier) ? skip : 0;
+}
+
+/**
+ * The skip that the line breaker gave a line with text, a `w:tab` (CT_Empty, ECMA-376 Part 1
+ * §17.3.3.32) or an inline picture before the paragraph's first `wp:anchor` (CT_Anchor,
+ * §20.4.2.3). The line wraps an earlier paragraph's `wp:wrapSquare` drawing (CT_WrapSquare,
+ * §20.4.2.17) as it does without that anchor, so it keeps the skip, which already holds the
+ * paragraph's `w:spacing` (CT_Spacing, §17.3.1.33) once. An earlier object has to cross the line
+ * where it stands without the skip. The paragraph's own drawing can cross the way down, but a
+ * skip that only clears that drawing is not kept.
+ */
+function textSkipBelowEarlierObjects(
+  line: PendingLine,
+  top: number,
+  spaceBefore: number,
+  zones: readonly ExclusionZone[],
+  paragraphId: string,
+  isEarlier: (paragraphId: string) => boolean
+): number {
+  const skip = line.exclusionSkipBefore ?? 0;
+  if (!(skip > 0.001)) return 0;
+  const extent = spaceBefore + heightForWrap(line);
+  let blocked = false;
+  for (const zone of zones) {
+    const bandTop = zone.verticalBand.y;
+    const bandBottom = bandTop + zone.verticalBand.height;
+    if (
+      bandTop >= top + skip + extent - WRAP_EDGE_TOUCH_PT ||
+      bandBottom <= top + WRAP_EDGE_TOUCH_PT
+    )
+      continue;
+    const crossesStart = bandTop < top + extent - WRAP_EDGE_TOUCH_PT;
+    if (zone.sourceKind === undefined && zone.anchorParagraphId === paragraphId) {
+      if (crossesStart && Math.abs(bandBottom - top - skip) <= WRAP_EDGE_TOUCH_PT) return 0;
+      continue;
+    }
+    if (zone.sourceKind !== undefined && zone.sourceKind !== 'table') return 0;
+    if (zone.earlierSection !== true && !isEarlier(zone.anchorParagraphId)) return 0;
+    blocked ||= crossesStart;
+  }
+  return blocked ? skip : 0;
+}
+
 /** Combine page exclusions with anchors encountered earlier in this paragraph fragment. */
 export function drawingZonesAtLinePlacement(
   options: Omit<
@@ -209,6 +287,19 @@ export function drawingZonesAtLinePlacement(
 
 type PlacementOptions = Parameters<typeof drawingZonesAtLinePlacement>[0];
 
+/** Whether the paragraph anchors a drawing that wraps text, whose band moves with it. */
+function anchorsWrappingDrawing(
+  paragraph: OoxmlElement,
+  context: InlineDrawingLayoutContext | undefined
+): boolean {
+  return (
+    context !== undefined &&
+    anchoredDrawingAtomsInParagraph(paragraph, context).some((atom) =>
+      wrapsText(atom.projection.wrap)
+    )
+  );
+}
+
 /** A paragraph entry as line placement reads it. */
 interface PlacedParagraphEntry {
   readonly paragraph: OoxmlElement;
@@ -225,6 +316,7 @@ export function createLinePlacement<Entry extends PlacedParagraphEntry>(story: {
   readonly cursorY: () => number;
   readonly paragraphOrder: Pick<ReadonlyMap<string, number>, 'get'>;
   readonly drawingLayout: InlineDrawingLayoutContext | undefined;
+  readonly compatibilityMode: number | undefined;
   readonly displayMode: PlacementOptions['displayMode'];
   readonly revisionAuthorFilter?: PlacementOptions['revisionAuthorFilter'];
   readonly pageZones: (entry: Entry, entryIndex: number) => readonly ExclusionZone[];
@@ -267,6 +359,59 @@ export function createLinePlacement<Entry extends PlacedParagraphEntry>(story: {
     });
   };
 
+  const isEarlierThan =
+    (entry: Entry) =>
+    (id: string): boolean =>
+      (story.paragraphOrder.get(id) ?? Infinity) <
+      (story.paragraphOrder.get(entry.paragraph.id) ?? -1);
+
+  /** `skip`, or the skip that also takes the line's space after below an earlier drawing. */
+  const skipWithSpaceAfter = (
+    entry: Entry,
+    line: PendingLine,
+    zones: readonly ExclusionZone[],
+    skip: number,
+    above: number,
+    after: number
+  ): number => {
+    // A clearing break (`w:br`, CT_Br, §17.3.3.1) places its line itself.
+    if (after <= 0 || zones.length === 0 || line.breakClearance) return skip;
+    const band = story.band(entry);
+    const left = band.left + entry.indent.left + (line.firstLineOffset ?? 0);
+    const right = band.right - entry.indent.right;
+    const placed = { top: story.cursorY(), skip, height: heightForWrap(line), after, above };
+    return drawingBandSkip({ ...placed, left, right }, zones, isEarlierThan(entry));
+  };
+
+  /** `skip`, or the skip that also restores the space before below the paragraph's own table. */
+  const skipWithDroppedSpace = (
+    entry: Entry,
+    lines: readonly PendingLine[],
+    zones: readonly ExclusionZone[],
+    skip: number,
+    above: number,
+    ownBefore: number
+  ): number => {
+    const line = lines[0]!;
+    if (!(ownBefore > above + 0.001 && skip > 0.001) || line.breakClearance) return skip;
+    const band = story.band(entry);
+    return skipBelowOwnTable(
+      {
+        paragraphId: entry.paragraph.id,
+        top: story.cursorY(),
+        skip,
+        above,
+        spaceBefore: ownBefore,
+        left: band.left + entry.indent.left + Math.min(0, line.firstLineOffset ?? 0),
+        right: band.right - entry.indent.right,
+        lines,
+        regionBottom: () => story.frameBase().contentHeight,
+      },
+      zones,
+      story.compatibilityMode
+    );
+  };
+
   const placementSkipBefore = (
     entry: Entry,
     entryIndex: number,
@@ -281,6 +426,19 @@ export function createLinePlacement<Entry extends PlacedParagraphEntry>(story: {
     ownBefore: number
   ): number => {
     if (anchorLineSkipsExclusion(entry.paragraph, story.drawingLayout, pendingLine)) {
+      const isEarlier = isEarlierThan(entry);
+      if (lineHoldsContent(pendingLine, true)) {
+        if (!((pendingLine.exclusionSkipBefore ?? 0) > 0.001)) return 0;
+        const space = lineIndex === fragmentFirstLine ? spaceBefore : 0;
+        return textSkipBelowEarlierObjects(
+          pendingLine,
+          story.cursorY() - space,
+          space,
+          story.pageZones(entry, entryIndex),
+          entry.paragraph.id,
+          isEarlier
+        );
+      }
       if (brokenLines.length !== 1 || lineHoldsContent(pendingLine, false)) return 0;
       // ECMA-376 Part 1, wp:wrapNone (CT_WrapNone, §20.4.2.15) leaves the picture
       // at its anchor. A w:tblpPr table (CT_TblPPr, §17.4.57, ST_VAnchor,
@@ -289,20 +447,26 @@ export function createLinePlacement<Entry extends PlacedParagraphEntry>(story: {
       // Move the mark with its w:spacing (CT_Spacing, §17.3.1.33) once.
       const order = story.paragraphOrder.get(entry.paragraph.id);
       if (order === undefined) return 0;
-      const tables = story
-        .pageZones(entry, entryIndex)
-        .filter(
-          (zone) =>
-            zone.sourceKind === 'table' &&
-            (zone.pageFramedBand
-              ? zone.input.mode === 'topAndBottom' &&
-                (story.paragraphOrder.get(zone.anchorParagraphId) ?? -1) > order
-              : zone.anchorParagraphId === entry.paragraph.id && !zone.continuedTablePart)
-        );
+      const pageZones = story.pageZones(entry, entryIndex);
+      const tables = pageZones.filter(
+        (zone) =>
+          zone.sourceKind === 'table' &&
+          (zone.pageFramedBand
+            ? zone.input.mode === 'topAndBottom' &&
+              (story.paragraphOrder.get(zone.anchorParagraphId) ?? -1) > order
+            : zone.anchorParagraphId === entry.paragraph.id && !zone.continuedTablePart)
+      );
       // The line breaker also checks narrow passages beside a square table.
       const square = tables.some((zone) => zone.input.mode === 'square');
-      return Math.max(
+      const skip = Math.max(
         square ? (pendingLine.exclusionSkipBefore ?? 0) : 0,
+        skipBelowEarlierObjects(
+          pendingLine,
+          story.cursorY() - spaceBefore,
+          spaceBefore,
+          pageZones,
+          isEarlier
+        ),
         lineBandSkip(
           story.cursorY() - spaceBefore,
           heightForWrap(pendingLine) + spaceBefore,
@@ -311,6 +475,10 @@ export function createLinePlacement<Entry extends PlacedParagraphEntry>(story: {
           bandAfter
         )
       );
+      // Only pictures that do not wrap text are known to stay when the mark moves.
+      return bandAfter > 0 && !anchorsWrappingDrawing(entry.paragraph, story.drawingLayout)
+        ? skipWithSpaceAfter(entry, pendingLine, pageZones, skip, spaceBefore, bandAfter)
+        : skip;
     }
     // Own bands frame from above the spacing before, as `paragraph-flow` synthesizes them.
     const zones = placementZonesForLine(
@@ -331,7 +499,14 @@ export function createLinePlacement<Entry extends PlacedParagraphEntry>(story: {
           })
         : 0;
     const breakSkip = pendingLine.exclusionSkipBefore ?? 0;
-    return Math.max(live, breakSkip);
+    const cleared = Math.max(live, breakSkip);
+    const skip =
+      lineIndex === 0 && fragmentFirstLine === 0
+        ? skipWithDroppedSpace(entry, brokenLines, zones, cleared, above, ownBefore)
+        : cleared;
+    return bandAfter > 0 && !anchorsAnyDrawing(entry.paragraph, story.drawingLayout)
+      ? skipWithSpaceAfter(entry, pendingLine, zones, skip, above, bandAfter)
+      : skip;
   };
 
   return { placementZonesForLine, placementSkipBefore };

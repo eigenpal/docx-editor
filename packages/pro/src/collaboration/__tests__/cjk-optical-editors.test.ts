@@ -69,14 +69,23 @@ function projection(pkg: OoxmlPackage) {
 
 // Compatibility mode 15 (`w:compatSetting` `compatibilityMode`) fits only justified lines. No
 // declared mode is a legacy mode: a left-aligned line fits like a justified one.
+// A line with authored tracking (`w:rPr/w:spacing`, ECMA-376 Part 1 §17.3.2.35) fits beside digits;
+// a typed Latin letter stops that fit, and its undo restores it.
+const FITTED_LINES: Record<string, string> = {
+  '甲）AV（乙末': '甲）AV（乙',
+  '1甲）乙丙末': '1甲）乙丙',
+};
 test.each([
-  ['甲）AV（乙末', 'both', 15],
-  ['甲）AV（乙≥丙末', 'both', 15],
-  ['甲）AV（乙末', 'both', null],
-  ['甲）AV（乙末', 'left', null],
+  ['甲）AV（乙末', 'both', 15, 0],
+  ['甲）AV（乙≥丙末', 'both', 15, 0],
+  ['甲）AV（乙末', 'both', null, 0],
+  ['甲）AV（乙末', 'left', null, 0],
+  ['1甲）乙丙末', 'both', 15, 4],
+  ['1甲）乙丙末', 'left', null, 4],
 ] as const)(
-  'mixed optical geometry follows two-editor edits and cold save: %s (%s, mode %p)',
-  async (text, jc, mode) => {
+  'mixed optical geometry follows two-editor edits and cold save: %s (%s, mode %p, tracking %p)',
+  async (text, jc, mode, tracking) => {
+    const fittedLine = FITTED_LINES[text];
     const harness = createPeerHarness('local-cjk-optical');
     const views: { editor: DocxEditorInstance; container: HTMLElement }[] = [];
     const mount = (peer: Peer) => {
@@ -95,7 +104,7 @@ test.each([
     try {
       const pair = await harness.pair(
         zipDocument(
-          `<w:p><w:pPr><w:jc w:val="${jc}"/><w:overflowPunct w:val="0"/><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Test Latin" w:hAnsi="Test Latin" w:eastAsia="Test CJK"/><w:sz w:val="24"/><w:kern w:val="2"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`,
+          `<w:p><w:pPr><w:jc w:val="${jc}"/><w:overflowPunct w:val="0"/><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Test Latin" w:hAnsi="Test Latin" w:eastAsia="Test CJK"/>${tracking ? `<w:spacing w:val="${tracking}"/>` : ''}<w:kern w:val="2"/><w:sz w:val="24"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`,
           {
             documentRels: `<Relationships xmlns="${REL}"><Relationship Id="styles" Type="${R}/styles" Target="styles.xml"/><Relationship Id="settings" Type="${R}/settings" Target="settings.xml"/></Relationships>`,
             extraXml: {
@@ -147,7 +156,7 @@ test.each([
         return a;
       };
       const initial = await shared(text);
-      if (text === '甲）AV（乙末') expect(initial[0]!.text).toBe('甲）AV（乙');
+      if (fittedLine) expect(initial[0]!.text).toBe(fittedLine);
       else {
         const symbol = initial.flatMap((line) => line.spans).find((span) => span.text === '≥');
         expect(symbol).toBeDefined();
@@ -161,12 +170,16 @@ test.each([
       expect(right.editor.exec({ type: 'insertText', text: 'B' }).ok).toBe(true);
       flush();
       pair.resume();
-      await shared('A' + text + 'B');
+      const typed = await shared('A' + text + 'B');
+      // The letter keeps the whole tracked line natural.
+      if (tracking)
+        for (const span of typed.flatMap((line) => line.spans))
+          expect(span.style.characterSpacingPt).toBe(tracking / 20);
       expect(left.editor.exec({ type: 'undo' }).ok).toBe(true);
       const undone = await shared(text + 'B');
       // Both peers still fit the mixed line after a concurrent edit and its undo.
-      if (text === '甲）AV（乙末') {
-        expect(undone[0]!.text).toBe('甲）AV（乙');
+      if (fittedLine) {
+        expect(undone[0]!.text).toBe(fittedLine);
         expect(undone[0]!.spans.some((span) => span.style.characterSpacingPt < 0)).toBe(true);
       }
       expect(left.editor.exec({ type: 'redo' }).ok).toBe(true);
@@ -192,7 +205,10 @@ test.each([
       const finalProjection = await shared(finalText);
       const bytes = new Uint8Array(await left.editor.save());
       const xml = strFromU8(unzipSync(bytes)['word/document.xml']!);
-      expect(xml).not.toContain('w:spacing');
+      // The fitted spacing never reaches the document: only the authored value is saved.
+      expect(new Set([...xml.matchAll(/<w:spacing w:val="([^"]*)"/g)].map((m) => m[1]))).toEqual(
+        new Set(tracking ? [String(tracking)] : [])
+      );
       const loaded = readOoxmlPackage(bytes);
       if (!loaded.ok) throw Error(loaded.reason);
       expect(projection(loaded.package)).toEqual(finalProjection);

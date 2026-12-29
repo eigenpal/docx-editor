@@ -23,7 +23,7 @@ import type { PinnedTableBreak } from './table-pinned-break.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 import { cellContentInsets } from './table-cell-geometry.ts';
 import { authoredRowMinimumFloorPt } from './table-row-minimum-insets.ts';
-import { rowOpeningGapPt } from './table-cell-spacing.ts';
+import { rowOpeningGapPt, bordersCollapse } from './table-cell-spacing.ts';
 
 /**
  * Height the first fragment of `row` needs where it starts: the padded `atLeast` minimum, or
@@ -40,7 +40,8 @@ export function rowMinimumOpeningPt(
   const gapPt = rowOpeningGapPt(row, cellSpacingPt);
   const cells = row.cells.map((cell) => {
     const own =
-      deps.cellContentInsets?.get(cell.id) ?? cellContentInsets(cell, cellSpacingPt === 0);
+      deps.cellContentInsets?.get(cell.id) ??
+      cellContentInsets(cell, bordersCollapse(cellSpacingPt, row));
     return { cell, insets: { ...own, top: own.top + gapPt } };
   });
   const minimum = authoredRowMinimumFloorPt(

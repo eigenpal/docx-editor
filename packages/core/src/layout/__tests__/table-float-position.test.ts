@@ -247,6 +247,17 @@ describe('tableFloatOriginX places the table against its anchor', () => {
     expect(originOf('<w:tblpPr w:tblpX="999999999"/>')).toBe(540);
     expect(originOf('<w:tblpPr w:tblpX="-999999999"/>')).toBe(-72);
   });
+
+  test('only a real floating position aligns a wide table past the sheet edge', () => {
+    const { float } = structureOf(
+      floatingTable('<w:tblpPr w:horzAnchor="margin" w:tblpXSpec="center"/>')
+    );
+    expect(tableFloatOriginX(float!, 664, FRAMES)).toBe(-98);
+    // A shared w:framePr (CT_FramePr, §17.3.1.11) and a leading alignment keep their limits.
+    expect(tableFloatOriginX({ ...float!, fromTextFrame: true }, 664, FRAMES)).toBe(-72);
+    expect(tableFloatOriginX({ ...float!, xSpec: 'left' }, 664, FRAMES)).toBe(0);
+    expect(tableFloatOriginX(float!, Number.POSITIVE_INFINITY, FRAMES)).toBe(0);
+  });
 });
 
 describe('tableFloatOriginY places the table against its anchor', () => {

@@ -230,3 +230,138 @@ test.each([0, 50])('widow retreat preserves the column origin at %i points', (or
   expect(lay(part, origin, { session }, 2).pages).toEqual(current.pages);
   inside(current);
 });
+
+// `w:spacing` (CT_Spacing, ECMA-376 Part 1, 17.3.1.33) across an automatic advance to a later
+// column (`w:cols`, CT_Columns, 17.6.4) of a continuous section (`w:type`, CT_SectType, 17.6.22)
+// that starts below the page top. The gaps are measurements unless a test says otherwise.
+const COLUMN_ITEMS = 4;
+const HOST = paragraph('HOST', 10);
+/** `columns` balanced columns of four 9pt paragraphs, between two one-column sections. */
+function balanced(columns: number, before: number, after: number) {
+  const items = Array.from({ length: columns * COLUMN_ITEMS }, (_, index) =>
+    paragraph(`P${index}`, 9, before, after, '<w:widowControl w:val="0"/>')
+  ).join('');
+  const mark = (count: number) =>
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>${section(count)}</w:pPr></w:p>`;
+  return load(HOST + mark(1) + items + mark(columns) + paragraph('FOLLOW', 9) + section(1));
+}
+
+test.each([
+  { before: 4, after: 4, gap: 0 },
+  { before: 4, after: 2, gap: 2 },
+  { before: 2, after: 4, gap: 0 },
+  { before: 4, after: 0, gap: 4 },
+  { before: 0, after: 4, gap: 0 },
+])(
+  'later columns open with the collapsed space: before $before, after $after',
+  ({ before, after, gap }) => {
+    for (const columns of [2, 3])
+      for (const compatibilityMode of [11, 14, 15]) {
+        const part = balanced(columns, before, after);
+        const current = layoutSemanticDocument(part, 1, { measurer, compatibilityMode });
+        expect(current.pages).toHaveLength(1);
+        const openings = Array.from({ length: columns }, (_, column) =>
+          at(current, `P${column * COLUMN_ITEMS}`)
+        );
+        const lefts = openings.map(({ line }) => line.box.x);
+        expect([...new Set(lefts)].sort((a, b) => a - b)).toEqual(lefts);
+        // The first paragraph of the section keeps its whole space before.
+        const top = openings[0]!.line.box.y - before;
+        expect(openings[0]!.fragment.spacing.before).toBe(before);
+        for (const later of openings.slice(1)) {
+          expect(later.fragment.spacing.before).toBeCloseTo(gap, 8);
+          expect(later.line.box.y - top).toBeCloseTo(gap, 8);
+        }
+        inside(current);
+      }
+  }
+);
+
+test('a column advance collapses against the paragraph that ends the previous column', () => {
+  const body =
+    paragraph('FIRST', 90, 0, 12) + paragraph('LAST', 20, 0, 5) + paragraph('NEXT', 20, 13);
+  const next = at(lay(load(body + section())), 'NEXT');
+  expect(next.fragment.spacing.before).toBe(8);
+  expect(next.line.box.y).toBeCloseTo(58, 8);
+});
+
+test('a paragraph that ends in a later column still collapses with the next column opening', () => {
+  // SPLIT starts in the first column, so only the paragraph after it opens a column.
+  const lines = Array.from({ length: 11 }, (_, index) => `S${index}`).join('</w:t><w:br/><w:t>');
+  const split = paragraph(lines, 20, 9, 6, '<w:widowControl w:val="0"/>');
+  const current = lay(load(split + paragraph('NEXT', 40, 13) + section(3)));
+  const parts = current.pages[0]!.fragments.filter(
+    (fragment) => fragment.kind === 'paragraph' && fragment.lines.length > 1
+  );
+  expect(parts).toHaveLength(2);
+  expect(parts[1]!.box.y).toBe(50);
+  const next = at(current, 'NEXT');
+  expect(next.line.box.x).toBeGreaterThan(parts[1]!.box.x);
+  expect(next.fragment.spacing.before).toBe(7);
+});
+
+test('a section opening that leaves its first column empty keeps its whole space before', () => {
+  // Not a measurement. The kept group fits only the wide second column, and the paragraph that
+  // ends the section above is not in the first column, so there is nothing to collapse against.
+  const unequal =
+    '<w:cols w:num="2" w:equalWidth="0"><w:col w:w="1000" w:space="200"/><w:col w:w="4400"/></w:cols>';
+  const words = Array.from({ length: 8 }, () => 'words').join(' ');
+  const part = load(
+    paragraph('OPENING', 20, 40, 0, '<w:keepNext/>') +
+      paragraph(words, 20, 0, 0, '<w:keepLines/>') +
+      section().replace(/<w:cols[^>]*>/, unequal)
+  );
+  const opening = at(lay(part, 50, { spaceBeforeCarry: 10 } as Options), 'OPENING');
+  expect(opening.pageIndex).toBe(0);
+  expect(opening.line.box.x).toBeGreaterThan(0);
+  expect(opening.fragment.spacing.before).toBe(40);
+});
+
+test.each([11, 14, 15])('an empty line after a column break shares its gap in mode %i', (mode) => {
+  // The mark after a closing column break (`w:br`, CT_Br, ECMA-376 Part 1, 17.3.3.1) takes one
+  // 20pt line in the next column. Its 5pt after and the 13pt before share one 13pt gap.
+  const body =
+    paragraph('LEFT', 20, 0, 5).replace('</w:t>', '</w:t><w:br w:type="column"/>') +
+    paragraph('RIGHT', 20, 13);
+  const current = lay(load(body + section()), 50, { compatibilityMode: mode });
+  const right = at(current, 'RIGHT');
+  expect(current.pages).toHaveLength(1);
+  expect(right.pageIndex).toBe(0);
+  expect(right.line.box.x).toBeGreaterThan(0);
+  // The mark already holds 5pt of the gap, so the next paragraph adds 8pt.
+  expect(right.fragment.spacing.before).toBe(8);
+  expect(right.line.box.y).toBeCloseTo(50 + 20 + 13, 8);
+  inside(current);
+});
+
+test.each([11, 14, 15])('columns that open at a page top keep their rule in mode %i', (mode) => {
+  const body = (after: number) =>
+    load(
+      ['A', 'B', 'C'].map((name) => paragraph(name, 150, 13, after)).join('') +
+        section(2, 'nextPage')
+    );
+  const plain = lay(body(0), 0, { compatibilityMode: mode });
+  const spaced = lay(body(5), 0, { compatibilityMode: mode });
+  expect(at(spaced, 'C').pageIndex).toBe(1);
+  for (const name of ['B', 'C']) {
+    expect(at(spaced, name).line.box.y).toBe(0);
+    expect(at(spaced, name).line.box.y).toBe(at(plain, name).line.box.y);
+  }
+});
+
+test('spacing edits on both sides of a column advance agree between warm and cold layout', () => {
+  const session = createLayoutSession();
+  layoutSemanticDocument(balanced(2, 4, 0), 1, { measurer, session });
+  for (const [index, [before, after]] of (
+    [
+      [4, 4],
+      [4, 2],
+      [4, 0],
+    ] as const
+  ).entries()) {
+    const part = balanced(2, before, after);
+    const warm = layoutSemanticDocument(part, index + 2, { measurer, session });
+    expect(warm.pages).toEqual(layoutSemanticDocument(part, index + 2, { measurer }).pages);
+    expect(at(warm, 'P4').fragment.spacing.before).toBe(before - after);
+  }
+});

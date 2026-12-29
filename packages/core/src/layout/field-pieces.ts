@@ -18,8 +18,7 @@ import type { InlineDrawingLayoutInput } from './drawing-layout.ts';
 import { eastAsiaRunsOfSegments, type FontSlot } from './script-itemization.ts';
 import {
   eastAsiaHintScope,
-  hasEastAsiaSymbolHint,
-  hasTimesNewRomanEastAsiaException,
+  honorsEastAsiaHint,
   type EastAsiaHintScope,
 } from './east-asia-symbol-hint.ts';
 import type { ButtonFieldSpec } from './field-button.ts';
@@ -34,7 +33,6 @@ import type { ListNumFieldSpec } from './field-listnum.ts';
 import type { HyperlinkFieldSpec } from './field-link.ts';
 import type { PageRefFieldProjection, RefFieldSpec } from './field-ref.ts';
 import type { SymbolFieldSpec } from './field-symbol.ts';
-import { isSymbolEncodedFamily } from './symbol-encoding.ts';
 import {
   type PieceAttribution,
   type RevisionAttribution,
@@ -760,10 +758,7 @@ export function applyEastAsiaFontSlots(
     // Leave the special Times New Roman East Asian fallback to existing resolution, and never
     // move a symbol-encoded face (Wingdings, Symbol, a `w:sym` piece): its glyphs live in
     // the symbol font, and the East Asian face would paint them as notdef boxes.
-    const hinted =
-      hasEastAsiaSymbolHint(piece.props) &&
-      !isSymbolEncodedFamily(piece.style.fontFamily) &&
-      !hasTimesNewRomanEastAsiaException(piece.props, piece.style.fontFamilyEastAsia, themeFonts);
+    const hinted = honorsEastAsiaHint(piece, themeFonts);
     hintedSegments.push(
       hinted ? eastAsiaHintScope(piece.props, piece.style.fontFamilyEastAsia, themeFonts) : false
     );

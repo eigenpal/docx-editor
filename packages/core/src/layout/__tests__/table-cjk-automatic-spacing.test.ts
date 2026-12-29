@@ -95,9 +95,46 @@ test('cell spacing inherits disabled flags and honors a direct override independ
   expect(enabled.max).toBeCloseTo(natural(12, 4) + 3, 8);
 });
 
-test('manual tracking and authored spaces do not acquire automatic cell advances', () => {
-  expect(widths(run('甲A乙', 24, '<w:spacing w:val="20"/>')).min).toBeCloseTo(natural(12) + 1, 8);
+test('authored character spacing changes the automatic cell advances', () => {
+  // w:rPr/w:spacing (CT_SignedTwipsMeasure, ECMA-376 Part 1 §17.3.2.35) adds a quarter of its
+  // value to each gap, or half with w:balanceSingleByteDoubleByteWidth (CT_OnOff, §17.15.3.3).
   const disable = '<w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/>';
+  const typography: CjkTypographySettings = {
+    strict: false,
+    compression: 'doNotCompress',
+    before: {},
+    after: {},
+  };
+  const balancedTypography = { ...typography, balancedWidths: true as const };
+  for (const twips of [-8, 20])
+    for (const middle of ['A', '1']) {
+      const pt = twips / 20;
+      const tracked = `<w:spacing w:val="${twips}"/>`;
+      const joined = run(`甲${middle}乙`, 24, tracked);
+      const split = run('甲', 24, tracked) + run(middle, 24, tracked) + run('乙', 24, tracked);
+      for (const body of [joined, split]) {
+        const plain = widths(body, '', '', measurer, typography);
+        expect(plain.min).toBeCloseTo(natural(12) + pt, 8);
+        expect(plain.max).toBeCloseTo(natural(12, 3) + 3 * pt + 2 * (3 + pt / 4), 8);
+        // Balanced ideographs also count their own spacing twice. The minimum is the widest word.
+        const balanced = widths(body, '', '', measurer, balancedTypography);
+        expect(balanced.min).toBeCloseTo(natural(12) + Math.max(pt, 2 * pt), 8);
+        expect(balanced.max).toBeCloseTo(natural(12, 3) + 5 * pt + 2 * (3 + pt / 2), 8);
+        expect(widths(body, disable, '', measurer, typography).max).toBeCloseTo(
+          natural(12, 3) + 3 * pt,
+          8
+        );
+      }
+      // Character spacing on the middle run alone changes only the gap after it.
+      const one = run('甲') + run(middle, 24, tracked) + run('乙');
+      expect(widths(one).max).toBeCloseTo(natural(12, 3) + pt + 6 + pt / 4, 8);
+    }
+});
+
+test('authored spaces and tabs do not acquire automatic cell advances', () => {
+  const disable = '<w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/>';
+  const tracked = run('甲 A 乙', 24, '<w:spacing w:val="20"/>');
+  expect(widths(tracked)).toEqual(widths(tracked, disable));
   expect(widths(run('甲 A 乙'))).toEqual(widths(run('甲 A 乙'), disable));
   expect(widths(run('甲') + '<w:r><w:tab/></w:r>' + run('A'))).toEqual(
     widths(run('甲') + '<w:r><w:tab/></w:r>' + run('A'), disable)

@@ -316,6 +316,7 @@ With `pl-PL`, `01.02.2030` means February 1. ISO input (`2030-02-01`) works in e
 - Invalid pending protected input makes `save()` reject with code `invalidArgs`. The input stays for correction.
 - Date input supports Gregorian numeric dates and full English month names only.
 - A maximum length of `0` sets no length limit.
+- A blank field at the end of a justified paragraph can stay on its line in compatibility mode 15. The ordinary spaces before it narrow to make room.
 
 `FORMCHECKBOX` and `FORMDROPDOWN` fields toggle or select in one undo step. Disabled fields and viewing mode refuse changes. Suggesting mode also refuses them, because the value has no tracked form. Entry and exit macros never run.
 
@@ -434,6 +435,7 @@ Generated TOC rows are read-only. Delete and Backspace do not remove them. Conte
 - `LISTNUM` and `REF` in headers, footers, and text boxes keep their saved result. A field update writes the `REF` results of a body text box.
 - `NOTEREF` with `\p` or `\f` keeps its saved result.
 - `ADVANCE` moves nothing when a value is negative, quoted, missing, or above 1,584 points, or when a switch repeats. It also moves nothing with more than one of `\r`, `\l`, and `\x`. `\y` moves nothing. A horizontal move past the line end, or in a right-to-left paragraph, does not apply. A table cell that sizes to its content does not widen for a horizontal move. A field result after the field does not move when it wraps to another line, and a nested field in the code moves nothing.
+- Each `\d` or `\u` field before the text of a line adds to the line height, even when the moves cancel. Line spacing below or above single does not scale the moves. This rule doesn't apply to lines with objects, manual breaks, list markers, line grids, superscripts, subscripts, text effects, raised or lowered text, or wrapped objects beside them. It also doesn't apply when a vertical field follows text, or when the paragraph runs from right to left. On those lines, line spacing scales the moves too.
 - `STYLEREF` results longer than 4,096 characters keep their saved result.
 - Number switches need a paragraph style and a supported list format. Bullet lists and unsupported number formats keep the saved result.
 - Footers and header position labels keep the saved `STYLEREF` result. A numbered body paragraph with `\r` also keeps its result.

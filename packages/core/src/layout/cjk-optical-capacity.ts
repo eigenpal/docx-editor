@@ -1,7 +1,7 @@
 // What the cells of a fitted line can give, and the limits on taking it: the expansion gate,
-// the half-advance limit and Korean marks of legacy modes (`w:compatSetting` `compatibilityMode`
-// 14 or earlier, or none) with punctuation compression (`w:characterSpacingControl`), and the
-// kana shares.
+// the half-advance limit of legacy modes (`w:compatSetting` `compatibilityMode` 14 or earlier, or
+// none) with punctuation compression (`w:characterSpacingControl`), the Korean marks that keep
+// their advances, and the kana shares.
 import type { PendingLine } from './pending-line.ts';
 import type { StyleSpanRecord } from './semantic-records.ts';
 import { isCjk, isHangul, koreanText } from './cjk-paragraph-breaks.ts';
@@ -18,6 +18,18 @@ import {
 
 // The fit gate weighs expansion in units of 1/64 of an advance (see `expansionGate`).
 const EXPANSION_UNITS = 64;
+const koreanMark = (cell: Cell): boolean =>
+  blankSided(cell) && koreanText('', eastAsianLanguage(cell.span.props) ?? '');
+/**
+ * The marks that keep their advances with `w:balanceSingleByteDoubleByteWidth` (CT_OnOff,
+ * ECMA-376 Part 1 §17.15.3.3) in a modern mode: those in a Korean language (`w:lang`
+ * `w:eastAsia`, CT_Language, §17.3.2.20). Punctuation compression (`w:characterSpacingControl`,
+ * CT_CharacterSpacing, §17.15.1.18) takes the blank sides of the other marks. The language of
+ * the text around a mark does not count.
+ */
+export function balancedKoreanMarks(cells: readonly Cell[]): ReadonlySet<Cell> {
+  return new Set(cells.filter(koreanMark));
+}
 /**
  * The marks of a legacy-mode line that keep their advances: a Korean mark, by its language
  * (`w:lang` `w:eastAsia`), and any mark after Hangul on the line. Korean text without marks does
@@ -28,11 +40,7 @@ export function legacyKoreanMarks(cells: readonly Cell[]): ReadonlySet<Cell> {
   let afterHangul = false;
   for (const cell of cells) {
     afterHangul ||= isHangul(cell.span.text.codePointAt(0)!);
-    if (
-      blankSided(cell) &&
-      (afterHangul || koreanText(cell.span.text, eastAsianLanguage(cell.span.props) ?? ''))
-    )
-      held.add(cell);
+    if (koreanMark(cell) || (afterHangul && blankSided(cell))) held.add(cell);
   }
   return held;
 }

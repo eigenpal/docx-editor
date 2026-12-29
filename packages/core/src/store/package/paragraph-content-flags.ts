@@ -43,6 +43,9 @@ export function isMoveKind(kind: OoxmlNode['kind']): boolean {
   );
 }
 const flags = new WeakMap<OoxmlNode, number>();
+// Kept beside the flags: callers read a zero flag value as "no special content", and an
+// ordinary tab is not special to them.
+const tabbed = new WeakSet<OoxmlNode>();
 
 /**
  * The field, reference, review and font scans share this negative test on immutable
@@ -89,6 +92,10 @@ export function paragraphContentFlags(paragraph: OoxmlNode): number {
     else if (node.localName === 'sym') found |= SYMBOL;
     // A w:ptab (CT_PTab, §17.3.3.23) takes no model offset, so a deletion looks for it.
     else if (node.localName === 'ptab') found |= POSITIONAL_TAB;
+    // A run w:tab (CT_Empty, §17.3.3.32) is content. A w:tab in w:tabs (CT_TabStop,
+    // §17.3.1.37) is a stop definition, and its w:pos is required.
+    else if (node.localName === 'tab' && !node.attributes.some((attr) => attr.localName === 'pos'))
+      tabbed.add(paragraph);
     // Include generic w:sdt wrappers (CT_SdtRun, §17.5.2.31 and
     // CT_SdtBlock, §17.5.2.29) in the negative test for controls.
     if (node.kind === 'contentControl' || node.localName === 'sdt') found |= CONTROL;
@@ -123,4 +130,14 @@ export function paragraphContentFlags(paragraph: OoxmlNode): number {
   }
   flags.set(paragraph, found);
   return found;
+}
+
+/**
+ * Whether the paragraph can hold a tab or a drawing, from the one memoized walk above. A walk
+ * that gave up answers true.
+ */
+export function paragraphHoldsTabOrDrawing(paragraph: OoxmlNode): boolean {
+  return (
+    (paragraphContentFlags(paragraph) & (DRAWING | POSITIONAL_TAB)) !== 0 || tabbed.has(paragraph)
+  );
 }

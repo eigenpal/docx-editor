@@ -31,12 +31,45 @@ export function cellSpacingGapPt(spacingPt: number): number {
   return Number.isFinite(spacingPt) && spacingPt > 0 ? 2 * spacingPt : 0;
 }
 
+/**
+ * Whether a table's cells share their borders. An unspaced table collapses them, except where
+ * its rows carry a frame: layout keeps the borders of an explicit zero spacing apart with no gap
+ * between them (`resolveTableCellSpacing`), so a zero gap alone does not state a collapse.
+ * `row` is any row of the table: `withSpacingFrame` frames all of them or none.
+ */
+export function bordersCollapse(
+  cellSpacingPt: number,
+  row: { readonly spacingFrame?: unknown } | undefined
+): boolean {
+  return !(cellSpacingPt > 0) && !row?.spacingFrame;
+}
+
+/** `bordersCollapse` for a whole table, from its first row. */
+export function tableBordersCollapse(table: {
+  readonly cellSpacingPt: number;
+  readonly rows: readonly { readonly spacingFrame?: unknown }[];
+}): boolean {
+  return bordersCollapse(table.cellSpacingPt, table.rows[0]);
+}
+
+/** The spacing of a table whose rows have no frame yet. */
+export interface TableCellSpacing {
+  readonly cellSpacingPt: number;
+  /** The borders stay apart although `cellSpacingPt` is zero (`resolveTableCellSpacing`). */
+  readonly separatedBorders?: boolean;
+}
+
+/** Whether a table whose rows have no frame yet keeps its cells' borders apart. */
+export function separatesBorders(table: TableCellSpacing): boolean {
+  return table.cellSpacingPt > 0 || table.separatedBorders === true;
+}
+
 export function cellSpacingGeometry(
   columns: readonly number[],
   spacingPt: number,
   frame?: SpacedTableFrame | TableSpacingFrame
 ): CellSpacingGeometry | null {
-  if (!Number.isFinite(spacingPt) || spacingPt <= 0 || columns.length === 0) return null;
+  if (columns.length === 0 || (cellSpacingGapPt(spacingPt) === 0 && !frame)) return null;
   const parts = frame && 'borders' in frame ? spacingFrameParts(frame) : undefined;
   const gapPt = cellSpacingGapPt(spacingPt);
   const prefix = [0];
@@ -102,7 +135,7 @@ export function cellSpacingScale(
   spacingPt: number,
   frame?: SpacedTableFrame
 ): number {
-  if (!Number.isFinite(spacingPt) || spacingPt <= 0 || columns.length === 0) return 1;
+  if (columns.length === 0 || (cellSpacingGapPt(spacingPt) === 0 && !frame)) return 1;
   let total = 0;
   for (const width of columns) total += width;
   if (total <= 0) return 1;
@@ -141,8 +174,8 @@ export function rowOpeningGapPt(
   opening: SpacedRowOpening = 'start'
 ): number {
   const gap = cellSpacingGapPt(spacingPt);
-  if (gap === 0) return 0;
   const frame = row.spacingFrame;
+  if (gap === 0 && !frame) return 0;
   const own = gap + (frame?.first ? frame.topPt : 0);
   if (opening === 'start' || !frame) return Math.max(0, own);
   const atBreak = gap + frame.breakTopPt;
@@ -195,8 +228,8 @@ export function fragmentClosingGapPt(
 ): number {
   if (!lastRow) return 0;
   const gap = cellSpacingGapPt(cellSpacingPt);
-  if (gap === 0) return 0;
   const frame = lastRow.spacingFrame;
+  if (gap === 0 && !frame) return 0;
   const extra = frame ? (frame.last ? frame.bottomPt : frame.breakBottomPt) : 0;
   return Math.max(0, Math.min(gap + extra, roomPt));
 }

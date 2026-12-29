@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "One row with different outer borders removes the border allowance and the shared grid offset from an automatic-width AutoFit table.",
+  "after": "The matching outer borders of the first row set the border allowance and the grid offset for every row.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/first-row-table-frame.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-first-row-table-frame.test.ts"
+  ],
+  "changeset": "first-row-table-frame",
+  "migration": null
+}

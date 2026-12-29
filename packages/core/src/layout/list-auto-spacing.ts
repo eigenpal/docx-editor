@@ -1,6 +1,10 @@
 import type { OoxmlElement, OoxmlProperty } from '@docx-editor.dev/core/store';
 import { collapsingSpaceAfter } from './adjacent-paragraph-spacing.ts';
-import { flowNeighbourStyle } from './contextual-paragraph-spacing.ts';
+import {
+  blockOrEdge,
+  flowNeighbourStyle,
+  type SectionEdges,
+} from './contextual-paragraph-spacing.ts';
 import { paragraphSpacing, type ParagraphSpacing } from './paragraph-style.ts';
 import { resolveParagraphLayoutInputs, type StyleCascadeTable } from './style-cascade.ts';
 import { styleSeparatorMembersOf } from './style-separator-group.ts';
@@ -25,21 +29,24 @@ type SpacingBlock =
  *
  * Contextual spacing compares against the neighbour `flowNeighbourStyle` names, so a
  * paragraph a hidden mark removed from the flow still counts; `styles` resolves its style.
+ * `edges` gives the neighbours outside the section (`section-edge-neighbours.ts`). They have
+ * no list item, so a list never continues across a section edge.
  */
 export function resolveListAutoSpacing<T extends SpacingBlock>(
   blocks: readonly T[],
   lineUnitPt = 12,
   styles?: StyleCascadeTable,
-  reuseResolved = true
+  reuseResolved = true,
+  edges?: SectionEdges
 ): T[] {
   let replaced: number[] | undefined;
   const resolved = blocks.map((input, index) => {
     if (input.kind !== 'paragraph') return input;
-    const above = blocks[index - 1];
-    const below = blocks[index + 1];
+    const above = blockOrEdge(blocks, index - 1, edges);
+    const below = blockOrEdge(blocks, index + 1, edges);
     // Only list and contextual paragraphs, and those below one, read their neighbors.
-    if (!readsNeighbors(blocks, index))
-      return resolveBlockSpacing(blocks, index, lineUnitPt, styles);
+    if (!readsNeighbors(blocks, index, edges))
+      return resolveBlockSpacing(blocks, index, lineUnitPt, styles, edges);
     const memo = resolvedSpacing.get(input);
     let result: T;
     if (
@@ -51,7 +58,7 @@ export function resolveListAutoSpacing<T extends SpacingBlock>(
     ) {
       result = memo.result as T;
     } else {
-      result = resolveBlockSpacing(blocks, index, lineUnitPt, styles);
+      result = resolveBlockSpacing(blocks, index, lineUnitPt, styles, edges);
       resolvedSpacing.set(input, {
         above: neighborRef(memo?.above, above),
         below: neighborRef(memo?.below, below),
@@ -72,11 +79,11 @@ export function resolveListAutoSpacing<T extends SpacingBlock>(
     for (const index of replaced) {
       for (let at = Math.max(0, index - 1); at <= index + 1 && at < resolved.length; at++) {
         const entry = resolved[at]!;
-        if (entry.kind !== 'paragraph' || !readsNeighbors(resolved, at)) continue;
+        if (entry.kind !== 'paragraph' || !readsNeighbors(resolved, at, edges)) continue;
         const memo = resolvedSpacing.get(entry);
         resolvedSpacing.set(entry, {
-          above: neighborRef(memo?.above, resolved[at - 1]),
-          below: neighborRef(memo?.below, resolved[at + 1]),
+          above: neighborRef(memo?.above, blockOrEdge(resolved, at - 1, edges)),
+          below: neighborRef(memo?.below, blockOrEdge(resolved, at + 1, edges)),
           lineUnitPt,
           styles,
           result: resolved[at]!,
@@ -88,23 +95,35 @@ export function resolveListAutoSpacing<T extends SpacingBlock>(
 }
 
 /** A list or contextual paragraph, or one below a contextual paragraph, reads its neighbors. */
-function readsNeighbors(blocks: readonly SpacingBlock[], index: number): boolean {
+function readsNeighbors(
+  blocks: readonly SpacingBlock[],
+  index: number,
+  edges: SectionEdges | undefined
+): boolean {
   const block = blocks[index];
-  const above = blocks[index - 1];
   return (
     block?.kind === 'paragraph' &&
-    (!!block.listItem ||
-      block.contextualSpacing ||
-      (above?.kind === 'paragraph' && above.contextualSpacing))
+    (!!block.listItem || block.contextualSpacing || underContextual(blocks, index, edges))
   );
+}
+
+/** Whether the block above can drop its space after by its own contextual spacing. */
+function underContextual(
+  blocks: readonly SpacingBlock[],
+  index: number,
+  edges: SectionEdges | undefined
+): boolean {
+  const above = blockOrEdge(blocks, index - 1, edges);
+  if (above?.kind === 'edge') return above.contextualAfter > 0;
+  return above?.kind === 'paragraph' && above.contextualSpacing;
 }
 
 /**
  * The last answer for a prepared paragraph. The answer is a pure function of the paragraph,
  * its two neighbors, the line unit, and the style table. No block above means the paragraph
- * opens the section. A reused prepass entry keeps its identity, so a typing pass skips the
- * w:spacing (CT_Spacing, ECMA-376 Part 1 §17.3.1.33) reads for every list paragraph that the
- * edit did not touch.
+ * opens the story, and a section edge above means it opens a later section. A reused prepass
+ * entry keeps its identity, so a typing pass skips the w:spacing (CT_Spacing, ECMA-376 Part 1
+ * §17.3.1.33) reads for every list paragraph that the edit did not touch.
  *
  * A result is also a key: resolving it again with its resolved neighbors gives the same
  * spacing, because the neighbors keep their kind, style, list item, contextual spacing,
@@ -126,7 +145,7 @@ const resolvedSpacing = new WeakMap<
   }
 >();
 
-/** True when `ref` holds `block`, or both are absent: no block opens or closes the section. */
+/** True when `ref` holds `block`, or both are absent: the paragraph opens or closes the story. */
 function refersTo(ref: WeakRef<object> | undefined, block: object | undefined): boolean {
   // A collected target derefs to undefined. That must not match "no neighbor".
   return ref === undefined ? block === undefined : block !== undefined && ref.deref() === block;
@@ -145,16 +164,17 @@ function resolveBlockSpacing<T extends SpacingBlock>(
   blocks: readonly T[],
   index: number,
   lineUnitPt: number,
-  styles: StyleCascadeTable | undefined
+  styles: StyleCascadeTable | undefined,
+  edges: SectionEdges | undefined
 ): T {
   const input = blocks[index]!;
-  const block = autoSpacingOf(blocks, index, lineUnitPt, styles);
+  const block = autoSpacingOf(blocks, index, lineUnitPt, styles, edges);
   if (block.kind !== 'paragraph' || input.kind !== 'paragraph') return block;
   // ECMA-376 Part 1 §17.3.1.9 w:contextualSpacing (CT_OnOff) suppresses
   // the preceding w:spacing (CT_Spacing, §17.3.1.33) for the same style.
   // With additive gaps under w:doNotUseHTMLParagraphAutoSpacing (CT_OnOff,
   // Part 4 §14.8.3.15), its removal leaves the next gap intact.
-  const removed = collapsingSpaceAfter(contextualAfterAbove(blocks, index, styles), styles);
+  const removed = collapsingSpaceAfter(contextualAfterAbove(blocks, index, styles, edges), styles);
   // A list or contextual paragraph was resolved again above; any other keeps its raw value.
   const resolvedAbove = block !== input || !!input.listItem || input.contextualSpacing;
   const own = resolvedAbove ? block.spacing.before : (input.rawSpacing ?? input.spacing).before;
@@ -172,17 +192,20 @@ function autoSpacingOf<T extends SpacingBlock>(
   blocks: readonly T[],
   index: number,
   lineUnitPt: number,
-  styles: StyleCascadeTable | undefined
+  styles: StyleCascadeTable | undefined,
+  edges: SectionEdges | undefined
 ): T {
   const block = blocks[index]!;
   if (block.kind !== 'paragraph' || (!block.listItem && !block.contextualSpacing)) return block;
   const sameStyle = (side: -1 | 1): boolean => {
-    const adjacent = blocks[index + side];
+    const adjacent = blockOrEdge(blocks, index + side, edges);
     const style = block.paragraph
       ? flowNeighbourStyle(block.paragraph, side, adjacent, styles)
       : adjacent?.kind === 'paragraph'
         ? adjacent.styleId
-        : undefined;
+        : adjacent?.kind === 'edge'
+          ? adjacent.style
+          : undefined;
     return style !== undefined && style === block.styleId;
   };
   const suppressesAuto = (side: -1 | 1): boolean => {
@@ -243,10 +266,12 @@ function autoSpacingOf<T extends SpacingBlock>(
 function contextualAfterAbove(
   blocks: readonly SpacingBlock[],
   index: number,
-  styles: StyleCascadeTable | undefined
+  styles: StyleCascadeTable | undefined,
+  edges: SectionEdges | undefined
 ): number {
-  const above = blocks[index - 1];
+  const above = blockOrEdge(blocks, index - 1, edges);
   const block = blocks[index];
+  if (above?.kind === 'edge') return above.contextualAfter;
   if (above?.kind !== 'paragraph' || !above.contextualSpacing || block?.kind !== 'paragraph') {
     return 0;
   }
@@ -264,13 +289,15 @@ function contextualAfterAbove(
  * A paragraph under a contextual-spacing paragraph also folds its spacing: its space before
  * depends on the space after above, see {@link resolveListAutoSpacing}.
  */
-export function listAutoSpacingFlowKeys(keys: string[], blocks: readonly SpacingBlock[]): string[] {
+export function listAutoSpacingFlowKeys(
+  keys: string[],
+  blocks: readonly SpacingBlock[],
+  edges?: SectionEdges
+): string[] {
   let flow = keys;
   blocks.forEach((block, index) => {
     if (block.kind !== 'paragraph') return;
-    const above = blocks[index - 1];
-    const underContextual = above?.kind === 'paragraph' && above.contextualSpacing;
-    if (block.listItem === undefined && !underContextual) return;
+    if (block.listItem === undefined && !underContextual(blocks, index, edges)) return;
     if (flow === keys) flow = [...keys];
     flow[index] = extendedFlowKey(
       flow[index]!,
