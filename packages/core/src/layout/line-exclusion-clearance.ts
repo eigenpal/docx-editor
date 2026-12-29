@@ -844,6 +844,9 @@ export function createLineExclusionProbe(context: {
      * holds text, up to the edge that the text after a right `w:ptab` can use (`extendTo`). A
      * sliver beside a contour holds none, as beside a square object, and does not hide a wider
      * passage after it (`passagesAfterTab`). It is read on demand.
+     *
+     * `later` lists the passages after it that hold text, up to a position that the text after
+     * the tab can reach. A pen that is not in the passage has none.
      */
     passageEnd: (zones: readonly ExclusionZone[], penX: number): PassageAtPen | undefined => {
       const passagesUpTo = (right: number) =>
@@ -852,6 +855,13 @@ export function createLineExclusionProbe(context: {
       if (!passage) return undefined;
       return {
         end: passage.end,
+        room: passage.end - penX,
+        later: (right) =>
+          penX < passage.start - 0.000_001
+            ? []
+            : passagesUpTo(Math.min(right, reach)).filter(
+                (next) => next.start >= passage.end && holdsTabText(next)
+              ),
         continues: () => {
           const right = Math.max(context.right, tabTextEnd(), passage.end);
           const next = nextPassageAfterX(penX, passagesAfterTab(passagesUpTo(right), passage.end));

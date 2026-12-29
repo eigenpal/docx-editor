@@ -3,7 +3,6 @@ import { memoizedNestedNeed, type NestedTableNeed } from './nested-table-need-me
 import { cachedAutofitCellWidths, widenedCellInsets } from './table-autofit-cell-cache.ts';
 import { rowForWidenedMeasurement } from './legacy-table-side-rules.ts';
 import { autofitReuseScope } from './autofit-context-reuse.ts';
-import { withDefaultTabInterval } from './paragraph-tabs.ts';
 import { MAX_TABLE_GROWTH_PT } from './table-widths.ts';
 import { unwrappedCellHold } from './table-cell-hide-mark.ts';
 import * as columnFit from './table-column-fit.ts';
@@ -44,7 +43,7 @@ import {
   automaticAutofitSpacing,
   cjkAutofitBreaks,
   measureUnwrappedAutofitText,
-  nextAutofitTabStop,
+  unwrappedAutofitTabs,
 } from './autofit-unwrapped-text.ts';
 import { measureInlineDrawing, type InlineDrawingLayoutContext } from './drawing-layout.ts';
 import { createEquationLayouter } from './equation-layout.ts';
@@ -261,7 +260,7 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
   const cjkBreaks = cjkAutofitBreaks(pieces, layoutInputs, measurer, styleCascade);
   const hyphenationOf = autofitHyphenation(pieces, layoutInputs.props, styleCascade, context);
   const { left, right, firstLine, hanging } = layoutInputs.indent;
-  const tabs = withDefaultTabInterval(layoutInputs.tabStops, context.defaultTabStopPt);
+  const tabs = unwrappedAutofitTabs(layoutInputs.tabStops, context.defaultTabStopPt, rtl);
   // Tab stops count from the leading indent, which is the right one in right-to-left text.
   // The line breaker clamps a negative leading indent at the content edge.
   const leading = Math.max(0, rtl ? right : left);
@@ -272,8 +271,6 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
     (rtl ? left : right) >= 0 ||
     hasCompatibilityRule(context.compatibilityMode, 'autofitMinimumNetsTrailingIndent');
   const sides = netsTrailing ? left + right : rtl ? right : left;
-  // Where a tab at `at` lands: the next stop the paragraph states, else the default grid.
-  const nextTabStop = (at: number): number => nextAutofitTabStop(tabs, at);
   // Where each line starts: the first one shifted by its first-line indent or hanging. A list
   // item's hanging slot belongs to its marker; its text starts back at the left indent.
   const firstShift = listItem ? Math.max(0, firstLine) : hanging > 0 ? -hanging : firstLine;
@@ -297,8 +294,11 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
   let onFirstLine = true;
   const endLine = (): void => {
     previousText = undefined;
-    const width = Math.max(0, line - hung + bullets.end() + sides + (onFirstLine ? firstShift : 0));
-    if (line > 0 && width > longest) longest = width;
+    const shift = onFirstLine ? firstShift : 0;
+    const ended = line - hung + tabs.end(line + leading + shift, hung, bullets.end());
+    const width = Math.max(0, ended + sides + shift);
+    // A tab to a right or center stop with no text after it has its width in `ended` only.
+    if ((line > 0 || ended > 0) && width > longest) longest = width;
     line = 0;
     hung = 0;
     onFirstLine = false;
@@ -393,7 +393,7 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
       wordCuts?.boundaries(piece),
       measure,
       line + leading + (onFirstLine ? firstShift : 0),
-      nextTabStop,
+      tabs.next,
       cjkBreaks?.unwrappedAdvance(piece, spacing.extraAdvance) ?? spacing.extraAdvance
     );
     advance(unwrapped.width, fixedSpaces.hangsWhole(piece) ? unwrapped.width : unwrapped.trailing);

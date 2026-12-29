@@ -541,7 +541,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'AutoFit handles percentages, negative indents, shared borders, empty columns, empty paragraphs, overlapping merges, and bullets with East Asian hints. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'AutoFit handles percentages, negative indents, shared borders, empty columns, trailing empty paragraphs, overlapping merges, aligned labels, and hinted bullets. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',

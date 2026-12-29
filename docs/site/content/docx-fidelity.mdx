@@ -115,7 +115,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - A stop that repeats the position, alignment, and leader of an inherited stop keeps that stop, even with `clear` there. It does not affect later stops. A positive `clear` before an earlier `clear` in the same `w:tabs` element has no effect.
 - A zero default tab interval disables automatic tab stops for text and list markers. Custom tab stops still apply. Each tab stays editable, even when it has no width.
 - A positional tab can center or right-align the first text in a paragraph. You can use a second positional tab for a page number.
-- A right-aligned positional tab in left-to-right text ends at the wrap distance or contour of a floating object. When text continues beyond the object, the portion before it aligns with the wrap boundary. An object at the left of the text does not move the stop.
+- A right-aligned positional tab in left-to-right text can place a label on either side of a floating object. If a label crosses the object, the words before it align with the wrap boundary. If the first word cannot fit, the whole label can align beyond the object.
 - Center, right, and decimal tabs count the width of inline pictures. A floating picture affects tab alignment only where it limits the space on the line. Its anchor takes no space.
 - A tab can wrap after a full-width picture. A zero-width tab moves to the next line when preceding spaces fill the line.
 - In left-to-right text, an opening word wraps within the space after one leading left tab, without a blank line. With more leading tabs, the last tab moves to the next line with a word that overflows after it.
@@ -411,6 +411,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 | Text beside a vertical merge | With shared borders, rows can reserve space for a hidden edge inside a merge. This applies when neighboring cells inherit their top border or split or join across the row boundary. It also applies when merged cells repeat one single bottom border, without top margins or row border exceptions. |
 | Width over 100% | A percentage up to 655.34% extends the table past the text column. Larger fiftieths values wrap at 65536. |
 | AutoFit minimum | A column widens for its widest unbroken word, with indents and cell margins. In mode 15, columns can share border space when they fit within an absolute table width. East Asian text breaks at legal line breaks. |
+| Tab stops in AutoFit tables | A center or right tab stop can reduce the width that a label adds to its column. The column still leaves room for the text before and after the tab. |
 | Tracked text in AutoFit tables | On the same grid, hidden insertions and deletions use the same border space as visible text. |
 | Negative table indents | A left-aligned AutoFit table with automatic width can use space in the left margin. This applies to top-level, inline, left-to-right tables. |
 | `w:noWrap` | Keeps the column at least as wide as the cell's preferred width. Text still wraps. |

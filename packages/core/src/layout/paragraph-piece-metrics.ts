@@ -20,6 +20,7 @@ import { isFormFieldPlaceholder, placeholderMeasureText } from './fixed-width-sp
 import * as lineEndSpaces from './line-end-whitespace.ts';
 import { withoutLineEndWhitespace } from './trailing-spaces.ts';
 import type { TextMeasurer } from './semantic-records.ts';
+import type { ScanlineInterval } from './drawing-wrap.ts';
 import { legacyCheckboxAdvancePt } from './field-pieces.ts';
 
 /** One measurable piece of a paragraph: text carrying one property set. */
@@ -388,6 +389,54 @@ export function measureTabSegmentOnLine(
     }
   }
   return { width: ink, advance: pen, wraps: false };
+}
+
+/** The passages beside the floating objects of a line, from the one that holds the pen at a tab. */
+export interface PassagesAtTab {
+  /** The end of the passage at the pen. */
+  readonly end: number;
+  /** The room from the pen to `end`. */
+  readonly room: number;
+  /**
+   * The later passages of the line that hold text, up to `right`. None for a pen that is not in a
+   * passage.
+   */
+  readonly later: (right: number) => readonly ScanlineInterval[];
+}
+
+/**
+ * Where a right positional tab (`w:ptab`, `CT_PTab`, ECMA-376 Part 1 §17.3.3.23) with its stated
+ * position at `positionPt` ends its text in a later passage beside a floating object
+ * (`wp:wrapSquare`, `CT_WrapSquare`, §20.4.2.17). That is the end of the first later passage that
+ * holds the whole text, or the stated position when it comes first.
+ *
+ * Undefined keeps the text in the passage at the pen: when a word of it fits there, when a word
+ * fits in a passage before the one that holds the whole text, and when no later passage holds the
+ * whole text. The standard states only the position of the tab, so this is a layout rule.
+ */
+export function stopInLaterPassage(
+  positionPt: number,
+  passages: PassagesAtTab,
+  text: {
+    readonly segment: { readonly width: number; readonly inkWidth: number };
+    readonly onLine: (room: number) => TabSegmentOnLine | null;
+    readonly wordAfter: () => WordAfterTab;
+  }
+): number | undefined {
+  if (positionPt <= passages.end + 0.001) return undefined;
+  const { width, inkWidth } = text.segment;
+  if (inkWidth <= passages.room + 0.001) return undefined;
+  // `onLine` is also null for text that it cannot measure, such as a picture. There, only a first
+  // word wider than the room shows that no word fits.
+  const holdsNoWord = (room: number) =>
+    text.onLine(room) === null &&
+    (text.wordAfter().width > room + 0.001 || text.onLine(Number.POSITIVE_INFINITY) !== null);
+  if (!holdsNoWord(passages.room)) return undefined;
+  for (const { start, end } of passages.later(positionPt)) {
+    if (width <= end - start + 0.001) return end;
+    if (!holdsNoWord(end - start)) return undefined;
+  }
+  return undefined;
 }
 
 /**

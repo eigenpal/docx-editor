@@ -11,7 +11,12 @@ import {
 import { compressCjkPieces } from './cjk-spacing.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
 import { continuesPlaceholderUnit, isFormFieldPlaceholder } from './fixed-width-spaces.ts';
-import type { ResolvedTabStops } from './paragraph-tabs.ts';
+import {
+  tabAdvanceWidth,
+  withDefaultTabInterval,
+  type ResolvedTabStops,
+  type TabStop,
+} from './paragraph-tabs.ts';
 import { measureDisplayText, type ResolvedRunStyle } from './run-style.ts';
 import {
   automaticTextGap,
@@ -141,15 +146,71 @@ function punctuationSeams(
   return seams;
 }
 
+type AutofitTabStop = Pick<TabStop, 'positionPt' | 'alignment'>;
+
 /** The next unwrapped stop, excluding stops reserved for the numbering marker. */
-export function nextAutofitTabStop(tabs: ResolvedTabStops, at: number): number {
+function autofitTabStop(tabs: ResolvedTabStops, at: number): AutofitTabStop {
   for (const stop of tabs.stops)
-    if (!stop.numberingOnly && stop.positionPt > at + 1e-6) return stop.positionPt;
+    if (!stop.numberingOnly && stop.positionPt > at + 1e-6) return stop;
   const interval = tabs.defaultIntervalPt;
   // A zero w:defaultTabStop (CT_TwipsMeasure, ECMA-376 Part 1 §17.15.1.25)
   // leaves no automatic advance after the last custom stop.
-  if (interval === 0) return at;
-  return (Math.floor(at / interval + 1e-6) + 1) * interval;
+  const positionPt = interval === 0 ? at : (Math.floor(at / interval + 1e-6) + 1) * interval;
+  return { positionPt, alignment: 'left' };
+}
+
+/** The position of the next unwrapped stop. */
+export function nextAutofitTabStop(tabs: ResolvedTabStops, at: number): number {
+  return autofitTabStop(tabs, at).positionPt;
+}
+
+/**
+ * The tabs of a paragraph's unwrapped lines, in pen positions from the content origin.
+ *
+ * A right or center stop (w:tab, CT_TabStop, ECMA-376 Part 1 §17.3.1.37; ST_TabJc, §17.18.84)
+ * places the text after the tab (w:tab, CT_Empty, §17.3.3.32) by the width of that text. Such a
+ * tab adds nothing until its text ends, at the next tab or at the line end. The text then ends at
+ * a right stop, or half its width past a center stop, unless it is too wide for the room before
+ * the stop. Then it starts where the tab stands.
+ *
+ * In measured layouts the text at the line end includes the room of its hinted bullets
+ * (`autofitBulletRoom`), so a right stop absorbs that room and a center stop absorbs half of it.
+ * The standard does not state how a stop sizes an AutoFit column.
+ *
+ * Decimal stops, and all stops of a right-to-left paragraph, place text as a left stop does.
+ */
+export function unwrappedAutofitTabs(
+  stops: ResolvedTabStops,
+  defaultIntervalPt: number | undefined,
+  rtl: boolean
+) {
+  const tabs = withDefaultTabInterval(stops, defaultIntervalPt);
+  // The open right or center stop, and the pen position of its tab.
+  let open: { readonly from: number; readonly stop: AutofitTabStop } | undefined;
+  /** What the open tab adds before `width` points of text. */
+  const lead = (width: number): number =>
+    open ? tabAdvanceWidth(open.stop.alignment, open.from, open.stop.positionPt, width, 0) : 0;
+  return {
+    /** Where a tab at `pen` moves the pen. This includes what the open tab adds. */
+    next(pen: number): number {
+      const from = open ? pen + lead(pen - open.from) : pen;
+      const stop = autofitTabStop(tabs, from);
+      const aligned = !rtl && (stop.alignment === 'right' || stop.alignment === 'center');
+      open = aligned ? { from, stop } : undefined;
+      return aligned ? from : stop.positionPt;
+    },
+    /**
+     * End the line at `pen`, and return what it adds to the line without its `hung` spaces: the
+     * `room` of its bullets, and what the open tab adds. Spaces before that tab do not hang.
+     */
+    end(pen: number, hung: number, room: number): number {
+      if (!open) return room;
+      const held = Math.min(hung, pen - open.from);
+      const added = hung - held + room + lead(pen - held - open.from + room);
+      open = undefined;
+      return added;
+    },
+  };
 }
 
 /** Preserve upstream contextual word cuts, including paragraph-wide dash boundaries. */

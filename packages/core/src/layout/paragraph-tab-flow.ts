@@ -14,6 +14,8 @@ import {
   measureTabSegmentOnLine,
   measureWordAfterTab,
   positionalTabDestination,
+  stopInLaterPassage,
+  type PassagesAtTab,
   type Piece,
   type TabSegmentOnLine,
   type TabWordBreaks,
@@ -383,7 +385,10 @@ export interface TabContext {
   readonly justified: boolean;
   /** Whether an exclusion zone shapes the line: the room after a tab then stays the zone's. */
   readonly zonesActive: boolean;
-  /** Where a right positional tab beside a floating object aligns its text (`stopInPassage`). */
+  /**
+   * Where a right positional tab beside a floating object aligns its text: in the passage at the
+   * pen (`stopInPassage`) or in a later one (`stopInLaterPassage`).
+   */
   readonly passageStop?: number;
   /** Whether text past `passageStop` goes on in a later passage of the line (`stopInPassage`). */
   readonly passageContinues?: () => boolean;
@@ -479,8 +484,7 @@ export function tabLineClose(
 }
 
 /** The passage beside the floating objects of a line that holds the pen at a tab. */
-export interface PassageAtPen {
-  readonly end: number;
+export interface PassageAtPen extends PassagesAtTab {
   /** Whether a later passage of the same line holds text. */
   readonly continues: () => boolean;
 }
@@ -494,7 +498,8 @@ export interface PassageAtPen {
  * position: for other alignments, and for a pen past the last passage.
  *
  * `continues` tells whether the stated position is past that passage and the line has a later
- * one. Text wider than the passage then goes on there (`prefixWidthInPassage`).
+ * one. Text wider than the passage then goes on there (`prefixWidthInPassage`), or goes there
+ * whole when no word fits at the pen (`stopInLaterPassage`).
  */
 function stopInPassage(
   positional: TabDestination | null,
@@ -503,13 +508,14 @@ function stopInPassage(
     readonly zonesActive: boolean;
     readonly passageEnd?: () => PassageAtPen | undefined;
   }
-): { readonly stop: TabDestination; readonly continues: () => boolean } | null {
+): (PassageAtPen & { readonly stop: TabDestination }) | null {
   if (positional?.alignment !== 'right' || input.rtl || !input.zonesActive) return null;
   const passage = input.passageEnd?.();
   if (passage === undefined) return null;
   const { end } = passage;
   const { positionPt } = positional;
   return {
+    ...passage,
     stop: { ...positional, positionPt: Math.min(positionPt, end) },
     continues: () => positionPt > end + OVERFLOW_TOLERANCE_PT && passage.continues(),
   };
@@ -562,7 +568,7 @@ export function tabContextFor(input: {
     ? stopRight
     : Math.max(stopRight, marginExtent?.right ?? stopRight);
   const keptByRoom = new Map<number, TabSegmentOnLine | null>();
-  return {
+  const context: TabContext = {
     tabs: input.tabs,
     stopRight,
     tabEdge,
@@ -609,6 +615,12 @@ export function tabContextFor(input: {
       measureWordAfterTab(pieces, pieceIndex, boundary, measurer, input.breaks, pageBreaksIgnored),
     reopenedPastIndent: input.reopenedPastIndent === true,
   };
+  if (stated === null || inPassage === null) return context;
+  const later = stopInLaterPassage(stated.positionPt, inPassage, context);
+  if (later === undefined) return context;
+  // The copy reads `segment`, which `stopInLaterPassage` has measured already.
+  const stop = { ...stated, positionPt: later };
+  return { ...context, positional: stop, stopRight: later, tabEdge: later, passageStop: later };
 }
 
 /** Where a tab goes and how wide it is (`tabPlacement`). */

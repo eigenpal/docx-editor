@@ -30,6 +30,10 @@ const narrow = emMeasurer(0.34);
 const run = (text: string, props: string) =>
   `<w:r><w:rPr>${props}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 
+/** `w:tabs` (CT_Tabs, ECMA-376 Part 1 §17.3.1.38) with stops at positions in twips. */
+const tabStops = (...stops: readonly (readonly [alignment: string, twips: number])[]) =>
+  `<w:tabs>${stops.map(([val, pos]) => `<w:tab w:val="${val}" w:pos="${pos}"/>`).join('')}</w:tabs>`;
+
 // At 12 pt: `Item` is 24 pt, the space 3.336 pt, and the bullet 4.08 pt.
 const LABEL = 31.416;
 /** One em less the measured bullet, at 12 pt. */
@@ -104,6 +108,124 @@ describe('paragraph content widths', () => {
     expectWidths(widths(around('Item', '<w:br/>', '• Item', HINTED)), 24, LABEL + SURPLUS);
   });
 
+  describe('at a custom tab stop', () => {
+    const FIFTEEN = '•ABCDEFGHIJKLMNO';
+    const tabRun = '<w:r><w:tab/></w:r>';
+    /** `M00`, 18 pt wide, and then a tab before each label. */
+    const tabbed = (labels: readonly string[], props: string) =>
+      run('M00', PLAIN) + labels.map((label) => tabRun + run(label, props)).join('');
+    const maxOf = (runs: string, pPr: string) => widths(runs, pPr).max;
+
+    // `w:tab` (CT_TabStop, §17.3.1.37; ST_TabJc, §17.18.84) at 60 pt. The label is 16.08 pt,
+    // 40.08 pt, or 94.08 pt wide, and its hinted bullet adds 7.92 pt.
+    test.each([
+      ['right', '•No', 60, 60],
+      ['right', '•Labels', 60, 66],
+      ['right', FIFTEEN, 112.08, 120],
+      ['right', 'Labels', 60, 60],
+      ['center', '•No', 68.04, 72],
+      ['center', '•Labels', 80.04, 84],
+      ['center', FIFTEEN, 112.08, 120],
+      ['center', 'Labels', 78, 78],
+      // Left and decimal stops start the label at the stop.
+      ['left', '•No', 76.08, 84],
+      ['left', '•Labels', 100.08, 108],
+      ['decimal', '•No', 76.08, 84],
+    ])('%s: "%s" takes %d pt, or %d pt with the hint', (alignment, label, plain, hinted) => {
+      const tabs = tabStops([alignment, 1200]);
+      for (const [props, expected] of [
+        [PLAIN, plain],
+        [HINTED, hinted],
+      ] as const) {
+        const [first, rest] = [label.slice(0, 1), label.slice(1)];
+        const whole = widths(tabbed([label], props), tabs);
+        const split = widths(tabbed([first], props) + run(rest, props), tabs);
+        const oneRun = widths(
+          `<w:r><w:rPr>${props}</w:rPr><w:t>M00</w:t><w:tab/><w:t>${label}</w:t></w:r>`,
+          tabs
+        );
+        for (const actual of [whole, split, oneRun]) expect(actual.max).toBeCloseTo(expected, 6);
+        // The alignment of the stop never changes the minimum.
+        expect(whole.min).toBe(widths(tabbed([label], props), tabStops(['left', 1200])).min);
+      }
+    });
+
+    test('spaces at the line end hang', () => {
+      for (const [alignment, expected] of [
+        ['right', 66],
+        ['center', 84],
+      ] as const) {
+        const tabs = tabStops([alignment, 1200]);
+        expect(maxOf(tabbed(['•Labels  '], HINTED), tabs)).toBeCloseTo(expected, 6);
+        expect(maxOf(tabbed(['•Labels'], HINTED) + run('  ', PLAIN), tabs)).toBeCloseTo(
+          expected,
+          6
+        );
+      }
+    });
+
+    test('a tab with no text after it reaches the stop', () => {
+      for (const alignment of ['right', 'center']) {
+        const tabs = tabStops([alignment, 1200]);
+        expect(maxOf(tabRun, tabs)).toBeCloseTo(60, 6);
+        // The spaces stand before the tab, so they do not hang.
+        expect(maxOf(run('M00  ', PLAIN) + tabRun, tabs)).toBeCloseTo(60, 6);
+      }
+    });
+
+    test('the next tab starts where the aligned label ends', () => {
+      for (const props of [PLAIN, HINTED]) {
+        const toLeft = tabStops(['right', 1200], ['left', 2000]);
+        expect(maxOf(tabbed(['•No', 'End'], props), toLeft)).toBeCloseTo(118, 6);
+        // The label ends at 112.08 pt, past both stops. The next default stop is at 144 pt.
+        expect(maxOf(tabbed([FIFTEEN, 'End'], props), toLeft)).toBeCloseTo(162, 6);
+      }
+      const rights = tabStops(['right', 1200], ['right', 2400]);
+      const centers = tabStops(['center', 1200], ['center', 2400]);
+      for (const [props, long, centered] of [
+        [PLAIN, 154.08, 140.04],
+        [HINTED, 162, 144],
+      ] as const) {
+        expect(maxOf(tabbed(['•No', '•Labels'], props), rights)).toBeCloseTo(120, 6);
+        expect(maxOf(tabbed(['•No', FIFTEEN], props), rights)).toBeCloseTo(long, 6);
+        expect(maxOf(tabbed(['•No', '•Labels'], props), centers)).toBeCloseTo(centered, 6);
+      }
+    });
+
+    test('a line break ends the label', () => {
+      const lineBreak = '<w:r><w:br/></w:r>';
+      const label = tabbed(['•Labels'], HINTED);
+      for (const [alignment, expected] of [
+        ['right', 66],
+        ['center', 84],
+      ] as const) {
+        const tabs = tabStops([alignment, 1200]);
+        expect(maxOf(label + lineBreak + run('Item', PLAIN), tabs)).toBeCloseTo(expected, 6);
+        expect(maxOf(run('Item', PLAIN) + lineBreak + label, tabs)).toBeCloseTo(expected, 6);
+      }
+    });
+
+    test('the stop counts from the content origin of an indented paragraph', () => {
+      // `w:ind` (CT_Ind, §17.3.1.12): a left indent of 20 pt, and a first line of 10 pt.
+      const right = tabStops(['right', 1200]);
+      const left = `${right}<w:ind w:left="400"/>`;
+      expect(maxOf(tabbed(['•No'], PLAIN), left)).toBeCloseTo(60, 6);
+      expect(maxOf(tabbed(['•No'], HINTED), left)).toBeCloseTo(62, 6);
+      const firstLine = `${right}<w:ind w:firstLine="200"/>`;
+      expect(maxOf(tabbed(['•Labels'], PLAIN), firstLine)).toBeCloseTo(68.08, 6);
+      expect(maxOf(tabbed(['•Labels'], HINTED), firstLine)).toBeCloseTo(76, 6);
+    });
+
+    test('a right-to-left paragraph measures each stop as a left stop', () => {
+      const bidi = '<w:bidi/>';
+      const label = tabbed(['•Labels'], HINTED);
+      for (const alignment of ['right', 'center'])
+        expect(widths(label, tabStops([alignment, 1200]) + bidi)).toEqual(
+          widths(label, tabStops(['left', 1200]) + bidi)
+        );
+    });
+  });
+
   test('add nothing to a full-width bullet', () => {
     const wide = emMeasurer(1);
     for (const props of [PLAIN, HINTED])
@@ -124,8 +246,8 @@ describe('paragraph content widths', () => {
 describe('AutoFit columns', () => {
   const margins = (twips: number) =>
     `<w:tblCellMar><w:left w:w="${twips}" w:type="dxa"/><w:right w:w="${twips}" w:type="dxa"/></w:tblCellMar>`;
-  const cell = (runs: string, tcPr = '') =>
-    `<w:tc><w:tcPr>${tcPr}</w:tcPr><w:p>${runs}</w:p></w:tc>`;
+  const cell = (runs: string, tcPr = '', pPr = '') =>
+    `<w:tc><w:tcPr>${tcPr}</w:tcPr><w:p>${pPr && `<w:pPr>${pPr}</w:pPr>`}${runs}</w:p></w:tc>`;
   const tableOf = (cells: readonly string[], tblPr: string, grid = 2000) =>
     `<w:tbl><w:tblPr>${tblPr}</w:tblPr><w:tblGrid>` +
     cells.map(() => `<w:gridCol w:w="${grid}"/>`).join('') +
@@ -169,6 +291,27 @@ describe('AutoFit columns', () => {
     expect(hinted[1]!.x - plain[1]!.x).toBeCloseTo(SURPLUS, 3);
     for (const cells of [plain, hinted])
       expect(cells.map(({ lines }) => lines)).toEqual([['• Item'], ['Value00']]);
+  });
+
+  test.each([
+    ['right', '•No', 60, 60],
+    ['right', '•Labels', 60, 66],
+    ['right', '•ABCDEFGHIJKLMNO', 112.08, 120],
+    ['center', '•No', 68.04, 72],
+    ['center', '•Labels', 80.04, 84],
+    ['left', '•No', 76.08, 84],
+  ])('a %s stop before "%s" puts the next cell at %d pt, or %d pt', (val, label, plain, hinted) => {
+    for (const [props, expected] of [
+      [PLAIN, plain],
+      [HINTED, hinted],
+    ] as const) {
+      const runs = `${run('M00', PLAIN)}<w:r><w:tab/></w:r>${run(label, props)}`;
+      const [first, next] = cellsOf(
+        tableOf([cell(runs, '', tabStops([val, 1200])), cell(run('Value00', PLAIN))], margins(0))
+      );
+      expect(next!.x - first!.x).toBeCloseTo(expected, 3);
+      expect(first!.lines).toHaveLength(1);
+    }
   });
 
   test.each([10, 12, 14])('a single cell keeps its label on one line at %d pt', (points) => {

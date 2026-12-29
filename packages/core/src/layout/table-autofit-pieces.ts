@@ -63,7 +63,7 @@ export function autofitBulletRoom(measurer: TextMeasurer) {
     of,
     /**
      * Add a piece to the unwrapped line. The room stays apart from the line's own width, which
-     * places tab stops. Text after a tab starts at its stop, so a tab ends the room before it.
+     * places tab stops. A stop places the text after its tab, so a tab ends the room before it.
      */
     place(piece: FieldAwarePiece, face: ResolvedRunStyle): void {
       const tab = piece.text.lastIndexOf('\t');

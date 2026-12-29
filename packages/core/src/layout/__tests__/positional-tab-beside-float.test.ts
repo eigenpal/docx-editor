@@ -10,6 +10,7 @@ import { createParagraphLayoutCache } from '../layout-cache.ts';
 import { createLineExclusionProbe } from '../line-exclusion-clearance.ts';
 import type { PendingLine } from '../paragraph-flow.ts';
 import { emptyPendingLine } from '../pending-line.ts';
+import { stopInLaterPassage } from '../paragraph-piece-metrics.ts';
 import { tabContextFor, tabPlacement } from '../paragraph-tab-flow.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { linesOf, type LineRecord } from '../semantic-records.ts';
@@ -203,7 +204,7 @@ describe('lines that keep the stated position', () => {
         rightEdge: 468,
         stopRight: 468,
         zonesActive: true,
-        passageEnd: () => ({ end: 389, continues: () => true }),
+        passageEnd: () => ({ end: 389, room: 389, later: () => [], continues: () => true }),
         rtl,
         equationLayoutOf: () => null,
       }),
@@ -456,6 +457,151 @@ describe('text after a right positional tab beside two objects', () => {
       [269.5, true],
       [468, false],
     ]);
+    // The later passages that hold text, for the same pens. The narrow gap holds none.
+    const last = { start: 353, end: 468 };
+    expect([18, 200, 262, 400].map((penX) => probe.passageEnd(zones, penX)!.later(468))).toEqual([
+      [last],
+      [],
+      [last],
+      [],
+    ]);
+    expect(probe.passageEnd(zones, 18)!.room).toBeCloseTo(158, 4);
+    // A stated position limits them: 7 pt of the last passage holds no text.
+    expect(probe.passageEnd(zones, 18)!.later(400)).toEqual([{ start: 353, end: 400 }]);
+    expect(probe.passageEnd(zones, 18)!.later(360)).toEqual([]);
+  });
+});
+
+// The text after a right `w:ptab` (`CT_PTab`, 17.3.3.23) goes whole to a later passage beside a
+// `wp:wrapSquare` object (`CT_WrapSquare`, 20.4.2.17) when no word of it fits at the pen. The tab
+// then aligns the text in that passage, so the text does not start at the edge of the object.
+describe('text that fits only in a later passage', () => {
+  /** 198 pt of text. Its first word is 30 pt wide. */
+  const FIELD = 'Edges of the square and the frame';
+  /** Text that puts the pen at 150 pt, 26 pt before the end of the first passage at 176 pt. */
+  const PREFIX = 'a'.repeat(25);
+  const SQUARE = `<wp:wrapSquare wrapText="bothSides" distL="${9 * EMU}" distR="${9 * EMU}"/>`;
+  /** An object that keeps text out from `x - 9` to `x + 74.5`. */
+  const object = (x: number) =>
+    floatRun({
+      kind: 'picture',
+      rot: 0,
+      size: { width: 65.5, height: 72 },
+      horizontal: offset('H', 'column', x),
+      vertical: offset('V', 'paragraph', 0),
+      dist: { t: 0, b: 0, l: 9, r: 9 },
+      wrap: SQUARE,
+    });
+
+  for (const mode of [14, 15])
+    test.each([
+      ['margin', [FIELD]],
+      ['indent', [FIELD]],
+      ['margin', ['Ed', 'ges of the squ', 'are and the fr', 'ame']],
+      ['margin', ['Edges', ' of the square ', 'and the frame']],
+    ])(`mode ${mode}, %s, runs %j: the text ends at the right margin`, (relativeTo, pieces) => {
+      const content = run(PREFIX) + ptab(relativeTo) + pieces.map(run).join('');
+      const lines = lay(source(content, { x: 185 }), mode);
+      expect(texts(lines)).toEqual([`${PREFIX}\t${FIELD}`]);
+      expect(tabOf(lines[0]!).box.width).toBeCloseTo(120, 4);
+      const { first, second } = partsAround(lines[0]!, 185);
+      expect(first.text).toBe('');
+      expect(second.text).toBe(FIELD);
+      expect(second.start).toBeCloseTo(270, 4);
+      expect(second.end).toBeCloseTo(468, 4);
+    });
+
+  test('a passage between two objects gives the same place', () => {
+    // The line starts at 74.5 pt, so the pen is at 146.5 pt with 29.5 pt before the second object.
+    const prefix = '0'.repeat(12);
+    const content = object(185) + run(prefix) + ptab() + run(FIELD);
+    const lines = lay(source(content, { x: 0, wrap: SQUARE }));
+    expect(texts(lines)).toEqual([`${prefix}\t${FIELD}`]);
+    expect(startOf(lines[0]!)).toBeCloseTo(74.5, 4);
+    expect(tabOf(lines[0]!).box.width).toBeCloseTo(123.5, 4);
+    const { second } = partsAround(lines[0]!, 185);
+    expect(second.start).toBeCloseTo(270, 4);
+    expect(second.end).toBeCloseTo(468, 4);
+  });
+
+  test('a justified paragraph aligns text that does not wrap', () => {
+    const content = run(PREFIX) + ptab() + run(FIELD);
+    const lines = lay(source(content, { x: 185 }, '<w:jc w:val="both"/>'));
+    expect(texts(lines)).toEqual([`${PREFIX}\t${FIELD}`]);
+    expect(partsAround(lines[0]!, 185).second.start).toBeCloseTo(270, 4);
+  });
+
+  test.each([
+    ['indent', 396],
+    ['margin', 468],
+  ])('with a right indent, a tab relative to the %s ends the text at %i pt', (relativeTo, end) => {
+    const text = 'Edges of the square';
+    const content = run(PREFIX) + ptab(relativeTo) + run(text);
+    const lines = lay(source(content, { x: 185 }, '<w:ind w:right="1440"/>'));
+    expect(texts(lines)).toEqual([`${PREFIX}\t${text}`]);
+    const { second } = partsAround(lines[0]!, 185);
+    expect(second.start).toBeCloseTo(end - 114, 4);
+    expect(second.end).toBeCloseTo(end, 4);
+  });
+
+  test.each([
+    // No word fits in 20 pt, so the text goes to the passage after the second object.
+    [20, 246, 396],
+    // The first word fits in 40 pt, so the text starts there and goes on after the object.
+    [40, 0, 259.5],
+  ])('a %i pt gap between two objects gives a %f pt tab', (gap, width, start) => {
+    const text = 'Edges of the';
+    const content = object(259.5 + gap + 9) + run(PREFIX) + ptab() + run(text);
+    const lines = lay(source(content, { x: 185, wrap: SQUARE }));
+    expect(texts(lines)).toEqual([`${PREFIX}\t${text}`]);
+    expect(tabOf(lines[0]!).box.width).toBeCloseTo(width, 4);
+    expect(partsAround(lines[0]!, 185).second.start).toBeCloseTo(start, 4);
+  });
+
+  test('a first word that fits at the pen still ends at the object', () => {
+    const prefix = 'a'.repeat(23);
+    const lines = lay(source(run(prefix) + ptab() + run(FIELD), { x: 185 }));
+    expect(texts(lines)).toEqual([`${prefix}\t${FIELD}`]);
+    expect(tabOf(lines[0]!).box.width).toBeCloseTo(8, 4);
+    const { first, second } = partsAround(lines[0]!, 185);
+    expect(first.text).toBe('Edges');
+    expect(first.end).toBeCloseTo(176, 4);
+    expect(second.text).toBe('of the square and the frame');
+    expect(second.start).toBeCloseTo(250.5, 4);
+  });
+
+  test('text wider than the later passage starts at the edge of the object', () => {
+    // 228 pt of text, and a later passage of 217.5 pt.
+    const content = run(PREFIX) + ptab() + run('Edges of the square and the long frame');
+    const lines = lay(source(content, { x: 185 }));
+    expect(lines).toHaveLength(2);
+    expect(tabOf(lines[0]!).box.width).toBeCloseTo(0, 4);
+    expect(partsAround(lines[0]!, 185).second.start).toBeCloseTo(250.5, 4);
+  });
+
+  test('without a later passage the text opens the next line', () => {
+    // The passage ends at 389 pt and the object ends 4.5 pt before the margin.
+    const prefix = 'a'.repeat(61);
+    const lines = lay(source(run(prefix) + ptab() + run(FIELD)));
+    expect(texts(lines)).toEqual([`${prefix}\t`, FIELD]);
+    expect(tabOf(lines[0]!).box.width).toBeCloseTo(0, 4);
+    expect(startOf(lines[1]!)).toBeCloseTo(0, 4);
+  });
+
+  test('text that holds a picture moves only when its first word does not fit', () => {
+    // `onLine` gives null for each room when the text holds a picture.
+    const stop = (wordWidth: number) =>
+      stopInLaterPassage(
+        468,
+        { end: 176, room: 26, later: () => [{ start: 250.5, end: 468 }] },
+        {
+          segment: { width: 198, inkWidth: 198 },
+          onLine: () => null,
+          wordAfter: () => ({ width: wordWidth, choppable: true, parts: [] }),
+        }
+      );
+    expect(stop(30)).toBe(468);
+    expect(stop(20)).toBeUndefined();
   });
 });
 
