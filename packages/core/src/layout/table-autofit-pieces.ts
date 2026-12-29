@@ -9,7 +9,9 @@ import { returnUncoveredHintedText } from './east-asia-hint-coverage.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
 import { fitTextGroups } from './fit-text-groups.ts';
 import { isolateFixedWidthSpaces } from './fixed-width-spaces.ts';
+import { hintedBulletSurplus } from './hinted-bullet-reserve.ts';
 import { bidiPieces } from './rtl-paragraph.ts';
+import type { ResolvedRunStyle } from './run-style.ts';
 import { sizeScriptRuns } from './script-sizing.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 
@@ -41,4 +43,38 @@ export function autofitPieces(
     typography
   );
   return trackCharacterGrid(balanced, typography);
+}
+
+/**
+ * The room that hinted bullets add to AutoFit widths, past their measured advances.
+ *
+ * A bullet in a run with `w:rFonts` `w:hint="eastAsia"` (CT_Fonts, ECMA-376 Part 1 §17.3.2.26;
+ * ST_Hint, §17.18.41) counts as one em when a line is filled (`hinted-bullet-reserve.ts`). An
+ * AutoFit column (w:tblLayout, CT_TblLayoutType, §17.4.52; ST_TblLayoutType, §17.18.87) takes its
+ * content widths, so they hold the same em. Otherwise a label wraps in the column sized for it.
+ * The standard defines the hint for font slots only, so this is an observed layout rule.
+ */
+export function autofitBulletRoom(measurer: TextMeasurer) {
+  let line = 0;
+  const of = (piece: FieldAwarePiece, text: string, face: ResolvedRunStyle): number =>
+    hintedBulletSurplus(piece, text, face, measurer);
+  return {
+    /** The room of `text`, a part of `piece`. Text without a bullet adds none. */
+    of,
+    /**
+     * Add a piece to the unwrapped line. The room stays apart from the line's own width, which
+     * places tab stops. Text after a tab starts at its stop, so a tab ends the room before it.
+     */
+    place(piece: FieldAwarePiece, face: ResolvedRunStyle): void {
+      const tab = piece.text.lastIndexOf('\t');
+      if (tab >= 0) line = 0;
+      line += of(piece, tab < 0 ? piece.text : piece.text.slice(tab + 1), face);
+    },
+    /** End the unwrapped line, and return its room. */
+    end(): number {
+      const room = line;
+      line = 0;
+      return room;
+    },
+  };
 }

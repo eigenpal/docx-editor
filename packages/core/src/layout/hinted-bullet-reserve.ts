@@ -8,6 +8,11 @@
 // this is an observed layout rule.
 //
 // The reservation lowers the capacity of the line, never a width: no published box can hold it.
+//
+// Text that a tab aligns at its stop reserves nothing. A center, right, or decimal `w:tab`
+// (CT_TabStop, §17.3.1.37; ST_TabJc, §17.18.84) or `w:ptab` (CT_PTab, §17.3.3.23) places that
+// text by its measured advances, so the same advances decide whether it fits. This is an observed
+// layout rule too.
 
 import { honorsEastAsiaHint } from './east-asia-symbol-hint.ts';
 import { isCollapsibleLineEndWhitespace } from './line-end-whitespace.ts';
@@ -56,9 +61,15 @@ export interface HintedBulletReserve {
    * and a tab goes to its stop, so neither moves for a reservation.
    */
   readonly hold: (piece: BulletPiece, candidate: string, face: ResolvedRunStyle) => void;
-  /** The capacity that is left of `capacity`. Zero stays zero: the line has no passage. */
+  /**
+   * The capacity that is left of `capacity`: all of it for text that a tab aligns at its stop.
+   * Zero stays zero: the line has no passage.
+   */
   readonly fit: (capacity: number) => number;
-  /** Hand the candidate to the oversized-word cut, which prices each part of it by this. */
+  /**
+   * Hand the candidate to the oversized-word cut, which prices each part of it by this. The first
+   * call prices the whole word, for every line it takes. A part in an aligned field costs nothing.
+   */
   readonly cut: (piece: BulletPiece, face: ResolvedRunStyle) => (text: string) => number;
   /**
    * The line is chosen: until `placed`, `fit` gives the whole capacity, so spaces after a word
@@ -99,24 +110,31 @@ export function hintedBulletReserve(
   // The part of `total` in the passage read last. Another passage start sums the marks again.
   let passage: number | undefined;
   let inPassage = 0;
+  // Where the text starts that the line's last tab aligns at its stop, or undefined.
+  let field: number | undefined;
   const startsIn = (x: number, from: number): boolean => x >= from - 0.001;
   const clear = (): void => {
     marks = [];
     total = 0;
     inPassage = 0;
   };
-  const onLine = (): number => {
-    const { spans, width } = line();
-    if (spans.length === 0) return 0;
+  const readLine = (): void => {
+    const { spans } = line();
     if (spans !== spansRead || spans[count - 1] !== last) {
       spansRead = spans;
       count = 0;
+      field = undefined;
       clear();
     }
     for (; count < spans.length; count += 1) {
       const span = spans[count]!;
-      // The text after a tab starts at its stop, wherever the text before it ends.
-      if (span.text === '\t') clear();
+      if (span.text === '\t') {
+        // The text after a tab starts at its stop, wherever the text before it ends. A tab
+        // without width aligns nothing: its text starts at the pen.
+        clear();
+        const { x, width } = span.box;
+        field = span.tabAlignment !== undefined && width > 0.001 ? x + width : undefined;
+      }
       const surplus = surplusOf(span);
       if (surplus === 0) continue;
       marks.push({ x: span.box.x, surplus });
@@ -124,8 +142,14 @@ export function hintedBulletReserve(
       if (passage !== undefined && startsIn(span.box.x, passage)) inPassage += surplus;
     }
     last = spans[count - 1];
+  };
+  const passageAtPen = (): number | undefined => passageStart(lineOrigin() + line().width);
+  // Whether the text at the pen is still in the aligned field. Text that goes on in a later
+  // passage beside a float is not. A right-to-left line beside a float has no finite start.
+  const aligned = (from: number | undefined): boolean =>
+    field !== undefined && (from === undefined || !Number.isFinite(from) || startsIn(field, from));
+  const onLine = (from: number | undefined): number => {
     if (total === 0) return 0;
-    const from = passageStart(lineOrigin() + width);
     if (from === undefined) return total;
     if (from !== passage) {
       passage = from;
@@ -145,12 +169,25 @@ export function hintedBulletReserve(
     },
     fit: (capacity) => {
       if (!fitting || capacity <= 0) return capacity;
-      const reserved = pending + onLine();
+      readLine();
+      if (pending + total <= 0) return capacity;
+      const from = total > 0 || field !== undefined ? passageAtPen() : undefined;
+      if (aligned(from)) return capacity;
+      const reserved = pending + onLine(from);
       return reserved > 0 ? Math.min(capacity, Math.max(1, capacity - reserved)) : capacity;
     },
     cut: (piece, face) => {
       pending = 0;
-      return (text) => hintedBulletSurplus(piece, text, face, measurer);
+      let wholeWord = true;
+      return (text) => {
+        const surplus = hintedBulletSurplus(piece, text, face, measurer);
+        if (wholeWord || surplus === 0) {
+          wholeWord = false;
+          return surplus;
+        }
+        readLine();
+        return field !== undefined && aligned(passageAtPen()) ? 0 : surplus;
+      };
     },
     paint: () => {
       const reserved = fitting;

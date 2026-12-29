@@ -36,20 +36,30 @@ const TEXT_BOX =
   `<wps:txbx><w:txbxContent><w:p>${TEXT}</w:p></w:txbxContent></wps:txbx><wps:bodyPr/>` +
   '</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
 
-/** One section with the same text in its body, a body text box, a header, a footer and a note. */
+// Both kinds of note hold the same text as the body. The endnote reference
+// (w:endnoteReference, CT_FtnEdnRef, §17.11.7) points to w:endnote (CT_FtnEdn, §17.11.2)
+// in w:endnotes (CT_Endnotes, §17.11.8).
+function notes(kind: 'footnote' | 'endnote'): string {
+  return (
+    `<w:${kind}s xmlns:w="${W}">` +
+    `<w:${kind} w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:${kind}>` +
+    `<w:${kind} w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:${kind}>` +
+    `<w:${kind} w:id="1"><w:p>${TEXT}</w:p></w:${kind}></w:${kind}s>`
+  );
+}
+
+/** One section with the same text in its body, a text box, a header, a footer and both notes. */
 function documentBytes(charSpace: number): Uint8Array {
   const stories = {
     header: `<w:hdr xmlns:w="${W}"><w:p>${TEXT}</w:p></w:hdr>`,
     footer: `<w:ftr xmlns:w="${W}"><w:p>${TEXT}</w:p></w:ftr>`,
-    footnotes:
-      `<w:footnotes xmlns:w="${W}">` +
-      '<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>' +
-      '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>' +
-      `<w:footnote w:id="1"><w:p>${TEXT}</w:p></w:footnote></w:footnotes>`,
+    footnotes: notes('footnote'),
+    endnotes: notes('endnote'),
   };
   const names = Object.keys(stories);
   const body =
-    `<w:p>${TEXT}${TEXT_BOX}<w:r><w:footnoteReference w:id="1"/></w:r></w:p><w:sectPr>` +
+    `<w:p>${TEXT}${TEXT_BOX}<w:r><w:footnoteReference w:id="1"/></w:r>` +
+    '<w:r><w:endnoteReference w:id="1"/></w:r></w:p><w:sectPr>' +
     '<w:headerReference w:type="default" r:id="header"/>' +
     '<w:footerReference w:type="default" r:id="footer"/>' +
     '<w:pgSz w:w="12240" w:h="15840"/>' +
@@ -112,6 +122,7 @@ test.each([
       header: 40,
       footer: 40,
       footnote: 40,
+      endnote: 40,
     });
   }
 );

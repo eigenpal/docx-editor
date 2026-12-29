@@ -31,7 +31,7 @@ export { autofitTargetPt, widenAutofitColumns } from './table-autofit-distributi
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import { PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
-import { autofitPieces } from './table-autofit-pieces.ts';
+import { autofitBulletRoom, autofitPieces } from './table-autofit-pieces.ts';
 import { legacyCheckboxAdvancePt } from './field-pieces.ts';
 import {
   BREAK_AFTER_DASH,
@@ -255,6 +255,7 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
   );
   const rtl = paragraphIsRtl(layoutInputs.props);
   const pieces = autofitPieces(projected, paragraph, rtl, typography, measurer);
+  const bullets = autofitBulletRoom(measurer);
   const automaticSpacing = automaticAutofitSpacing(typography, measurer);
   let previousText: Parameters<typeof automaticSpacing>[3];
   const cjkBreaks = cjkAutofitBreaks(pieces, layoutInputs, measurer, styleCascade);
@@ -296,7 +297,7 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
   let onFirstLine = true;
   const endLine = (): void => {
     previousText = undefined;
-    const width = Math.max(0, line - hung + sides + (onFirstLine ? firstShift : 0));
+    const width = Math.max(0, line - hung + bullets.end() + sides + (onFirstLine ? firstShift : 0));
     if (line > 0 && width > longest) longest = width;
     line = 0;
     hung = 0;
@@ -396,10 +397,11 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
       cjkBreaks?.unwrappedAdvance(piece, spacing.extraAdvance) ?? spacing.extraAdvance
     );
     advance(unwrapped.width, fixedSpaces.hangsWhole(piece) ? unwrapped.width : unwrapped.trailing);
+    bullets.place(piece, style);
     if (cjkBreaks?.opens(piece)) close();
     // A fitted group is one unit: the minimum holds its whole stated width.
     if (fitTextGroupOf(piece) !== undefined) {
-      segment += measure(piece.text);
+      segment += measure(piece.text) + bullets.of(piece, piece.text, style);
       continue;
     }
     let from = 0;
@@ -424,7 +426,7 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
           : withoutLineEndWhitespace(candidate);
       // A minimum cut omits only its leading gap; internal gaps and token shaping remain.
       const continues = segment > 0;
-      segment += spacing.minimum(to - candidate.length, continues);
+      segment += spacing.minimum(to - candidate.length, continues) + bullets.of(piece, ink, style);
       segment -= cjkBreaks?.shared(piece, to - candidate.length, to, continues) ?? 0;
       // Spaces that open the paragraph end its first line: the word after them may start the
       // next line, where the first-line indent no longer applies.

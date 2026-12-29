@@ -297,7 +297,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      "The editor displays solid, opaque RGB outlines and text borders, except around spaces alone at paragraph ends. It preserves other text effects and reserves line height for shadows and glows. You cannot edit these effects.",
+      'The editor displays solid, opaque RGB outlines and text borders. It skips borders around trailing spaces alone in left-to-right paragraphs. The editor preserves other effects and reserves space for shadows and glows, but has no text effect controls.',
   },
   {
     id: 'text.fit-text',
@@ -390,7 +390,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      "Set single, multiple, minimum, or exact line spacing with either decimal separator. Contextual spacing removes gaps between matching styles across section breaks but keeps independent fixed gaps. A zero multiple can make lines overlap.",
+      'Set single, multiple, minimum, or exact line spacing with either decimal separator. Contextual spacing removes gaps between matching styles across section breaks but keeps independent fixed gaps. A zero multiple can make lines overlap.',
   },
   {
     id: 'paragraphs.pagination',
@@ -412,7 +412,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      "You can set left, right, first-line, and hanging indents. Narrow cells keep the first line of a hanging indent inside the cell. Tab and Shift+Tab change indents or list levels outside tables and move between cells inside tables.",
+      'You can set left, right, first-line, and hanging indents. Narrow cells keep the first line of a hanging indent inside the cell. Tab and Shift+Tab change indents or list levels outside tables and move between cells inside tables.',
   },
   {
     id: 'paragraphs.styles',
@@ -445,7 +445,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      "Set tab stops, alignment, and leaders in the Paragraph dialog. Right-aligned positional tabs place text beside floating objects, and left tabs can move with wrapped words. The editor preserves bar tabs but cannot display or edit them.",
+      'Set tab stops, alignment, and leaders in the Paragraph dialog. Right-aligned positional tabs place text beside floating objects, and left tabs can move with wrapped words. The editor preserves bar tabs but cannot display or edit them.',
   },
   {
     id: 'paragraphs.frames',
@@ -456,7 +456,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      "Body and header frames can hold indented tables and pictures in one column. Fixed-width frames can stack content, and body text skips narrow gaps between frames. Frames are read-only, and fixed heights can clip content.",
+      'Body and header frames can hold indented tables and pictures in one column. Fixed-width frames can stack content, and body text skips narrow gaps between frames. Frames are read-only, and fixed heights can clip content.',
   },
   {
     id: 'paragraphs.hyphenation',
@@ -541,7 +541,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'AutoFit handles percentages, negative indents, shared borders (also in centered tables), empty columns, empty final paragraphs, and overlapping merged cells. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'AutoFit handles percentages, negative indents, shared borders, empty columns, empty paragraphs, overlapping merges, and bullets with East Asian hints. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',
@@ -575,7 +575,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      "You can edit cell borders and fill in both adapters. Explicit zero spacing keeps borders separate, and zero-width single borders appear as quarter-point lines. The editor displays diagonal borders, but you cannot edit them or copy them through HTML.",
+      'You can edit cell borders and fill in both adapters. Explicit zero spacing keeps borders separate, and zero-width single borders appear as quarter-point lines. The editor displays diagonal borders, but you cannot edit them or copy them through HTML.',
   },
   {
     id: 'tables.merge',
@@ -586,7 +586,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      "You can merge or split cells, including suggestions inside your own pending table insertion. Merged cells stay aligned in fixed-width tables with cell spacing. Concurrent edits that arrive after a merge or redo can still disappear.",
+      'You can merge or split cells, including suggestions inside your own pending table insertion. Merged cells stay aligned in fixed-width tables with cell spacing. Concurrent edits that arrive after a merge or redo can still disappear.',
   },
   {
     id: 'tables.page-break',
@@ -630,7 +630,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      "Text can flow above and beside floating tables, including tables with merged rows. Row minimums, bottom borders, and table alignment affect where tables split across pages. You cannot edit floating table positions.",
+      'Text can flow above and beside floating tables, including tables with merged rows. Row minimums, bottom borders, and table alignment affect where tables split across pages. You cannot edit floating table positions.',
     docsLink: '/docs/2.x/docx-fidelity#floating-tables',
   },
   {
@@ -656,7 +656,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters insert, paste, move, and resize inline PNG, JPEG, GIF, and TIFF images within the active editing region. Arrow keys leave a selected image, typing shows no text, pasting replaces it, and trailing spaces stay beside wide images. Drops show a destination caret, explain blocked positions, scroll near viewport edges, and accept image bytes from custom handlers.',
+      'Both adapters insert, paste, move, and resize inline PNG, JPEG, GIF, and TIFF images in the active editing region. Arrow keys leave a selected image, typing shows no text, and pasting replaces it. In mode 14, trailing spaces wrap after an opening image wider than the line.',
   },
   {
     id: 'images.anchored',
@@ -668,7 +668,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      "Both adapters support nine wrap modes, dragging, keyboard movement, and resizing. Tight and through wrapping start with the picture frame as the outline. Raising a picture can move a table, and cell margins can limit the space around pictures.",
+      'Both adapters support nine wrap modes, dragging, keyboard movement, and resizing. Tight and through wrapping start with the picture frame as the outline. Raising a picture can move a table, and cell margins can limit the space around pictures.',
   },
   {
     id: 'images.bmp-webp',

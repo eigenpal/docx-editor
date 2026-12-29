@@ -1,0 +1,238 @@
+// AutoFit widths hold the em that a hinted bullet reserves while lines break.
+//
+// A bullet U+2022 under `w:rFonts` `w:hint="eastAsia"` (CT_Fonts, ECMA-376 Part 1 §17.3.2.26;
+// ST_Hint, §17.18.41) counts as one em when a line is filled. An AutoFit column (`w:tblLayout`,
+// CT_TblLayoutType, §17.4.52; ST_TblLayoutType, §17.18.87) takes its content widths, so it must
+// hold the same em, or a label wraps in its own cell. The standard defines the hint for font
+// slots only, so the em is an observed layout rule. The glyphs keep their measured advances.
+
+import { describe, expect, test } from 'bun:test';
+import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import { layoutSemanticDocument } from '../semantic-layout.ts';
+import type { TableFragmentRecord, TextMeasurer } from '../semantic-records.ts';
+import { paragraphContentWidthsPt } from '../table-autofit-widths.ts';
+import { loadBody } from './float-over-table-harness.ts';
+
+const HINT = '<w:rFonts w:hint="eastAsia"/>';
+const size = (points: number) => `<w:sz w:val="${points * 2}"/>`;
+const PLAIN = size(12);
+const HINTED = HINT + PLAIN;
+
+/** A space is 0.278 em, every other character except the bullet 0.5 em. */
+const emMeasurer = (bullet: number): TextMeasurer => ({
+  measure: (text, style) =>
+    [...text].reduce((sum, char) => sum + (char === '•' ? bullet : char === ' ' ? 0.278 : 0.5), 0) *
+    style.fontSizePt,
+  lineMetrics: () => ({ height: 14, baseline: 11 }),
+});
+const narrow = emMeasurer(0.34);
+
+const run = (text: string, props: string) =>
+  `<w:r><w:rPr>${props}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+
+// At 12 pt: `Item` is 24 pt, the space 3.336 pt, and the bullet 4.08 pt.
+const LABEL = 31.416;
+/** One em less the measured bullet, at 12 pt. */
+const SURPLUS = 7.92;
+
+describe('paragraph content widths', () => {
+  const widths = (runs: string, pPr = '', measurer = narrow) => {
+    const body = (loadBody(`<w:p><w:pPr>${pPr}</w:pPr>${runs}</w:p>`).root as OoxmlElement)
+      .children[0] as OoxmlElement;
+    return paragraphContentWidthsPt(body.children[0] as OoxmlElement, {
+      context: { measurer },
+      view: {
+        styleCascade: undefined,
+        displayMode: 'all-markup',
+        authorFilter: undefined,
+        readNested: () => null,
+      },
+      tableCellStyle: undefined,
+    });
+  };
+  const expectWidths = (actual: ReturnType<typeof widths>, min: number, max: number) => {
+    expect(actual.min).toBeCloseTo(min, 6);
+    expect(actual.max).toBeCloseTo(max, 6);
+  };
+
+  test.each([10, 12, 14])('hold one em for the bullet at %d pt', (points) => {
+    const plain = widths(run('• Item', size(points)));
+    expectWidths(plain, 2 * points, 2.618 * points);
+    // The label is the widest word, so only the unwrapped width grows.
+    expectWidths(widths(run('• Item', HINT + size(points))), 2 * points, 3.278 * points);
+    expectWidths(widths(run('•', size(points))), 0.34 * points, 0.34 * points);
+    expectWidths(widths(run('•', HINT + size(points))), points, points);
+  });
+
+  test('hold the em across runs, for the run that holds the bullet', () => {
+    expectWidths(widths(run('•', HINTED) + run(' Item', PLAIN)), 24, LABEL + SURPLUS);
+    expectWidths(widths(run('•', HINTED) + run(' ', PLAIN) + run('Item', HINTED)), 24, 39.336);
+    expectWidths(widths(run('•', PLAIN) + run(' Item', HINTED)), 24, LABEL);
+  });
+
+  test('hold an em for each bullet', () => {
+    expectWidths(widths(run('• Item •', PLAIN)), 24, 38.832);
+    expectWidths(widths(run('• Item •', HINTED)), 24, 38.832 + 2 * SURPLUS);
+    expectWidths(widths(run('••', HINTED)), 24, 24);
+  });
+
+  test('hold the em in the segment that the bullet stands in', () => {
+    // A line can end between a hinted bullet and its Latin label, but not before `)`.
+    expectWidths(widths(run('•Item', PLAIN)), 28.08, 28.08);
+    expectWidths(widths(run('•Item', HINTED)), 24, 36);
+    expectWidths(widths(run('•)', PLAIN)), 10.08, 10.08);
+    expectWidths(widths(run('•)', HINTED)), 18, 18);
+    expectWidths(widths(run('•', HINTED) + run(')', PLAIN)), 18, 18);
+  });
+
+  test('take the em from the scaled and spaced face', () => {
+    expectWidths(widths(run('•', `${HINTED}<w:w w:val="200"/>`)), 24, 24);
+    expectWidths(widths(run('•', `${HINTED}<w:spacing w:val="20"/>`)), 13, 13);
+  });
+
+  test('end the room at a tab and at a line break', () => {
+    // `w:tab` (CT_Empty, ECMA-376 Part 1 §17.3.3.32) puts the text after it at 36 pt.
+    const tabs = '<w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs>';
+    const around = (before: string, element: string, after: string, props: string) =>
+      `<w:r><w:rPr>${props}</w:rPr><w:t>${before}</w:t>${element}<w:t>${after}</w:t></w:r>`;
+    for (const props of [PLAIN, HINTED])
+      expectWidths(widths(around('•', '<w:tab/>', 'Item', props), tabs), 24, 60);
+    expectWidths(widths(around('Item', '<w:tab/>', '•', PLAIN), tabs), 24, 40.08);
+    expectWidths(widths(around('Item', '<w:tab/>', '•', HINTED), tabs), 24, 48);
+
+    expectWidths(widths(around('•', '<w:br/>', 'Item', HINTED)), 24, 24);
+    expectWidths(widths(around('Item', '<w:br/>', '• Item', HINTED)), 24, LABEL + SURPLUS);
+  });
+
+  test('add nothing to a full-width bullet', () => {
+    const wide = emMeasurer(1);
+    for (const props of [PLAIN, HINTED])
+      expectWidths(widths(run('• Item', props), '', wide), 24, LABEL + SURPLUS);
+  });
+
+  test('add nothing for another mark, ordinary text, or a hint that layout ignores', () => {
+    for (const text of ['☐ Item', '■ Item', '· Item', 'Item one'])
+      expect(widths(run(text, HINTED))).toEqual(widths(run(text, PLAIN)));
+    expect(widths(run('• Item', `<w:rFonts w:hint="default"/>${PLAIN}`))).toEqual(
+      widths(run('• Item', PLAIN))
+    );
+    for (const property of ['<w:cs/>', '<w:rtl/>'])
+      expect(widths(run('•', HINTED + property))).toEqual(widths(run('•', PLAIN + property)));
+  });
+});
+
+describe('AutoFit columns', () => {
+  const margins = (twips: number) =>
+    `<w:tblCellMar><w:left w:w="${twips}" w:type="dxa"/><w:right w:w="${twips}" w:type="dxa"/></w:tblCellMar>`;
+  const cell = (runs: string, tcPr = '') =>
+    `<w:tc><w:tcPr>${tcPr}</w:tcPr><w:p>${runs}</w:p></w:tc>`;
+  const tableOf = (cells: readonly string[], tblPr: string, grid = 2000) =>
+    `<w:tbl><w:tblPr>${tblPr}</w:tblPr><w:tblGrid>` +
+    cells.map(() => `<w:gridCol w:w="${grid}"/>`).join('') +
+    `</w:tblGrid><w:tr>${cells.join('')}</w:tr></w:tbl>`;
+  /** The cells of a one-row table on a page with `width` points of text. */
+  const cellsOf = (table: string, width = 468) => {
+    const result = layoutSemanticDocument(loadBody(`${table}<w:p/>`), 1, {
+      measurer: narrow,
+      compatibilityMode: 15,
+      geometry: { width, height: 400, margin: { top: 0, bottom: 0, left: 0, right: 0 } },
+    });
+    const fragment = result.pages[0]!.fragments.find(
+      (candidate): candidate is TableFragmentRecord => candidate.kind === 'table'
+    )!;
+    return fragment.rows[0]!.cells.map(({ box, blocks }) => {
+      const lines = blocks.flatMap((block) => (block.kind === 'paragraph' ? block.lines : []));
+      return {
+        x: box.x,
+        width: box.width,
+        lines: lines.map((line) => line.spans.map((span) => span.text).join('')),
+        glyphs: lines.flatMap((line) =>
+          line.spans.map((span) => [span.text, span.box.x, span.box.width])
+        ),
+      };
+    });
+  };
+  const expectColumnWidths = (cells: ReturnType<typeof cellsOf>, expected: readonly number[]) => {
+    expect(cells).toHaveLength(expected.length);
+    for (const [index, width] of expected.entries())
+      expect(cells[index]!.width).toBeCloseTo(width, 3);
+  };
+
+  test('only the column after the label moves, by one em less the measured bullet', () => {
+    const columns = (props: string) =>
+      cellsOf(tableOf([cell(run('• Item', props)), cell(run('Value00', PLAIN))], margins(108)));
+    const [plain, hinted] = [columns(PLAIN), columns(HINTED)];
+    expectColumnWidths(plain, [LABEL + 10.8, 52.8]);
+    expectColumnWidths(hinted, [LABEL + SURPLUS + 10.8, 52.8]);
+    expect(hinted[0]!.x).toBe(plain[0]!.x);
+    expect(hinted[0]!.glyphs).toEqual(plain[0]!.glyphs);
+    expect(hinted[1]!.x - plain[1]!.x).toBeCloseTo(SURPLUS, 3);
+    for (const cells of [plain, hinted])
+      expect(cells.map(({ lines }) => lines)).toEqual([['• Item'], ['Value00']]);
+  });
+
+  test.each([10, 12, 14])('a single cell keeps its label on one line at %d pt', (points) => {
+    for (const twips of [0, 108]) {
+      const [only] = cellsOf(tableOf([cell(run('• Item', HINT + size(points)))], margins(twips)));
+      expect(only!.lines).toEqual(['• Item']);
+      expect(only!.width).toBeCloseTo(3.278 * points + twips / 10, 3);
+    }
+  });
+
+  test('a bullet split from its label, and two bullets, stay on one line', () => {
+    for (const [runs, width] of [
+      [run('•', HINTED) + run(' Item', PLAIN), LABEL + SURPLUS],
+      [run('• Item • Item', HINTED), 2 * (LABEL + SURPLUS) + 3.336],
+    ] as const) {
+      const [only] = cellsOf(tableOf([cell(runs)], margins(0)));
+      expect(only!.lines).toHaveLength(1);
+      expect(only!.width).toBeCloseTo(width, 3);
+    }
+  });
+
+  test('a table without the room wraps the hinted label only', () => {
+    const only = (props: string) =>
+      cellsOf(tableOf([cell(run('• Item', props))], margins(0)), 35)[0]!;
+    expect(only(PLAIN).lines).toEqual(['• Item']);
+    expect(only(PLAIN).width).toBeCloseTo(LABEL, 3);
+    expect(only(HINTED).lines).toEqual(['• ', 'Item']);
+    expect(only(HINTED).width).toBeCloseTo(35, 3);
+  });
+
+  test('a column that holds only the bullet keeps the em when its neighbour wraps', () => {
+    const columns = (props: string) =>
+      cellsOf(tableOf([cell(run('•', props)), cell(run('aaaa bbbb', PLAIN))], margins(0)), 40);
+    expectColumnWidths(columns(PLAIN), [4.08, 35.92]);
+    expectColumnWidths(columns(HINTED), [12, 28]);
+  });
+
+  test('equal text with and without the hint never shares a width', () => {
+    const cells = [HINTED, PLAIN, HINTED, PLAIN].map((props) => cell(run('• Item', props)));
+    const expected = [LABEL + SURPLUS, LABEL, LABEL + SURPLUS, LABEL];
+    const table = tableOf(cells, margins(0));
+    expectColumnWidths(cellsOf(table), expected);
+    expectColumnWidths(cellsOf(tableOf([...cells].reverse(), margins(0))), [...expected].reverse());
+  });
+
+  test('a fixed table and a stated column width stay unchanged', () => {
+    // `w:tcW` (CT_TblWidth, ECMA-376 Part 1 §17.4.71) of 35 pt and 60 pt.
+    const columns = (layout: string, twips: number, props: string) => {
+      const width = `<w:tcW w:w="${twips}" w:type="dxa"/>`;
+      return cellsOf(
+        tableOf(
+          [cell(run('• Item', props), width), cell(run('Value', PLAIN), width)],
+          `<w:tblW w:w="${2 * twips}" w:type="dxa"/>${layout}${margins(0)}`,
+          twips
+        )
+      );
+    };
+    const fixed = '<w:tblLayout w:type="fixed"/>';
+    for (const props of [PLAIN, HINTED]) {
+      expectColumnWidths(columns(fixed, 700, props), [35, 35]);
+      expectColumnWidths(columns('', 1200, props), [60, 60]);
+    }
+    // The fixed column does not grow, so the hinted label wraps there.
+    expect(columns(fixed, 700, PLAIN)[0]!.lines).toEqual(['• Item']);
+    expect(columns(fixed, 700, HINTED)[0]!.lines).toEqual(['• ', 'Item']);
+  });
+});
