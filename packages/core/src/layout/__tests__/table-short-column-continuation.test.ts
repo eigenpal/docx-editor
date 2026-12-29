@@ -277,3 +277,53 @@ describe('a table row that fits in no column left on the page', () => {
     expect(rowsOf(result)[1]!.x).toBeGreaterThan(0);
   });
 });
+
+describe('an exact-height row in balanced columns below other text', () => {
+  // Another continuous section follows, so the columns share their content evenly.
+  const balanced = (count: number, below: number, compatibilityMode: number) =>
+    rowsOf(
+      layout(
+        40,
+        table(...Array.from({ length: count }, () => row(lines(10, 'cell'), exactly(10)))) +
+          lines(below, 'after') +
+          para('balanced', section(3)),
+        { columns: 1, compatibilityMode }
+      )
+    );
+
+  test.each([14, 15])('stays whole on the next page in mode %i', (mode) => {
+    for (const below of [0, 6]) {
+      expect(balanced(1, below, mode)).toEqual([{ page: 2, x: 0, y: 0, lines: 10 }]);
+    }
+  });
+
+  test.each([14, 15])('takes a column for each row in mode %i', (mode) => {
+    expect(balanced(2, 2, mode)).toEqual([
+      { page: 2, x: 0, y: 0, lines: 10 },
+      { page: 2, x: expect.any(Number), y: 0, lines: 10 },
+    ]);
+  });
+});
+
+describe('a header that no page holds together with the row below it', () => {
+  const tallHeader = (height: string, compatibilityMode: number) =>
+    rowsOf(
+      layout(16, table(row(lines(20, 'head'), '<w:tblHeader/>'), row(lines(28, 'cell'), height)), {
+        columns: 3,
+        compatibilityMode,
+      })
+    );
+
+  test.each(['<w:cantSplit/>', exactly(28)])('the row still takes the next page: %s', (height) => {
+    expect(tallHeader(height, 15)).toEqual([
+      { page: 1, x: 0, y: 16 * LINE_PT, lines: 20 },
+      { page: 2, x: 0, y: 0, lines: 28 },
+    ]);
+    // Before mode 15 the header repeats there, and the row runs past the margin below it.
+    expect(tallHeader(height, 14)).toEqual([
+      { page: 1, x: 0, y: 16 * LINE_PT, lines: 20 },
+      { page: 2, x: 0, y: 0, lines: 20 },
+      { page: 2, x: 0, y: 20 * LINE_PT, lines: 28 },
+    ]);
+  });
+});

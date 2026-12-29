@@ -879,7 +879,7 @@ export function* paginateTableInFlowSteps(
             ? { row, band: POSITIONED_TABLE_LAYOUT_BOTTOM_PT }
             : fullBand > contentHeight() + 0.001 && naturalHeight <= fullBand - flow.cursorY + 0.001
               ? { row, band: fullBand }
-              : clippedExactRow(row, contentHeight(), flow.cursorY);
+              : clippedExactRow(row, contentHeight(), flow);
         if (offer) {
           const placementDeps = rowDeps();
           let placed = layoutRowFragment(
