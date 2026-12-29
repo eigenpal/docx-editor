@@ -5,6 +5,10 @@
 // (`wp:inline`, CT_Inline, 20.4.2.8). The picture's height (`wp:extent`, CT_PositiveSize2D,
 // 20.4.2.7) is the line's natural height, and `w:spacing` (CT_Spacing, 17.3.1.33) then applies
 // as on any picture line. Every other value keeps the text on the picture's bottom.
+//
+// From compatibility mode 15 (`w:compatSetting`, CT_CompatSetting, 17.15.3.4), a single-spaced
+// line is also at least as high as the font (`w:sz`, CT_HpsMeasure, 17.3.2.38) of the run that
+// holds the picture, and a picture shorter than the text centers on the text.
 
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -52,9 +56,10 @@ const measurer: TextMeasurer = {
   },
 };
 
+const face = (family: string) =>
+  `<w:rFonts w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}"/>`;
 const run = (text: string, family = 'Text', rPr = '') =>
-  `<w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}"/>${rPr}</w:rPr>` +
-  `<w:t xml:space="preserve">${text}</w:t></w:r>`;
+  `<w:r><w:rPr>${face(family)}${rPr}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 
 /** An inline picture 40pt wide. */
 function picture(heightPt = 40, rPr = ''): string {
@@ -125,6 +130,29 @@ function resolvedFace(): ResolvedFont {
   return face;
 }
 
+/** A shaped measurer whose face has these metrics, in thousandths of a point. */
+function shapedMeasurer(metrics: { ascent: number; descent: number; lineGap: number }) {
+  const face = resolvedFace();
+  return createShapedMeasurer({
+    shaper: {
+      shape: (input) => ({
+        text: input.text,
+        direction: 'ltr',
+        bidiLevel: 0,
+        glyphs: [],
+        clusters: [],
+        fontSpans: [],
+        metrics,
+      }),
+    },
+    resolveFont: () => face,
+    fallback: createFixedMeasurer(6, 14),
+    shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
+    unicodeDataVersion: '15.1',
+    fixedPointScale: 1_000,
+  });
+}
+
 const ORDERS = {
   'text before': (text: string, image: string) => text + image,
   'text after': (text: string, image: string) => image + text,
@@ -166,25 +194,7 @@ describe('text beside a taller picture under center', () => {
 
   test('the line gap of a face is not part of the band that centers', () => {
     // A 9pt ascent, a 2pt descent, and a 0.5pt gap above: the middle is 3.5pt up.
-    const face = resolvedFace();
-    const shaped = createShapedMeasurer({
-      shaper: {
-        shape: (input) => ({
-          text: input.text,
-          direction: 'ltr',
-          bidiLevel: 0,
-          glyphs: [],
-          clusters: [],
-          fontSpans: [],
-          metrics: { ascent: 9_000, descent: 2_000, lineGap: 500 },
-        }),
-      },
-      resolveFont: () => face,
-      fallback: createFixedMeasurer(6, 14),
-      shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
-      unicodeDataVersion: '15.1',
-      fixedPointScale: 1_000,
-    });
+    const shaped = shapedMeasurer({ ascent: 9_000, descent: 2_000, lineGap: 500 });
     const withGap: TextMeasurer = {
       measure: measurer.measure,
       lineMetrics: (style, text) => shaped.lineMetrics(style, text),
@@ -277,6 +287,174 @@ describe('lines that keep the text on the baseline', () => {
     expect(lines('center', content, list, options)).toEqual(
       lines('baseline', content, list, options)
     );
+    const short = run('ab') + picture(10);
+    const modern = { ...options, compatibilityMode: 15 };
+    expect(lines('center', short, list, modern)).toEqual(lines('baseline', short, list, modern));
+  });
+});
+
+describe('the font of the run that holds the picture, in compatibility mode 15', () => {
+  const modern = { compatibilityMode: 15 };
+  const single = '<w:spacing w:line="240" w:lineRule="auto"/>';
+
+  // 8pt text beside a picture in the 14pt box of the `Text` face.
+  for (const [order, place] of Object.entries(ORDERS))
+    for (const [pictureHeight, height, top, rise] of [
+      [2, 14, 9, -1],
+      [4, 14, 8, 0],
+      [6, 14, 7, 1],
+      [10, 14, 4, 3],
+      [20, 20, 0, 8],
+    ] as const)
+      test(`${order}: a ${pictureHeight}pt picture gives a ${height}pt line`, () => {
+        const content = place(run('ab', 'Small'), picture(pictureHeight, face('Text')));
+        const [line, ...rest] = lines('center', content, single, modern);
+        expect(rest).toEqual([]);
+        expect(line!.height).toBeCloseTo(height, 6);
+        expect(line!.pictures).toHaveLength(1);
+        expect(line!.pictures[0]!.y).toBeCloseTo(top, 6);
+        expect(line!.baseline).toBeCloseTo(top + pictureHeight, 6);
+        for (const span of line!.spans) expect(span.rise).toBeCloseTo(rise, 6);
+      });
+
+  for (const [family, height, top] of [
+    ['Small', 14, 2],
+    ['Big', 28, 16],
+  ] as const)
+    test(`14pt text and a 10pt picture in the ${family} face give a ${height}pt line`, () => {
+      const [line] = lines('center', run('ab') + picture(10, face(family)), single, modern);
+      expect(line!.height).toBeCloseTo(height, 6);
+      expect(line!.pictures[0]!.y).toBeCloseTo(top, 6);
+      expect(risesOf(line!)).toEqual([1]);
+    });
+
+  // An 8pt run has a 9.2pt box: a 7.24pt ascent, a 1.696pt descent, and a 0.264pt line gap.
+  const faces = new Map<number, TextMeasurer>();
+  const sized: TextMeasurer = {
+    measure: measurer.measure,
+    lineMetrics: (style, text) => {
+      const size = style.fontSizePt;
+      const shaped =
+        faces.get(size) ??
+        shapedMeasurer({ ascent: 905 * size, descent: 212 * size, lineGap: 33 * size });
+      faces.set(size, shaped);
+      return shaped.lineMetrics(style, text);
+    },
+  };
+  for (const [runSize, pictureHeight, height, bottom, textBaseline] of [
+    [12, 5, 13.8, 11.832, 12.104],
+    [12, 9, 13.8, 13.8, 12.072],
+    [12, 10, 13.8, 13.8, 11.572],
+    [12, 11, 13.8, 13.8, 11.072],
+    [12, 12, 13.8, 13.8, 10.572],
+    [12, 13, 13.8, 13.8, 10.072],
+    [12, 14, 14, 14, 9.772],
+    [12, 16, 16, 16, 10.772],
+    [16, 9, 18.4, 18.4, 16.672],
+    [20, 9, 23, 23, 21.272],
+    [6, 5, 9.2, 7.232, 7.504],
+  ] as const)
+    test(`a ${pictureHeight}pt picture in a ${runSize}pt run beside 8pt text`, () => {
+      const image = picture(pictureHeight, `<w:sz w:val="${runSize * 2}"/>`);
+      const small = run('ab', 'Text', '<w:sz w:val="16"/>');
+      const [line] = lines('center', small + image + small, single, {
+        ...modern,
+        measurer: sized,
+      });
+      expect(line!.height).toBeCloseTo(height, 3);
+      expect(line!.pictures[0]!.y + pictureHeight).toBeCloseTo(bottom, 3);
+      for (const span of line!.spans)
+        expect(line!.baseline - span.rise).toBeCloseTo(textBaseline, 3);
+    });
+
+  test('a line break in a taller run does not move the picture or the text', () => {
+    const lineBreak = `<w:r><w:rPr>${face('Text')}</w:rPr><w:br/></w:r>`;
+    const content = run('ab', 'Small') + picture(4, face('Text')) + lineBreak + run('cd');
+    const [line] = lines('center', content, single, modern);
+    expect(line!.height).toBeCloseTo(14, 6);
+    expect(line!.pictures[0]!.y).toBeCloseTo(8, 6);
+    expect(line!.spans[0]!.rise).toBeCloseTo(0, 6);
+  });
+
+  test('earlier modes leave the font of the run out', () => {
+    // The 12pt picture is taller than the 8pt text and shorter than its own 14pt run.
+    const middle = run('ab', 'Small') + picture(12, face('Text'));
+    const short = run('ab', 'Small') + picture(10, face('Text'));
+    for (const options of [{}, { compatibilityMode: 14 }]) {
+      const [line] = lines('center', middle, single, options);
+      expect(line!.height).toBeCloseTo(12, 6);
+      expect(risesOf(line!)).toEqual([4]);
+      expect(lines('center', short, single, options)).toEqual(
+        lines('baseline', short, single, options)
+      );
+    }
+    const [line] = lines('center', middle, single, modern);
+    expect(line!.height).toBeCloseTo(14, 6);
+    expect(risesOf(line!)).toEqual([4]);
+  });
+
+  const content = run('ab') + picture(10);
+  const underlined = picture(10, '<w:u w:val="single"/>');
+  for (const [name, runs, before] of [
+    ['a picture alone', picture(10), single],
+    ['a picture with only spaces', run('  ') + picture(10) + run(' '), single],
+    ['two pictures', content + picture(10), single],
+    ['an underlined picture run', run('ab') + underlined, single],
+    ['a raised run', run('ab', 'Text', '<w:position w:val="8"/>') + picture(10), single],
+    ['a lowered picture', run('ab') + picture(10, '<w:position w:val="-12"/>'), single],
+    ['a superscript run', content + run('2', 'Text', '<w:vertAlign w:val="superscript"/>'), single],
+    [
+      'a bordered run',
+      run('ab', 'Text', '<w:bdr w:val="single" w:sz="4" w:space="0"/>') + picture(10),
+      single,
+    ],
+    ['a multiple', content, '<w:spacing w:line="360" w:lineRule="auto"/>'],
+    ['spacing below single', content, '<w:spacing w:line="192" w:lineRule="auto"/>'],
+    ['a minimum height', content, '<w:spacing w:line="600" w:lineRule="atLeast"/>'],
+    ['exact spacing', content, '<w:spacing w:line="600" w:lineRule="exact"/>'],
+  ] as const)
+    test(`${name} has the default geometry under center`, () => {
+      expect(lines('center', runs, before, modern)).toEqual(
+        lines('baseline', runs, before, modern)
+      );
+    });
+
+  test('the caret and the hit test follow the text', () => {
+    const body = paragraph('center', run('abcd', 'Small') + picture(10, face('Text')), single);
+    const layout = layoutOf(body, modern);
+    const line = linesOf(layout)[0]!;
+    // The 8pt caret is centered on the 10pt picture, which ends the 14pt line.
+    const caret = caretBoxOnLine(line, 2, measurer);
+    expect(caret.y - line.box.y).toBeCloseTo(5, 6);
+    expect(caret.height).toBeCloseTo(8, 6);
+    for (const y of [1, 7, 13])
+      expect(hitTestPage(layout, 0, { x: caret.x + 1, y: line.box.y + y })?.position).toMatchObject(
+        { paragraphId: line.range.paragraphId, offset: 2 }
+      );
+  });
+
+  test('an incremental pass gives the geometry of a clean one', () => {
+    const session = createLayoutSession();
+    const bodyOf = (alignment: string, text: string, height: number, family: string) =>
+      paragraph(null, run('before')) +
+      paragraph(alignment, run(text, 'Small') + picture(height, face(family)), single) +
+      paragraph(null, run('after'));
+    const place = (line: LineRecord) => ({ y: line.box.y, ...geometryOf(line) });
+    const heights: number[] = [];
+    for (const [index, body] of [
+      bodyOf('baseline', 'ab', 10, 'Text'),
+      bodyOf('center', 'ab', 10, 'Text'),
+      bodyOf('center', 'abc', 10, 'Text'),
+      bodyOf('center', 'abc', 10, 'Big'),
+      bodyOf('center', 'abc', 40, 'Big'),
+      bodyOf('center', 'abc', 2, 'Small'),
+      bodyOf('baseline', 'abc', 2, 'Small'),
+    ].entries()) {
+      const incremental = linesOf(layoutOf(body, { ...modern, session }, index + 1)).map(place);
+      expect(incremental).toEqual(linesOf(layoutOf(body, modern)).map(place));
+      heights.push(incremental[1]!.height);
+    }
+    expect(heights.slice(1, 6)).toEqual([14, 14, 28, 40, 8]);
   });
 });
 

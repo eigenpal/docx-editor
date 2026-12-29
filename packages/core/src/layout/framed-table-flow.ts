@@ -182,30 +182,79 @@ interface SharedTextFrame {
   readonly paragraphIds: ReadonlySet<string>;
 }
 
+/** The shared frames of a section, by the ID of each member. */
+interface SharedTextFrames {
+  readonly byTable: ReadonlyMap<string, SharedTextFrame>;
+  readonly byParagraph: ReadonlyMap<string, SharedTextFrame>;
+}
+
 /** Reads the runs around positioned tables only, each run once. */
 function sharedTextFrames(
   positionedTables: readonly PositionedTableAnchor[],
   prepared: readonly PreparedBlock[]
-): ReadonlyMap<string, SharedTextFrame> {
+): SharedTextFrames {
   const byTable = new Map<string, SharedTextFrame>();
+  const byParagraph = new Map<string, SharedTextFrame>();
+  // A run without paragraphs shares nothing, but its other tables must not read it again.
+  const readTables = new Set<string>();
   for (const { table, sourceIndex } of positionedTables) {
-    const frame = byTable.has(table.id) ? undefined : frameOf(prepared[sourceIndex]);
+    if (readTables.has(table.id)) continue;
+    const frame = frameOf(prepared[sourceIndex]);
     if (frame?.verticalAnchor !== 'text') continue;
-    const joins = (index: number) => frameOf(prepared[index])?.token === frame.token;
+    const joins = (entry: PreparedBlock | undefined) => frameOf(entry)?.token === frame.token;
     let start = sourceIndex;
-    while (joins(start - 1)) start--;
+    while (joins(prepared[start - 1])) start--;
     const tableIds = new Set<string>();
     const paragraphIds = new Set<string>();
-    for (let index = start; joins(index); index++) {
-      const entry = prepared[index]!;
-      if (entry.kind === 'table') tableIds.add(entry.table.id);
-      else paragraphIds.add(entry.paragraph.id);
+    for (let entry = prepared[start]; entry && joins(entry); entry = prepared[++start]) {
+      if (entry.kind === 'table') {
+        tableIds.add(entry.table.id);
+        readTables.add(entry.table.id);
+      } else paragraphIds.add(entry.paragraph.id);
     }
     if (paragraphIds.size === 0) continue;
     const shared = { frame, tableIds, paragraphIds };
     for (const id of tableIds) byTable.set(id, shared);
+    for (const id of paragraphIds) byParagraph.set(id, shared);
   }
-  return byTable;
+  return { byTable, byParagraph };
+}
+
+type HeightOf = (tableId: string) => number;
+
+/** The waiting content of the shared frames, measured for one anchor band. */
+interface FrameBand {
+  /** Frames with waiting paragraphs only. */
+  readonly paragraphs: ReadonlyMap<SharedTextFrame, number>;
+  /** Filled for a frame when the band reaches its first table. */
+  readonly tables: Map<
+    SharedTextFrame,
+    { readonly heights: ReadonlyMap<string, number>; readonly total: number }
+  >;
+}
+
+/** The height of each frame's waiting paragraphs. Every paragraph group starts at its own top. */
+function waitingParagraphHeights(
+  pending: PendingParagraphFrames | undefined,
+  byParagraph: ReadonlyMap<string, SharedTextFrame>
+): ReadonlyMap<SharedTextFrame, number> {
+  const groups = new Map<SharedTextFrame, Map<string, number>>();
+  for (let node = pending; node; node = node.previous) {
+    const { fragment, groupId } = node.item;
+    const shared = byParagraph.get(fragment.paragraphId);
+    if (!shared) continue;
+    let bottoms = groups.get(shared);
+    if (!bottoms) groups.set(shared, (bottoms = new Map()));
+    const bottom = fragment.box.y + fragment.box.height;
+    bottoms.set(groupId, Math.max(bottoms.get(groupId) ?? 0, bottom));
+  }
+  const heights = new Map<SharedTextFrame, number>();
+  for (const [shared, bottoms] of groups) {
+    let height = 0;
+    for (const bottom of bottoms.values()) height += bottom;
+    heights.set(shared, height);
+  }
+  return heights;
 }
 
 /** What the body flow gives to the frames that hold both tables and paragraphs. */
@@ -225,10 +274,12 @@ interface SharedFrameHost {
 export function createSharedFrameFlow(host: SharedFrameHost) {
   const { positionedTables, prepared, pendingTables } = host;
   const framesTables = positionedTables.some(({ table }) => tableTextFrame(table));
-  const byTable = framesTables
+  const { byTable, byParagraph }: SharedTextFrames = framesTables
     ? sharedTextFrames(positionedTables, prepared)
-    : new Map<string, SharedTextFrame>();
+    : { byTable: new Map(), byParagraph: new Map() };
   let unanchored: UnanchoredFrameTables | undefined;
+  /** One entry per band calculation, which ends with its `heightOf` callback. */
+  const bands = new WeakMap<HeightOf, FrameBand>();
   /** The shared frames whose table and paragraphs both wait for `anchorId`. */
   const waitingFrames = (anchorId: string): readonly SharedTextFrame[] => {
     if (byTable.size === 0 || !host.pendingParagraphs()) return [];
@@ -266,23 +317,38 @@ export function createSharedFrameFlow(host: SharedFrameHost) {
     /**
      * The height that waiting content adds to a table in the same frame. `heightOf` measures
      * a table. An exact height (`w:hRule`, ST_HeightRule, §17.18.37) clips the content.
+     *
+     * The tables of one band share the measured content. Pass the same `heightOf` for all of
+     * them, and a new one for each band: the waiting content can change between bands.
      */
-    addedHeight(tableId: string, heightOf: (tableId: string) => number): number {
+    addedHeight(tableId: string, heightOf: HeightOf): number {
       const shared = byTable.get(tableId);
       if (!shared) return 0;
-      const runs = new Map<string, number>();
-      for (let node = host.pendingParagraphs(); node; node = node.previous) {
-        const { fragment, groupId } = node.item;
-        if (!shared.paragraphIds.has(fragment.paragraphId)) continue;
-        const bottom = fragment.box.y + fragment.box.height;
-        runs.set(groupId, Math.max(runs.get(groupId) ?? 0, bottom));
+      const pending = host.pendingParagraphs();
+      if (!pending) return 0;
+      let band = bands.get(heightOf);
+      if (!band) {
+        band = { paragraphs: waitingParagraphHeights(pending, byParagraph), tables: new Map() };
+        bands.set(heightOf, band);
       }
-      if (runs.size === 0) return 0;
-      const own = heightOf(tableId);
-      let height = own;
-      for (const run of runs.values()) height += run;
-      for (const id of shared.tableIds)
-        if (id !== tableId && pendingTables.has(id)) height += heightOf(id);
+      const paragraphs = band.paragraphs.get(shared);
+      if (paragraphs === undefined) return 0;
+      let tables = band.tables.get(shared);
+      if (!tables) {
+        const heights = new Map<string, number>();
+        let total = 0;
+        for (const id of shared.tableIds) {
+          if (!pendingTables.has(id)) continue;
+          const tableHeight = heightOf(id);
+          heights.set(id, tableHeight);
+          total += tableHeight;
+        }
+        tables = { heights, total };
+        band.tables.set(shared, tables);
+      }
+      const waiting = tables.heights.get(tableId);
+      const own = waiting ?? heightOf(tableId);
+      let height = paragraphs + tables.total + (waiting === undefined ? own : 0);
       const { heightRule, height: authored = 0 } = shared.frame;
       if (heightRule === 'exact') height = Math.min(height, authored);
       else if (heightRule === 'atLeast') height = Math.max(height, authored);

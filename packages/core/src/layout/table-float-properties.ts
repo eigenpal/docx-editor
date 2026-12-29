@@ -72,6 +72,11 @@ function childNamed(node: OoxmlElement, localName: string): OoxmlElement | undef
   return undefined;
 }
 
+/** The `w:tblPr` (`CT_TblPr`, 17.4.59) of a table, if it has one. */
+export function tablePropertiesOf(table: OoxmlElement): OoxmlElement | undefined {
+  return childNamed(table, 'tblPr');
+}
+
 function attributeValue(node: OoxmlElement, localName: string): string | undefined {
   return node.attributes.find(
     (attribute) => attribute.namespaceUri === WML_NAMESPACE_URI && attribute.localName === localName

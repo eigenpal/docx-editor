@@ -45,6 +45,7 @@ The `docx/no-raw-compatibility-mode` lint rule rejects a comparison of `compatib
 | `anchorOnlyParagraphWrapExclusion` | `modern` | An anchor-only paragraph wraps around its own anchors |
 | `anchorsLayOutInCell` | `modern` | Every anchored object in a table cell lays out in its cell |
 | `cellFloatMovedDownIndents` | `modern` | A floating table in a table cell that moves below an earlier one also moves right by its own left text distance |
+| `centeredPictureKeepsRunFont` | `modern` | A single-spaced line with vertically centered text and one inline picture reserves the picture run’s font height. Extra space goes above the content. |
 | `customStopPastMarginOpensLine` | `modern` | Away from wrapped objects, a tab after content whose next stop is a custom left stop past the margin, or past the text edge of its table cell, opens the next line. A stop up to that edge takes the tab on its line |
 | `distributedLinesSpreadCharacters` | `legacy` | A distributed paragraph spreads every line after every character, kerned runs included; a space first takes up to the face average character width less its own advance |
 | `edgeStopKeepsTrailingTabs` | `legacy` | Outside table cells, a tab after text that ends on a custom stop at the right edge stays on that line when no stop lies past it |
@@ -86,6 +87,7 @@ The `docx/no-raw-compatibility-mode` lint rule rejects a comparison of `compatib
 | `omittedRepeatEndsPage` | `modern` | Content after a table whose last page leaves out the repeated header rows starts on the next page |
 | `pageBreakBeforeKeepsSpace` | `legacy` | A paragraph with `w:pageBreakBefore` keeps its space before at the top of the new page. In `modern` modes only the first block of a section keeps it |
 | `pageBreakLinesStretch` | `legacy` | A justified line before a page or column break stretches, unless it ends its paragraph |
+| `nestedOpeningRowYieldsMinimum` | `legacy` | When a nested table starts its cell, its first row can start wherever one line fits. The minimum must be less than the page body height. |
 | `noBreakSpacesStretch` | `legacy` | Justification can stretch nonbreaking spaces at run boundaries and before punctuation. A single nonbreaking space between letters keeps its width. Modern modes keep all nonbreaking spaces at their original width. |
 | `repeatBoundaryUsesHeaderRule` | `legacy` | A complete body row directly below a repeated header row reserves the wider of its own top border and the header row's bottom border. In `modern` modes it keeps the band of the row it follows in the table |
 | `repeatKeepsWholeRow` | `legacy` | Repeated header rows stay above a row that cannot split and does not fit below them, or a row whose first line, or the first row of a nested table that opens a cell, does not fit below them, also when the row continues from the previous page; the row stays whole and runs past the bottom margin |

@@ -44,6 +44,7 @@ interface Options {
   readonly compat?: string;
   readonly styles?: string;
   readonly mode?: number;
+  readonly measurer?: TextMeasurer;
 }
 function cascade({ compat = '', styles = '', mode = 15 }: Options = {}) {
   return buildStyleCascadeTable(
@@ -57,7 +58,7 @@ function cascade({ compat = '', styles = '', mode = 15 }: Options = {}) {
 }
 function lay(body: string, options: Options = {}): SemanticLayout {
   return layoutSemanticDocument(documentPart(body + section(options.grid ?? charGrid(4096))), 1, {
-    measurer,
+    measurer: options.measurer ?? measurer,
     compatibilityMode: options.mode ?? 15,
     styleCascade: cascade(options),
   });
@@ -174,6 +175,56 @@ describe('East Asian text on a character grid', () => {
     const painted = [...host.querySelectorAll<HTMLElement>('.docx-line [data-start]')];
     expect(painted).toHaveLength(spans.length);
     for (const element of painted) expect(element.style.letterSpacing).toBe('1px');
+  });
+
+  test.each([
+    ['a kana with a sound mark', 'か\u3099'],
+    ['a supplementary ideograph with a sound mark', '𠀀\u3099'],
+    ['an ideograph with a combining acute', '漢\u0301'],
+    ['a supplementary ideograph with a combining acute', '𠀀\u0301'],
+  ])('%s is one span with one pitch', (_name, cluster) => {
+    const layout = lay(paragraph(run(`漢${cluster}字`)));
+    const spans = paragraphSpans(layout)[0]!;
+    expect(spans.map((span) => span.text)).toEqual(['漢', cluster, '字']);
+    const host = document.createElement('div');
+    paintSemanticLayout(host, layout, { scale: 1 });
+    const painted = [...host.querySelectorAll<HTMLElement>('.docx-line [data-start]')];
+    expect(painted).toHaveLength(3);
+    spans.forEach((span, index) => {
+      const { paragraphId, start } = span.range;
+      const { x } = caretAt(layout, { paragraphId, offset: start }, measurer)!;
+      expect(span.box.width).toBeCloseTo(11, 6);
+      expect(x - spans[0]!.box.x).toBeCloseTo(11 * index, 6);
+      expect(Number.parseFloat(painted[index]!.style.letterSpacing)).toBeCloseTo(1, 6);
+    });
+  });
+
+  test('a sound mark in its own run adds no pitch and paints over its pitched base', () => {
+    const face: TextMeasurer = { ...measurer, inkBounds: () => ({ left: 1, right: 9 }) };
+    const spans = spansOf(paragraph(run('か') + run('\u3099') + run('漢')), { measurer: face });
+    expect(spans.map((span) => span.text)).toEqual(['か', '\u3099', '漢']);
+    expect(spans.map((span) => span.box.width)).toEqual([11, 0, 11]);
+    expect(spans.map((span) => span.box.x - spans[0]!.box.x)).toEqual([0, 11, 11]);
+    // The mark moves back by the base advance, pitch included, to the origin of its base.
+    expect(spans.map((span) => span.glyphOffsetPt)).toEqual([undefined, -11, undefined]);
+  });
+
+  test('a sound mark in a cell of its own shares one pitch with its base', () => {
+    // A face that draws the mark beside its base: every character has a 10 pt cell.
+    const face: TextMeasurer = {
+      ...measurer,
+      measure: (text, style) => [...text].length * 10 + text.length * style.characterSpacingPt,
+    };
+    const layout = lay(paragraph(run('あか\u3099あ')), { measurer: face });
+    const spans = paragraphSpans(layout)[0]!;
+    const origin = spans[0]!.box.x;
+    expect(spans.map((span) => span.text)).toEqual(['あ', 'か', '\u3099', 'あ']);
+    expect(spans.map((span) => span.box.x - origin)).toEqual([0, 11, 21.5, 32]);
+    expect(advance(spans)).toBeCloseTo(43, 6);
+    // The caret stops on both sides of the cluster.
+    const { paragraphId } = spans[0]!.range;
+    const caret = (offset: number) => caretAt(layout, { paragraphId, offset }, face)!.x - origin;
+    expect([0, 1, 3, 4].map(caret)).toEqual([0, 11, 32, 43]);
   });
 
   test('balanced tracking doubles authored spacing, not the pitch', () => {

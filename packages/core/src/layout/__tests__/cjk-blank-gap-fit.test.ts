@@ -166,9 +166,8 @@ test.each(MODES)('the final mark stays inside before it hangs (mode %p)', (mode)
     // The whole mark stays inside.
     [272, 240, 256, 16, 8],
     [280, 248, 264, 16, 32 / 3],
-    // Its blank half alone absorbs the overflow.
+    // Its blank half is exactly the overflow. A smaller overflow stretches the line: see below.
     [288, 264, 280, 8, 16],
-    [292, 264, 280, 12, 16],
     [296, 264, 280, 16, 16],
   ] as const) {
     const [line] = lay(`${MARKED}荷雪`, width, { mode });
@@ -182,6 +181,132 @@ test.each(MODES)('the final mark stays inside before it hangs (mode %p)', (mode)
     // Every space keeps its advance.
     for (const { char, width: space } of all) if (char === ' ') expect(space).toBeCloseTo(8, 6);
   }
+});
+
+/** The final comma of a justified line reaches `edge`, and every character gap grows alike. */
+function reachesEdge(line: Line, text: string, edge: number) {
+  expect(textOf(line)).toBe(text);
+  const all = places(line);
+  const [character, mark] = all.slice(-2);
+  expect(mark!.x).toBeCloseTo(edge, 6);
+  // `w:jc` `both` (CT_Jc, §17.3.1.13) stretches the gaps; no mark gives up a blank side.
+  const gap = mark!.x - character!.x - character!.width;
+  expect(gap).toBeGreaterThan(0);
+  for (const [index, { char, width, x }] of all.entries()) {
+    const next = all[index + 1];
+    if (next && char !== ' ' && next.char !== ' ') expect(next.x - x - width).toBeCloseTo(gap, 6);
+  }
+  return all;
+}
+
+test.each(MODES)('a mark that hangs without compression fills the line (mode %p)', (mode) => {
+  // `w:useFELayout` (CT_OnOff) often accompanies the balanced setting and changes nothing here.
+  for (const compat of [BALANCED, `${BALANCED}<w:useFELayout/>`])
+    for (const spaces of [2, 3]) {
+      const lead = `草木草木草木${' '.repeat(spaces)}`;
+      const text = `${lead}秋，`;
+      // The comma starts here at its natural place, and 16 pt later the line ends.
+      const natural = 112 + spaces * 8;
+      // The overflow is more than the blank half of the comma, and less than its advance.
+      for (const width of [natural + 2, natural + 4, natural + 6, natural + 7]) {
+        const [whole] = lay(`${text}荷雪`, width, { mode, compat });
+        const expected = reachesEdge(whole!, text, width);
+        expect(expected.at(-1)!.width).toBeCloseTo(16, 6);
+        const runs: Run[] = [
+          { text: lead },
+          { text: '秋' },
+          { text: '，', props: '<w:i/>' },
+          { text: '荷雪' },
+        ];
+        const split = reachesEdge(lay(runs, width, { mode, compat })[0]!, text, width);
+        for (const [index, place] of split.entries())
+          expect(place.x).toBeCloseTo(expected[index]!.x, 6);
+      }
+      // The blank half alone absorbs the overflow, or the whole mark fits: nothing stretches.
+      for (const width of [natural + 8, natural + 16]) {
+        const [line] = lay(`${text}荷雪`, width, { mode, compat });
+        expect(textOf(line!)).toBe(text);
+        expect(places(line!).at(-1)!.x).toBeCloseTo(natural, 6);
+      }
+      // A mark that may not hang needs more room than its blank half gives.
+      threshold(text, natural + 16, natural + 7, { mode, compat, hang: false });
+    }
+});
+
+/** A line, the runs that split it, and the natural place of its final comma after two spaces. */
+const HALF_HANGS = [
+  { lead: '草木草木草木', natural: 128 },
+  { lead: '草木草木草木，竹田', natural: 176 },
+  { lead: LEAD, natural: 272 },
+];
+const splitRuns = (lead: string): Run[] => [
+  { text: lead },
+  { text: '秋' },
+  { text: '，', props: '<w:i/>' },
+  { text: '荷雪' },
+];
+
+test.each(MODES)('a mark that hangs its blank half stretches the line (mode %p)', (mode) => {
+  for (const { lead, natural: two } of HALF_HANGS)
+    for (const spaces of [2, 3]) {
+      const before = `${lead}${' '.repeat(spaces)}`;
+      const text = `${before}秋，`;
+      const natural = two + (spaces - 2) * 8;
+      // The overflow is less than the 8 pt blank half. That half hangs whole, so the comma
+      // starts 8 pt before the margin, and the gaps before it take the room that is left.
+      for (const width of [natural + 10, natural + 12, natural + 14, natural + 15]) {
+        const [whole] = lay(`${text}荷雪`, width, { mode });
+        const expected = reachesEdge(whole!, text, width - 8);
+        // No comma compresses.
+        for (const { char, width: advance } of expected)
+          if (char === '，') expect(advance).toBeCloseTo(16, 6);
+        const split = reachesEdge(lay(splitRuns(before), width, { mode })[0]!, text, width - 8);
+        for (const [index, place] of split.entries())
+          expect(place.x).toBeCloseTo(expected[index]!.x, 6);
+      }
+      // The blank half is exactly the overflow, or the whole mark fits: nothing stretches.
+      for (const width of [natural + 8, natural + 16])
+        for (const content of [`${text}荷雪`, splitRuns(before)]) {
+          const [line] = lay(content, width, { mode });
+          expect(textOf(line!)).toBe(text);
+          expect(places(line!).at(-1)!.x).toBeCloseTo(natural, 6);
+        }
+    }
+});
+
+test.each(MODES)('an earlier comma keeps the ink of the final one inside (mode %p)', (mode) => {
+  const text = '草木草木草木，竹田  秋，';
+  // The overflow is more than the blank half of the final comma: the earlier comma gives the rest.
+  for (let width = 176; width <= 183; width++) {
+    const [line] = lay(`${text}荷雪`, width, { mode });
+    expect(textOf(line!)).toBe(text);
+    const [earlier, final] = places(line!).filter(({ char }) => char === '，');
+    expect(final!.x).toBeCloseTo(width - 8, 6);
+    expect(final!.width).toBeCloseTo(8, 6);
+    expect(earlier!.width).toBeCloseTo(width - 168, 6);
+  }
+});
+
+test.each(MODES)('a mark that may not hang gives only the overflow (mode %p)', (mode) => {
+  for (const { lead, natural } of HALF_HANGS)
+    for (const room of [10, 12, 14, 15])
+      for (const content of [`${lead}  秋，荷雪`, splitRuns(`${lead}  `)]) {
+        const [line] = lay(content, natural + room, { mode, hang: false });
+        expect(textOf(line!)).toBe(`${lead}  秋，`);
+        const mark = places(line!).at(-1)!;
+        // The mark ends at the margin, so nothing stretches.
+        expect(mark.x).toBeCloseTo(natural, 6);
+        expect(mark.width).toBeCloseTo(room, 6);
+      }
+});
+
+test.each(MODES)('an earlier mark that is too small lets the final mark hang (mode %p)', (mode) => {
+  // The 10 pt comma gives 5 pt and the final comma 8 pt, but the line overflows by 14 pt.
+  const runs: Run[] = [{ text: '草木草木' }, { text: '，', size: 10 }, { text: '草木  秋，荷雪' }];
+  const all = reachesEdge(lay(runs, 140, { mode })[0]!, '草木草木，草木  秋，', 140);
+  const [small, final] = all.filter(({ char }) => char === '，');
+  expect(small!.width).toBeCloseTo(10, 6);
+  expect(final!.width).toBeCloseTo(16, 6);
 });
 
 test('without a hang the final mark gives its blank half first', () => {

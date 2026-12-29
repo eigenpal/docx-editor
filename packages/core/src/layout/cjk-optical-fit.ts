@@ -939,7 +939,8 @@ export function createCjkOpticalFitter(
       const finalPotential =
         policy && lineEndMarksMayHang(policy, line.spans, measurer) ? hangAdvance : undefined;
       const gapOverflow = gap.line.width + x - origin - available;
-      for (const placement of blankGapPlacements(finalPotential, gapOverflow)) {
+      const mark = { text: groupText, piece: finalPiece, policy };
+      for (const placement of blankGapPlacements(finalPotential, gapOverflow, mark)) {
         const attempt = { ...placement, gap, finalPotential };
         fitted = fitCjkOptically(line, candidates, available, context, attempt);
         if (fitted) break;

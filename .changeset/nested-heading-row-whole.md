@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-A header row of a nested table no longer splits at the page end when the next page can hold it. The row moves to the next page whole.
+Nested table headers now stay whole when they fit on a fresh page. In mode 15, they also stay with the first line of the next row when possible.

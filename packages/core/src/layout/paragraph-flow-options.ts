@@ -108,6 +108,11 @@ export interface ParagraphFlowOptions {
   /** The paragraph centers the runs of each line (`w:textAlignment` `center`, 17.3.1.39). */
   readonly centersLineRuns?: boolean;
   /**
+   * With {@link centersLineRuns}, a line of text and one picture is at least as high as the font
+   * of the run that holds the picture. See `fitLineToCenteredPicture`.
+   */
+  readonly centeredPictureKeepsRunFont?: boolean;
+  /**
    * A line that holds only inline drawings takes their height, without its run font, before the
    * minimum of `w:spacing` applies. See `drawing-only-line.ts`.
    */

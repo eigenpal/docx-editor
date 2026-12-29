@@ -1,6 +1,8 @@
 import {
   firstAvailableIntervalAtOrAfter,
   mergeAvailableIntervalsAtY,
+  nextPassageAfterX,
+  SQUARE_WRAP_MIN_PASSAGE_PT,
   TABLE_WRAP_MIN_PASSAGE_PT,
   topAndBottomSkipBeforeLine,
   WRAP_EDGE_TOUCH_PT,
@@ -8,6 +10,7 @@ import {
 } from './drawing-exclusion.ts';
 import { shiftInlineDrawingRecord } from './drawing-layout.ts';
 import type { ScanlineInterval } from './drawing-wrap.ts';
+import type { PassageAtPen } from './paragraph-tab-flow.ts';
 import {
   narrowRectangularWrapSkip,
   skipToPassages,
@@ -816,12 +819,25 @@ export function createLineExclusionProbe(context: {
      * The end of the passage at the pen, up to the margin: the edge of the object less its
      * wrap distance (`distL` of wp:wrapSquare, CT_WrapSquare, ECMA-376 Part 1 §20.4.2.17), or
      * its contour (wp:wrapThrough, CT_WrapThrough, §20.4.2.18). Undefined past the last passage.
+     *
+     * `continues` tells whether the pen is in that passage and a later passage of the same line
+     * holds text, up to the edge that the text after a right `w:ptab` can use (`extendTo`). A
+     * sliver beside a contour holds none, as beside a square object. It is read on demand.
      */
-    passageEnd: (zones: readonly ExclusionZone[], penX: number) =>
-      firstAvailableIntervalAtOrAfter(
-        penX,
-        mergeAvailableIntervalsAtY(y(), zones, context.left, reach, height())
-      )?.end,
+    passageEnd: (zones: readonly ExclusionZone[], penX: number): PassageAtPen | undefined => {
+      const passagesUpTo = (right: number) =>
+        mergeAvailableIntervalsAtY(y(), zones, context.left, right, height());
+      const passage = firstAvailableIntervalAtOrAfter(penX, passagesUpTo(reach));
+      if (!passage) return undefined;
+      return {
+        end: passage.end,
+        continues: () => {
+          const right = Math.max(context.right, tabTextEnd(), passage.end);
+          const next = nextPassageAfterX(penX, passagesUpTo(right));
+          return next !== null && next.end - next.start >= SQUARE_WRAP_MIN_PASSAGE_PT - 0.001;
+        },
+      };
+    },
     /** Let the text after a right `w:ptab` run to `end` on this line, past the right indent. */
     extendTo: (end: number | undefined) => {
       if (end !== undefined) tabText = { line: context.line(), end: Math.max(tabTextEnd(), end) };

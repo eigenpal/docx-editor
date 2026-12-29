@@ -6,12 +6,15 @@
 // The break is a layout rule. Every other symbol stays with its label.
 
 import { describe, expect, test } from 'bun:test';
-import { readOoxmlPart, type OoxmlElement } from '@docx-editor.dev/core/store';
+import { readOoxmlPart, type OoxmlElement, type OoxmlProperty } from '@docx-editor.dev/core/store';
+import { anchorLineStartsByModelOffset } from '../anchor-line-probe.ts';
 import { labelMarkMeetsLabel, labelMarkParts } from '../east-asia-symbol-hint.ts';
 import type { FieldAwarePiece } from '../field-pieces.ts';
+import { hintedBulletReserve } from '../hinted-bullet-reserve.ts';
+import { chopOversizedWord } from '../oversized-word-break.ts';
 import { resolveRunStyle } from '../run-style.ts';
 import { layoutSemanticDocument } from '../semantic-layout.ts';
-import { linesOf, type TextMeasurer } from '../semantic-records.ts';
+import { linesOf, type StyleSpanRecord, type TextMeasurer } from '../semantic-records.ts';
 import { spaceShrinkWordTail } from '../space-shrink-word-tail.ts';
 import { paragraphMinimumWidthPt } from '../table-autofit-widths.ts';
 import { loadBody } from './float-over-table-harness.ts';
@@ -30,14 +33,19 @@ const control = (content: string) => `<w:sdt><w:sdtContent>${content}</w:sdtCont
 
 /** The lines of one paragraph. In 75 pt, `Yes   ☐` fits and `Yes   ☐No` does not. */
 function lines(runs: string, width = 75, pPr = ''): string[] {
+  return texts(records(runs, width, pPr, measurer));
+}
+
+function records(runs: string, width: number, pPr: string, widths: TextMeasurer) {
   const part = loadBody(
     `<w:p><w:pPr>${pPr}</w:pPr>${runs}</w:p>` +
-      `<w:sectPr><w:pgSz w:w="${(width + 50) * 20}" w:h="6000"/>` +
+      `<w:sectPr><w:pgSz w:w="${Math.round((width + 50) * 20)}" w:h="6000"/>` +
       '<w:pgMar w:left="500" w:right="500" w:top="500" w:bottom="500"/></w:sectPr>'
   );
-  const layout = layoutSemanticDocument(part, 1, { measurer, compatibilityMode: 15 });
-  return linesOf(layout).map((line) => line.spans.map((span) => span.text).join(''));
+  return linesOf(layoutSemanticDocument(part, 1, { measurer: widths, compatibilityMode: 15 }));
 }
+const texts = (laidOut: ReturnType<typeof records>): string[] =>
+  laidOut.map((line) => line.spans.map((span) => span.text).join(''));
 
 const BROKEN = ['Yes   ☐', 'No'];
 const WHOLE = ['Yes   ', '☐No'];
@@ -158,6 +166,262 @@ describe('text that keeps its label', () => {
   test('character wrapping breaks the same with and without the hint', () => {
     const wrap = '<w:wordWrap w:val="0"/>';
     expect(lines(run('Yes   ☐No', HINT), 75, wrap)).toEqual(lines(run('Yes   ☐No'), 75, wrap));
+  });
+});
+
+describe('a narrow hinted bullet', () => {
+  // Advances in em. `Yes` is 1.723 em, `No` 1.278 em, a space 0.278 em, and the bullet 0.34 em.
+  const EM: Record<string, number> = {
+    Y: 0.667,
+    e: 0.556,
+    s: 0.5,
+    N: 0.722,
+    o: 0.556,
+    a: 0.556,
+    '1': 0.556,
+    '2': 0.556,
+    ' ': 0.278,
+    '•': 0.34,
+    '☐': 0.6,
+    '■': 0.6,
+    '\u0301': 0,
+    '\ufe0e': 0,
+  };
+  const emMeasurer = (bullet: number): TextMeasurer => ({
+    measure: (text, style) =>
+      [...text].reduce((sum, char) => sum + (char === '•' ? bullet : (EM[char] ?? 0.5)), 0) *
+      style.fontSizePt,
+    lineMetrics: () => ({ height: 14, baseline: 11 }),
+  });
+  const narrow = emMeasurer(EM['•']!);
+  const size = (points: number) => `<w:sz w:val="${points * 2}"/>`;
+  const at = (runs: string, width: number, widths = narrow, pPr = '') =>
+    texts(records(runs, width, pPr, widths));
+  const boxes = (runs: string, width: number) =>
+    records(runs, width, '', narrow).map((line) =>
+      line.spans.map((span) => [span.text, span.box.x, span.box.width])
+    );
+  const HINTED = HINT + size(12);
+  const PLAIN = size(12);
+
+  const ALONE = ['Yes   ', '•', 'No'];
+  const NEXT = ['Yes   ', '•No'];
+  const FIRST = ['Yes   •', 'No'];
+  const ALL = ['Yes   •No'];
+  // At 12 pt the bullet reserves 12 pt: `•No` needs 27.3 pt, `Yes   •` 42.7 pt, and all 58.0 pt.
+  const BANDS: [number, string[]][] = [
+    [26, ALONE],
+    [28, NEXT],
+    [35, NEXT],
+    [42.5, NEXT],
+    [42.85, FIRST],
+    [51, FIRST],
+    [58, FIRST],
+    [59, ALL],
+  ];
+
+  test.each([
+    ['one run', run('Yes   •No', HINTED)],
+    ['a run per part', run('Yes   ', PLAIN) + run('•', HINTED) + run('No', PLAIN)],
+    [
+      'an inline content control',
+      run('Yes   ', PLAIN) + control(run('•', HINTED)) + run('No', PLAIN),
+    ],
+  ])('reserves one em on its line in %s', (_name, runs) => {
+    expect(BANDS.map(([width]) => [width, at(runs, width)])).toEqual(BANDS);
+  });
+
+  test('reserves the em of its own size', () => {
+    const bands = (text: string, points: number, bullet: number, all: number) => {
+      const runs = run(text, HINT + size(points));
+      const [label, spaces] = [text.split('•')[1]!, text.split('•')[0]!];
+      expect(at(runs, bullet - 1)).toEqual([spaces, `•${label}`]);
+      expect(at(runs, bullet)).toEqual([`${spaces}•`, label]);
+      expect(at(runs, all - 2)).toEqual([`${spaces}•`, label]);
+      expect(at(runs, all)).toEqual([text]);
+    };
+    bands('Yes   •No', 10, 36, 50);
+    bands('Yes   •No', 14, 50, 69);
+    bands('Yes •No', 12, 37, 53);
+    bands('Yes   •12', 12, 43, 58);
+  });
+
+  test('reserves the em at the end of the paragraph too', () => {
+    const runs = run('Yes   •', HINTED);
+    expect(at(runs, 42.5)).toEqual(['Yes   ', '•']);
+    expect(at(runs, 43)).toEqual(['Yes   •']);
+  });
+
+  test('reserves an em for each bullet on the line', () => {
+    // `•Yes•` needs 44.7 pt, and all 60.0 pt.
+    const runs = run('•Yes•No', HINTED);
+    expect(at(runs, 44)).toEqual(['•Yes', '•No']);
+    for (const width of [45, 59.5]) expect(at(runs, width)).toEqual(['•Yes•', 'No']);
+    expect(at(runs, 61)).toEqual(['•Yes•No']);
+  });
+
+  test('breaks as a full-width bullet does', () => {
+    const runs = run('Yes   •No', HINTED);
+    expect(BANDS.map(([width]) => [width, at(runs, width, emMeasurer(1))])).toEqual(BANDS);
+  });
+
+  test('reserves nothing without the hint, and nothing for another mark', () => {
+    const plain = run('Yes   •No', PLAIN);
+    expect(at(plain, 49.5)).toEqual(NEXT);
+    expect(at(plain, 51)).toEqual(ALL);
+    // The hint of the neighbours does not count.
+    expect(at(run('Yes   ', HINTED) + run('•', PLAIN) + run('No', HINTED), 51)).toEqual(ALL);
+    for (const mark of '☐■') {
+      const runs = run(`Yes   ${mark}No`, HINTED);
+      expect(at(runs, 37.5)).toEqual(['Yes   ', `${mark}No`]);
+      for (const width of [38, 53]) expect(at(runs, width)).toEqual([`Yes   ${mark}`, 'No']);
+      expect(at(runs, 54)).toEqual([`Yes   ${mark}No`]);
+    }
+  });
+
+  test('keeps the measured advances in the published boxes', () => {
+    const parts = (props: string) => run('Yes   ', PLAIN) + run('•', props) + run('No', PLAIN);
+    expect(boxes(parts(HINTED), 59)).toEqual(boxes(parts(PLAIN), 59));
+    const line = boxes(parts(HINTED), 59)[0]!;
+    const spanOf = (text: string) => line.find((span) => span[0] === text)!;
+    const [bullet, label] = [spanOf('•'), spanOf('No')];
+    expect(bullet[2]).toBeCloseTo(4.08, 3);
+    expect((label[1] as number) - (bullet[1] as number)).toBeCloseTo(4.08, 3);
+    // The space after a bullet keeps its advance where only the reservation would cut it.
+    expect(at(run('• a', HINTED), 14)).toEqual(['• ', 'a']);
+    expect(boxes(run('• a', HINTED), 14)).toEqual(boxes(run('• a', PLAIN), 14));
+  });
+
+  test('never splits the bullet from the marks that join it', () => {
+    for (const joined of ['•\u0301', '•\ufe0e']) {
+      const runs = run(`Yes   ${joined}No`, HINTED);
+      expect(at(runs, 57)).toEqual(['Yes   ', `${joined}No`]);
+      expect(at(runs, 59)).toEqual([`Yes   ${joined}No`]);
+      // A word that is wider than the line is cut after the cluster, never inside it.
+      expect(at(run(`${joined}No`, HINTED), 20)).toEqual([joined, 'No']);
+      expect(at(run(`${joined}No`, PLAIN), 20)).toEqual([`${joined}No`]);
+    }
+  });
+
+  test('ends its reservation at a tab', () => {
+    // `w:tab` (CT_Empty, ECMA-376 Part 1 §17.3.3.32) puts the label at 36 pt, so it ends at 51.3.
+    const tabs = '<w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs>';
+    const runs = `<w:r><w:rPr>${HINTED}</w:rPr><w:t>•</w:t><w:tab/><w:t>No</w:t></w:r>`;
+    expect(at(runs, 52, narrow, tabs)).toEqual(['•\tNo']);
+  });
+
+  test('predicts the line of an anchor with the same reservation', () => {
+    // `wp:anchor` (CT_Anchor, ECMA-376 Part 1 §20.4.2.3) after the label, in a 55 pt line.
+    const lineStart = (hint: string) => {
+      const props: OoxmlProperty[] = [
+        { localName: 'rFonts', attributes: { hint } },
+        { localName: 'sz', attributes: { val: '24' } },
+      ];
+      const text = 'Yes   •No';
+      const piece = { text, props, style: resolveRunStyle(props), start: 0, end: text.length };
+      return anchorLineStartsByModelOffset({
+        pieces: [piece],
+        measurer: narrow,
+        available: 55,
+        firstLineOffset: 0,
+        anchorStarts: [text.length],
+        equationLayoutOf: () => null,
+      }).get(text.length);
+    };
+    expect(lineStart('eastAsia')).toBe('Yes   '.length);
+    expect(lineStart('default')).toBe(0);
+  });
+
+  const hintedProps: OoxmlProperty[] = [
+    { localName: 'rFonts', attributes: { hint: 'eastAsia' } },
+    { localName: 'sz', attributes: { val: '24' } },
+  ];
+  const hintedStyle = resolveRunStyle(hintedProps);
+
+  test('counts the bullets of the current passage after a word moves or the passage changes', () => {
+    const bulletAt = (x: number): StyleSpanRecord => ({
+      text: '•',
+      props: hintedProps,
+      style: hintedStyle,
+      range: { paragraphId: 'p', start: 0, end: 1 },
+      box: { x, y: 0, width: 4.08, height: 14 },
+    });
+    const line = { spans: [bulletAt(0), bulletAt(50)], width: 60 };
+    let passage: number | undefined = 0;
+    const reserve = hintedBulletReserve(
+      line.spans,
+      () => line,
+      narrow,
+      () => 0,
+      () => passage
+    )!;
+    // Each bullet at 12 pt reserves 7.92 pt past its advance.
+    const expectBullets = (count: number) =>
+      expect(reserve.fit(100)).toBeCloseTo(100 - count * 7.92, 6);
+    expectBullets(2);
+    passage = 40;
+    expectBullets(1);
+    line.spans.push(bulletAt(60));
+    expectBullets(2);
+    // The last word moves out of the passage.
+    line.spans[2] = bulletAt(10);
+    expectBullets(1);
+    passage = 5;
+    expectBullets(2);
+    passage = undefined;
+    expectBullets(3);
+    line.spans = [bulletAt(0)];
+    expectBullets(1);
+  });
+
+  test('resolves no face for text without a bullet', () => {
+    let reads = 0;
+    const style = {
+      ...hintedStyle,
+      get fontFamilyEastAsia() {
+        reads += 1;
+        return null;
+      },
+    };
+    const reserveOf = (text: string) =>
+      hintedBulletReserve(
+        [{ text, props: hintedProps, style, fontSlot: 'eastAsia' }],
+        () => ({ spans: [], width: 0 }),
+        narrow,
+        () => 0,
+        () => undefined
+      );
+    expect(reserveOf('Yes ☐No')).toBeUndefined();
+    expect(reads).toBe(0);
+    expect(reserveOf('•')).toBeDefined();
+    expect(reads).toBeGreaterThan(0);
+  });
+
+  test('cuts a wide word by its reservation without another read of the rest', () => {
+    // Each character is 10 pt wide, and a bullet reserves 5 pt more.
+    const cut = (text: string) => {
+      const reads: string[] = [];
+      const parts: string[] = [];
+      const rest = chopOversizedWord(text, 0, text.length * 10, {
+        remainingLineWidth: () => 40,
+        lineHasText: () => false,
+        measureText: (part) => part.length * 10,
+        reservedWidth: (part) => {
+          reads.push(part);
+          return (part.split('•').length - 1) * 5;
+        },
+        appendPrefix: (prefix) => parts.push(prefix.text),
+        closeLine: () => {},
+        overflowTolerancePt: 0.001,
+      });
+      return { lines: [...parts, rest.text], reads };
+    };
+    const hinted = cut('•a•a•a•a');
+    expect(hinted.lines).toEqual(['•a•', 'a•a', '•a']);
+    expect(hinted.reads.filter((part) => part === '•a•a•a•a')).toHaveLength(1);
+    expect(hinted.reads).not.toContain('a•a•a');
+    // A word without a reservation is read once.
+    expect(cut('aaaaaaaa')).toEqual({ lines: ['aaaa', 'aaaa'], reads: ['aaaaaaaa'] });
   });
 });
 

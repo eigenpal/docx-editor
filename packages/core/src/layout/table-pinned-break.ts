@@ -25,9 +25,10 @@
 //   and `w:bottomFromText`, or beside a last part that leaves a passage for text.
 // - When the start lies above the body cursor, the table would cover text already on the
 //   page. Before mode 15 the covered lines move below the leading part, and the first fragment
-//   keeps the rows that the moved lines leave room for (`table-covered-lines.ts`). Where the
-//   lines cannot move, and since mode 15, the table opens the next page and starts there by the
-//   same rule.
+//   keeps the rows that the moved lines leave room for (`table-covered-lines.ts`). It never
+//   reaches below the leading part, so no later row covers the moved lines. Where the lines
+//   cannot move, and since mode 15, the table opens the next page and starts there by the same
+//   rule.
 //
 // - Earlier modes break only a table that reaches below the page edge.
 // - A table positioned by the text frame its cell paragraphs share (`w:framePr`, `CT_FramePr`,
@@ -61,7 +62,12 @@ import { measureTableForPagination, tallestRowPiece } from './table-pagination-m
 import { measureKeptMergeRows } from './table-kept-merge-measure.ts';
 import { measureRowHeight } from './table-row-probes.ts';
 import { rowMinimumFits } from './table-row-minimum-fit.ts';
-import { closingCellSpacingPt } from './table-cell-spacing.ts';
+import { closingCellSpacingPt, closingReservePt } from './table-cell-spacing.ts';
+import {
+  closingRowDeps,
+  exactTerminalBorderPt,
+  tableTerminalDeps,
+} from './table-exact-terminal-border.ts';
 import { floatingTableCellDeps } from './floating-table-squares.ts';
 import { tableRefusesOverlap } from './table-float-overlap.ts';
 import {
@@ -128,8 +134,10 @@ export interface PinnedTableBreak {
 
 /** What a leading part that starts above the body cursor covers, in page-content points. */
 interface LeadingPartCover {
-  /** The leading part with its text distances above and below. */
+  /** The leading part with its closing room, and its text distances above and below. */
   readonly band: CoveredBand;
+  /** Bottom of the leading part with its closing room, without its text distance. */
+  readonly bottom: number;
   /** Bottom of the least part that stays on the page: the header rows and the first body row. */
   readonly leastBottom: number;
 }
@@ -325,6 +333,30 @@ export function leadingPartHeight(
 }
 
 /**
+ * `height` of a probed table with the room its last row keeps free below it where the fragment
+ * ends there: the gap and frame of a spaced table (`w:tblCellSpacing`, ECMA-376 Part 1 §17.4.45),
+ * or the closing rule of a row with an exact `w:trHeight` (CT_Height, §17.4.80), which sits
+ * below the authored height. Without this room the paginator would not keep that row.
+ */
+function withClosingRoom(
+  structure: SemanticTableStructure,
+  probe: TableBreakMeasure,
+  deps: TableFlowDeps,
+  pageBand: number,
+  height: number
+): number {
+  let last = 0;
+  for (const [index, { box }] of probe.rows.entries()) if (box.y < height - EPSILON) last = index;
+  const row = structure.rows[last]!;
+  const closing = closingRowDeps(structure, row, tableTerminalDeps(structure, deps));
+  return (
+    height +
+    closingReservePt(structure.cellSpacingPt, row, pageBand) +
+    exactTerminalBorderPt(row, closing)
+  );
+}
+
+/**
  * Whether the rows fit once each vertical merge (`w:vMerge`, `CT_VMerge`, ECMA-376 Part 1
  * §17.4.84) shares its text among its rows, as placement lays them out. `probe` holds that text
  * in the first row of the merge, so its height is only an upper bound. `fits` judges a height
@@ -479,12 +511,16 @@ export function pinnedTableBreak(
     return { top, firstBottom };
   const firstRow = probe.rows.find((row) => !row.isHeaderRow)?.box;
   const least = Math.min(leading, firstRow ? firstRow.y + firstRow.height : opening);
+  const bottomOf = (part: number) =>
+    top + withClosingRoom(structure, probe, deps, flow.bottom, part);
+  const bottom = bottomOf(leading);
   return {
     top,
     firstBottom,
     covers: {
-      band: { top: top - distances.top, bottom: top + leading + distances.bottom },
-      leastBottom: top + least,
+      band: { top: top - distances.top, bottom: bottom + distances.bottom },
+      bottom,
+      leastBottom: bottomOf(least),
     },
   };
 }
@@ -513,7 +549,10 @@ export function pinnedBreakAtCursor(
   const dy = covers && flow.moveCoveredLines?.(covers.band);
   if (covers && dy !== undefined) {
     const room = flow.contentHeight() - (flow.cursorY + dy);
-    return { top, firstBottom: Math.min(firstBottom, Math.max(covers.leastBottom, top + room)) };
+    // The moved lines start below the leading part. A next row that the leading part leaves out,
+    // such as a w:cantSplit row (CT_OnOff, ECMA-376 Part 1 §17.4.6), must not start above them.
+    const kept = Math.min(covers.bottom, Math.max(covers.leastBottom, top + room));
+    return { top, firstBottom: Math.min(firstBottom, kept) };
   }
   flow.advancePage();
   return pinnedTableBreak(table, structure, flow.deps, at()) ?? placed;

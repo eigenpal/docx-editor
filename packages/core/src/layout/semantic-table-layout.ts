@@ -19,7 +19,7 @@ import {
   exactTerminalBorderPt,
 } from './table-exact-terminal-border.ts';
 import { cellContextualSpacing, contextualCellNeighbours } from './contextual-paragraph-spacing.ts';
-import { emitNestedTable } from './nested-table-layout.ts';
+import { emitNestedTable, nestedOpeningDeps } from './nested-table-layout.ts';
 import {
   alignCellContent,
   createCellFloats,
@@ -1131,7 +1131,7 @@ function flowBlocksInBoxBounded(
         right,
         y,
         depth + 1,
-        withNestedTableLead(deps, blocks, blockIndex, inTableCell),
+        nestedOpeningDeps(withNestedTableLead(deps, blocks, blockIndex, inTableCell), blockIndex),
         clipOverflow ? Number.POSITIVE_INFINITY : maxBottom,
         nestedTable,
         !fitted && deps.rowAtPageStart === true

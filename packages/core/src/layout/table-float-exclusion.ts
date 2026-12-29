@@ -558,8 +558,12 @@ export function requiredAnchorBand(
       if (shift.band) prospective.push(shift.band);
     }
   }
+  // Only a table that shares its text frame with paragraphs asks for heights. This callback
+  // also scopes the measured frame content to this band (`createSharedFrameFlow`).
+  let hereById: ReadonlyMap<string, PositionedTableAnchor> | undefined;
   const heightOf = (tableId: string): number => {
-    const anchor = here.find(({ table }) => table.id === tableId);
+    hereById ??= new Map(here.map((anchor) => [anchor.table.id, anchor]));
+    const anchor = hereById.get(tableId);
     if (!anchor) return 0;
     const { yPt, distances } = anchor.float;
     return (

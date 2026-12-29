@@ -1,6 +1,8 @@
 // A leading header row of a nested table (`w:tblHeader`, `CT_OnOff`, ECMA-376 Part 1 §17.4.49)
 // moves whole to the next page, as a `w:cantSplit` row does (`CT_OnOff`, §17.4.6). A page that
-// cannot hold the row splits it. An ordinary row splits where the page ends.
+// cannot hold the row splits it. An ordinary row splits where the page ends. From compatibility
+// mode 15 on (`w:compatSetting`, `CT_CompatSetting`, §17.15.3.4), leading header rows also move
+// when no line of the row after them fits below them.
 //
 // The page body is 144pt and each line is 12pt. Ten lines and the outer row `L0` leave 12pt.
 // The outer cell then holds a nested table with the lines T0 to T5, and the lines U0 to U3.
@@ -194,31 +196,136 @@ test('a row that a merge from a nested header row covers still splits', () => {
   expect(boxes(HEADER)).toEqual(boxes(''));
 });
 
-test('edits move a nested header row as a fresh layout does', () => {
-  let part = source(table(row(many('T', 6), HEADER), 3000), 5);
+/** A nested table with a header row of `headers` lines above an ordinary row of `body` lines. */
+const withHeading = (headers: number, body: number, properties = HEADER, position = '') =>
+  table(
+    row(names('T', headers).map(p).join(''), properties) +
+      row(names('T', body, headers).map(p).join('')),
+    3000,
+    position
+  );
+
+test('from mode 15 on, a nested header row moves with the row after it', () => {
+  // The header row fills the room exactly: 36pt below eight lines, and 24pt below nine.
+  for (const [headers, body, leads] of [
+    [3, 1, 8],
+    [2, 4, 9],
+  ] as const) {
+    const all = names('T', headers + body);
+    const split = [all.slice(0, headers), all.slice(headers)];
+    const at = (mode: number, properties?: string) => {
+      const layout = layAll(source(withHeading(headers, body, properties), leads), mode);
+      expect(pagesOf(layout, 'U')).toEqual([[], names('U', 4)]);
+      return pagesOf(layout);
+    };
+    expect(at(15)).toEqual([[], all]);
+    for (const mode of [14, 12, 11]) expect(at(mode)).toEqual(split);
+    // Without the header marker, the table breaks between the rows in every mode.
+    for (const mode of [15, 14]) expect(at(mode, '')).toEqual(split);
+  }
+});
+
+test('a nested header row stays with no row after it, or with one line of that row', () => {
+  for (const mode of [15, 14]) {
+    for (const [headers, leads] of [
+      [3, 8],
+      [2, 9],
+    ] as const) {
+      const alone = table(row(many('T', headers), HEADER), 3000);
+      expect(pagesOf(layAll(source(alone, leads), mode))).toEqual([names('T', headers), []]);
+    }
+    expect(pagesOf(layAll(source(withHeading(2, 4), 8), mode))).toEqual([
+      T.slice(0, 3),
+      T.slice(3),
+    ]);
+  }
+});
+
+test('all leading nested header rows move together, also below a line and two levels down', () => {
+  const two = table(row(p('T0'), HEADER) + row(p('T1') + p('T2'), HEADER) + row(p('T3')), 3000);
+  expect(pagesOf(layAll(source(two, 8)))).toEqual([[], T.slice(0, 4)]);
+  expect(pagesOf(layAll(source(two, 8), 14))).toEqual([T.slice(0, 3), ['T3']]);
+  expect(pagesOf(layAll(source(p('S0') + withHeading(3, 1), 7)), 'ST')).toEqual([
+    ['S0'],
+    T.slice(0, 4),
+  ]);
+  const inner = table(row(withHeading(3, 1)), 4000);
+  expect(pagesOf(layAll(source(inner, 8)))).toEqual([[], T.slice(0, 4)]);
+});
+
+test('a nested header row that fills a page of its own stays there', () => {
+  // The row after it cannot fit below it on any page, so another move gains no room.
+  const all = names('T', 13);
+  const pages = [all.slice(0, 12), ['T12']];
+  const first = layAll(load(table(row(withHeading(12, 1) + p('U0')))));
+  expect(pagesOf(first)).toEqual(pages);
+  const below = layAll(source(withHeading(12, 1), 8));
+  expect(pagesOf(below)).toEqual([[], ...pages]);
+  expect(pagesOf(below, 'U').flat()).toEqual(names('U', 4));
+});
+
+test('a merge from a nested header row and a positioned table keep their own breaks', () => {
+  // `w:vMerge` (`CT_VMerge`, §17.4.84) joins both rows, and 12pt are left.
+  const merged = (header: string) =>
+    table(
+      `<w:tr><w:trPr>${header}</w:trPr>${cell(p('T0'), '<w:vMerge w:val="restart"/>')}${cell(p('T1'))}</w:tr>` +
+        `<w:tr>${cell('<w:p/>', '<w:vMerge/>')}${cell(p('T2'))}</w:tr>`,
+      3000,
+      '',
+      2
+    );
+  expect(pagesOf(layAll(source(merged(HEADER))))).toEqual(pagesOf(layAll(source(merged('')))));
+  // `w:tblpPr` (`CT_TblPPr`, §17.4.57) on a table that the page cannot hold whole.
+  const position = '<w:tblpPr w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="1"/>';
+  expect(pagesOf(layAll(source(withHeading(3, 1, HEADER, position), 8)))).toEqual([
+    T.slice(0, 3),
+    ['T3'],
+  ]);
+});
+
+/**
+ * Text added to the first line of `part` wraps it to two lines and moves `T` from `before` to
+ * `after`, and its deletion moves `T` back. Each edited layout equals a fresh layout.
+ */
+const expectEdits = (
+  part: ReturnType<typeof load>,
+  mode: number,
+  before: string[][],
+  after: string[][]
+) => {
   const session = createLayoutSession();
   const cache = createParagraphLayoutCache();
-  const first = layoutSemanticDocument(part, 0, { ...optionsOf(), session, cache });
-  expect(pagesOf(first)).toEqual([T, []]);
+  const first = layoutSemanticDocument(part, 0, { ...optionsOf(mode), session, cache });
+  expect(pagesOf(first)).toEqual(before);
   const lead = first.pages[0]!.fragments[0]!;
   if (lead.kind !== 'paragraph') throw new Error('expected a paragraph');
   const { paragraphId } = lead;
-  // The first line wraps to two lines, and then back to one.
   const edits: [TreeDocOp, string[][]][] = [
-    [{ op: 'insertText', paragraphId, offset: 2, text: ' xxxxxxxxx'.repeat(9) }, [[], T]],
-    [{ op: 'deleteText', paragraphId, start: 2, end: 92 }, [T, []]],
+    [{ op: 'insertText', paragraphId, offset: 2, text: ' xxxxxxxxx'.repeat(9) }, after],
+    [{ op: 'deleteText', paragraphId, start: 2, end: 92 }, before],
   ];
   for (const [index, [op, expected]] of edits.entries()) {
     const edit = applyTreeOp(part, op);
     if (!edit.ok) throw new Error(edit.reason);
     part = edit.part;
-    const warm = layoutSemanticDocument(part, index + 1, { ...optionsOf(), session, cache });
+    const warm = layoutSemanticDocument(part, index + 1, { ...optionsOf(mode), session, cache });
     const cold = readOoxmlPart(serializeOoxmlPart(part), {
       name: '/word/document.xml',
       contentType: 'app/xml',
     });
     if (!cold.ok) throw new Error(cold.reason);
     expect(pagesOf(warm)).toEqual(expected);
-    expect(warm.pages).toEqual(layoutSemanticDocument(cold.part, 0, optionsOf()).pages);
+    expect(warm.pages).toEqual(layoutSemanticDocument(cold.part, 0, optionsOf(mode)).pages);
   }
+};
+
+test('edits move a nested header row as a fresh layout does', () => {
+  expectEdits(source(table(row(many('T', 6), HEADER), 3000), 5), 15, [T, []], [[], T]);
+});
+
+test('edits that take the room of the row after a nested header row move both rows', () => {
+  // Seven lines and `L0` leave 48pt, which holds the header row and one more line.
+  const before = [T.slice(0, 4), T.slice(4)];
+  expectEdits(source(withHeading(3, 3), 7), 15, before, [[], T]);
+  expectEdits(source(withHeading(3, 3), 7), 14, before, [T.slice(0, 3), T.slice(3)]);
 });

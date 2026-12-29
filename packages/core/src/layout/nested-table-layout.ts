@@ -27,7 +27,9 @@ import type { TableFragmentRecord, TableRowFragmentRecord } from './semantic-rec
 import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
 import { initialCellCursors, type NestedTableCursor } from './table-cell-cursor.ts';
 import { fragmentClosingGapPt } from './table-cell-spacing.ts';
-import { rowMinimumFits } from './table-row-minimum-fit.ts';
+import { rowMinimumFits, rowMinimumOpeningPt } from './table-row-minimum-fit.ts';
+import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+import { readTableFloatPosition, tablePropertiesOf } from './table-float-properties.ts';
 
 /** The structure of a table `depth` levels inside a cell flow `containerWidth` wide. */
 export function nestedTableStructure(
@@ -60,12 +62,14 @@ export function nestedTableStructure(
  * the table breaks between header rows as between other rows. §17.4.49 repeats it on each page.
  * Layout repeats it only for a table outside a cell. A leading header row stays whole, as with
  * `w:cantSplit` (`CT_OnOff`, §17.4.6): it moves to the next page and splits only when that page
- * cannot hold it.
+ * cannot hold it. From compatibility mode 15 on (`w:compatSetting`, `CT_CompatSetting`,
+ * §17.15.3.4), leading header rows also move when no part of the row after them fits below them.
  *
  * An ordinary row with a minimum height (`w:trHeight`, `CT_Height`, §17.4.80, `ST_HeightRule`
  * `atLeast`, §17.18.37) starts below other content only where the minimum fits, as a top-level
  * row does (`table-row-minimum-fit.ts`). Otherwise it moves, and a fresh page can split it.
- * `nestedMinimumYields` in the deps turns this off.
+ * `nestedMinimumYields` in the deps turns this off. Before mode 15, the first row of a table that
+ * opens its cell also starts where only its first line fits ({@link openingMinimumYields}).
  *
  * `freshBand`: nothing precedes the table on this page, so moving it gains no room.
  * `originX`: the grid left a cell float resolved (`cell-float-tables.ts`), in place of the
@@ -199,7 +203,12 @@ export function emitNestedTable(
           gainsRoom &&
           (row.cantSplit ||
             headingStaysWhole(structure.rows, rowIndex) ||
-            minimumMisses(row, rowDeps, structure.cellSpacingPt, maxBottom - y))
+            (minimumMisses(row, rowDeps, structure.cellSpacingPt, maxBottom - y) &&
+              !(
+                rowIndex === 0 &&
+                originX === undefined &&
+                openingMinimumYields(table, row, rowDeps, structure.cellSpacingPt, maxBottom)
+              )))
         )
           break;
         const deferredBefore = nestedDeferred.length;
@@ -212,7 +221,12 @@ export function emitNestedTable(
           false,
           continued !== undefined,
           depth,
-          { ...rowDeps, rowAtPageStart: freshBand && rawRows.length === 0 },
+          {
+            ...rowDeps,
+            rowAtPageStart: freshBand && rawRows.length === 0,
+            // A deeper table opens the cells around it only from the first row, on its first page.
+            ...(rowIndex > 0 || continued ? { nestedMinimumHolds: true as const } : {}),
+          },
           continued ?? initialCellCursors(row),
           structure.cellSpacingPt,
           vMerge
@@ -262,6 +276,20 @@ export function emitNestedTable(
     nextRowIndex = rowIndex + 1;
   }
   if (rawRows.length === 0 || y > maxBottom + 0.001) return { fragment: null, bottom: top };
+  // Below other content, the header rows move with the row after them. A fresh band keeps them,
+  // because moving them again gains no room.
+  if (
+    bounded &&
+    !continuation &&
+    !freshBand &&
+    !rowCursors &&
+    originX === undefined &&
+    !deps.nestedMinimumYields &&
+    hasCompatibilityRule(deps.compatibilityMode, 'headerRowsKeepWithBody') &&
+    onlyHeadingPlaced(structure.rows, nextRowIndex) &&
+    !isPositioned(table)
+  )
+    return { fragment: null, bottom: top };
   // At the table's end and at a break alike, as the page holds it.
   y += fragmentClosingGapPt(structure.cellSpacingPt, sourceRows.at(-1), maxBottom - y);
   const rows = finalizeTableRows(
@@ -345,6 +373,69 @@ function minimumMisses(
   if (row.height.rule !== 'atLeast' || deps.nestedMinimumYields) return false;
   if (row.cells.some((cell) => cell.vMergeContinue || cell.headsVerticalMerge)) return false;
   return !rowMinimumFits(row, deps, cellSpacingPt, Number.POSITIVE_INFINITY, roomPt);
+}
+
+/**
+ * Whether the first row of `table` starts here although its `atLeast` minimum does not fit
+ * (`nestedOpeningRowYieldsMinimum`). Its first lines stay, its box ends at the page bottom, and
+ * the next page takes the rest. If no line fits, the row still moves. A minimum that fills the
+ * whole band up to `bandPt`, a positioned table (`w:tblpPr`, `CT_TblPPr`, §17.4.57), and a table
+ * that does not open every cell around it keep the minimum.
+ *
+ * `bandPt`: the bottom of the band, measured from the top of the page content. It does not
+ * deduct outer header rows that the next page repeats (`w:tblHeader`, `CT_OnOff`, §17.4.49).
+ */
+function openingMinimumYields(
+  table: OoxmlElement,
+  row: SemanticTableRow,
+  deps: TableFlowDeps,
+  cellSpacingPt: number,
+  bandPt: number
+): boolean {
+  if (deps.nestedMinimumHolds) return false;
+  if (!hasCompatibilityRule(deps.compatibilityMode, 'nestedOpeningRowYieldsMinimum')) return false;
+  const minimum = rowMinimumOpeningPt(row, deps, cellSpacingPt, Number.POSITIVE_INFINITY);
+  return minimum !== undefined && minimum < bandPt - 0.001 && !isPositioned(table);
+}
+
+const holdingDeps = new WeakMap<TableFlowDeps, TableFlowDeps>();
+
+/**
+ * `deps` for the nested table at `blockIndex` of a cell flow. A table below other blocks of the
+ * cell keeps the minimum height of its first row in every mode. One stable copy per deps, so
+ * readers that key on the deps identity keep their state.
+ */
+export function nestedOpeningDeps(deps: TableFlowDeps, blockIndex: number): TableFlowDeps {
+  if (
+    blockIndex === 0 ||
+    deps.nestedMinimumHolds ||
+    !hasCompatibilityRule(deps.compatibilityMode, 'nestedOpeningRowYieldsMinimum')
+  )
+    return deps;
+  let known = holdingDeps.get(deps);
+  if (!known) holdingDeps.set(deps, (known = { ...deps, nestedMinimumHolds: true }));
+  return known;
+}
+
+/** Whether `table` carries `w:tblpPr`, also when the cell keeps it in flow. */
+function isPositioned(table: OoxmlElement): boolean {
+  return readTableFloatPosition(tablePropertiesOf(table)) !== undefined;
+}
+
+/**
+ * Whether the first `placed` rows are all of the leading header rows (`w:tblHeader`, `CT_OnOff`,
+ * §17.4.49), with a row after them. A header row that did not fit leaves fewer rows, and the
+ * table then breaks between its header rows. A merge (`w:vMerge`, `CT_VMerge`, §17.4.84) in
+ * those rows or in the next one keeps its own rules.
+ */
+function onlyHeadingPlaced(rows: readonly SemanticTableRow[], placed: number): boolean {
+  if (placed >= rows.length || rows[placed]!.isHeader) return false;
+  for (let index = 0; index <= placed; index++) {
+    if (index < placed && !rows[index]!.isHeader) return false;
+    if (rows[index]!.cells.some((cell) => cell.vMergeContinue || cell.headsVerticalMerge))
+      return false;
+  }
+  return true;
 }
 
 /**

@@ -5,15 +5,17 @@
 // largest ascent and descent. The line box keeps its height: each run moves inside it, and the
 // tallest run keeps its baseline. A picture taller than the text (`wp:inline`, CT_Inline,
 // 20.4.2.8) is the tallest object of its line: its box is the line's ascent, with no descent, so
-// the runs center on the picture. An exact line of text (`w:spacing`, CT_Spacing, 17.3.1.33, with
-// `w:lineRule` `exact`, ST_LineSpacingRule, 17.18.48) keeps its box, and each run centers in it.
-// `auto` and `baseline` keep every run on the line's baseline.
-// `top` and `bottom` keep that placement too: this module does not model them.
+// the runs center on the picture. In modern compatibility modes (`w:compatSetting`,
+// CT_CompatSetting, 17.15.3.4), the run that holds the picture also sets the least height of a
+// single-spaced line, and a shorter picture centers on the text. An exact line of text
+// (`w:spacing`, CT_Spacing, 17.3.1.33, with `w:lineRule` `exact`, ST_LineSpacingRule, 17.18.48)
+// keeps its box, and each run centers in it. `auto` and `baseline` keep every run on the line's
+// baseline. `top` and `bottom` keep that placement too: this module does not model them.
 
-import type { OoxmlProperty } from '@docx-editor.dev/core/store';
+import { PAGE_BREAK_CHAR, type OoxmlProperty } from '@docx-editor.dev/core/store';
 import type { InlineDrawingRecord } from './drawing-layout.ts';
 import type { ParagraphFlowOptions } from './paragraph-flow-options.ts';
-import type { ParagraphLineSpacing } from './paragraph-style.ts';
+import { SINGLE_LINE_SPACING } from './paragraph-style.ts';
 import { isHeightlessSpan, lineBandText, type PendingLine } from './pending-line.ts';
 import { baselineShiftPtOf, displayText, type ResolvedRunStyle } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
@@ -87,6 +89,7 @@ function applyRises(line: Pick<PendingLine, 'spans'>, rises: RunRises): void {
 /** The flow values that decide whether a line centers its runs, and in which box. */
 type CenteringFlow = Pick<
   ParagraphFlowOptions,
+  | 'centeredPictureKeepsRunFont'
   | 'centersLineRuns'
   | 'firstLineMarkerAscent'
   | 'firstLineMarkerCenter'
@@ -129,7 +132,7 @@ function centersInExactLine(line: PendingLine, flow: CenteringFlow | undefined):
  */
 export function raiseRuns(
   line: PendingLine,
-  pictureRises: RunRises | undefined,
+  pictureRises: RunRises | false | undefined,
   measurer: Pick<TextMeasurer, 'lineMetrics'>,
   flow: CenteringFlow | undefined
 ): void {
@@ -230,10 +233,52 @@ function centersOnPicture({ style, equation, unsupported, noteSeparator }: Style
   );
 }
 
+/** The box of a run's font, with its line gap above the ascent. */
+type FontBox = ReturnType<TextMeasurer['lineMetrics']>;
+/** A run of a picture line. Only text that `sizes` the line counts in its box. */
+type PictureLineRun = {
+  readonly index: number;
+  readonly band: ReturnType<typeof glyphBand>;
+  readonly sizes: boolean;
+};
+
+/**
+ * Give a single-spaced line of text and one picture the largest of three heights: the text's
+ * font boxes, the picture, and `runBox`, the font (`w:sz`, CT_HpsMeasure, 17.3.2.38) of the run
+ * that holds the picture. The taller of the picture and the text's ascent and descent stands on
+ * the bottom of the line, and the other one centers on it. All other room is above them.
+ *
+ * The clauses do not state this height; it is measured output. False, with the line unchanged,
+ * when an effect of the picture, a paragraph mark, or an ADVANCE field sizes the line too.
+ */
+function fitLineToPictureRun(
+  line: PendingLine,
+  picture: InlineDrawingRecord,
+  runs: readonly PictureLineRun[],
+  runBox: FontBox
+): boolean {
+  const { top, bottom } = picture.geometry.effectInsets;
+  if (top !== 0 || bottom !== 0 || line.advanceBandPt !== undefined) return false;
+  const text = runs.filter(({ sizes }) => sizes).map(({ band }) => band);
+  const above = Math.max(
+    picture.height,
+    runBox.baseline,
+    ...text.map((band) => band.height - band.descent)
+  );
+  const below = Math.max(runBox.height - runBox.baseline, ...text.map((band) => band.descent));
+  if (line.baseline > above + 0.001 || line.height - line.baseline > below + 0.001) return false;
+  const content = Math.max(picture.height, ...text.map((band) => band.ascent + band.descent));
+  line.height = Math.max(picture.height, runBox.height, ...text.map((band) => band.height));
+  line.baseline = line.height - (content - picture.height) / 2;
+  return true;
+}
+
 /**
  * Under `center`, give a line of text and one taller picture the picture's height
  * (`wp:extent`, CT_PositiveSize2D, 20.4.2.7), and return the rise that centers each run on the
  * picture. The runs move up from the picture's bottom, so their descent takes no room below it.
+ * With `centeredPictureKeepsRunFont`, a single-spaced line also holds the font of the picture's
+ * run (`runBox`), and its picture can be shorter than the text: see {@link fitLineToPictureRun}.
  *
  * Call this before line spacing (`w:spacing`, CT_Spacing, 17.3.1.33), and apply the rises with
  * {@link raiseRuns} after it: a multiple scales the text band at its unmoved position.
@@ -245,34 +290,42 @@ function centersOnPicture({ style, equation, unsupported, noteSeparator }: Style
 export function fitLineToCenteredPicture(
   line: PendingLine,
   measurer: Pick<TextMeasurer, 'lineMetrics'>,
-  flow: { readonly centersLineRuns?: boolean } | undefined,
-  spacing: Pick<ParagraphLineSpacing, 'rule' | 'value'>
+  flow: CenteringFlow | undefined,
+  runBox: FontBox | undefined
 ): RunRises | undefined {
   if (!flow?.centersLineRuns || line.drawings.length !== 1) return undefined;
-  if (spacing.rule === 'exact' || (spacing.rule === 'auto' && spacing.value < 240))
-    return undefined;
+  const { rule, value, gridPitch } = flow.lineSpacing ?? SINGLE_LINE_SPACING;
+  if (rule === 'exact' || (rule === 'auto' && value < 240)) return undefined;
   const picture = line.drawings[0]!;
-  // Clearance or an effect above the picture, or a taller run, puts the baseline elsewhere.
-  if (!isPlainPicture(picture) || Math.abs(line.baseline - picture.height) > 0.001)
-    return undefined;
+  if (!isPlainPicture(picture)) return undefined;
   if (!line.spans.some(({ text }) => /\S/.test(text)) || !line.spans.every(centersOnPicture))
     return undefined;
-  let descent = 0;
-  const rises: { index: number; rise: number }[] = [];
-  for (const [index, span] of line.spans.entries()) {
-    if (span.text.length === 0) continue;
-    const band = glyphBand(measurer, {
-      style: styleForFontSlot(span.style, span.fontSlot),
-      text: lineBandText(span, span.text),
+  const runs = line.spans.flatMap((span, index): PictureLineRun[] => {
+    if (span.text.length === 0) return [];
+    const style = styleForFontSlot(span.style, span.fontSlot);
+    const band = glyphBand(measurer, { style, text: lineBandText(span, span.text) });
+    return [{ index, band, sizes: !isHeightlessSpan(span) }];
+  });
+  const rises = runs.map(({ index, band }) => ({
+    index,
+    rise: (picture.height - (band.ascent - band.descent)) / 2,
+  }));
+  const single = rule === 'auto' && value === 240 && gridPitch === undefined;
+  if (flow.centeredPictureKeepsRunFont && single && runBox) {
+    // `w:br` (CT_Br, 17.3.3.1) adds no box after text or a picture (`breakLineBox`).
+    const text = runs.filter(({ index }) => {
+      const source = line.spans[index]!.text;
+      return source !== '\n' && source !== PAGE_BREAK_CHAR;
     });
-    if (!isHeightlessSpan(span)) {
-      if (band.height > picture.height) return undefined;
-      descent = Math.max(descent, band.descent);
-    }
-    rises.push({ index, rise: (picture.height - (band.ascent - band.descent)) / 2 });
+    if (fitLineToPictureRun(line, picture, text, runBox)) return rises;
   }
+  // Clearance or an effect above the picture, or a taller run, puts the baseline elsewhere.
+  if (Math.abs(line.baseline - picture.height) > 0.001) return undefined;
+  const text = runs.filter(({ sizes }) => sizes).map(({ band }) => band);
+  if (text.some((band) => band.height > picture.height)) return undefined;
   // Something other than the text reaches below the baseline.
-  if (line.height - line.baseline > descent + 0.001) return undefined;
+  if (line.height - line.baseline > Math.max(0, ...text.map((band) => band.descent)) + 0.001)
+    return undefined;
   line.height = line.baseline;
   return rises;
 }

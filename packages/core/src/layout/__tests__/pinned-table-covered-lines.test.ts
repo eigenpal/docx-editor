@@ -25,12 +25,17 @@ const LINE = 39.2;
 interface PageShape {
   readonly width?: number;
   readonly height?: number;
+  /** Top and bottom margin. */
+  readonly margin?: number;
 }
 
-function documentOf(body: string, { width = 12240, height = 11906 }: PageShape = {}) {
+function documentOf(
+  body: string,
+  { width = 12240, height = 11906, margin = 1800 }: PageShape = {}
+) {
   const result = readOoxmlPart(
     `<w:document xmlns:w="${W}"><w:body>${body}<w:sectPr><w:pgSz w:w="${width}" w:h="${height}"/>` +
-      '<w:pgMar w:top="1800" w:right="1440" w:bottom="1800" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>' +
+      `<w:pgMar w:top="${margin}" w:right="1440" w:bottom="${margin}" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>` +
       '</w:sectPr></w:body></w:document>',
     { name: '/word/document.xml', contentType: 'app/xml' }
   );
@@ -409,6 +414,202 @@ describe('the next row of the first part', () => {
     ];
     const [first] = tablesOf(layoutOf(unevenTable(rows, 7801) + tail));
     expect(first!.slice(0, 2)).toEqual([0, 101.3]);
+  });
+});
+
+interface KeptTableRow {
+  /** Exact height of each line in points. */
+  readonly line: number;
+  readonly count: number;
+  readonly trPr?: string;
+}
+
+interface KeptTableShape {
+  readonly rows?: readonly KeptTableRow[];
+  readonly anchor?: 'page' | 'margin';
+  readonly y?: number;
+  readonly distances?: string;
+  readonly tblPr?: string;
+}
+
+const KEEP = '<w:cantSplit/>';
+const FIRST_ROW: KeptTableRow = { line: 100, count: 1 };
+const KEPT_ROW: KeptTableRow = { line: 15, count: 40, trPr: KEEP };
+
+/** A 468pt wide table 80pt down the body. Each line holds its own text, `R<row>L<line>`. */
+function keptRowTable({
+  rows = [FIRST_ROW, KEPT_ROW],
+  anchor = 'margin',
+  y = 1601,
+  distances = '',
+  tblPr = '',
+}: KeptTableShape = {}): string {
+  const body = rows.map(({ line, count, trPr = '' }, row) => {
+    const lines = Array.from({ length: count }, (_, index) =>
+      paragraph(`R${row}L${index}`, { line: line * 20 })
+    );
+    return (
+      `<w:tr><w:trPr>${trPr}</w:trPr>` +
+      `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="9360"/></w:tcPr>${lines.join('')}</w:tc></w:tr>`
+    );
+  });
+  return (
+    `<w:tbl><w:tblPr><w:tblpPr ${distances} w:vertAnchor="${anchor}" w:horzAnchor="margin" w:tblpY="${y}"/>` +
+    `<w:tblW w:type="dxa" w:w="9360"/>${tblPr}<w:tblLayout w:type="fixed"/></w:tblPr>` +
+    `<w:tblGrid><w:gridCol w:w="9360"/></w:tblGrid>${body.join('')}</w:tbl>`
+  );
+}
+
+/** The text of every table line, in placed order. */
+const cellTextsOf = (layout: SemanticLayout) =>
+  layout.pages.flatMap((page) =>
+    page.fragments.flatMap((fragment) =>
+      fragment.kind === 'table'
+        ? fragment.rows.flatMap((row) =>
+            row.cells.flatMap((cell) =>
+              cell.blocks.flatMap((block) =>
+                block.kind === 'paragraph'
+                  ? block.lines.map((line) => line.spans.map((span) => span.text).join(''))
+                  : []
+              )
+            )
+          )
+        : []
+    )
+  );
+
+const textsOf = (rows: readonly KeptTableRow[]) =>
+  rows.flatMap(({ count }, row) => Array.from({ length: count }, (_, line) => `R${row}L${line}`));
+
+// w:cantSplit (CT_OnOff, §17.4.6). The page is 612pt by 792pt with 72pt margins, so the body is
+// 648pt tall. Five 20pt lines end at 100, and the table starts at 80. Its 100pt first row fits
+// below the lines. Its 600pt second row does not, but a fresh page holds it.
+describe('a next row that a fresh page keeps whole', () => {
+  const page: PageShape = { height: 15840, margin: 1440 };
+  const lines = Array.from({ length: 5 }, (_, index) => paragraph(`H${index}`, { line: 400 })).join(
+    ''
+  );
+  const layoutWith = (shape?: KeptTableShape, mode?: number) =>
+    layoutOf(lines + keptRowTable(shape) + tail, mode, page);
+
+  /** The last line and the tail sit at these places, and the kept row opens the second page. */
+  const expectPlaces = (layout: SemanticLayout, last: number, after: number) => {
+    expect(linesOf(layout)).toEqual([
+      [0, 'H0', 0],
+      [0, 'H1', 20],
+      [0, 'H2', 40],
+      [0, 'H3', 60],
+      [0, 'H4', last],
+      [1, 'Tail', after],
+    ]);
+    expect(tablesOf(layout)).toEqual([
+      [0, 80, 1],
+      [1, 0, 1],
+    ]);
+    expect(cellTextsOf(layout)).toEqual(textsOf([FIRST_ROW, KEPT_ROW]));
+    expectNoOverlap(layout);
+  };
+
+  test.each([11, 12, 14])('does not start above the moved line in mode %p', (mode) => {
+    expectPlaces(layoutWith({}, mode), 180, 600);
+  });
+
+  test('does not start above the moved line with a page anchor', () => {
+    expectPlaces(layoutWith({ anchor: 'page', y: 3041 }), 180, 600);
+  });
+
+  test('does not use the text distance below the first part', () => {
+    expectPlaces(layoutWith({ distances: 'w:bottomFromText="200"' }), 190, 610);
+  });
+
+  // w:tblCellSpacing (§17.4.45) and w:trHeight (CT_Height, §17.4.80) with w:hRule="exact".
+  const closings: [string, KeptTableShape][] = [
+    ['cell spacing', { tblPr: '<w:tblCellSpacing w:w="60" w:type="dxa"/>' }],
+    [
+      'the closing rule of an exact row',
+      {
+        rows: [
+          { line: 80, count: 1, trPr: '<w:trHeight w:hRule="exact" w:val="2000"/>' },
+          KEPT_ROW,
+        ],
+        tblPr:
+          '<w:tblBorders><w:bottom w:val="single" w:sz="48" w:space="0" w:color="000000"/></w:tblBorders>',
+      },
+    ],
+  ];
+  test.each(closings)('leaves room for %s below the first part', (_, shape) => {
+    // Both need 6pt below the first row. Without that room the row would leave the page.
+    const layout = layoutWith(shape);
+    expect(tablesOf(layout)).toEqual([
+      [0, 80, 1],
+      [1, 0, 1],
+    ]);
+    const last = linesOf(layout)[4]!;
+    expect(last.slice(0, 2)).toEqual([0, 'H4']);
+    expect(last[2]).toBeGreaterThanOrEqual(186);
+    expect(cellTextsOf(layout)).toEqual(textsOf([FIRST_ROW, KEPT_ROW]));
+    expectNoOverlap(layout);
+  });
+
+  test('stays below repeated header rows on the next page', () => {
+    // The 100pt header row and a 20pt row make the first part. The 525pt row follows the header.
+    const rows: readonly KeptTableRow[] = [
+      { ...FIRST_ROW, trPr: '<w:tblHeader/>' },
+      { line: 20, count: 1 },
+      { line: 15, count: 35, trPr: KEEP },
+    ];
+    const layout = layoutWith({ rows });
+    expect(linesOf(layout)[4]).toEqual([0, 'H4', 200]);
+    expect(tablesOf(layout)).toEqual([
+      [0, 80, 2],
+      [1, 0, 2],
+    ]);
+    expect(cellTextsOf(layout).filter((text) => text !== 'R0L0')).toEqual(textsOf(rows).slice(1));
+    expectNoOverlap(layout);
+  });
+
+  test('splits below the first row where no line moves', () => {
+    // In mode 15 the table opens the next page. The 468pt below its first row hold 31 lines.
+    const modern = layoutWith({}, 15);
+    expect(linesOf(modern)[4]).toEqual([0, 'H4', 80]);
+    expect(tablesOf(modern)).toEqual([
+      [1, 80, 2],
+      [2, 0, 1],
+    ]);
+    expect(cellTextsOf(modern)).toEqual(textsOf([FIRST_ROW, KEPT_ROW]));
+
+    // A table that starts a page covers no line. In mode 14 its rows run to the page edge.
+    const fresh = layoutOf(keptRowTable() + tail, 14, page);
+    expect(tablesOf(fresh)).toEqual([
+      [0, 80, 2],
+      [1, 0, 1],
+    ]);
+    expect(cellTextsOf(fresh)).toEqual(textsOf([FIRST_ROW, KEPT_ROW]));
+  });
+
+  test('matches a cold layout after edits', () => {
+    const options = { measurer: createFixedMeasurer(), compatibilityMode: 14 };
+    const session = createLayoutSession();
+    const cache = createParagraphLayoutCache();
+    const base = lines + keptRowTable() + tail;
+    const bodies = [
+      base,
+      lines + paragraph('H5', { line: 400 }) + keptRowTable() + tail,
+      base,
+      lines + keptRowTable({ rows: [FIRST_ROW, { ...KEPT_ROW, trPr: '' }] }) + tail,
+      lines + keptRowTable({ rows: [{ ...FIRST_ROW, line: 120 }, KEPT_ROW] }) + tail,
+      lines + keptRowTable({ rows: [FIRST_ROW, { ...KEPT_ROW, count: 41 }] }) + tail,
+      lines + keptRowTable({ distances: 'w:bottomFromText="200"' }) + tail,
+      base + tail,
+      base,
+    ];
+    for (const [revision, body] of bodies.entries()) {
+      const document = documentOf(body, page);
+      const warm = layoutSemanticDocument(document, revision, { ...options, session, cache });
+      expect(warm.pages).toEqual(layoutSemanticDocument(document, revision, options).pages);
+      expectNoOverlap(warm);
+      if (body === base) expectPlaces(warm, 180, 600);
+    }
   });
 });
 

@@ -218,6 +218,11 @@ export const MODE_RULES = {
     'Header rows keep with the opening body rows; the table starts on the next page if both do not fit',
     'ECMA-376 Part 1 §17.4.49 tblHeader'
   ),
+  // w:compatSetting (CT_CompatSetting, ECMA-376 Part 1 §17.15.3.4) selects the mode.
+  nestedOpeningRowYieldsMinimum: legacy(
+    'The first row of a nested table that opens its cell starts where one line fits, even when its minimum height does not fit there. In modern modes the row moves to the next page',
+    'ECMA-376 Part 1 §17.4.80 trHeight (CT_Height), §17.18.37 ST_HeightRule'
+  ),
   justifiedSpaceShrink: modern(
     'Justified lines may shrink spaces to fit one more word',
     'ECMA-376 Part 1 §17.3.1.13 jc'
@@ -331,6 +336,11 @@ export const MODE_RULES = {
   advanceFieldSetsLineBand: modern(
     'The runs of vertical ADVANCE fields before the text of a line count in the band that an auto line-spacing multiple scales. The other modes count only the text',
     'ECMA-376 Part 1 §17.16.5.2 ADVANCE and §17.3.1.33 spacing'
+  ),
+  // w:compatSetting (CT_CompatSetting, ECMA-376 Part 1 §17.15.3.4) selects the mode.
+  centeredPictureKeepsRunFont: modern(
+    'A single-spaced line that centers its text on one inline picture is at least as high as the font of the run that holds the picture. The extra room goes above the text and the picture',
+    'ECMA-376 Part 1 §17.3.1.39 textAlignment and §20.4.2.8 inline'
   ),
   wrapIgnoresMultipleSpacingExtra: modern(
     'A wrap band moves a line only where it crosses the text or picture of the line, not the extra space an auto line-spacing multiple adds below it',

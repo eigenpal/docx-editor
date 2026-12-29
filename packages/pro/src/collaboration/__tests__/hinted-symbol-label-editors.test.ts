@@ -37,9 +37,12 @@ const HINT = ' w:hint="eastAsia"';
 const run = (text: string, hint = '') =>
   `<w:r><w:rPr><w:rFonts w:ascii="Liberation Sans" w:hAnsi="Liberation Sans"${hint}/>` +
   `<w:sz w:val="20"/></w:rPr><w:t>${text}</w:t></w:r>`;
-/** 59 pt lines hold a bullet and one label. The second bullet needs 2 pt more on the first line. */
+/**
+ * A hinted bullet reserves one em, 10 pt, while its glyph is about 3.5 pt wide. 71 pt lines hold
+ * a bullet and one label. The second bullet needs about 74 pt with its em, 61 pt without it.
+ */
 const SECTION =
-  '<w:sectPr><w:pgSz w:w="2180" w:h="9000"/>' +
+  '<w:sectPr><w:pgSz w:w="2420" w:h="9000"/>' +
   '<w:pgMar w:left="500" w:right="500" w:top="500" w:bottom="500"/></w:sectPr>';
 
 const bytes = new Uint8Array(
@@ -135,6 +138,9 @@ test.each([
 
     const WRAPPED = ['•Applications', '•Community'];
     const before = await shared(WRAPPED);
+    // The em is room for the fit only: the first line is as wide as its measured glyphs.
+    const boxes = before[0]!.spans.map((span) => span[3] as { x: number; width: number });
+    expect(boxes.at(-1)!.x + boxes.at(-1)!.width - boxes[0]!.x).toBeLessThan(59);
 
     // Alice shortens the first label while Bob types after the second. The bullet fits on the
     // first line now, so only the label after it wraps.

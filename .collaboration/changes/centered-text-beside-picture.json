@@ -2,7 +2,7 @@
   "impact": "no-impact",
   "fields": [],
   "before": "Text beside a taller inline picture sits on the picture's bottom when w:textAlignment is center, and its descent makes the line taller.",
-  "after": "The text centers on the picture, which alone sets the line height. A copied format does not write the derived position.",
+  "after": "Text centers on the picture. In mode 15, a single-spaced line also reserves the picture run’s font height. Copying the format does not write the derived position.",
   "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
   "tests": [
     "packages/core/src/layout/__tests__/picture-line-text-alignment.test.ts",

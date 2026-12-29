@@ -35,6 +35,7 @@ import {
 import { publishSymbolFaceBaselines } from './symbol-face-baseline.ts';
 import { publishLineEndBlank } from './line-end-blank.ts';
 import { dropTerminalBlankBorder, runBorderAdvance } from './run-border-advance.ts';
+import { hintedBulletReserve } from './hinted-bullet-reserve.ts';
 import { spacePendingLine } from './pending-line-spacing.ts';
 import { continuesShrinkWord, spaceShrinkWordTail } from './space-shrink-word-tail.ts';
 import { graphemeContinuationWidth } from './grapheme-continuation-width.ts';
@@ -569,13 +570,14 @@ export function breakParagraph(
     return true;
   };
 
-  /**
-   * Total capacity of the line being built, in `line.width` units: how far the pen may travel
-   * from `lineOrigin()`. Callers test `line.width + width` against it, so it MUST stay a
-   * capacity; the room ahead of the pen would halve every line beside an exclusion zone.
-   */
   const advance = advanceFlow.createAdvancePlacement(measurer, () => line, paragraphRtl, flow);
-  const lineAvailable = (): number => {
+  const hintedBullets = hintedBulletReserve(pieces, () => line, measurer, lineOrigin, probeX);
+  /**
+   * How far the pen may travel from `lineOrigin()`, in `line.width` units. It MUST stay a
+   * capacity: the room ahead of the pen would halve every line beside an exclusion zone.
+   */
+  const lineAvailable = (): number => hintedBullets?.fit(lineCapacity()) ?? lineCapacity();
+  const lineCapacity = (): number => {
     const base = Math.max(baseLineAvailable(), exclusionProbe.tabTextEnd() - lineOrigin());
     const zones = activeExclusionZones();
     if (zones.length === 0 || (segmentRight > rightEdge && !tabLineNarrowed(zones)))
@@ -625,12 +627,8 @@ export function breakParagraph(
   };
 
   const advancePastAnchorExclusionForPlacement = (modelStart: number): void => {
-    if (
-      sameParagraphAnchorStarts.length === 0 ||
-      modelStart < Math.min(...sameParagraphAnchorStarts)
-    ) {
+    if (!sameParagraphAnchorStarts.length || modelStart < Math.min(...sameParagraphAnchorStarts))
       return;
-    }
     const zones = activeExclusionZones().filter(
       (zone) => zone.anchorParagraphId === paragraphId && modelStart >= zone.anchorModelStart
     );
@@ -664,7 +662,7 @@ export function breakParagraph(
   // A line admitted to its passage breaks an oversized segment there instead of moving it.
   const movesOpeningSegment = (width: number): boolean =>
     !admittedToNarrowPassage(pieces, line.start, previousLineCut) &&
-    applyOpeningSegmentSkipIfNeeded(width, exclusionProbe.height());
+    applyOpeningSegmentSkipIfNeeded(width + (hintedBullets?.pending ?? 0), exclusionProbe.height());
 
   const ensurePlacementWidth = (width: number, depth = 0): boolean => {
     if (depth > 64) return remainingLineWidth() >= width;
@@ -775,7 +773,7 @@ export function breakParagraph(
     const lineMarker = centerLineRuns(line, measurer, flow, firstLine ? markerAscent : 0);
     const markerRise = raiseLineToMarker(line, lineMarker);
     const plain = !(firstLine && markerAscent + markerBaselineFloor) && !underlinedObjectDescent;
-    const rises = plain ? fitLineToCenteredPicture(line, measurer, flow, lineSpacing) : undefined;
+    const rises = plain && fitLineToCenteredPicture(line, measurer, flow, pictureRunBand);
     // Baseline of the visible glyph band before spacing: the line's baseline, less the room of
     // text effects above the glyphs. Paint's padding-top is `spaced.baseline - glyphBaseline`.
     const marker = firstLine ? { ascent: lineMarker, room: flow?.firstLineMarkerEffectRoom } : {};
@@ -1062,12 +1060,7 @@ export function breakParagraph(
     }
     trailingLineBreak = false;
     clearTopAndBottomAfterAnchor(piece.start);
-    if (
-      sameParagraphAnchorStarts.length > 0 &&
-      piece.start >= Math.min(...sameParagraphAnchorStarts)
-    ) {
-      advancePastAnchorExclusionForPlacement(piece.start);
-    }
+    advancePastAnchorExclusionForPlacement(piece.start);
     // The face this piece MEASURES in. Spans keep `piece.style` — the run's real
     // resolution — plus the slot, and re-resolve through the same helper.
     const faceStyle = styleForFontSlot(piece.style, piece.fontSlot);
@@ -1092,7 +1085,7 @@ export function breakParagraph(
       const spanRange = layoutOwned
         ? { paragraphId, start: piece.start, end: piece.end }
         : { paragraphId, start: piece.start + consumed, end: piece.start + boundary };
-
+      hintedBullets?.hold(piece, candidate, faceStyle);
       if (candidate === '\t') {
         applyLeadingTabSkipIfNeeded(faceStyle);
         const plainTab =
@@ -1597,6 +1590,7 @@ export function breakParagraph(
           overflowTolerancePt: OVERFLOW_TOLERANCE_PT,
           onWidthComparison: numericTrace?.observe,
           followingWidth: followingCluster,
+          reservedWidth: hintedBullets?.cut(piece, faceStyle),
           keepWithPrevious: openDecision === 'forbidden',
           // Kinsoku vetoes measured cuts: 天。地。人。 must not chop onto a leading 。.
           cutAllowedAt: textBreaks
@@ -1617,6 +1611,11 @@ export function breakParagraph(
       // The chop leaves its final protected group pending, including oversized groups
       // whose next run may start with another closing character or combining mark.
       if (remaining.length > 0) {
+        const respaced = hintedBullets?.paint() && !opticalFit && remaining === candidate;
+        if (respaced && clipsWordEnd && !lineStartStyle) {
+          clippedWordEnd = clipWordEndAtPen();
+          remainingWidth = clippedWordEnd?.width ?? naturalWidth;
+        }
         // An uncut candidate asks the measurer the question it answered above.
         const metrics = remaining === candidate ? candidateMetrics : textMetrics(remaining);
         if (line.spans.length && line.end === remainingStart) {
@@ -1646,6 +1645,7 @@ export function breakParagraph(
         growLineMetricsForText(line, metrics, whiteSpaceTextOf(piece, remaining), faceStyle);
         line.end = layoutOwned ? piece.end : piece.start + boundary;
       }
+      hintedBullets?.placed();
       const placedWidth = opticalFit ? Infinity : remainingWidth;
       markSpaces.placed(line, piece, boundary, remaining, placedWidth, measureFace);
       lastEmitted = candidate;

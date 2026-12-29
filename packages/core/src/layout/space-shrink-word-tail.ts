@@ -5,6 +5,7 @@ import {
   wordBoundaries,
 } from './cjk-line-break.ts';
 import { labelOpensAtRunSeam } from './east-asia-symbol-hint.ts';
+import { hintedBulletSurplus } from './hinted-bullet-reserve.ts';
 import { opensAtNonJoinerSeam } from './non-joiner-break.ts';
 import { measureDisplayText } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
@@ -92,13 +93,12 @@ export function spaceShrinkWordTail(pieces: readonly FieldAwarePiece[], measurer
         cache.set(index, undefined);
         break;
       }
+      const face = styleForFontSlot(current.style, current.fontSlot);
       pending.push({
         index,
-        width: measureDisplayText(
-          word,
-          styleForFontSlot(current.style, current.fontSlot),
-          measurer
-        ),
+        width:
+          measureDisplayText(word, face, measurer) +
+          hintedBulletSurplus(current, word, face, measurer),
       });
       if (space >= 0) {
         // A tab or a text-wrapping break ends the line's last word as a space does.

@@ -346,7 +346,15 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         request.compatibilityMode,
         'anchorOnlyParagraphWrapExclusion'
       ),
-      ...(centersLineRuns(formatting.props) ? { centersLineRuns: true } : {}),
+      ...(centersLineRuns(formatting.props)
+        ? {
+            centersLineRuns: true,
+            centeredPictureKeepsRunFont: hasCompatibilityRule(
+              request.compatibilityMode,
+              'centeredPictureKeepsRunFont'
+            ),
+          }
+        : {}),
       ...drawingOnlyLineFlow(request),
       cjkPunctuationFit: justified,
       justified,

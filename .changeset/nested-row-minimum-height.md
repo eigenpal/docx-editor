@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-A row of a nested table with a minimum height now starts on a page only when that height fits the remaining space. Otherwise, the row moves to the next page.
+Nested table rows now move when the remaining space cannot hold their minimum height. Before mode 15, the first row can still start where one line fits.

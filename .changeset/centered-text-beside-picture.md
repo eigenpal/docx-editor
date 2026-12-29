@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-When a paragraph centers its characters vertically, text beside a taller inline picture now centers on the picture. The picture sets the line height, so the paragraph no longer reserves extra space below it.
+Vertically centered text now aligns with a taller inline picture. In mode 15, single spacing also accounts for the font size of the picture run.

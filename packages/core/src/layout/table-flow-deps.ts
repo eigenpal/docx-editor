@@ -40,6 +40,12 @@ export interface TableFlowDeps {
    * rows before mode 15, where only its content counts.
    */
   readonly nestedMinimumYields?: true;
+  /**
+   * The first row of a nested table keeps its `atLeast` minimum (`w:trHeight`, 17.4.80) before
+   * mode 15 too, because the table does not open every cell around it. Absent, that row can
+   * yield its minimum (`nestedOpeningRowYieldsMinimum`).
+   */
+  readonly nestedMinimumHolds?: true;
   /** A spaced table's row below its first opens a fragment the table continues in. */
   readonly opensTableBreak?: true;
   readonly paragraphLineUnitPt?: number;

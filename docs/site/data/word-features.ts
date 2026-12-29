@@ -297,7 +297,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Solid, opaque RGB text outlines display, and lines keep the height that shadows and glows need. Shadows, glows, other outlines, embossing, and emphasis marks remain saved but do not display. Text borders display, except around only spaces at a paragraph end, and the editor has no text-effect controls.',
+      "The editor displays solid, opaque RGB outlines and text borders, except around spaces alone at paragraph ends. It preserves other text effects and reserves line height for shadows and glows. You cannot edit these effects.",
   },
   {
     id: 'text.fit-text',
@@ -390,7 +390,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set single, multiple, minimum, or exact spacing with either decimal separator; an explicit zero multiple shows almost no height. Contextual spacing suppresses matching style gaps, even across section breaks, and preserves independent fixed gaps. Automatic spacing follows whitespace fonts on wrapped blank lines and, in mode 14, before inline pictures; drawing-only lines follow minimums.',
+      "Set single, multiple, minimum, or exact line spacing with either decimal separator. Contextual spacing removes gaps between matching styles across section breaks but keeps independent fixed gaps. A zero multiple can make lines overlap.",
   },
   {
     id: 'paragraphs.pagination',
@@ -412,7 +412,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set left, right, first-line, and hanging indents; plain first lines with hanging indents stay inside narrow cells. Indent controls change the level of list items. Tab and Shift+Tab adjust paragraph indents, but move between cells inside tables.',
+      "You can set left, right, first-line, and hanging indents. Narrow cells keep the first line of a hanging indent inside the cell. Tab and Shift+Tab change indents or list levels outside tables and move between cells inside tables.",
   },
   {
     id: 'paragraphs.styles',
@@ -445,7 +445,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set tab stops, alignment, and leaders in the Paragraph dialog; right-aligned positional tabs end text beside floating objects. Imported stops can position text or list items inside the margin and keep left tabs with wrapped words. Out-of-order stops can have no effect, and the editor preserves bar tabs but cannot display or edit them.',
+      "Set tab stops, alignment, and leaders in the Paragraph dialog. Right-aligned positional tabs place text beside floating objects, and left tabs can move with wrapped words. The editor preserves bar tabs but cannot display or edit them.",
   },
   {
     id: 'paragraphs.frames',
@@ -456,7 +456,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Single columns support indented tables and some pictures in body and header frames, and single-line left-to-right drop caps. Fixed-width frames support columns, moving anchors, stacked content, and some footer frames, and body text skips narrow gaps between frames. Frames are read-only, exact heights can clip content, unsupported frames use paragraph flow, and empty section marks can overlap frames.',
+      "Body and header frames can hold indented tables and pictures in one column. Fixed-width frames can stack content, and body text skips narrow gaps between frames. Frames are read-only, and fixed heights can clip content.",
   },
   {
     id: 'paragraphs.hyphenation',
@@ -575,7 +575,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit cell borders and fill; zero-width single borders display as quarter-point lines, and explicit zero spacing keeps borders separate. Cell resets keep table borders, spaced cells shade separately, and centered tables and PDF exports align text across unequal borders. Diagonal borders display, but you cannot edit or copy them through HTML.',
+      "You can edit cell borders and fill in both adapters. Explicit zero spacing keeps borders separate, and zero-width single borders appear as quarter-point lines. The editor displays diagonal borders, but you cannot edit them or copy them through HTML.",
   },
   {
     id: 'tables.merge',
@@ -586,7 +586,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Merge or split cells, or suggest either inside your own pending table insertion; merged cells align in fixed spaced tables. Redo needs both cells for moved text and protects typing received in a paragraph that the merge omitted. Concurrent edits that arrive after the merge or redo can still disappear.',
+      "You can merge or split cells, including suggestions inside your own pending table insertion. Merged cells stay aligned in fixed-width tables with cell spacing. Concurrent edits that arrive after a merge or redo can still disappear.",
   },
   {
     id: 'tables.page-break',
@@ -608,7 +608,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit nested tables and resize their dividers independently of adjacent outer dividers. Columns can share edges across different side borders, and exact rows reserve space for closing grid borders. Leading header rows stay whole without repeating, rows need room for their minimum height, and merges can move page breaks.',
+      'Edit nested tables and resize their dividers independently of adjacent outer dividers. Columns can share edges across different side borders, and exact rows reserve space for closing grid borders. Header rows do not repeat, and compatibility mode affects where rows with a minimum height start.',
   },
   {
     id: 'tables.conditional-formatting',
@@ -630,7 +630,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Text-anchored tables keep anchor offset, bottom border room, legacy cell insets and centering, and cell widths beside earlier square-wrapped drawings. Blocked lines move below tables; mode 15 keeps space before, moves covered lines, overlaps line spacing, and clears right borders. Text fills space above tables, including merged rows; row minimums and bottom alignment guide breaks; you cannot edit table positions.',
+      "Text can flow above and beside floating tables, including tables with merged rows. Row minimums, bottom borders, and table alignment affect where tables split across pages. You cannot edit floating table positions.",
     docsLink: '/docs/2.x/docx-fidelity#floating-tables',
   },
   {
@@ -668,7 +668,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters support nine wrap modes, dragging, keyboard movement, and resizing; new tight or through wraps fit the frame. Paragraph-relative images that wrap text keep their anchors when you move them down or into gaps between paragraphs. Cell margins, larger words, wrap polygons, spacing, and earlier images affect rows, marks, and text; raised images can move tables.',
+      "Both adapters support nine wrap modes, dragging, keyboard movement, and resizing. Tight and through wrapping start with the picture frame as the outline. Raising a picture can move a table, and cell margins can limit the space around pictures.",
   },
   {
     id: 'images.bmp-webp',

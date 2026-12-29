@@ -2,7 +2,7 @@
   "impact": "no-impact",
   "fields": [],
   "before": "Beside a floating object, a right-aligned positional tab aligns its text at the margin, so the text wraps onto an extra line.",
-  "after": "The tab ends its text at the wrap distance or contour of the object, and the text stays on its line.",
+  "after": "The tab aligns the text that fits before the wrap boundary. The rest can continue on the other side of the object.",
   "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
   "tests": [
     "packages/core/src/layout/__tests__/positional-tab-beside-float.test.ts",

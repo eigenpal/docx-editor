@@ -41,7 +41,7 @@ import { readOnlyBreakCache } from './paragraph-cache-peek.ts';
 // move when a table, a paragraph continued from the previous page, or an anchored drawing comes
 // between them and the raised float.
 
-import { WML_NAMESPACE_URI, type OoxmlElement } from '@docx-editor.dev/core/store';
+import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { ExclusionZone } from './drawing-exclusion.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { emitNestedTable, nestedTableStructure } from './nested-table-layout.ts';
@@ -50,7 +50,7 @@ import type { TableFlowDeps } from './semantic-table-layout.ts';
 import type { TableFloatPosition } from './semantic-table.ts';
 import { shiftBlocks } from './table-fragment-finalize.ts';
 import { noteFloatStack, withFrameIndent } from './table-float-frame.ts';
-import { readTableFloatPosition } from './table-float-properties.ts';
+import { readTableFloatPosition, tablePropertiesOf } from './table-float-properties.ts';
 import { noOverlapShift, type NoOverlapObstacle } from './table-float-overlap.ts';
 import { sameTablePosition } from './table-float-stack.ts';
 import { tableFloatOriginX } from './table-origin.ts';
@@ -61,6 +61,7 @@ import {
   leavesNoPassage,
   raisedAboveText,
 } from './table-wrap-zone.ts';
+export { tablePropertiesOf };
 
 /** The box of the cell whose flow holds floats: its outer edges and top, in page points. */
 export interface CellFloatBox {
@@ -94,18 +95,6 @@ export interface CellFloats {
    * band rises above its anchor and leaves one.
    */
   reachesEarlierLines(fragment: BlockFragmentRecord): boolean;
-}
-
-/** The `w:tblPr` of a table, if it has one. */
-export function tablePropertiesOf(table: OoxmlElement): OoxmlElement | undefined {
-  for (const child of table.children)
-    if (
-      child.kind !== 'textValue' &&
-      child.namespaceUri === WML_NAMESPACE_URI &&
-      child.localName === 'tblPr'
-    )
-      return child;
-  return undefined;
 }
 
 /** The position of a cell table that floats, or undefined for one that stays in flow. */

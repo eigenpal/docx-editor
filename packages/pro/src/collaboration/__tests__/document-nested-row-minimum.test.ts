@@ -4,8 +4,10 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // A row of a nested table with a minimum height (`w:trHeight`, CT_Height, ECMA-376 Part 1
-// §17.4.80, ST_HeightRule `atLeast`, §17.18.37) starts only where the minimum fits. The rule
-// changes local layout only, so two editors must place the same lines on each page.
+// §17.4.80, ST_HeightRule `atLeast`, §17.18.37) starts only where the minimum fits. Before
+// compatibility mode 15 (`w:compatSetting`, CT_CompatSetting, §17.15.3.4), a row that opens its
+// cell starts where one line fits. The rules change local layout only, so two editors must place
+// the same lines on each page.
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
@@ -39,7 +41,7 @@ const table = (content: string, properties = '') =>
   `${content}</w:tc></w:tr></w:tbl>`;
 
 /** Twelve 12pt lines a page: seven lines, then a nested row of four lines, at least 54pt high. */
-const documentOf = () =>
+const documentOf = (mode: number) =>
   zipDocument(
     many('P', 7) +
       table(table(many('T', 4), '<w:trHeight w:val="1080" w:hRule="atLeast"/>') + many('U', 2)) +
@@ -53,7 +55,7 @@ const documentOf = () =>
       extraXml: {
         'word/settings.xml':
           `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" ` +
-          'w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>',
+          `w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`,
       },
     }
   );
@@ -84,8 +86,12 @@ const select = (editor: Editor, text: string, offset: number) => {
   editor.surface!.setSelection({ anchor: at, head: at });
 };
 
-test('two editors start a nested row only where its minimum height fits', async () => {
-  const peers = await harness.pair(documentOf());
+// With 48pt left, the 54pt minimum moves the row in mode 15. In mode 14, four lines stay.
+test.each([
+  [15, [1, 1, 1, 1, 1]],
+  [14, [0, 0, 0, 0, 1]],
+])('two editors break a nested row with a minimum height alike in mode %i', async (mode, after) => {
+  const peers = await harness.pair(documentOf(mode));
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
     const editor = createDocxEditor({
@@ -128,15 +134,15 @@ test('two editors start a nested row only where its minimum height fits', async 
   expect(bob.exec({ type: 'insertText', text: 'T4' }).ok).toBe(true);
   sync();
   peers.resume();
-  await converge([1, 1, 1, 1, 1]);
+  await converge(after);
 
-  // Five lines fit again after the undo, and the redo moves the row back.
+  // Five lines fit again after the undo, and the redo restores the break.
   expect(alice.exec({ type: 'undo' }).ok).toBe(true);
   await converge([0, 0, 0, 0, 0]);
   expect(alice.exec({ type: 'redo' }).ok).toBe(true);
-  await converge([1, 1, 1, 1, 1]);
+  await converge(after);
 
-  // Bob places the remote caret of Alice in the moved row where Alice sees it.
+  // Bob places the remote caret of Alice in the line on the next page where Alice sees it.
   select(alice, 'T4', 1);
   applyAwarenessUpdate(
     peers.bob.awareness,

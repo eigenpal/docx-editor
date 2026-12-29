@@ -3,8 +3,9 @@
 // `w:t` is half an em wide. When `w:characterSpacingControl` (CT_CharacterSpacing, §17.15.1.18)
 // is `compressPunctuation`, the spaces before the character count as room on the line, and a
 // closing mark that `w:kinsoku` (CT_OnOff, §17.3.1.16) keeps with it hangs (`w:overflowPunct`,
-// CT_OnOff, §17.3.1.21) only when compression cannot keep it inside. Measured in compatibility
-// modes 12 and 15, on justified lines of ideographs, full-width punctuation, and spaces.
+// CT_OnOff, §17.3.1.21) only when compression cannot keep it inside, or when it overflows by less
+// than its blank half. Measured in compatibility modes 12 and 15, on justified lines of
+// ideographs, full-width punctuation, and spaces.
 import type { PendingLine } from './pending-line.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
 import type { Cell } from './cjk-optical-cell.ts';
@@ -14,6 +15,8 @@ import {
   isTraditionalChinese,
   type CjkParagraphTypography,
 } from './cjk-typography.ts';
+import type { FieldAwarePiece } from './field-pieces.ts';
+import { blankSideHangingAdvance } from './hanging-mark-blanks.ts';
 import { measureDisplayText } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import { withoutTrailingSpaces } from './trailing-spaces.ts';
@@ -110,16 +113,27 @@ export interface BlankGapPlacement {
   readonly keepsFinal?: true;
   readonly hangAdvance?: number;
 }
+/** The mark that ends a group: `piece` holds the last character of `text`. */
+export interface BlankGapMark {
+  readonly text: string;
+  readonly piece: FieldAwarePiece;
+  readonly policy: CjkParagraphTypography | undefined;
+}
 /**
  * The placements to try, in order: the whole mark inside, then without its blank half, then
  * hanging. A mark that may not hang gives up its blank half first. A mark whose hang alone
- * absorbs `overflow` needs no fit to hang.
+ * absorbs `overflow` needs no fit to hang. There is no placement when the mark hangs its whole
+ * blank half and that leaves room on the line: the line then needs no compression, and `w:jc`
+ * (CT_Jc, §17.3.1.13) stretches the text before the mark over the room.
  */
 export function blankGapPlacements(
   hangAdvance: number | undefined,
-  overflow: number
+  overflow: number,
+  { text, piece, policy }: BlankGapMark
 ): readonly BlankGapPlacement[] {
   if (hangAdvance === undefined) return [{}];
+  const hung = blankSideHangingAdvance(text, piece, hangAdvance, overflow, policy);
+  if (hung < hangAdvance && hung > overflow + TOLERANCE) return [];
   return [
     { keepsFinal: true },
     {},

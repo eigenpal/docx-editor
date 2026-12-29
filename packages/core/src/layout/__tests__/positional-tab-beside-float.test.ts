@@ -199,7 +199,7 @@ describe('lines that keep the stated position', () => {
         rightEdge: 468,
         stopRight: 468,
         zonesActive: true,
-        passageEnd: () => 389,
+        passageEnd: () => ({ end: 389, continues: () => true }),
         rtl,
         equationLayoutOf: () => null,
       }),
@@ -212,6 +212,91 @@ describe('lines that keep the stated position', () => {
     expect(placed('right', false)).toBe(389);
     expect(placed('center', false)).toBe(234);
     expect(placed('right', true)).toBe(468);
+  });
+});
+
+/** 222 pt of text, wider than the 176 pt before an object at 185 pt. */
+const WIDE = 'B09 Edges of the square and the frame';
+const tabOf = (line: LineRecord) => line.spans.find((span) => span.text === '\t')!;
+/** The text after the tab before and after `x`, where the object is, and where each part is. */
+function partsAround(line: LineRecord, x: number) {
+  const after = line.spans.slice(line.spans.indexOf(tabOf(line)) + 1);
+  const part = (spans: typeof after) => {
+    const shown = { ...line, spans };
+    const text = spans.map((span) => span.text).join('');
+    return { text: text.trim(), start: startOf(shown), end: endOf(shown) };
+  };
+  return {
+    first: part(after.filter((span) => span.box.x < x)),
+    second: part(after.filter((span) => span.box.x >= x)),
+  };
+}
+
+describe('text wider than the first of two passages', () => {
+  const INDENTS = '<w:ind w:left="720" w:right="720"/>';
+
+  for (const mode of [14, 15])
+    for (const relativeTo of ['margin', 'indent'])
+      test.each([
+        // The pen after `A09` is at 18 pt, or at 54 pt with the indents.
+        ['', 20, 'B09 Edges of the square', 38, 'and the frame'],
+        [INDENTS, 26, 'B09 Edges of the', 80, 'square and the frame'],
+      ])(
+        `mode ${mode}, ${relativeTo}, "%s": the words that fit end at the object`,
+        (properties, width, first, start, second) => {
+          const content = run('A09') + ptab(relativeTo) + run(WIDE);
+          const lines = lay(source(content, { x: 185 }, properties), mode);
+          expect(texts(lines)).toEqual([`A09\t${WIDE}`]);
+          expect(tabOf(lines[0]!).box.width).toBeCloseTo(width, 4);
+          const parts = partsAround(lines[0]!, 185);
+          expect(parts.first.text).toBe(first);
+          expect(parts.first.start).toBeCloseTo(start, 4);
+          expect(parts.first.end).toBeCloseTo(176, 4);
+          expect(parts.second.text).toBe(second);
+          expect(parts.second.start).toBeCloseTo(250.5, 4);
+        }
+      );
+
+  test.each([
+    [['B09 Ed', 'ges of the squ', 'are and the fr', 'ame']],
+    [['B09 Edges of the square ', 'and the frame']],
+    // The space that opens a run hangs at the end of the first passage.
+    [['B09 Edges of the square', ' and the frame']],
+    [['B09', ' ', 'Edges of the', ' ', 'square', ' ', 'and', ' the', ' frame']],
+  ])('split runs %j keep the places of one run', (pieces) => {
+    const content = run('A09') + ptab() + pieces.map(run).join('');
+    const lines = lay(source(content, { x: 185 }));
+    expect(texts(lines)).toEqual([`A09\t${WIDE}`]);
+    expect(tabOf(lines[0]!).box.width).toBeCloseTo(20, 4);
+    const parts = partsAround(lines[0]!, 185);
+    expect(parts.first.text).toBe('B09 Edges of the square');
+    expect(parts.first.start).toBeCloseTo(38, 4);
+    expect(parts.first.end).toBeCloseTo(176, 4);
+    expect(parts.second.text).toBe('and the frame');
+    expect(parts.second.start).toBeCloseTo(250.5, 4);
+  });
+
+  test('a line below the object aligns the whole text at the margin', () => {
+    const content = run('A09') + ptab() + run(WIDE);
+    const lines = lay(source(run('X'), { x: 185, height: 10 }, '', paragraph(content)));
+    expect(texts(lines)).toEqual(['X', `A09\t${WIDE}`]);
+    expect(tabOf(lines[1]!).box.width).toBeCloseTo(468 - 222 - 18, 4);
+    expect(endOf(lines[1]!)).toBeCloseTo(468, 4);
+  });
+
+  test.each([
+    // The right indent is at 243 pt, before the end of the object at 250.5 pt.
+    ['a right indent before the second passage', '<w:ind w:right="4500"/>', ptab()],
+    ['a justified paragraph', '<w:jc w:val="both"/>', ptab()],
+    [
+      'an ordinary right stop',
+      '<w:tabs><w:tab w:val="right" w:pos="3520"/></w:tabs>',
+      `<w:r>${SIZE}<w:tab/></w:r>`,
+    ],
+  ])('%s keeps the text at the pen', (_name, properties, tab) => {
+    const lines = lay(source(run('A09') + tab + run(WIDE), { x: 185 }, properties));
+    expect(tabOf(lines[0]!).box.width).toBeCloseTo(0, 4);
+    expect(partsAround(lines[0]!, 185).first.start).toBeCloseTo(18, 4);
   });
 });
 
@@ -235,8 +320,8 @@ test('a warm layout follows the object to a new place', () => {
 });
 
 describe('a right positional tab in a header', () => {
-  /** The ends of the header lines, from the left edge of the page. The margins are 50 pt. */
-  async function headerEnds(mode: number, x: number, text: string, float: FloatOptions = {}) {
+  /** The header lines and the left edge of the header on the page. The margins are 50 pt. */
+  async function headerLines(mode: number, x: number, text: string, float: FloatOptions = {}) {
     const object = floatRun({
       kind: 'picture',
       rot: 0,
@@ -257,12 +342,36 @@ describe('a right positional tab in a header', () => {
         .join(''),
     });
     const header = page.header!;
-    return header.fragments.flatMap((fragment) =>
-      fragment.kind === 'paragraph'
-        ? fragment.lines.map((line) => header.box.x - page.box.x + endOf(line))
-        : []
+    const lines = header.fragments.flatMap((fragment) =>
+      fragment.kind === 'paragraph' ? [...fragment.lines] : []
     );
+    return { left: header.box.x - page.box.x, lines };
   }
+
+  /** The ends of the header lines, from the left edge of the page. */
+  async function headerEnds(...input: Parameters<typeof headerLines>) {
+    const { left, lines } = await headerLines(...input);
+    return lines.map((line) => left + endOf(line));
+  }
+
+  test('text wider than the first passage goes on after an object in mode 15', async () => {
+    const { left, lines } = await headerLines(15, 235, WIDE);
+    expect(texts(lines)).toEqual([`\t${WIDE}`, `\t${WIDE}`]);
+    for (const line of lines) {
+      expect(tabOf(line).box.width).toBeCloseTo(14, 4);
+      const { first, second } = partsAround(line, 235 - left);
+      expect(first.text).toBe('B09 Edges of the square and');
+      expect(left + first.start).toBeCloseTo(64, 4);
+      expect(left + first.end).toBeCloseTo(226, 4);
+      expect(second.text).toBe('the frame');
+      expect(left + second.start).toBeCloseTo(300.5, 4);
+    }
+  });
+
+  test('a header that does not wrap keeps wide text at the right margin', async () => {
+    const ends = await headerEnds(14, 235, WIDE);
+    expect(ends).toEqual([expect.closeTo(550, 4), expect.closeTo(550, 4)]);
+  });
 
   // Before mode 15, a header paragraph (`w:hdr`, `CT_HdrFtr`, 17.10.4) does not wrap around its
   // floating objects, so the text ends at the right margin for each wrap distance.

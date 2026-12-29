@@ -235,6 +235,57 @@ test('both editors keep covered lines on the page while the next row changes', a
   }
 });
 
+// w:cantSplit (CT_OnOff, §17.4.6). The 100pt first row fits below the text. The 364pt second row
+// does not, but a fresh page holds it. It must not start on top of the moved lines.
+test('both editors keep a w:cantSplit row off the moved lines through concurrent edits', async () => {
+  const rows = [
+    `<w:tr><w:tc>${paragraph('R0L0', 2000)}</w:tc></w:tr>`,
+    '<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc>' +
+      Array.from({ length: 26 }, (_, line) => paragraph(`R1L${line}`, 280)).join('') +
+      '</w:tc></w:tr>',
+  ];
+  const { alice, bob, converge, put, close } = await pairEditors(
+    'pinned-table-kept-next-row',
+    bodyOf(paragraph('First') + paragraph('Second'), rows.join(''))
+  );
+  const expected = (...added: (string | number)[][]) => [
+    [0, 'First', 0],
+    [0, 'Second', 168.35],
+    ...added,
+    [0, '1 rows', 68.35],
+    [1, '1 rows', 0],
+    [1, 'After', 364],
+  ];
+  const split = expected([0, '', 207.55]);
+  try {
+    expect(await converge()).toEqual(expected());
+
+    // One editor splits the moved line while the other types in the kept row.
+    put(alice, 'Second', 6);
+    const typed = { paragraphId: cellText(bob, 'R1L0'), offset: 4 };
+    bob.surface!.setSelection({ anchor: typed, head: typed });
+    expect(alice.exec({ type: 'splitParagraph' }).ok).toBe(true);
+    expect(bob.exec({ type: 'insertText', text: '!' }).ok).toBe(true);
+    expect(await converge()).toEqual(split);
+    cellText(alice, 'R1L0!');
+    expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+    expect(await converge()).toEqual(expected());
+    expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+    expect(await converge()).toEqual(split);
+
+    // One editor deletes text of the kept row while the other types in it.
+    const end = { ...typed, offset: 5 };
+    alice.surface!.setSelection({ anchor: { ...typed, offset: 0 }, head: end });
+    bob.surface!.setSelection({ anchor: end, head: end });
+    expect(alice.exec({ type: 'deleteText' }).ok).toBe(true);
+    expect(bob.exec({ type: 'insertText', text: '?' }).ok).toBe(true);
+    expect(await converge()).toEqual(split);
+    cellText(alice, '?');
+  } finally {
+    close();
+  }
+});
+
 // w:tblpYSpec="bottom" (ST_YAlign, §22.9.2.20) with w:vertAnchor="margin", in mode 15. The room
 // below the text holds the 280pt first row and lines of the w:cantSplit (CT_OnOff, §17.4.6)
 // second row. The table starts where those lines end at the 415.3pt body bottom.
