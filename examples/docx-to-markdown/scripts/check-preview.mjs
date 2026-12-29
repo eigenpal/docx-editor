@@ -40,7 +40,8 @@ try {
   );
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(`http://localhost:${address.port}/`);
+  // The first load waits while Vite compiles the workspace packages from source.
+  await page.goto(`http://localhost:${address.port}/`, { timeout: 60000 });
   // The showcase ends with the coverage summary and endnotes on page 30.
   const expectedPages = 30;
   await page.waitForSelector(`#markdown-page-${expectedPages} .md-page-sheet`, {
