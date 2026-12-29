@@ -10,7 +10,7 @@
 // - the packed file list of the data package has the modules and `LICENSE.md`, and leaves out
 //   the vendored source files and the JSON files;
 // - both Node entries hyphenate text in every packaged language. Each example requests
-//   only its own pattern module.
+//   only its own pattern module, and each module of `sources.json` needs an example.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -142,7 +142,7 @@ const docx = (lang) => fflate.zipSync({
     layout.forEachSemanticSpan(await opened.session.layout(), ({ span }) => spans.push(span.text));
     opened.session.dispose();
     const key = lang in patterns ? lang : lang.split('-')[0];
-    result[lang] = spans.includes('-') && used.size === 1 && used.has(key);
+    result[lang] = { key, hyphenates: spans.includes('-') && used.size === 1 && used.has(key) };
   }
   console.log(JSON.stringify(result));
 })().catch((error) => { console.error(error); process.exit(1); });
@@ -180,8 +180,16 @@ for (const [name, [inputType, code]] of Object.entries(variants)) {
     continue;
   }
   const result = JSON.parse(output.trim().split('\n').at(-1));
-  for (const [lang, hyphenates] of Object.entries(result))
-    if (!hyphenates) errors.push(`${name}: ${lang} text does not hyphenate with its own patterns`);
+  const covered = new Set();
+  for (const [lang, { key, hyphenates }] of Object.entries(result))
+    if (hyphenates) covered.add(key);
+    else errors.push(`${name}: ${lang} text does not hyphenate with its own patterns`);
+  // An example that is absent must fail too: each module needs one through any of its subtags.
+  for (const entry of sources.files)
+    if (!entry.subtags.some((subtag) => covered.has(subtag)))
+      errors.push(
+        `${name}: no example text hyphenates with module ${entry.module} (${entry.subtags.join(', ')})`
+      );
 }
 
 if (errors.length > 0) {
