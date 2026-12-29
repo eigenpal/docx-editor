@@ -9,8 +9,9 @@
 //   says that the EigenPal Pro License does not apply to it;
 // - the packed file list of the data package has the modules and `LICENSE.md`, and leaves out
 //   the vendored source files and the JSON files;
-// - the ESM entry and the CJS entry of the Pro package both hyphenate Danish, German, and
-//   Norwegian text in Node with the modules of the data package as their `patterns`.
+// - the ESM entry and the CJS entry of the Pro package both hyphenate Danish, German,
+//   Norwegian, American and British English, and Spanish text in Node with the modules of the
+//   data package as their `patterns`. Each text loads the patterns of its own language.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -105,6 +106,9 @@ const TEXT = {
   'de-DE': 'Die Bundesverfassungsgerichtsentscheidung und die Donaudampfschifffahrt',
   'da-DK': 'Forsikringsselskabet og arbejdsmarkedsforholdene og beskaeftigelsesministeriet',
   'nb-NO': 'Forsikringsselskapet og arbeidsmarkedsdepartementet og kompetanseutviklingsprogrammene',
+  'en-US': 'The internationalization representatives and their telecommunications responsibilities',
+  'en-GB': 'The internationalisation representatives and their telecommunications responsibilities',
+  'es-ES': 'La internacionalización y las responsabilidades gubernamentales administrativas',
 };
 const run = (lang) => '<w:p><w:r><w:rPr><w:lang w:val="' + lang + '"/></w:rPr><w:t>' + TEXT[lang] + '</w:t></w:r></w:p>';
 const docx = (lang) => fflate.zipSync({
@@ -117,8 +121,13 @@ const docx = (lang) => fflate.zipSync({
 (async () => {
   // Every language of the package, mixed with a language that the host supplies.
   const { hyphenationPatterns } = await import('${PACKAGE_NAME}');
+  const used = new Set();
+  const recorded = Object.entries(hyphenationPatterns).map(([key, load]) => [
+    key,
+    () => { used.add(key); return load(); },
+  ]);
   const patterns = {
-    ...hyphenationPatterns,
+    ...Object.fromEntries(recorded),
     sv: () => ({ leftMin: 2, rightMin: 2, patterns: 's1b', exceptions: '' }),
   };
   hyphenation.installHyphenation({ patterns });
@@ -129,7 +138,8 @@ const docx = (lang) => fflate.zipSync({
     const spans = [];
     layout.forEachSemanticSpan(await opened.session.layout(), ({ span }) => spans.push(span.text));
     opened.session.dispose();
-    result[lang] = spans.includes('-');
+    const key = lang in patterns ? lang : lang.split('-')[0];
+    result[lang] = spans.includes('-') && used.has(key);
   }
   console.log(JSON.stringify(result));
 })().catch((error) => { console.error(error); process.exit(1); });
@@ -168,7 +178,7 @@ for (const [name, [inputType, code]] of Object.entries(variants)) {
   }
   const result = JSON.parse(output.trim().split('\n').at(-1));
   for (const [lang, hyphenates] of Object.entries(result))
-    if (!hyphenates) errors.push(`${name}: ${lang} text does not hyphenate`);
+    if (!hyphenates) errors.push(`${name}: ${lang} text does not hyphenate with its own patterns`);
 }
 
 if (errors.length > 0) {

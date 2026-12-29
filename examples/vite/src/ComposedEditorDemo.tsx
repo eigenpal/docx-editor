@@ -77,9 +77,9 @@ import {
  * `docx:citation?...` is recognized as a typed node carrying the payload above (open
  * e2e/fixtures/sdt-custom-tag-original.docx to see one). `drawingModule()` paints charts,
  * DrawingML diagrams saved without a drawing, glow and reflection effects, VML text paths, and
- * EMF/WMF pictures. `hyphenationModule()` hyphenates Danish, German, and Norwegian text in
- * documents that turn on automatic hyphenation, with the patterns that the demo passes. Each accepts `{ licenseKey }` — optional while
- * licensing is honor-system.
+ * EMF/WMF pictures. `hyphenationModule()` hyphenates text in documents that turn on automatic
+ * hyphenation, in each language of `DEMO_HYPHENATION_PATTERNS`. Each accepts `{ licenseKey }` —
+ * optional while licensing is honor-system.
  */
 const PRO_MODULES = [
   drawingModule(),

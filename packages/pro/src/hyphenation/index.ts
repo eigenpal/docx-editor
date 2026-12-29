@@ -36,12 +36,16 @@ export interface HyphenationOptions extends ProLicenseOptions {
    */
   readonly preload?: readonly string[];
   /**
-   * The languages to hyphenate, keyed by primary language subtag, such as
+   * The languages to hyphenate, keyed by language tag, such as
    * `{ de: () => loadPatterns('de') }`. Each loader returns Liang pattern data, or a
    * module whose default export is that data. {@link parseTexPatterns} and
-   * {@link parseHyphenDic} read the common pattern formats. Give one key for each subtag that
-   * documents use: Norwegian text can name `nb`, `nn`, or `no`. Text in a language without a
-   * loader keeps its words whole. You are responsible for the license of the data that you
+   * {@link parseHyphenDic} read the common pattern formats. A key is a primary language subtag
+   * with an optional script and region, in any letter case: `en`, `en-GB`, `sr-Latn`, or
+   * `sr-Latn-RS`. The longest key that matches the start of the text language wins: with `en`
+   * and `en-GB`, British text uses `en-GB`, and all other English text uses `en`. A regional key
+   * alone serves only its region. Give one key for each primary subtag that documents use:
+   * Norwegian text can name `nb`, `nn`, or `no`. Text in a language without a matching key keeps
+   * its words whole. You are responsible for the license of the data that you
    * supply. Pass the same object each time: a new object installs a new provider, and open
    * documents lay out again.
    */

@@ -26,8 +26,11 @@ export interface HyphenationPatterns {
 
 // @public
 export const hyphenationPatterns: Readonly<{
+    'en-GB': HyphenationPatternsLoader;
     da: HyphenationPatternsLoader;
     de: HyphenationPatternsLoader;
+    en: HyphenationPatternsLoader;
+    es: HyphenationPatternsLoader;
     fr: HyphenationPatternsLoader;
     nb: HyphenationPatternsLoader;
     nn: HyphenationPatternsLoader;

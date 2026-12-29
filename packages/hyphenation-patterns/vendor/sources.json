@@ -1,5 +1,5 @@
 {
-  "$comment": "The hyphenation pattern files in this folder, each unchanged from the repository and commit of its entry. scripts/hyphenation/generate-patterns.mjs reads this file. Change an entry only on purpose.",
+  "$comment": "The hyphenation pattern files in this folder, each unchanged from the repository and commit of its entry. scripts/hyphenation/generate-patterns.mjs reads this file. \"spdx\" is the license field of the language package. Change an entry only on purpose.",
   "files": [
     {
       "module": "de",
@@ -10,7 +10,8 @@
       "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
       "path": "hyph-utf8/tex/generic/hyph-utf8/patterns/tex",
       "sha256": "374ad1ce3263f8a2791ec070ef9b516c532dae64456f3fb656e617e8ae53a9d3",
-      "license": "MIT"
+      "license": "MIT",
+      "spdx": "MIT"
     },
     {
       "module": "da",
@@ -21,7 +22,8 @@
       "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
       "path": "hyph-utf8/tex/generic/hyph-utf8/patterns/tex",
       "sha256": "23e0a50f0c20d632be06f973e700323463961eac737bb14f6c3787675a4f5575",
-      "license": "MIT (the file is available under MIT or LPPL 1.3 or later; MIT is used)"
+      "license": "MIT (the file is available under MIT or LPPL 1.3 or later; MIT is used)",
+      "spdx": "MIT"
     },
     {
       "module": "no",
@@ -32,7 +34,8 @@
       "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
       "path": "hyph-utf8/tex/generic/hyph-utf8/patterns/tex",
       "sha256": "05a2ac5fbf88bdc78c580e5cb8a158e6aa760d13756604f9523aa99feec3ec65",
-      "license": "All-permissive (copying and distribution, with or without modification, provided the copyright notice and the notice are preserved)"
+      "license": "All-permissive (copying and distribution, with or without modification, provided the copyright notice and the notice are preserved)",
+      "spdx": "LicenseRef-Norwegian-Hyphenation-Notice"
     },
     {
       "module": "fr",
@@ -43,7 +46,8 @@
       "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
       "path": "hyph-utf8/tex/generic/hyph-utf8/patterns/tex",
       "sha256": "526cad6fe8f52fcd3caa3fcaf667cb1740cfc14bca198680e00dc343a84594de",
-      "license": "MIT"
+      "license": "MIT",
+      "spdx": "MIT"
     },
     {
       "module": "pl",
@@ -54,7 +58,46 @@
       "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
       "path": "hyph-utf8/tex/generic/hyph-utf8/patterns/tex",
       "sha256": "83ddbbd21bc06a44bc4f4a4c49c38782e809cff5f026b764c044daa29e818843",
-      "license": "MIT (the file is available under MIT or other licenses; MIT is used)"
+      "license": "MIT (the file is available under MIT or other licenses; MIT is used)",
+      "spdx": "MIT"
+    },
+    {
+      "module": "en",
+      "language": "English, American spelling",
+      "subtags": ["en"],
+      "file": "hyph-en-us.tex",
+      "repository": "https://github.com/hyphenation/tex-hyphen",
+      "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
+      "path": "hyph-utf8/tex/generic/hyph-utf8/patterns/tex",
+      "sha256": "f4ffcd96c5cbc886bdad23f95dcae8edc3cd3620eae62f7946eceda97c4e68f8",
+      "license": "FSFAP-no-warranty-disclaimer (copying and distribution, with or without modification, provided the copyright notice and the notice are preserved)",
+      "spdx": "FSFAP-no-warranty-disclaimer",
+      "note": "The patterns follow American spelling. The `en` key serves every English tag that has no key of its own. For British hyphenation points in `en-GB` text, add `@docx-editor.dev/hyphenation-en-gb` with the `en-GB` key."
+    },
+    {
+      "module": "en-gb",
+      "language": "English, British spelling",
+      "subtags": ["en-GB"],
+      "file": "hyph-en-gb.tex",
+      "repository": "https://github.com/hyphenation/tex-hyphen",
+      "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
+      "path": "hyph-utf8/tex/generic/hyph-utf8/patterns/tex",
+      "sha256": "e95bb4ab350f620c41c231c4785d7bdb4f91949d3e631b30e08b3ead3c340a52",
+      "license": "MIT",
+      "spdx": "MIT",
+      "note": "The patterns follow British spelling. The `en-GB` key serves British English text only. For other English text, add `@docx-editor.dev/hyphenation-en` with the `en` key."
+    },
+    {
+      "module": "es",
+      "language": "Spanish",
+      "subtags": ["es"],
+      "file": "hyph-es.tex",
+      "repository": "https://github.com/hyphenation/tex-hyphen",
+      "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
+      "path": "hyph-utf8/tex/generic/hyph-utf8/patterns/tex",
+      "sha256": "6a2e5f39a991a23d1cd8a23dbd0f6fe96a9f07561a6695f4f3320f47030e236c",
+      "license": "MIT",
+      "spdx": "MIT"
     }
   ]
 }

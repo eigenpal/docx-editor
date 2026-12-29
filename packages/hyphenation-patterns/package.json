@@ -33,6 +33,18 @@
       "types": "./dist/no.d.ts",
       "default": "./dist/no.js"
     },
+    "./en": {
+      "types": "./dist/en.d.ts",
+      "default": "./dist/en.js"
+    },
+    "./en-gb": {
+      "types": "./dist/en-gb.d.ts",
+      "default": "./dist/en-gb.js"
+    },
+    "./es": {
+      "types": "./dist/es.d.ts",
+      "default": "./dist/es.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -43,6 +55,8 @@
   ],
   "scripts": {
     "build": "bun scripts/build.mjs",
+    "build:languages": "node ../../scripts/hyphenation/language-packages.mjs",
+    "pack:languages": "node ../../scripts/hyphenation/language-packages.mjs --pack",
     "generate": "bun ../../scripts/hyphenation/generate-patterns.mjs"
   },
   "keywords": [
@@ -56,7 +70,7 @@
     "email": "jedr@eigenpal.com",
     "url": "https://github.com/jedrazb"
   },
-  "license": "MIT AND LicenseRef-Norwegian-Hyphenation-Notice",
+  "license": "MIT AND LicenseRef-Norwegian-Hyphenation-Notice AND FSFAP-no-warranty-disclaimer",
   "homepage": "https://docx-editor.dev/",
   "repository": {
     "type": "git",
