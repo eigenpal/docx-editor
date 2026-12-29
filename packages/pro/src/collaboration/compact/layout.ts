@@ -40,8 +40,26 @@ const SESSIONS_OF_HOST = 2 ** 20;
 export const isHostClient = (client: number): boolean =>
   Number.isInteger(client) && client >= 0 && client < CLIENT_RANGE;
 
+function randomUint32(): number {
+  const word = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(word);
+  return word[0]!;
+}
+
+// Draw only the bits needed for a slot. The 24,576 baseline slots use 15 bits.
+// Retry the unused values instead of assigning them to the first 8,192 slots.
+// All 20-bit session slots are valid, so a session needs only one draw.
+function drawSlot(count: number): number {
+  const mask = 2 ** Math.ceil(Math.log2(count)) - 1;
+  let slot: number;
+  do {
+    slot = randomUint32() & mask;
+  } while (slot >= count);
+  return slot;
+}
+
 const drawSession = (hostClient: number): number =>
-  SESSION_RANGE + hostClient * SESSIONS_OF_HOST + (randomUint32() % SESSIONS_OF_HOST);
+  SESSION_RANGE + hostClient * SESSIONS_OF_HOST + drawSlot(SESSIONS_OF_HOST);
 
 /**
  * Draws the client ID a session writes with. Two sessions that write with one ID divide the
@@ -64,15 +82,13 @@ export function sessionClientOf(
 export const hostOfSession = (client: number): number =>
   Math.floor((client - SESSION_RANGE) / SESSIONS_OF_HOST);
 
-const randomUint32 = (): number => globalThis.crypto.getRandomValues(new Uint32Array(1))[0]!;
-
 /** Whether an ID belongs to a baseline: only a reader of that baseline can place its items. */
 export const isBaselineClient = (client: number): boolean =>
   client >= BASELINE_RANGE && client < BASELINE_RANGE_END;
 
 /** A new baseline's first ID. Two seeds of one room must not write the same items. */
 export function drawBaselineIds(): number {
-  return BASELINE_RANGE + (randomUint32() % BASELINE_SLOTS) * BASELINE_IDS;
+  return BASELINE_RANGE + drawSlot(BASELINE_SLOTS) * BASELINE_IDS;
 }
 
 /** The client ID of the item that holds the baseline in the room. */

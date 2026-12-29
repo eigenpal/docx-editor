@@ -10,8 +10,15 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
 import { PACKAGE_BASELINE_KEY } from '../compact/bridge.ts';
-import { ByteWriter } from '../compact/bytes.ts';
-import { RoomChange, hostOfSession, isBaselineClient, sessionClientOf } from '../compact/layout.ts';
+import { ByteReader, ByteWriter } from '../compact/bytes.ts';
+import {
+  RoomChange,
+  SeedLayout,
+  drawBaselineIds,
+  hostOfSession,
+  isBaselineClient,
+  sessionClientOf,
+} from '../compact/layout.ts';
 import { DocumentRegistry, seedPackage } from '../document/index.ts';
 import {
   PACKAGE_DEFAULTS_KEY,
@@ -718,6 +725,28 @@ describe('one Yjs document of the host', () => {
     }
     for (const clientId of [0, 7, 2 ** 32 - 1]) {
       expect((await join(clientId)).session.status()).not.toBe('error');
+    }
+  });
+
+  test('baseline IDs reject out-of-range draws and keep both ends of the stored range', () => {
+    // Of the 15-bit values, 0x6000 through 0x7fff have no slot.
+    const draws = [0x6000, 0x7fff, 0x8000, 0xffffdfff];
+    const random = spyOn(crypto, 'getRandomValues').mockImplementation(
+      (values: ArrayBufferView) => {
+        if (!(values instanceof Uint32Array) || values.length !== 1) return randomValues(values);
+        const next = draws.shift();
+        if (next === undefined) throw new Error('Unexpected draw');
+        return values.fill(next);
+      }
+    );
+    cleanups.push(() => random.mockRestore());
+    const seeds = [drawBaselineIds(), drawBaselineIds()];
+    expect(seeds).toEqual([2 ** 33, 2 ** 35 - 2 ** 20]);
+    expect(draws).toHaveLength(0);
+    for (const seed of seeds) {
+      const writer = new ByteWriter();
+      new SeedLayout(seed, [{ start: 0, group: 0 }], 1).write(writer);
+      expect(SeedLayout.read(new ByteReader(writer.done())).seed).toBe(seed);
     }
   });
 
