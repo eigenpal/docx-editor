@@ -10,8 +10,14 @@ import { createParagraphLayoutCache } from '../layout-cache.ts';
 import { createLineExclusionProbe } from '../line-exclusion-clearance.ts';
 import type { PendingLine } from '../paragraph-flow.ts';
 import { emptyPendingLine } from '../pending-line.ts';
-import { stopInLaterPassage } from '../paragraph-piece-metrics.ts';
+import type { EquationSpanRecord } from '../equation-layout.ts';
+import {
+  measureFollowingTabSegment,
+  stopInLaterPassage,
+  type Piece,
+} from '../paragraph-piece-metrics.ts';
 import { tabContextFor, tabPlacement } from '../paragraph-tab-flow.ts';
+import { DEFAULT_RUN_STYLE } from '../run-style.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { linesOf, type LineRecord } from '../semantic-records.ts';
 import { layoutContext, load, squareAnchorAtLeft } from './anchored-drawing-test-fixtures.ts';
@@ -603,6 +609,202 @@ describe('text that fits only in a later passage', () => {
     expect(stop(30)).toBe(468);
     expect(stop(20)).toBeUndefined();
   });
+
+  // An inline picture (`wp:inline`, `CT_Inline`, 20.4.2.8) is in line with the text like one
+  // character glyph, so the line keeps it whole.
+  describe('an inline picture or another undivided item after the tab', () => {
+    const inlinePicture = (width: number) => {
+      const size = `cx="${width * EMU}" cy="${10 * EMU}"`;
+      return (
+        `<w:r><w:drawing><wp:inline><wp:extent ${size}/><wp:docPr id="2" name="Label"/>` +
+        '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+        '<pic:pic><pic:nvPicPr><pic:cNvPr id="2" name=""/><pic:cNvPicPr/></pic:nvPicPr>' +
+        '<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+        `<pic:spPr><a:xfrm><a:ext ${size}/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic>` +
+        '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
+      );
+    };
+    /** The one line of `content`, with its tab width and the edges of its inline picture. */
+    function layPicture(content: string, mode = 15) {
+      const lines = lay(source(content, { x: 185, wrap: SQUARE }), mode);
+      expect(lines).toHaveLength(1);
+      const line = lines[0]!;
+      expect(line.drawings).toHaveLength(1);
+      const { x, width } = line.drawings![0]!;
+      return { line, tab: tabOf(line).box.width, start: x, end: x + width };
+    }
+
+    for (const mode of [14, 15])
+      for (const relativeTo of ['margin', 'indent'])
+        test.each([
+          // 26 pt is left before the object: only the 40 pt picture goes to the later passage.
+          [25, 40, 278, 468],
+          [25, 20, 6, 176],
+          // 110 pt is left, so both pictures end before the object.
+          [11, 40, 70, 176],
+          [11, 20, 90, 176],
+        ])(
+          `mode ${mode}, ${relativeTo}: after %i characters, a %i pt picture gives a %i pt tab and ends at %i pt`,
+          (characters, width, tab, end) => {
+            const content = run('a'.repeat(characters)) + ptab(relativeTo) + inlinePicture(width);
+            const placed = layPicture(content, mode);
+            expect(placed.tab).toBeCloseTo(tab, 4);
+            expect(placed.end).toBeCloseTo(end, 4);
+          }
+        );
+
+    test('text after the picture goes with it', () => {
+      const content = run(PREFIX) + ptab() + inlinePicture(40) + run(' and the frame');
+      const { line, tab, start } = layPicture(content);
+      expect(tab).toBeCloseTo(194, 4);
+      expect(start).toBeCloseTo(344, 4);
+      expect(endOf(line)).toBeCloseTo(468, 4);
+    });
+
+    test('a picture that fits stays before the object when the text after it does not', () => {
+      const content = run(PREFIX) + ptab() + inlinePicture(20) + run(' and the frame');
+      const { line, tab, start } = layPicture(content);
+      expect(tab).toBeCloseTo(0, 4);
+      expect(start).toBeCloseTo(150, 4);
+      expect(partsAround(line, 185).second.text).toBe('and the frame');
+    });
+
+    test('a space before the picture does not keep it at the pen', () => {
+      const { tab, end } = layPicture(run(PREFIX) + ptab() + run(' ') + inlinePicture(40));
+      expect(tab).toBeCloseTo(272, 4);
+      expect(end).toBeCloseTo(468, 4);
+    });
+
+    // A second tab, `w:ptab` or `w:tab` (`CT_Empty`, 17.3.3.32), ends the text of the first one.
+    // That text ends at the margin, also when it fits before the object, and the line is full.
+    for (const second of ['w:ptab', 'w:tab'])
+      test.each([
+        [25, 40, 278],
+        [25, 20, 298],
+        [11, 40, 362],
+        [11, 20, 382],
+        // 66 pt of text in place of the picture.
+        [25, 'One and Two', 252],
+        [11, 'One and Two', 336],
+      ])(
+        `after %i characters, a second tab (${second}) puts the end of %p at the margin`,
+        (characters, item, tab) => {
+          const prefix = 'a'.repeat(characters);
+          const text = typeof item === 'string' ? item : '';
+          const first = typeof item === 'string' ? run(item) : inlinePicture(item);
+          const next = second === 'w:ptab' ? ptab() : `<w:r>${SIZE}<w:tab/></w:r>`;
+          const content = run(prefix) + ptab() + first + next + run('End');
+          const lines = lay(source(content, { x: 185, wrap: SQUARE }));
+          expect(texts(lines)).toEqual([`${prefix}\t${text}`, '\tEnd']);
+          expect(tabOf(lines[0]!).box.width).toBeCloseTo(tab, 4);
+          const pictures = lines[0]!.drawings ?? [];
+          expect(pictures).toHaveLength(text ? 0 : 1);
+          const end = text ? endOf(lines[0]!) : pictures[0]!.x + pictures[0]!.width;
+          expect(end).toBeCloseTo(468, 4);
+          // The right tab ends the label at the object. The other one goes to the stop at 36 pt.
+          if (second === 'w:ptab') expect(endOf(lines[1]!)).toBeCloseTo(176, 4);
+          else expect(startOf(lines[1]!)).toBeCloseTo(36, 4);
+        }
+      );
+
+    test.each([
+      ['a last passage up to the stated position', 20, [{ start: 259.5, end: 468 }], 468],
+      ['a last passage that ends before it', 20, [{ start: 259.5, end: 400 }], undefined],
+      ['text wider than the last passage', 20, [{ start: 453, end: 468 }], undefined],
+      ['no later passage', 20, [], undefined],
+      ['no text between the tabs', 0, [{ start: 259.5, end: 468 }], undefined],
+    ])('text that fits at the pen before a second tab: %s', (_name, width, later, stop) => {
+      const segment = { width, inkWidth: width, endsAtTab: true };
+      const wordAfter = () => ({ width, choppable: true, parts: [] });
+      const passages = { end: 176, room: 26, later: () => later };
+      const placed = stopInLaterPassage(468, passages, { segment, onLine: () => null, wordAfter });
+      expect(placed).toBe(stop as number);
+    });
+
+    test.each([
+      // A 40 pt picture does not fit in the 20 pt gap, so it goes past the second object.
+      [20, 40, 468],
+      // A 30 pt picture fits in the 40 pt gap and ends at its end.
+      [40, 30, 299.5],
+    ])('beside a %i pt gap, a %i pt picture ends at %f pt', (gap, width, end) => {
+      const content = object(259.5 + gap + 9) + run(PREFIX) + ptab() + inlinePicture(width);
+      expect(layPicture(content).end).toBeCloseTo(end, 4);
+    });
+
+    // An empty FORMTEXT result (17.16.5.22) between `w:fldChar` marks (`CT_FldChar`, 17.16.18).
+    test.each([
+      [5, 288],
+      [4, 2],
+    ])('a placeholder of %i characters gives a %i pt tab', (characters, width) => {
+      const mark = (type: string, data = '') =>
+        `<w:r>${SIZE}<w:fldChar w:fldCharType="${type}">${data}</w:fldChar></w:r>`;
+      const field =
+        mark('begin', '<w:ffData><w:name w:val="Field"/><w:enabled/><w:textInput/></w:ffData>') +
+        `<w:r>${SIZE}<w:instrText xml:space="preserve"> FORMTEXT </w:instrText></w:r>` +
+        mark('separate') +
+        run('\u2002'.repeat(characters)) +
+        mark('end');
+      const lines = lay(source(run(PREFIX) + ptab() + field, { x: 185, wrap: SQUARE }));
+      expect(lines).toHaveLength(1);
+      expect(tabOf(lines[0]!).box.width).toBeCloseTo(width, 4);
+    });
+
+    test('the width of the first item is known only when no line end divides that item', () => {
+      const style = { ...DEFAULT_RUN_STYLE, fontSizePt: 11 };
+      const piece = (text: string, extra: object = {}) =>
+        ({ text, props: [], style, start: 0, end: text.length, ...extra }) as Piece;
+      const equation = piece('\ufffc', { equation: {} });
+      const unsupported = (display: 'inline' | 'block') =>
+        piece('', { unsupported: { display, width: 40, height: 10 } });
+      const checkbox = piece('\u2610', {
+        fieldAtom: { formField: true, formControl: { kind: 'checkbox', checked: false } },
+      });
+      const box = { geometry: { box: { width: 40 } } } as EquationSpanRecord;
+      const leading = (...pieces: Piece[]) =>
+        measureFollowingTabSegment(pieces, 0, 0, measurer, false, () => box).leadingWidth;
+
+      expect(leading(equation)).toBe(40);
+      expect(leading(equation, piece(' and'), equation)).toBe(40);
+      expect(leading(piece(' '), equation)).toBe(46);
+      expect(leading(unsupported('inline'))).toBe(40);
+      // A check box (`FORMCHECKBOX`, 17.16.5.20) takes one line height.
+      expect(leading(checkbox)).toBe(14);
+      expect(leading(unsupported('block'))).toBeUndefined();
+      expect(leading(piece('and'), equation)).toBeUndefined();
+      expect(leading(piece('\t'), equation)).toBeUndefined();
+      expect(leading()).toBeUndefined();
+    });
+
+    test.each([
+      // The item does not fit at the pen, and the last passage holds the whole text.
+      ['one later passage', 40, 40, [{ start: 259.5, end: 468 }], 468],
+      ['an item that fits at the pen', 20, 100, [{ start: 259.5, end: 468 }], undefined],
+      [
+        'an item that fits in a passage before the one that holds the text',
+        40,
+        100,
+        [
+          { start: 259.5, end: 309.5 },
+          { start: 393, end: 520 },
+        ],
+        undefined,
+      ],
+      ['text wider than the later passage', 40, 300, [{ start: 259.5, end: 468 }], undefined],
+      ['no later passage', 40, 40, [], undefined],
+    ])('%s', (_name, leadingWidth, width, later, stop) => {
+      expect(
+        stopInLaterPassage(
+          520,
+          { end: 176, room: 26, later: () => later },
+          {
+            segment: { width, inkWidth: width, leadingWidth },
+            onLine: () => null,
+            wordAfter: () => ({ width: 0, choppable: true, parts: [] }),
+          }
+        )
+      ).toBe(stop as number);
+    });
+  });
 });
 
 test('a warm layout follows the object to a new place', () => {
@@ -698,5 +900,75 @@ describe('a right positional tab in a header', () => {
   test('an object at the left margin leaves the stops at the right margin', async () => {
     const ends = await headerEnds(15, 50, SHORT);
     expect(ends).toEqual([expect.closeTo(550, 4), expect.closeTo(550, 4)]);
+  });
+});
+
+// One manual line break (`w:br`, `CT_Br`, 17.3.3.1, or `w:cr`, `CT_Empty`, 17.3.3.4) ends one
+// passage. A right positional tab directly after it keeps its stated position when the line has
+// a later passage. The object at 185 pt leaves the passages 0-176 pt and 250.5-468 pt.
+describe('a right positional tab directly after a manual line break', () => {
+  const inRun = (content: string) => `<w:r>${SIZE}${content}</w:r>`;
+  const BR = inRun('<w:br/>');
+  const CR = inRun('<w:cr/>');
+  const CLEAR_NONE = inRun('<w:br w:type="textWrapping" w:clear="none"/>');
+  const CLEAR_ALL = inRun('<w:br w:type="textWrapping" w:clear="all"/>');
+
+  /** The line that holds `text`, after a first line that holds "Entry". */
+  function lineWith(text: string, content: string, x = 185, mode = 15, properties = '') {
+    const lines = lay(source(run('Entry') + content, { x }, properties), mode);
+    const index = lines.findIndex((line) => texts([line])[0]!.includes(text));
+    expect(index).toBeGreaterThan(0);
+    expect(startOf(lines[0]!)).toBeCloseTo(0, 4);
+    return { line: lines[index]!, index };
+  }
+
+  for (const [name, lineBreak] of [
+    ['w:br', BR],
+    ['w:br with w:clear="none"', CLEAR_NONE],
+    ['w:cr', CR],
+  ] as const)
+    for (const mode of [14, 15])
+      for (const relativeTo of ['margin', 'indent'])
+        test(`${name}, mode ${mode}, ${relativeTo}: the text ends at the right margin`, () => {
+          for (const text of [SHORT, 'x'.repeat(33)]) {
+            const content = lineBreak + ptab(relativeTo) + run(text);
+            const { line, index } = lineWith(text, content, 185, mode);
+            expect(index).toBe(1);
+            expect(startOf(line)).toBeCloseTo(468 - text.length * 6, 4);
+            expect(endOf(line)).toBeCloseTo(468, 4);
+          }
+        });
+
+  test('a second line break puts the text in the first passage', () => {
+    for (const breaks of [BR + BR, BR + CR, CR + CR]) {
+      const { line, index } = lineWith(SHORT, breaks + ptab() + run(SHORT));
+      expect(index).toBe(2);
+      expect(endOf(line)).toBeCloseTo(176, 4);
+    }
+  });
+
+  test('text between the line break and the tab keeps the text in the first passage', () => {
+    const { line } = lineWith(SHORT, BR + run('Name') + ptab() + run(SHORT));
+    expect(startOf(line)).toBeCloseTo(0, 4);
+    expect(endOf(line)).toBeCloseTo(176, 4);
+  });
+
+  test('a line with one passage ends the text at the object', () => {
+    for (const lineBreak of [BR, CLEAR_NONE, CR]) {
+      const { line } = lineWith(SHORT, lineBreak + ptab() + run(SHORT), 398);
+      expect(endOf(line)).toBeCloseTo(389, 4);
+    }
+  });
+
+  test('a break that clears the object puts the text at the margin below it', () => {
+    const { line } = lineWith(SHORT, CLEAR_ALL + ptab() + run(SHORT));
+    expect(line.box.y).toBeGreaterThanOrEqual(71.999);
+    expect(endOf(line)).toBeCloseTo(468, 4);
+  });
+
+  test('an ordinary right tab stop keeps its position after a line break', () => {
+    const stop = '<w:tabs><w:tab w:val="right" w:pos="2400"/></w:tabs>';
+    const { line } = lineWith(SHORT, BR + inRun('<w:tab/>') + run(SHORT), 185, 15, stop);
+    expect(endOf(line)).toBeCloseTo(120, 4);
   });
 });

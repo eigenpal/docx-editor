@@ -445,7 +445,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set tab stops, alignment, and leaders in the Paragraph dialog. Right-aligned positional tabs place text beside floating objects, and left tabs can move with wrapped words. The editor preserves bar tabs but cannot display or edit them.',
+      'Set tab stops, alignment, and leaders in the Paragraph dialog. Right-aligned positional tabs place labels and inline pictures beside floating objects, and left tabs can move with wrapped words. The editor preserves bar tabs but cannot display or edit them.',
   },
   {
     id: 'paragraphs.frames',

@@ -412,25 +412,42 @@ export interface PassagesAtTab {
  *
  * Undefined keeps the text in the passage at the pen: when a word of it fits there, when a word
  * fits in a passage before the one that holds the whole text, and when no later passage holds the
- * whole text. The standard states only the position of the tab, so this is a layout rule.
+ * whole text. An inline picture (`wp:inline`, `CT_Inline`, §20.4.2.8) that opens the text counts
+ * as its first word, and so does other content that no line end divides (`leadingWidth`).
+ *
+ * Text that another tab ends (`endsAtTab`: `w:tab`, `CT_Empty`, §17.3.3.32, or `w:ptab`) ends at
+ * the stated position, also when it fits at the pen. The last passage must reach that position and
+ * hold the whole text. If it does not, the rules above apply. The standard states only the
+ * position of the tab, so these are layout rules.
  */
 export function stopInLaterPassage(
   positionPt: number,
   passages: PassagesAtTab,
   text: {
-    readonly segment: { readonly width: number; readonly inkWidth: number };
+    readonly segment: {
+      readonly width: number;
+      readonly inkWidth: number;
+      readonly leadingWidth?: number;
+      readonly endsAtTab?: boolean;
+    };
     readonly onLine: (room: number) => TabSegmentOnLine | null;
     readonly wordAfter: () => WordAfterTab;
   }
 ): number | undefined {
   if (positionPt <= passages.end + 0.001) return undefined;
-  const { width, inkWidth } = text.segment;
+  const { width, inkWidth, leadingWidth = 0, endsAtTab = false } = text.segment;
+  if (endsAtTab && inkWidth > 0) {
+    const last = passages.later(positionPt).at(-1);
+    if (last && last.end >= positionPt - 0.001 && width <= last.end - last.start + 0.001)
+      return positionPt;
+  }
   if (inkWidth <= passages.room + 0.001) return undefined;
   // `onLine` is also null for text that it cannot measure, such as a picture. There, only a first
-  // word wider than the room shows that no word fits.
+  // word or a leading picture wider than the room shows that nothing fits.
   const holdsNoWord = (room: number) =>
-    text.onLine(room) === null &&
-    (text.wordAfter().width > room + 0.001 || text.onLine(Number.POSITIVE_INFINITY) !== null);
+    leadingWidth > room + 0.001 ||
+    (text.onLine(room) === null &&
+      (text.wordAfter().width > room + 0.001 || text.onLine(Number.POSITIVE_INFINITY) !== null));
   if (!holdsNoWord(passages.room)) return undefined;
   for (const { start, end } of passages.later(positionPt)) {
     if (width <= end - start + 0.001) return end;
@@ -472,6 +489,11 @@ function opensHintedLabel(marked: Piece | undefined, before: string, candidate: 
  * for a right-to-left paragraph, whose stops count from the right margin. Digits keep
  * left-to-right order there, so the point's left edge still sits on the stop and the text after
  * it lies on the leading side; a point after a right-to-left letter reads the other way.
+ *
+ * `leadingWidth` is the advance to the end of the first item, with the spaces before it, when
+ * no line end divides that item: an inline picture (`wp:inline`, `CT_Inline`, §20.4.2.8), an
+ * equation, inline unsupported content, a check box, or the placeholder of a form field. It is
+ * absent when text opens the segment.
  */
 export function measureFollowingTabSegment(
   pieces: readonly Piece[],
@@ -490,9 +512,11 @@ export function measureFollowingTabSegment(
   decimalOffset: number;
   rtlDecimalOffset: number;
   endsAtTab: boolean;
+  leadingWidth?: number;
 } {
   let width = 0;
   let inkWidth = 0;
+  let leadingWidth: number | undefined;
   let decimalOffset = 0;
   let sawDecimal = false;
   // The first number before the first `.`: whether the walk is inside it, and the advance to its
@@ -508,6 +532,7 @@ export function measureFollowingTabSegment(
     width,
     endsAtTab,
     inkWidth,
+    leadingWidth,
     decimalOffset: numberEnd ?? (sawDecimal ? decimalOffset : width),
     rtlDecimalOffset:
       !sawDecimal || afterRightToLeftLetter
@@ -538,6 +563,9 @@ export function measureFollowingTabSegment(
     if (atomWidth !== undefined) {
       if (inNumber && numberEnd === undefined && !sawDecimal) numberEnd = width;
       width += atomWidth;
+      // Block unsupported content takes a line of its own, so it is no item of this line.
+      if (inkWidth === 0 && !leadingWidth && piece.unsupported?.display !== 'block')
+        leadingWidth = width;
       inkWidth = width;
       if (!sawDecimal) decimalOffset = width;
       continue;
@@ -579,6 +607,8 @@ export function measureFollowingTabSegment(
         decimalOffset += segmentWidth;
       }
     }
+    if (inkWidth === 0 && !leadingWidth && isFormFieldPlaceholder(piece))
+      leadingWidth = width + segmentWidth;
     const ink = withoutLineEndWhitespace(visibleSlice(to));
     if (ink.length > 0)
       inkWidth =

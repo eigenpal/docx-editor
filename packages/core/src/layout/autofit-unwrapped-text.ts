@@ -178,6 +178,12 @@ export function nextAutofitTabStop(tabs: ResolvedTabStops, at: number): number {
  * The standard does not state how a stop sizes an AutoFit column.
  *
  * Decimal stops, and all stops of a right-to-left paragraph, place text as a left stop does.
+ *
+ * A positional tab (w:ptab, CT_PTab, §17.3.3.23) states its own position. Custom stops and the
+ * default interval (w:defaultTabStop, §17.15.1.25) do not affect it. Its position depends on the
+ * width of the column, so it adds nothing to the content that sizes the column. The standard does
+ * not state that last rule. Measured layouts show it for each alignment (ST_PTabAlignment,
+ * §17.18.71).
  */
 export function unwrappedAutofitTabs(
   stops: ResolvedTabStops,
@@ -198,6 +204,20 @@ export function unwrappedAutofitTabs(
       const aligned = !rtl && (stop.alignment === 'right' || stop.alignment === 'center');
       open = aligned ? { from, stop } : undefined;
       return aligned ? from : stop.positionPt;
+    },
+    /**
+     * Where a positional tab at `pen` moves the pen: only by what the open tab adds. The text of
+     * the open tab ends here, as it does at a line end, so the stop absorbs the room of its
+     * bullets. The rest of that room stays in `bullets`, apart from the pen.
+     */
+    position(pen: number, bullets: { end(): number; keep(room: number): void }): number {
+      if (!open) return pen;
+      const width = pen - open.from;
+      const added = lead(width);
+      const room = bullets.end();
+      bullets.keep(Math.max(0, room + lead(width + room) - added));
+      open = undefined;
+      return pen + added;
     },
     /**
      * End the line at `pen`, and return what it adds to the line without its `hung` spaces: the

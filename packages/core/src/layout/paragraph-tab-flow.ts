@@ -399,6 +399,8 @@ export interface TabContext {
     readonly rtlDecimalOffset: number;
     /** Another tab ends the text after this tab (`measureFollowingTabSegment`). */
     readonly endsAtTab: boolean;
+    /** The end of a picture or other undivided item that opens the text, if one does. */
+    readonly leadingWidth?: number;
   };
   /** The part of the text after the tab that a line with `room` after the tab keeps. */
   readonly onLine: (room: number) => TabSegmentOnLine | null;
@@ -521,6 +523,22 @@ function stopInPassage(
   };
 }
 
+/**
+ * Whether one manual line break directly precedes the piece: `w:br` (`CT_Br`, ECMA-376 Part 1
+ * §17.3.3.1) or `w:cr` (`CT_Empty`, §17.3.3.4). Such a break ends one passage, so a right
+ * positional tab after it does not end its text in the first of several passages. A second
+ * break ends the later passage too, and a break that clears the object (`ST_BrClear`, §17.18.3)
+ * ends the whole line. The tab then starts in the first passage of its line.
+ */
+function followsSingleLineBreak(
+  pieces: readonly (Piece & Pick<FieldAwarePiece, 'breakClear'>)[],
+  pieceIndex: number
+): boolean {
+  const previous = pieces[pieceIndex - 1];
+  if (previous?.breakKind !== 'line' || pieces[pieceIndex - 2]?.breakKind === 'line') return false;
+  return previous.breakClear !== 'all' && previous.breakClear !== 'right';
+}
+
 /** The context a tab at `boundary` of `pieces[pieceIndex]` is placed in. */
 export function tabContextFor(input: {
   readonly pieces: readonly Piece[];
@@ -558,7 +576,11 @@ export function tabContextFor(input: {
   const stated = input.positionalTab
     ? positionalTabDestination(input.positionalTab, input.indentLeft, input.rightEdge, marginExtent)
     : null;
-  const inPassage = stopInPassage(stated, input);
+  const bounded = stopInPassage(stated, input);
+  // After a single line break, a tab with a later passage keeps its stated position.
+  const keepsStated =
+    bounded !== null && followsSingleLineBreak(pieces, pieceIndex) && bounded.continues();
+  const inPassage = keepsStated ? null : bounded;
   const positional = inPassage?.stop ?? stated;
   // The text at a stop in a passage ends at that stop.
   const stopRight = inPassage?.stop.positionPt ?? input.stopRight;

@@ -64,11 +64,17 @@ export function autofitBulletRoom(measurer: TextMeasurer) {
     /**
      * Add a piece to the unwrapped line. The room stays apart from the line's own width, which
      * places tab stops. A stop places the text after its tab, so a tab ends the room before it.
+     * A positional tab (w:ptab, CT_PTab, §17.3.3.23) has no stop, so the room before it stays.
      */
     place(piece: FieldAwarePiece, face: ResolvedRunStyle): void {
+      if (piece.positionalTab) return;
       const tab = piece.text.lastIndexOf('\t');
       if (tab >= 0) line = 0;
       line += of(piece, tab < 0 ? piece.text : piece.text.slice(tab + 1), face);
+    },
+    /** Set the room of the unwrapped line, after a tab stop absorbs a part of it. */
+    keep(room: number): void {
+      line = room;
     },
     /** End the unwrapped line, and return its room. */
     end(): number {

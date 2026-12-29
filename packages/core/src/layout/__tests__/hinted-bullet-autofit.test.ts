@@ -34,6 +34,16 @@ const run = (text: string, props: string) =>
 const tabStops = (...stops: readonly (readonly [alignment: string, twips: number])[]) =>
   `<w:tabs>${stops.map(([val, pos]) => `<w:tab w:val="${val}" w:pos="${pos}"/>`).join('')}</w:tabs>`;
 
+/** `w:ptab` (CT_PTab, ECMA-376 Part 1 §17.3.3.23; ST_PTabAlignment, §17.18.71). */
+const positionalTab = (alignment: string, relativeTo = 'margin') =>
+  `<w:r><w:ptab w:relativeTo="${relativeTo}" w:alignment="${alignment}" w:leader="none"/></w:r>`;
+const PTAB_ALIGNMENTS = ['left', 'center', 'right'];
+/** No custom stop, and then one stop of each alignment at 60 pt. */
+const STOPS = [
+  '',
+  ...['left', 'center', 'right', 'decimal'].map((alignment) => tabStops([alignment, 1200])),
+];
+
 // At 12 pt: `Item` is 24 pt, the space 3.336 pt, and the bullet 4.08 pt.
 const LABEL = 31.416;
 /** One em less the measured bullet, at 12 pt. */
@@ -224,6 +234,95 @@ describe('paragraph content widths', () => {
           widths(label, tabStops(['left', 1200]) + bidi)
         );
     });
+
+    // Custom stops and `w:defaultTabStop` (§17.15.1.25) do not affect a `w:ptab`. The standard
+    // does not say what it adds to a column that takes its content width. Measured layouts add
+    // nothing, so the width is the text before it, the text after it, and the bullet's room.
+    test.each([
+      ['', 'Labels', 36, 36],
+      ['', '•Label', 34.08, 42],
+      ['M00', '•No', 34.08, 42],
+      ['M00', '•No.2', 46.08, 54],
+      ['M00', 'Plain', 48, 48],
+      ['M00', 'Longer title', 87.336, 87.336],
+      ['M00', '•One Two', 61.416, 69.336],
+    ])('a positional tab between "%s" and "%s" uses no stop', (before, label, plain, hinted) => {
+      const start = before && run(before, PLAIN);
+      for (const [props, expected] of [
+        [PLAIN, plain],
+        [HINTED, hinted],
+      ] as const) {
+        const { min } = widths(start + tabRun + run(label, props));
+        for (const alignment of PTAB_ALIGNMENTS)
+          for (const relativeTo of ['margin', 'indent'])
+            for (const stops of STOPS) {
+              const runs = start + positionalTab(alignment, relativeTo) + run(label, props);
+              // A line can still end at the positional tab, as it can at an ordinary tab.
+              expectWidths(widths(runs, stops), min, expected);
+            }
+      }
+      // An ordinary tab still moves the label to the stop at 60 pt.
+      const ordinary = maxOf(start + tabRun + run(label, PLAIN), tabStops(['left', 1200]));
+      expect(ordinary).toBeCloseTo(60 + plain - (before ? 18 : 0), 6);
+    });
+
+    test('a positional tab ends the label of an earlier stop', () => {
+      for (const [alignment, label, plain, hinted] of [
+        ['right', '•No', 60, 60],
+        ['right', FIFTEEN, 112.08, 120],
+        ['center', '•No', 68.04, 72],
+        ['left', '•No', 76.08, 84],
+      ] as const) {
+        const stops = tabStops([alignment, 1200]);
+        for (const [props, end] of [
+          [PLAIN, plain],
+          [HINTED, hinted],
+        ] as const) {
+          const labeled = tabbed([label], props);
+          expect(maxOf(labeled, stops)).toBeCloseTo(end, 6);
+          for (const positional of PTAB_ALIGNMENTS.map((value) => positionalTab(value))) {
+            expect(maxOf(labeled + positional, stops)).toBeCloseTo(end, 6);
+            // `End` is 18 pt wide. It starts where the label and its room end.
+            expect(maxOf(labeled + positional + run('End', PLAIN), stops)).toBeCloseTo(end + 18, 6);
+          }
+        }
+      }
+    });
+
+    test('an ordinary tab after a positional tab still uses the stops', () => {
+      for (const alignment of PTAB_ALIGNMENTS)
+        for (const props of [PLAIN, HINTED]) {
+          const runs =
+            run('M00', PLAIN) +
+            positionalTab(alignment) +
+            run('•No', props) +
+            tabRun +
+            run('End', PLAIN);
+          // The label ends at 34.08 pt. The next default stop is at 36 pt.
+          expect(maxOf(runs, '')).toBeCloseTo(54, 6);
+          expect(maxOf(runs, tabStops(['left', 1200]))).toBeCloseTo(78, 6);
+          expect(maxOf(runs, tabStops(['right', 1200]))).toBeCloseTo(60, 6);
+        }
+    });
+
+    test('a positional tab with no text after it adds no width', () => {
+      for (const alignment of PTAB_ALIGNMENTS)
+        for (const stops of STOPS) {
+          const tab = positionalTab(alignment);
+          expect(maxOf(tab, stops)).toBe(0);
+          // The spaces stand before the tab, so they do not hang. Spaces after it do.
+          expect(maxOf(run('M00  ', PLAIN) + tab, stops)).toBeCloseTo(24.672, 6);
+          expect(maxOf(run('M00', PLAIN) + tab + run('Item  ', PLAIN), stops)).toBeCloseTo(42, 6);
+        }
+    });
+
+    test('a positional tab adds no width in a right-to-left paragraph', () => {
+      const bidi = '<w:bidi/>';
+      const [before, after] = [run('M00', PLAIN), run('Plain', PLAIN)];
+      for (const alignment of PTAB_ALIGNMENTS)
+        for (const stops of STOPS)
+          expect(maxOf(before + positionalTab(alignment) + after, stops + bidi)).toBeCloseTo(48, 6);
+    });
   });
 
   test('add nothing to a full-width bullet', () => {
@@ -312,6 +411,29 @@ describe('AutoFit columns', () => {
       expect(next!.x - first!.x).toBeCloseTo(expected, 3);
       expect(first!.lines).toHaveLength(1);
     }
+  });
+
+  test.each([
+    ['', 'Labels', 36, 36],
+    ['', '•Label', 34.08, 42],
+    ['M00', '•No.2', 46.08, 54],
+    ['M00', '•One Two', 61.416, 69.336],
+  ])('a positional tab between "%s" and "%s" ignores stops', (before, label, plain, hinted) => {
+    for (const [props, expected] of [
+      [PLAIN, plain],
+      [HINTED, hinted],
+    ] as const)
+      for (const alignment of PTAB_ALIGNMENTS)
+        for (const stops of STOPS) {
+          const runs = (before && run(before, PLAIN)) + positionalTab(alignment);
+          const [first, next] = cellsOf(
+            tableOf(
+              [cell(runs + run(label, props), '', stops), cell(run('Value00', PLAIN))],
+              margins(0)
+            )
+          );
+          expect(next!.x - first!.x).toBeCloseTo(expected, 3);
+        }
   });
 
   test.each([10, 12, 14])('a single cell keeps its label on one line at %d pt', (points) => {

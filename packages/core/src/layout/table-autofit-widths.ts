@@ -393,10 +393,11 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
       wordCuts?.boundaries(piece),
       measure,
       line + leading + (onFirstLine ? firstShift : 0),
-      tabs.next,
+      piece.positionalTab ? (pen) => tabs.position(pen, bullets) : tabs.next,
       cjkBreaks?.unwrappedAdvance(piece, spacing.extraAdvance) ?? spacing.extraAdvance
     );
     advance(unwrapped.width, fixedSpaces.hangsWhole(piece) ? unwrapped.width : unwrapped.trailing);
+    if (piece.positionalTab) hung = 0; // Spaces before a `w:ptab` do not end the line.
     bullets.place(piece, style);
     if (cjkBreaks?.opens(piece)) close();
     // A fitted group is one unit: the minimum holds its whole stated width.
