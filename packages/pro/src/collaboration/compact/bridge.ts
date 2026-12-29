@@ -67,8 +67,8 @@ export const sharedRoomOf = (document: Y.Doc): Y.Doc => bridges.get(document)?.r
  * Until a remote update reaches the session, a w:t offset (CT_Text,
  * ECMA-376 Part 1 §17.3.3.31) can point at a different character.
  */
-export const roomEditPending = (document: Y.Doc): boolean =>
-  bridges.get(document)?.receivingPeer() ?? false;
+export const pendingRoomEdit = (document: Y.Doc): Y.Transaction | 'wait' | null =>
+  bridges.get(document)?.receivingPeer() ?? null;
 
 export const publishingRoomChange = (document: Y.Doc): boolean =>
   bridges.get(document)?.publishing ?? false;
@@ -263,24 +263,29 @@ export class RoomBridge {
     }
   }
 
-  receivingPeer(): boolean {
+  receivingPeer(): Y.Transaction | 'wait' | null {
     // When the session sends a change, nested edits still use the same
     // private records as the visible view. The bridge merges replies later.
-    if (this.sending) return false;
+    if (this.sending) return null;
     const active = this.room._transaction;
     const queued = this.room._transactionCleanups.at(-1);
     const tx = active ?? this.latestPeer ?? queued;
-    if (this.missed) return true;
-    if (!tx || tx.local || this.carried.has(tx)) return false;
+    if (this.missed) return 'wait';
+    if (!tx || tx.local || this.carried.has(tx)) return null;
     // A provider can update its own root map without changing the document.
     if (tx.changed.size === 1) {
       const type = tx.changed.keys().next().value;
       if (type && !type.parent) {
         const name = Y.findRootTypeKey(type);
-        if (!name.startsWith('dx:') && !name.startsWith('docx-')) return false;
+        if (!name.startsWith('dx:') && !name.startsWith('docx-')) return null;
       }
     }
-    return true;
+    // A listener can check an independent paragraph only when exactly one
+    // complete peer transaction waits behind the one we are installing.
+    const queue = this.room._transactionCleanups;
+    return !active && queue.length === 2 && queue[1] === tx && this.carried.has(queue[0]!)
+      ? tx
+      : 'wait';
   }
 
   private readonly onRoom = (transaction: Y.Transaction): void => {

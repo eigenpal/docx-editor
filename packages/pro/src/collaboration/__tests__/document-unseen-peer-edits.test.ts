@@ -284,3 +284,30 @@ test('CC-65: an update listener can edit the installed count immediately', async
   expect(bob.room.session.redo()).toBe(true);
   await verify(bob, [alice], ['15 samples', 'River', 'Tail']);
 });
+
+test('CC-65: a store listener can type away from a queued prefix but cannot delete it', async () => {
+  const { alice, bob, pause } = await harness.pair(bytes);
+  pause();
+  const carol = await harness.joinDetached(alice, 'carol');
+  prefix(alice, '!', 2);
+  prefix(carol, '1');
+  bob.ydoc.once('beforeObserverCalls', () => relay(carol, bob));
+  const calls: (string | null)[] = [];
+  const stop = bob.store.subscribe((change) => {
+    if (change.origin !== ORIGIN_IDS.mutationRemote) return;
+    stop();
+    calls.push(removeTwo(bob));
+    prefix(bob, 'x', 2);
+  });
+  relay(alice, bob);
+  expect(calls).toEqual([wait]);
+  const peers = [alice, carol];
+  const session = bob.room.session;
+  const edited = ['125 samples', 'River', 'x!Tail'];
+  await verify(bob, peers, edited);
+  expect(session.undo()).toBe(true);
+  await verify(bob, peers, ['125 samples', 'River', '!Tail']);
+  expect(session.undo()).toBe(false);
+  expect(session.redo()).toBe(true);
+  await verify(bob, peers, edited);
+});

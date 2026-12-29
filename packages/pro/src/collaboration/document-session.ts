@@ -56,14 +56,7 @@ import { healTargetOf, RefusalStreak, type HealTarget } from './document-session
 import { HistorySelection } from './document-history-selection.ts';
 import { startAttachWatchdog } from './document-session-watchdog.ts';
 import { RemoteSelectionResolver } from './document-remote-selections.ts';
-import {
-  bindSession,
-  catchUp,
-  nextClockOf,
-  roomFailure,
-  sharedMetaOf,
-  roomEditPending,
-} from './compact/bridge.ts';
+import { bindSession, catchUp, nextClockOf, roomFailure, sharedMetaOf } from './compact/bridge.ts';
 import { droppedContentDetail, packageVersionFailure } from './document/schema.ts';
 import type { SharedBlobStore } from './shared-blob-store.ts';
 import { observeSeedRecords } from './document-bootstrap.ts';
@@ -421,7 +414,6 @@ class DocumentSession implements DocumentCollaborationSession {
     if (!this.attached) return 'collaboration-session-not-attached';
     // An edit that a held-back update would refuse after the commit waits for it instead.
     if (
-      roomEditPending(this.ydoc) ||
       this.delivery.blocksEdit(ops, this.registry, this.identityMap) ||
       this.editWait.refuses(ops)
     )

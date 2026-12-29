@@ -8,13 +8,16 @@ import type {
   CollaborationDocumentPort,
 } from '@docx-editor.dev/core/collaboration/replication';
 import {
+  pendingRoomEdit,
   sharedRoomOf,
   publishingRoomChange,
   recoverHistory,
   sendChanges,
 } from '../compact/bridge.ts';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
+import { INLINE_FIELD } from './paragraph-text.ts';
+import { PACKAGE_NODES_KEY } from './schema.ts';
 import type { LogicalIdentityMap } from '../document-identity.ts';
 import type { HistoryGroupCapture } from './history-group-capture.ts';
 import { markGroupStep } from './history-undone.ts';
@@ -389,7 +392,9 @@ export class HistoryDelivery {
     identities: LogicalIdentityMap
   ): boolean {
     if (this.manager.doc._transaction?.local === false || this.earlierPeers > 0) return true;
-    const tx = this.latest;
+    const roomEdit = pendingRoomEdit(this.manager.doc);
+    if (roomEdit === 'wait' || (roomEdit && this.latest?.local === false)) return true;
+    const tx = roomEdit ?? this.latest;
     if (!tx || tx.local) return false;
     if (!this.reading || !ops.length) return true;
 
@@ -398,15 +403,22 @@ export class HistoryDelivery {
     // walk the pending transactions or assume that an unchanged ID
     // guarantees the same text, especially after a join.
     const changed: ReadonlyMap<object, ReadonlySet<string | null>> = tx.changed;
-    const nodes = registry.schema.nodes;
+    // A room and its private document have different Yjs objects for the
+    // same paragraph. Compare identities in the transaction's own document.
+    // A provider can still hold an untyped root. Calling getMap would
+    // replace that root while the transaction still names the original.
+    const nodes = tx.doc.share.get(PACKAGE_NODES_KEY);
+    if (!nodes) return true;
     for (const op of ops) {
       if (op.op !== 'insertText' && op.op !== 'deleteText') return true;
       const id = identities.resolve(op.paragraphId);
-      const record = nodes.get(id);
-      const text = registry.inline.textOf(id);
+      const item = nodes._map.get(id);
+      if (!item || item.deleted || !(item.content instanceof Y.ContentType)) return true;
+      const record = item.content.type;
+      if (!(record instanceof Y.Map)) return true;
+      const text = record.get(INLINE_FIELD);
       if (
-        !record ||
-        !text ||
+        !(text instanceof Y.Text) ||
         changed.has(text) ||
         changed.has(record) ||
         changed.get(nodes)?.has(id) ||
