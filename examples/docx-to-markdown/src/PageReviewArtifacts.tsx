@@ -39,7 +39,7 @@ export function PageReviewArtifacts({
       for (const { root: comment, replies } of commentThreads) {
         const selected = selectionFor(comment.id);
         lines.push(
-          `${selected?.label ?? 'Markdown selection'}: ${selected?.markdown || '(not represented in this Markdown page)'}`
+          `${selected?.label ?? 'Markdown selection'}: ${selected?.source || '(not represented in this Markdown page)'}`
         );
         if (selected?.unmappedReasons.length) {
           lines.push(`Mapping: ${selected.unmappedReasons.join(', ')}`);
@@ -59,7 +59,7 @@ export function PageReviewArtifacts({
       for (const change of trackedChanges) {
         const selected = selectionFor(change.id);
         lines.push(
-          `${selected?.label ?? 'Markdown selection'}: ${selected?.markdown || '(not represented in this Markdown page)'}`
+          `${selected?.label ?? 'Markdown selection'}: ${selected?.source || '(not represented in this Markdown page)'}`
         );
         if (selected?.unmappedReasons.length) {
           lines.push(`Mapping: ${selected.unmappedReasons.join(', ')}`);

@@ -73,6 +73,49 @@ describe('review presentation index', () => {
     expect(indexed.get(pageReviewSelectionKey(1, 'artifact-1999'))?.markdown).toBe('text');
   });
 
+  test('finds literal selections in many addresses regardless of binding order', () => {
+    const url = '<https://a.example/x_y>';
+    const markdown = Array(2_000).fill(url).join(' ');
+    const bindings = Array.from({ length: 2_000 }, (_, i) => {
+      const start = i * (url.length + 1) + url.indexOf('_');
+      return binding(`url-${i}`, {
+        ranges: [{ start, end: start + 1, unit: 'utf16-code-unit', precision: 'exact' }],
+      });
+    });
+    const indexed = indexPageReviewSelections([page(markdown)], bindings.reverse());
+    expect(indexed.size).toBe(2_000);
+    for (const i of [0, 1000, 1999]) {
+      expect(indexed.get(pageReviewSelectionKey(1, `url-${i}`))).toMatchObject({
+        source: '_',
+        markdown: '\\_',
+      });
+    }
+  });
+
+  test('joins partial link selections without including unselected text or other occurrences', () => {
+    const markdown = 'See <https://a.example/path> now and more';
+    const range = (start: number, end: number) =>
+      ({ start, end, unit: 'utf16-code-unit', precision: 'exact' }) as const;
+    const start = markdown.indexOf('https');
+    const path = markdown.indexOf('/path');
+    const after = markdown.indexOf(' now');
+    const index = indexPageReviewSelections(
+      [page(markdown)],
+      [
+        binding('prefix', { ranges: [range(0, start - 1), range(start, path)] }),
+        binding('prefix', {
+          occurrenceIndex: 1,
+          ranges: [range(markdown.indexOf('more'), markdown.length)],
+        }),
+        binding('suffix', { ranges: [range(path, after - 1), range(after, after + 4)] }),
+      ]
+    );
+    expect(index.get(pageReviewSelectionKey(1, 'prefix'))?.source).toBe(
+      'See https://a.example\n\nmore'
+    );
+    expect(index.get(pageReviewSelectionKey(1, 'suffix'))?.markdown).toBe('/path now');
+  });
+
   test('keeps unplaced replies and nested descendants in the page root thread', () => {
     const comment = (
       id: string,
