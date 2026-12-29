@@ -92,6 +92,30 @@ describe('review presentation index', () => {
     }
   });
 
+  test('escapes backslashes in raw address fragments without changing the source', () => {
+    for (const [fragment, expected] of [
+      [String.raw`a\\b`, String.raw`a\\\\b`],
+      [String.raw`\*draft\*`, String.raw`\\\*draft\\\*`],
+    ] as const) {
+      const markdown = `<https://a.example/${fragment}/end>`;
+      const start = markdown.indexOf(fragment);
+      const range = {
+        start,
+        end: start + fragment.length,
+        unit: 'utf16-code-unit',
+        precision: 'exact',
+      } as const;
+      const index = indexPageReviewSelections(
+        [page(markdown)],
+        [binding('url', { ranges: [range] })]
+      );
+      expect(index.get(pageReviewSelectionKey(1, 'url'))).toMatchObject({
+        source: fragment,
+        markdown: expected,
+      });
+    }
+  });
+
   test('joins partial link selections without including unselected text or other occurrences', () => {
     const markdown = 'See <https://a.example/path> now and more';
     const range = (start: number, end: number) =>

@@ -51,7 +51,7 @@ function previewFor(markdown: string) {
   return (range: ReviewRange): string => {
     const { start, end } = range;
     const text = markdown.slice(start, end);
-    if (range.precision !== 'exact' || !/[!*_~[\]&#|+.=@:-]/.test(text)) return text;
+    if (range.precision !== 'exact' || !/[\\!*_~[\]&#|+.=@:-]/.test(text)) return text;
     labels ??= linkLabels(markdown);
     let low = 0;
     let high = labels.length;
@@ -65,7 +65,7 @@ function previewFor(markdown: string) {
         if (start === link.start && end === link.end) return markdown.slice(start - 1, link.after);
         // Keep partial addresses literal, even if a path looks like Markdown. Table labels
         // already contain escapes. Some renderers detect links again after decoding escapes.
-        const escaped = link.raw ? text.replace(/[!*_~[\]&#|+.=-]/g, '\\$&') : text;
+        const escaped = link.raw ? text.replace(/[\\!*_~[\]&#|+.=-]/g, '\\$&') : text;
         return escaped.replace(/https?(?=:\/\/)|www(?=\\?\.)|@/gi, '$&<!---->');
       }
     }
