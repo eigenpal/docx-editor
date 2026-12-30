@@ -1290,6 +1290,7 @@
     "equationMatrixTooLarge": "Bir matris en fazla 64 satır ve 64 sütun içerebilir.",
     "equationTooLargeToEdit": "Bu denklem doğrusal matematikte düzenlemek için çok büyük.",
     "imageTrackedReplace": "Bu resim öneri olarak değiştirilemez",
+    "replaceFieldObject": "Bu eşleşme, resim gibi bir nesne de içeren bir alanda olduğundan değiştirilmedi. Bunun yerine alanı düzenleyin.",
     "pictureInsertFieldResult": "Bir alan sonucunun içine resim eklenemez. İmleci alanın dışına yerleştirin.",
     "pictureInsertForeign": "Resim burada başka bir yazarın önerisinin içine yerleştirilemez. İmleci bağlantının veya içerik denetiminin dışına taşıyın.",
     "pictureInsertRefused": "Buraya resim eklenemez. İmleci taşıyın.",

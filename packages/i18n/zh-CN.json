@@ -1290,6 +1290,7 @@
     "equationMatrixTooLarge": "矩阵最多可以有 64 行和 64 列。",
     "equationTooLargeToEdit": "此公式太大，无法以线性格式编辑。",
     "imageTrackedReplace": "无法以建议的形式替换此图片",
+    "replaceFieldObject": "此匹配项所在的域还包含图片等对象，因此未替换。请改为编辑该域。",
     "pictureInsertFieldResult": "无法在字段结果中插入图片。请将光标放在字段外。",
     "pictureInsertForeign": "此处无法将图片放入其他作者的建议中。请将光标移出链接或内容控件。",
     "pictureInsertRefused": "无法在此处插入图片。请移动光标。",

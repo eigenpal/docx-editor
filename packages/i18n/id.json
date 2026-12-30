@@ -1290,6 +1290,7 @@
     "equationMatrixTooLarge": "Matriks dapat memiliki paling banyak 64 baris dan 64 kolom.",
     "equationTooLargeToEdit": "Persamaan ini terlalu besar untuk diedit dalam matematika linear.",
     "imageTrackedReplace": "Gambar ini tidak dapat diganti sebagai saran",
+    "replaceFieldObject": "Hasil ini berada di bidang yang juga berisi objek, seperti gambar, sehingga tidak diganti. Edit bidang tersebut sebagai gantinya.",
     "pictureInsertFieldResult": "Gambar tidak dapat disisipkan di dalam hasil bidang. Letakkan kursor di luar bidang.",
     "pictureInsertForeign": "Gambar tidak dapat ditempatkan di dalam saran penulis lain di sini. Pindahkan kursor keluar dari tautan atau kontrol konten.",
     "pictureInsertRefused": "Gambar tidak dapat disisipkan di sini. Pindahkan kursor.",

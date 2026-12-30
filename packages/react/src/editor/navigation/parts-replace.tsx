@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import type { EditorSnapshot, ExecResult } from '@docx-editor.dev/core/contracts/editor';
 import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
+import { localizeDisabledReason, type TFunction } from '@docx-editor.dev/i18n';
 import { MaterialSymbol } from '../../components/ui/Icons';
 import { useDocxEditor } from '../context';
 import { useEditorState } from '../useEditorState';
@@ -60,11 +61,7 @@ export function ReplaceToggle(): ReactElement | null {
 }
 
 /** The status line text for a Replace or Replace all result, or null to say nothing. */
-function statusOf(
-  result: ExecResult,
-  all: boolean,
-  t: (key: string, params?: Record<string, string | number>) => string
-): string | null {
+function statusOf(result: ExecResult, all: boolean, t: TFunction): string | null {
   const counts = result.replacements;
   if (counts) {
     const replaced = t('navigation.find.replace.replaced', { count: counts.replaced });
@@ -75,7 +72,12 @@ function statusOf(
   if (result.ok) return null;
   // No match to go to says nothing: the counter already reads "No results".
   if (!all && result.code === 'notFound') return null;
-  return t(all ? 'navigation.find.replace.refusedAll' : 'navigation.find.replace.refused');
+  if (all) return t('navigation.find.replace.refusedAll');
+  // A reason without a translation comes back as the engine's own sentence; say less instead.
+  const reason = localizeDisabledReason(result.reason ?? null, t);
+  return reason === null || reason === result.reason
+    ? t('navigation.find.replace.refused')
+    : reason;
 }
 
 /** The Replace field with Replace and Replace all, while the toggle has it open. @internal */

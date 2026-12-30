@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A replacement of a match on a field result removed the field together with a picture, equation, or symbol in that result.",
+  "after": "The editor refuses that replacement before it writes, so the field and the object stay for every participant. A field that holds only text is replaced as before.",
+  "reason": "The change adds a local refusal. The edits that still run use the existing insert and delete text operations, so no shared field, operation, snapshot, or protocol message changes.",
+  "tests": ["packages/pro/src/collaboration/__tests__/document-replace-field-object.test.ts"],
+  "changeset": "replace-keeps-field-object",
+  "migration": null
+}

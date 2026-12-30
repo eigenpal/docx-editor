@@ -116,6 +116,7 @@
     "equationMatrixTooLarge": "Una matrice può avere al massimo 64 righe e 64 colonne.",
     "equationTooLargeToEdit": "Questa equazione è troppo grande per essere modificata in matematica lineare.",
     "imageTrackedReplace": "Questa immagine non può essere sostituita come suggerimento",
+    "replaceFieldObject": "Questa corrispondenza si trova in un campo che contiene anche un oggetto, ad esempio un'immagine, quindi non è stata sostituita. Modifica invece il campo.",
     "pictureInsertFieldResult": "Non è possibile inserire un’immagine nel risultato di un campo. Posiziona il cursore fuori dal campo.",
     "pictureInsertForeign": "Qui non può andare un’immagine nel suggerimento di un altro autore. Sposta il cursore fuori dal collegamento o dal controllo contenuto.",
     "pictureInsertRefused": "Non è possibile inserire un’immagine qui. Sposta il cursore.",

@@ -19,6 +19,7 @@ import type { OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import { isParagraph } from '../store/store/tree-op-segments.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import { rangeRemovesFieldObject } from './field-result-objects.ts';
 import { rangeOverlapsRemovedText } from './removed-text-spans.ts';
 import { textboxScopeOfParagraph } from './review-story-entry.ts';
 import { noteScopeIdInLayout, partOfNodeId } from './surface-scope.ts';
@@ -91,6 +92,31 @@ export function removedTextRefusal(surface: TargetSurface, target: TextTarget): 
   if (!found) return null;
   const end = target.start + target.length;
   return rangeOverlapsRemovedText(found.paragraph, target.start, end) ? OVERLAPS_REMOVED : null;
+}
+
+const REMOVES_FIELD_OBJECT: Refusal = Object.freeze({
+  ok: false as const,
+  code: 'unsupported' as const,
+  reason: 'the field also holds an object, such as a picture; edit the field instead',
+});
+
+/**
+ * Refused when a replacement would remove an object with the field that holds it. The match
+ * shows only the field's text, and a view can hide a tracked object. A tracked replacement
+ * removes only what it takes back from `author`'s own pending insertion; the rest stays as a
+ * proposal. `author` is `null` for an untracked replacement, which removes the whole range.
+ */
+export function fieldObjectRefusal(
+  surface: TargetSurface,
+  target: TextTarget,
+  author: string | null
+): Refusal | null {
+  const found = paragraphOfTarget(surface, target.blockId);
+  if (!found) return null;
+  const { start } = target;
+  return rangeRemovesFieldObject(found.paragraph, start, start + target.length, author)
+    ? REMOVES_FIELD_OBJECT
+    : null;
 }
 
 const NOT_IN_DOCUMENT: Refusal = Object.freeze({
