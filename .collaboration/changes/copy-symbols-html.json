@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Copied HTML left out w:sym characters, including a check box ticked in the editor.",
+  "after": "Copied HTML holds the Unicode character of each w:sym that has one, without the symbol font of its run.",
+  "reason": "Only the HTML that a local copy writes to the clipboard changes. Paste into an editor still reads the document fragment. Shared nodes, operation shapes, and package serialization remain unchanged.",
+  "tests": ["packages/core/src/editor/__tests__/clipboard-symbols.test.ts"],
+  "changeset": "copy-symbols-html",
+  "migration": null
+}

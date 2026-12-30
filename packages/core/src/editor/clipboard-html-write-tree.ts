@@ -105,3 +105,21 @@ export function cssShading(shd: OoxmlElement | null): string | null | undefined 
 export function ptFromTwips(twips: number): string {
   return `${Math.round((twips / 20) * 100) / 100}pt`;
 }
+
+/** The formatting of a run that its HTML carries outside the `style` attribute. */
+export interface RunTags {
+  readonly vertAlign: 'superscript' | 'subscript' | null;
+  readonly lang: string | null;
+  readonly rtl: boolean;
+}
+
+export function styledRunHtml(tags: RunTags, css: string, inner: string): string {
+  if (inner === '') return '';
+  if (tags.vertAlign === 'superscript') inner = `<sup>${inner}</sup>`;
+  else if (tags.vertAlign === 'subscript') inner = `<sub>${inner}</sub>`;
+  const attributes =
+    `${tags.lang === null ? '' : ` lang="${tags.lang}"`}` +
+    `${tags.rtl ? ' dir="rtl"' : ''}` +
+    `${css === '' ? '' : ` style="${escapeAttr(css)}"`}`;
+  return attributes === '' ? inner : `<span${attributes}>${inner}</span>`;
+}
