@@ -1,8 +1,21 @@
 // Inline content controls at a caret edge: what Backspace and Delete remove as one unit.
 
-import type { OoxmlNode, OoxmlParagraphNode } from '../package/ooxml-tree.ts';
-import { declaredLockOf, inlineContainersOf, isBoundContentControl } from './tree-op-nodes.ts';
-import { segmentAncestryNodeId, segmentsOf, type Segment } from './tree-op-segments.ts';
+import type { OoxmlElement, OoxmlNode, OoxmlParagraphNode } from '../package/ooxml-tree.ts';
+import {
+  contentControlContentOf,
+  declaredLockOf,
+  holdsInlineWrappers,
+  inlineContainersOf,
+  isBoundContentControl,
+  isContentControlNode,
+} from './tree-op-nodes.ts';
+import { holdsContentControl } from './tree-op-restricted-edge.ts';
+import {
+  paragraphOffsetIndex,
+  segmentAncestryNodeId,
+  segmentsOf,
+  type Segment,
+} from './tree-op-segments.ts';
 
 /** One inline content control's identity and the UTF-16 span its content covers. */
 export interface InlineControlSpan {
@@ -127,4 +140,41 @@ export function paragraphBreakSplitsInlineControl(
     return node.children.some(visit);
   };
   return paragraph.children.some(visit);
+}
+
+/**
+ * The element whose children a new inline wrapper around `[start, end)` rearranges: the
+ * paragraph, or the `w:sdtContent` of the innermost inline content control that holds the
+ * range. An empty range is a caret where a new control goes.
+ *
+ * Null when no place keeps every inline control whole: the range crosses a control's edge, or
+ * it is part of a control that cannot hold a wrapper ({@link holdsInlineWrappers}). Cutting the
+ * control there leaves two `w:sdt` elements (`CT_SdtRun`, ECMA-376 Part 1, 17.5.2.31) with one
+ * `w:id`, which must be unique (17.5.2.18), and one `w:dataBinding` (17.5.2.6), so the stored
+ * value becomes the text of one piece. A range that covers a control takes it whole.
+ */
+export function inlineWrapperHost(
+  paragraph: OoxmlParagraphNode,
+  start: number,
+  end: number
+): OoxmlElement | null {
+  if (!holdsContentControl(paragraph)) return paragraph;
+  const offsets = paragraphOffsetIndex(paragraph);
+  let host: OoxmlElement = paragraph;
+  // False when the range would divide a control under `node`.
+  const visit = (node: OoxmlNode): boolean => {
+    // A nested paragraph (a text box) is its own story, not this paragraph's offsets.
+    if (node.kind === 'textValue' || node.kind === 'paragraph') return true;
+    if (isContentControlNode(node)) {
+      const span = offsets.spanOf(node);
+      if (!span || span.end <= start || span.start >= end) return true;
+      if (start <= span.start && span.end <= end) return true;
+      if (start < span.start || end > span.end) return false;
+      const content = contentControlContentOf(node);
+      if (!content || !holdsInlineWrappers(node)) return false;
+      host = content;
+    }
+    return node.children.every(visit);
+  };
+  return paragraph.children.every(visit) ? host : null;
 }

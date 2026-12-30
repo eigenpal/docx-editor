@@ -80,6 +80,32 @@ test('a named owner still fills its prompt despite explicit left bias', () => {
   expect(paragraphTextOf(result.part, paragraph.id)).toBe('AXY');
   expect(serializeOoxmlPart(result.part)).not.toContain('showingPlcHdr');
 });
+for (const [name, open, close] of [
+  ['link', '<w:hyperlink w:anchor="a">', '</w:hyperlink>'],
+  ['insertion', '<w:ins w:id="1" w:author="Bob">', '</w:ins>'],
+] as const) {
+  for (const revision of [undefined, { author: 'Ada', date: '2026-01-01T00:00:00Z' }]) {
+    test(`left bias goes before the ${name} that starts with the control (${revision ? 'tracked' : 'direct'})`, () => {
+      const control = `<w:sdt><w:sdtPr><w:text/></w:sdtPr><w:sdtContent>${run('abc')}</w:sdtContent></w:sdt>`;
+      const { part, paragraph } = setup(`${run('x')}${open}${control}${close}${run('t')}`);
+      const result = applyTreeOp(part, {
+        op: 'insertText',
+        paragraphId: paragraph.id,
+        offset: 1,
+        text: 'Z',
+        bias: 'left',
+        ...(revision ? { revision } : {}),
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(paragraphTextOf(result.part, paragraph.id)).toBe('xZabct');
+      const xml = serializeOoxmlPart(result.part);
+      const [, wrapper] = /Z<\/w:t><\/w:r>(?:<\/w:ins>)?(<w:\w+)/.exec(xml) ?? [];
+      expect(wrapper).toBe(open.split(' ')[0]!);
+      expect(xml).toContain(`${control}${close}`);
+    });
+  }
+}
 test('left bias preserves the next locked prompt without editing its content', () => {
   const { part, paragraph } = setup(run('A') + prompt('contentLocked'));
   const result = applyTreeOp(part, {

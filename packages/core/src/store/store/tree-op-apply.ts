@@ -2,7 +2,6 @@ import { afterTrackedTextEdit } from './tree-op-tracked-text-scans.ts';
 import { replaceSplitParagraph } from './tree-op-split-scans.ts';
 import { carryNoteReferencesAcrossTextEdit } from '../package/note-references.ts';
 import { mathFormatTarget } from './math-run-format.ts';
-import { insertsBeforePrompt } from './tree-op-prompt-bias.ts';
 import { applyTableStructureOp, isTableStructureOp } from './tree-op-apply-tables.ts';
 import {
   fieldEdgeSide,
@@ -222,6 +221,7 @@ import {
   wrapperChildren,
   fieldSplitChildren,
 } from './tree-op-inline-wrapper-split.ts';
+import { inlineWrapperHost } from './tree-op-inline-control-spans.ts';
 import type {
   OoxmlProperty,
   RevisionAttributionInput,
@@ -308,15 +308,9 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     // does not go on to empty the next prompt that now starts at the same offset.
     const prompt =
       op.inside === undefined
-        ? placeholderControlForInsertion(part, op.paragraphId, op.offset)
+        ? placeholderControlForInsertion(part, op.paragraphId, op.offset, op.bias)
         : namedPlaceholderControl(part, op.paragraphId, op.inside);
-    const paragraph = findNode(part, op.paragraphId);
-    const before =
-      prompt &&
-      paragraph?.kind === 'paragraph' &&
-      op.inside === undefined &&
-      insertsBeforePrompt(paragraph, op.offset, prompt.control, op.bias);
-    if (prompt && !before) {
+    if (prompt) {
       // The caret's paragraph is the one the prompt is emptied into, so the insert below
       // still finds it. A prompt whose content cannot be emptied in place is refused, not
       // flattened by the insertion path: that path would replace the wrapped cell too.
@@ -1642,11 +1636,12 @@ function withCharacterStyle(
 /**
  * Wrap `[start, end)` of a paragraph in a `w:hyperlink`.
  *
- * The paragraph's inline children are walked once and sorted into three buckets — before the
- * range, inside it, after it — with any child straddling an edge divided by the SAME
- * `divideInline` a split uses, so a link that starts mid-word cuts the run exactly where a
- * paragraph break would. The three buckets are then reassembled with the middle wrapped, in
- * one `replaceChildren`, so the whole insert is a single tree revision.
+ * A range inside one rich text control goes in that control's own content, so the control stays
+ * one element ({@link inlineWrapperHost}). The host's inline children are walked once and sorted
+ * into three buckets — before the range, inside it, after it — with any child straddling an edge
+ * divided by the SAME `divideInline` a split uses, so a link that starts mid-word cuts the run
+ * exactly where a paragraph break would. The three buckets are then reassembled with the middle
+ * wrapped, in one `replaceChildren`, so the whole insert is a single tree revision.
  *
  * `styleId` marks the wrapped runs with a character style (`w:rStyle`), which is how documents
  * make a new link LOOK like one. It is written here rather than through `setRunProperties`
@@ -1668,6 +1663,8 @@ function applyInsertHyperlink(
 ): TreeOpResult {
   const nextId = createNodeIdAllocator(part);
   const segments = segmentsOf(paragraph);
+  const host = inlineWrapperHost(paragraph, op.start, op.end);
+  if (!host) return { ok: false, reason: 'indivisible-content' };
   const before: OoxmlNode[] = [];
   const inside: OoxmlNode[] = [];
   const after: OoxmlNode[] = [];
@@ -1679,8 +1676,8 @@ function applyInsertHyperlink(
     impact: 'paragraph-local',
   };
 
-  let cursor = 0;
-  for (const child of paragraph.children) {
+  let cursor = paragraphOffsetIndex(paragraph).spanOf(host)?.start ?? 0;
+  for (const child of host.children) {
     if (isParagraphPropertiesNode(child)) continue;
     const childSegments = segmentsForChild(child, segments);
     if (childSegments.length === 0) {
@@ -1732,17 +1729,18 @@ function applyInsertHyperlink(
       ? inside
       : inside.map((child) => withCharacterStyle(child, op.styleId!, nextId));
   const link = hyperlinkElement(nextId, op, styled);
-  const pPr = paragraphPropertiesNodeOf(paragraph);
+  const pPr = host === paragraph ? paragraphPropertiesNodeOf(paragraph) : null;
   const children = [...(pPr ? [pPr] : []), ...before, link, ...after];
-  return fromEdit(replaceChildren(part, paragraph.id, children, options), effect);
+  return fromEdit(replaceChildren(part, host.id, children, options), effect);
 }
 
 /**
  * Insert a NEW run-level `w:sdt` at a collapsed text offset.
  *
- * The paragraph's children divide at the offset exactly the way
+ * The host's children divide at the offset exactly the way
  * `applyInsertHyperlink` divides a range — the same distribute machinery, with
  * an empty middle — and the freshly built control lands between the halves.
+ * Inside a rich text control the new control nests, and the outer one stays whole.
  * A run-level SDT is a SIBLING of runs, never inside one, which is why this
  * does not go through `applyInsertContent` (that path splices into a run's
  * children, where a `w:sdt` is invalid structure).
@@ -1767,6 +1765,8 @@ function applyInsertInlineContentControl(
 ): TreeOpResult {
   const nextId = createNodeIdAllocator(part);
   const segments = segmentsOf(paragraph);
+  const host = inlineWrapperHost(paragraph, op.offset, op.offset);
+  if (!host) return { ok: false, reason: 'indivisible-content' };
   const before: OoxmlNode[] = [];
   const after: OoxmlNode[] = [];
   const effect: TreeOpEffect = {
@@ -1777,8 +1777,8 @@ function applyInsertInlineContentControl(
     impact: 'paragraph-local',
   };
 
-  let cursor = 0;
-  for (const child of paragraph.children) {
+  let cursor = paragraphOffsetIndex(paragraph).spanOf(host)?.start ?? 0;
+  for (const child of host.children) {
     if (isParagraphPropertiesNode(child)) continue;
     const childSegments = segmentsForChild(child, segments);
     if (childSegments.length === 0) {
@@ -1821,7 +1821,7 @@ function applyInsertInlineContentControl(
   const built = inlineContentControlElement(
     nextId,
     op,
-    inheritedProperties ? remintClone(inheritedProperties, nextId) : null
+    inheritedProperties ? cloneWithNewIds(inheritedProperties, nextId) : null
   );
   // A proposed control is one tracked insertion: the whole `w:sdt` inside a `w:ins`, so a
   // reject takes the control with its text and an accept keeps it.
@@ -1829,21 +1829,9 @@ function applyInsertInlineContentControl(
   const control = op.revision
     ? build(nextId(), 'revisionInsert', 'ins', revisionAttributes(revisionId, op.revision), [built])
     : built;
-  const pPr = paragraphPropertiesNodeOf(paragraph);
+  const pPr = host === paragraph ? paragraphPropertiesNodeOf(paragraph) : null;
   const children = [...(pPr ? [pPr] : []), ...before, control, ...after];
-  return fromEdit(replaceChildren(part, paragraph.id, children, options), effect);
-}
-
-/** Deep copy with FRESH node ids — reusing ids would corrupt the part's node index. */
-function remintClone(node: OoxmlNode, nextId: () => string): OoxmlNode {
-  if (node.kind === 'textValue') {
-    return { id: nextId(), kind: 'textValue', value: node.value };
-  }
-  return {
-    ...node,
-    id: nextId(),
-    children: node.children.map((child) => remintClone(child, nextId)),
-  } as OoxmlNode;
+  return fromEdit(replaceChildren(part, host.id, children, options), effect);
 }
 
 /** Build the `w:sdt` element: typed kinds, so reads see an ordinary content control. */

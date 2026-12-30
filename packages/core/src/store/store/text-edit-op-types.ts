@@ -35,7 +35,9 @@ export type InsertTextOp = {
    * STARTS at the offset — the hyperlink editor rewriting a link's display text, where
    * landing left of the boundary would put the new text outside the link. Ignored when
    * the offset falls strictly inside a run, which has no boundary to choose.
-   * Explicit `'left'` keeps an inline placeholder at its leading edge outside the write.
+   * Explicit `'left'` keeps an inline control outside the write at its leading edge, when the
+   * control shows its placeholder or holds one value, for example a plain text control.
+   * `'right'` likewise keeps a placeholder outside the write at its trailing edge.
    * An omitted bias retains the ordinary placeholder-filling rule. A named owner takes precedence.
    *
    * `'preceding'` joins the run that ENDS at the offset, inside every inline wrapper that

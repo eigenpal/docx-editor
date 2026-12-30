@@ -712,7 +712,7 @@
     "inertTarget": "Dieser Link verweist auf ein Ziel, das der Editor nicht öffnet",
     "insertTitle": "Link einfügen",
     "openLink": "Link öffnen",
-    "refused": "Der Link konnte nicht übernommen werden. Überprüfen Sie die Adresse, und versuchen Sie es erneut.",
+    "refused": "Der Link konnte nicht auf diese Auswahl angewendet werden. Wählen Sie anderen Text aus, und versuchen Sie es erneut.",
     "urlLabel": "URL",
     "refusedAddress": "Diese Adresse kann nicht verwendet werden. Verwenden Sie eine Web-, E-Mail-, Telefon- oder FTP-Adresse.",
     "refusedBookmarkName": "Dieser Textmarkenname kann nicht verwendet werden. Geben Sie nach dem Zeichen # einen Textmarkennamen ein.",

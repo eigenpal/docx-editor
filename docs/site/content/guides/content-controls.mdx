@@ -102,6 +102,17 @@ At either edge of the control, a break goes beside the control. To start a new l
 
 A plain text control (`w:text`) is different. Inside it and at its end, a multiline control (`w:multiLine`) takes a line break from **Enter** or **Shift+Enter**. A single-line control takes a line break from **Shift+Enter** only. **Enter** does not change it.
 
+### Add a link in an inline control
+
+A link never divides an inline control:
+
+- Select the whole control, or text that includes all of it, to put the link around the control.
+- Select text inside a rich text control to put the link inside the control.
+- With no selection, the link goes inside a rich text control. At the start or end of any other control, the link goes beside the control. At a prompt, the link text replaces the prompt. In suggesting mode, the prompt stays and the link goes beside it.
+- The editor refuses a link over part of a plain text, date, dropdown, or combo box control, at a caret in the middle of one, over part of a prompt, or across the edge of a control.
+
+The document does not change when the editor refuses, and a data-bound value stays as it is. In suggesting mode, a selection that includes a whole plain text control also refuses, because a suggested link replaces the text that it covers. The editing API refuses the same links with `edit.indivisible-content`.
+
 ### Use the keyboard in a control
 
 | Key | Action |

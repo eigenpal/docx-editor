@@ -1,4 +1,4 @@
-import { leadingPromptSite, siteLandingNodeId } from './tree-op-leading-prompt-site.ts';
+import { leadingControlSite, siteLandingNodeId } from './tree-op-leading-prompt-site.ts';
 // UTF-16 paragraph segmentation for tree ops (tree-ops seam).
 //
 // Flattens a paragraph into addressable units — text, tab, hard break, atomic field, and
@@ -579,7 +579,7 @@ export function insertionSite(
 ): InsertionSite {
   const before =
     owner === null && bias === 'left'
-      ? leadingPromptSite(paragraph, offset, paragraphOffsetIndex(paragraph))
+      ? leadingControlSite(paragraph, offset, paragraphOffsetIndex(paragraph))
       : null;
   const resolved = before ?? rawInsertionSite(paragraph, offset, owner, bias);
   const raw = siteBeforeFieldBegin(paragraph, offset, owner, resolved); // tree-op-field-edge.ts
@@ -918,7 +918,7 @@ export function insertionLandingNodeId(
   return insertionDestination(paragraph, offset, owner, bias).landingNodeId;
 }
 
-function containsNode(node: OoxmlNode, id: string): boolean {
+export function containsNode(node: OoxmlNode, id: string): boolean {
   if (node.id === id) return true;
   if (node.kind === 'textValue') return false;
   return node.children.some((child) => containsNode(child, id));

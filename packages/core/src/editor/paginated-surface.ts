@@ -1498,6 +1498,7 @@ export function mountPaginatedSurface(
     // either way, but the mint is a package write that the refusal does not roll back — Ctrl+K in a
     // document open for reading left its target declared in `.rels`.
     refusesWrite: () => writeRefusal(true) !== null,
+    publishRefusal,
     withMintActor: (mint) => runWithTransactionActor(collaborationSession?.identity.actorId, mint),
     storyScope,
     // Non-null exactly when suggesting: the link lane then replaces with tracked ops.

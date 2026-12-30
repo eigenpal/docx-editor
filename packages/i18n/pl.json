@@ -712,7 +712,7 @@
     "inertTarget": "Ten link prowadzi do miejsca, którego edytor nie otworzy",
     "insertTitle": "Wstaw link",
     "openLink": "Otwórz link",
-    "refused": "Nie można zastosować tego linku. Sprawdź adres i spróbuj ponownie.",
+    "refused": "Nie można zastosować tego linku do tego zaznaczenia. Zaznacz inny tekst i spróbuj ponownie.",
     "urlLabel": "Adres URL",
     "refusedAddress": "Nie można użyć tego adresu. Użyj adresu internetowego, e-mail, telefonu lub FTP.",
     "refusedBookmarkName": "Nie można użyć tej nazwy zakładki. Wpisz nazwę zakładki po znaku #.",

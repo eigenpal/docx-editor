@@ -391,6 +391,17 @@ export function contentControlValueTypeOf(control: OoxmlNode): ContentControlVal
 }
 
 /**
+ * Whether an inline control can hold a hyperlink or another control around part of its content.
+ *
+ * Only rich text can. A plain text control (`w:text`, ECMA-376 Part 1, 17.5.2.44) holds a
+ * single run, and a date, list, checkbox, or picture control holds one value. A prompt is not
+ * content: the first edit replaces it whole.
+ */
+export function holdsInlineWrappers(control: OoxmlNode): boolean {
+  return contentControlValueTypeOf(control) === 'richText' && !isShowingPlaceholder(control);
+}
+
+/**
  * Whether typing can never enter this control: its content is locked (`contentLocked`,
  * `sdtContentLocked`), bound to a data store (`w:dataBinding`), a glyph or picture rather
  * than text (`w14:checkbox`, `w:picture`), or a drop-down list (`w:dropDownList`, ECMA-376

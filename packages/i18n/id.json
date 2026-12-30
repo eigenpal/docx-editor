@@ -771,7 +771,7 @@
     "inertTarget": "Tautan ini menunjuk ke tempat yang tidak akan dibuka oleh editor",
     "insertTitle": "Sisipkan tautan",
     "openLink": "Buka tautan",
-    "refused": "Tautan tersebut tidak dapat diterapkan. Periksa alamatnya dan coba lagi.",
+    "refused": "Tautan tersebut tidak dapat diterapkan pada pilihan ini. Pilih teks lain dan coba lagi.",
     "urlLabel": "URL",
     "refusedAddress": "Alamat itu tidak dapat digunakan. Gunakan alamat web, email, telepon, atau FTP.",
     "refusedBookmarkName": "Nama penanda itu tidak dapat digunakan. Ketik nama penanda setelah tanda #.",

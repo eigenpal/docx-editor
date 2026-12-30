@@ -104,6 +104,7 @@ import {
 import { attributionTargets } from './revision-author-change.ts';
 import { revisionStructuralReach, type RevisionOpAction } from './tree-op-revisions.ts';
 import { isStruckControl } from './struck-control-owner.ts';
+import { insertsBesideControl } from './tree-op-prompt-bias.ts';
 import {
   isRevisionNode,
   revisionDecisionKeepsContent,
@@ -224,10 +225,10 @@ const siblingAt = (nodeId: string, offset: number): TreeOpReach => ({
   ],
 });
 
-/** A new inline control splits each existing inline control that strictly contains the caret. */
-const splittingControlAt = (nodeId: string, offset: number): TreeOpReach => ({
+/** A new inline control nests in the existing inline control that strictly contains the caret. */
+const nestedControlAt = (nodeId: string, offset: number): TreeOpReach => ({
   kind: 'nodes',
-  targets: [{ nodeId, range: { start: offset, end: offset }, point: 'inline-control-split' }],
+  targets: [{ nodeId, range: { start: offset, end: offset }, point: 'inline-control-interior' }],
 });
 
 /** A point that writes nothing into the run it names — a marker, or a split. */
@@ -327,7 +328,7 @@ const TREE_OP_REACH: {
   // like the range shape, and a caret at a control's EDGE lands outside that control, which is
   // exactly where the applier puts it.
   insertContentControl: (op) => over(op.paragraphId, op.start, op.end),
-  insertInlineContentControl: (op) => splittingControlAt(op.paragraphId, op.offset),
+  insertInlineContentControl: (op) => nestedControlAt(op.paragraphId, op.offset),
   insertFragment: (op) => siblingAt(op.paragraphId, op.offset),
   // A split at a control's edge moves the whole control to one side of the break and changes
   // nothing it holds, so neither edge is inside. A split WITHIN it is, and the range says so.
@@ -741,7 +742,7 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
     const targetNode = findNode(part, target.nodeId);
     if (
       targetNode?.kind === 'paragraph' &&
-      target.point === 'inline-control-split' &&
+      target.point === 'inline-control-interior' &&
       target.range !== undefined
     ) {
       const enclosing = enclosingContentControls(part, targetNode.id);
@@ -1779,7 +1780,8 @@ export function removeControlNode(
 export function placeholderControlForInsertion(
   part: OoxmlPart,
   paragraphId: string,
-  offset: number
+  offset: number,
+  bias?: TextInsertionBias
 ): { readonly control: OoxmlNode; readonly offset: number } | null {
   const chain = enclosingContentControls(part, paragraphId);
   for (let index = chain.length - 1; index >= 0; index -= 1) {
@@ -1794,7 +1796,7 @@ export function placeholderControlForInsertion(
     // A struck prompt is deleted content (`isStruckControl`): typing does not replace it.
     if (isStruckControl(part, entry.node.id)) continue;
     const span = index.spanOf(entry.node);
-    if (!span) continue;
+    if (!span || insertsBesideControl(paragraph, offset, entry.node, bias)) continue;
     if (offset >= span.start && offset <= span.end)
       return { control: entry.node, offset: span.start };
   }

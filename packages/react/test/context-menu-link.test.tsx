@@ -47,6 +47,21 @@ const LINKED = zipSync({
       '<w:r><w:t xml:space="preserve"> today</w:t></w:r></w:p></w:body></w:document>'
   ),
 });
+/** "Visit example today" where a plain text content control holds "example today". */
+const CONTROLLED = zipSync({
+  '[Content_Types].xml': strToU8(
+    `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+  ),
+  '_rels/.rels': strToU8(
+    `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+  ),
+  'word/document.xml': strToU8(
+    `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t xml:space="preserve">Visit </w:t></w:r>` +
+      '<w:sdt><w:sdtPr><w:id w:val="1"/><w:text/></w:sdtPr><w:sdtContent>' +
+      '<w:r><w:t>example today</w:t></w:r></w:sdtContent></w:sdt></w:p></w:body></w:document>'
+  ),
+});
 const PID = '/word/document.xml#0.0.0';
 const t = (key: string): string => key;
 
@@ -253,6 +268,26 @@ describe('a refused target says why', () => {
     const mounted = applyTarget('/relative/page');
     expect(error(mounted)).toBe(
       'That address cannot be used. Use a web, email, phone, or FTP address.'
+    );
+  });
+
+  test('a selection that cannot hold a link does not blame the address', () => {
+    const mounted = mount(CONTROLLED);
+    selectAndRightClick(mounted);
+    expect(linkRow(mounted.view)!.getAttribute('aria-disabled')).toBe('true');
+    act(() => {
+      const pages = mounted.view.container.querySelector('.docx-pages')!;
+      fireEvent.keyDown(pages, { key: 'k', ctrlKey: true, metaKey: true });
+    });
+    const url = mounted.view.getByTestId('hyperlink-popup-url-input') as HTMLInputElement;
+    act(() => {
+      fireEvent.change(url, { target: { value: 'https://example.com' } });
+    });
+    act(() => {
+      fireEvent.keyDown(url, { key: 'Enter' });
+    });
+    expect(error(mounted)).toBe(
+      'That link could not be applied to this selection. Select other text and try again.'
     );
   });
 

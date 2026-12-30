@@ -14,6 +14,12 @@ const LINKED = docx(
     '<w:hyperlink w:anchor="target"><w:r><w:t>example</w:t></w:r></w:hyperlink>' +
     '<w:r><w:t xml:space="preserve"> today</w:t></w:r></w:p>'
 );
+/** "Visit example today" where a plain text content control holds "example today". */
+const CONTROLLED = docx(
+  '<w:p><w:r><w:t xml:space="preserve">Visit </w:t></w:r>' +
+    '<w:sdt><w:sdtPr><w:id w:val="1"/><w:text/></w:sdtPr><w:sdtContent>' +
+    '<w:r><w:t>example today</w:t></w:r></w:sdtContent></w:sdt></w:p>'
+);
 const PID = '/word/document.xml#0.0.0';
 const t = (key: string) => key;
 const mounted: MountedEditor[] = [];
@@ -209,6 +215,35 @@ describe('a refused target says why', () => {
     const { view } = await applyTarget('javascript:alert(1)');
     expect(error(view)).toBe(
       'That address cannot be used. Use a web, email, phone, or FTP address.'
+    );
+  });
+
+  test('a selection that cannot hold a link does not blame the address', async () => {
+    const view = await mount(CONTROLLED);
+    await selectAndRightClick(view);
+    expect(linkRow(view)!.getAttribute('aria-disabled')).toBe('true');
+    view.container.querySelector('.docx-pages')!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'k',
+        ctrlKey: true,
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    await flush();
+    const url = view.container.querySelector<HTMLInputElement>(
+      '[data-testid="hyperlink-popup-url-input"]'
+    )!;
+    url.value = 'https://example.com';
+    url.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush();
+    url.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    );
+    await flush();
+    expect(error(view)).toBe(
+      'That link could not be applied to this selection. Select other text and try again.'
     );
   });
 
