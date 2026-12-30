@@ -775,7 +775,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters let you edit picture cropping as percentages. Existing crop settings display and survive saving.',
+      'Both adapters let you edit picture cropping as percentages. A crop sizes the picture to its visible part. Crop handles on the page are not available.',
   },
   {
     id: 'images.adjustments',

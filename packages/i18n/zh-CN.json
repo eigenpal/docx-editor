@@ -1163,6 +1163,7 @@
     "cropTop": "上（%）",
     "errors": {
       "invalidCrop": "裁剪值必须是 0 到 100 之间的百分比。",
+      "emptyCrop": "裁剪后必须保留图片的可见部分。",
       "invalidDimensions": "请输入正的宽度和高度值。",
       "refused": "无法应用这些属性。",
       "invalidPosition": "请输入有效的水平和垂直位置值。"

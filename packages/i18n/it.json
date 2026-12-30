@@ -1115,6 +1115,7 @@
     "errors": {
       "invalidDimensions": "Inserisci valori positivi per larghezza e altezza.",
       "invalidCrop": "I valori di ritaglio devono essere percentuali da 0 a 100.",
+      "emptyCrop": "Il ritaglio deve lasciare visibile una parte dell'immagine.",
       "invalidPosition": "Inserisci valori validi di posizione orizzontale e verticale.",
       "refused": "Non è stato possibile applicare queste proprietà."
     },

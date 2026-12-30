@@ -123,6 +123,25 @@ describe('a picture the page shows', () => {
     });
   }
 
+  // An application can fit the proportions of `a:ext` into `wp:extent`, so both sizes change.
+  for (const [name, markup] of Object.entries(cases)) {
+    test(`${name} takes a new size in its frame and in its own transform`, () => {
+      const { part, id } = open(markup);
+      const xml = serializeOoxmlPart(edited(part, resize(id)));
+      const [shown, copy] = xml.split('<mc:Fallback>');
+      expect(shown).toContain('<wp:extent cx="300" cy="400"/>');
+      expect(shown).toContain('<a:ext cx="300" cy="400"/>');
+      if (copy) expect(copy).toContain('<a:ext cx="100" cy="200"/>');
+    });
+  }
+
+  test('a new size adds no transform to a picture without one', () => {
+    const { part, id } = open(drawing(picture('rId1', `<pic:spPr>${GEOMETRY}</pic:spPr>`)));
+    const xml = serializeOoxmlPart(edited(part, resize(id)));
+    expect(xml).toContain('<wp:extent cx="300" cy="400"/>');
+    expect(xml).not.toContain('<a:xfrm');
+  });
+
   for (const [name, properties] of [
     ['no a:xfrm', `<pic:spPr>${GEOMETRY}</pic:spPr>`],
     ['empty shape properties', '<pic:spPr/>'],

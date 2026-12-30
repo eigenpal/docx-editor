@@ -1299,7 +1299,9 @@ export interface EditorCommands
     title?: string;
     description?: string;
     hyperlink?: string | null;
+    /** Hidden edges (`a:srcRect`). Comes first and keeps the scale; size and position fields then replace their own value. */
     crop?: ImageCropPercent;
+    /** The visible part gets the size it has at the image's own resolution. */
     resetToNaturalSize?: boolean;
     wrap?: ImageWrapTarget;
     horizontalEmu?: number;

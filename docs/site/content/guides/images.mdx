@@ -200,6 +200,8 @@ if (editor.can({ type: 'setImageWrapType', target: 'square' }).ok) {
 
 A picture can stand in for an object that the editor doesn't draw, such as a 3D model. The file keeps that picture in `mc:Fallback`. `replaceImage`, `transformImage`, and a crop refuse it with the code `unsupported`. You can still change its size, position, wrapping, and alternative text.
 
+A `crop` in `setImageProperties` also sizes the picture to the part that stays visible, so the picture keeps its scale. A floating picture keeps that part in place. The crop comes first. Each size or position field in the same command then replaces only its own value, so `widthEmu` without `heightEmu` changes only the width. `resetToNaturalSize` gives the natural size of the visible part, and a size field replaces its side. Removing the crop restores the size of the whole picture.
+
 `snapshot().image.shapeFormat` reads the selected shape's fill and outline, or `null` for a picture. Each shape command is one undo step. Each completed drag or resize gesture is one undo step. Alternative text reads `@descr`, then `@title`. A picture with neither is decorative.
 
 ## Type before an inline picture

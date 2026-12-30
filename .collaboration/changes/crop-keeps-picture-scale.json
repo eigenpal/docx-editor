@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A crop wrote a:srcRect only, so the visible part stretched over the old frame. A resize of a picture wrote wp:extent only.",
+  "after": "A crop also writes wp:extent, the picture's a:xfrm/a:ext, and the offsets of a floating picture, in one undo step. A resize also writes a:ext, and the wp:effectExtent of a turned picture. Participants receive ordinary changes to the drawing markup.",
+  "reason": "The edits use the existing drawing operations and the existing node and attribute records. No shared field, operation, snapshot, or protocol message changes, and an older participant applies the same records. Edits of one picture at the same time converge. Attributes that exist merge one by one, as before. Two first crops at the same time still leave two a:srcRect elements, as before this change.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-picture-content-edit.test.ts"
+  ],
+  "changeset": "crop-keeps-picture-scale",
+  "migration": null
+}

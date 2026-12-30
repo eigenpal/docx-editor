@@ -1,6 +1,6 @@
 import { renderPopup } from '../popup-renderer';
 import { usePopupConfig } from '../popup-config';
-import { computed, defineComponent, nextTick, ref, watch, type PropType } from 'vue';
+import { defineComponent, nextTick, ref, watch, type PropType } from 'vue';
 import type { DocxEditorChildren } from '../../docx-editor-children';
 import { refAsRefObject, type RefObject } from '../../docx-editor-ref-object';
 // Image properties dialog — one atomic `setImageProperties` on Apply.
@@ -28,6 +28,15 @@ import { Slot } from '../toolbar/Slot';
 import { panelRowContent, triggerClassName, usePanelRow } from '../toolbar/panel-row';
 import { emuToPoints, pointsToEmu } from './normalizeImageFile';
 import { imageDialogLimits } from './imageDialogLimits';
+import {
+  sizeChangeFromDraft,
+  sizeDraftFrom,
+  withCrop,
+  withNaturalSize,
+  withSize,
+  type ImageSizeChange,
+  type ImageSizeDraft,
+} from './imageDialogSize';
 
 const selectImage = (snapshot: EditorSnapshot) => snapshot.image;
 
@@ -80,18 +89,11 @@ export interface DocxEditorImagePropertiesDialogProps {
   triggerRef?: RefObject<HTMLElement | null>;
 }
 
-interface DraftState {
-  widthPoints: string;
-  heightPoints: string;
-  cropLeft: string;
-  cropTop: string;
-  cropRight: string;
-  cropBottom: string;
+interface DraftState extends ImageSizeDraft {
   title: string;
   description: string;
   hyperlink: string;
   wrap: ImageWrapTarget;
-  lockAspect: boolean;
   positionMode: 'frame' | 'simple';
   horizontalPoints: string;
   verticalPoints: string;
@@ -159,58 +161,32 @@ function parseSignedOffsetPoints(value: string): number | null {
   return emu;
 }
 
-function parsePositionCommandPayload(
+/**
+ * The position fields that the user changed, or null when an offset is not a number. An axis
+ * without a change is left out, so that a crop can still move the picture along it.
+ */
+function positionChangeFromDraft(
   draft: DraftState,
   basis: SelectedImageState
-):
-  | { ok: true; value: Pick<EditorCommandPositionPayload, keyof EditorCommandPositionPayload> }
-  | { ok: false } {
+): EditorCommandPositionPayload | null {
   const initial = positionDraftFrom(basis);
-  if (draft.positionMode === 'simple' || basis.position?.mode === 'simple') {
-    const horizontalChanged = draft.horizontalPoints !== initial.horizontalPoints;
-    const verticalChanged = draft.verticalPoints !== initial.verticalPoints;
-    const horizontalEmu = horizontalChanged
-      ? parseSignedOffsetPoints(draft.horizontalPoints)
-      : basis.position?.horizontalEmu;
-    const verticalEmu = verticalChanged
-      ? parseSignedOffsetPoints(draft.verticalPoints)
-      : basis.position?.verticalEmu;
-    if (horizontalChanged && horizontalEmu === null) return { ok: false };
-    if (verticalChanged && verticalEmu === null) return { ok: false };
-    if (horizontalEmu === undefined || verticalEmu === undefined) return { ok: false };
-    return {
-      ok: true,
-      value: {
-        horizontalEmu: horizontalEmu as number,
-        verticalEmu: verticalEmu as number,
-      },
-    };
+  const change: EditorCommandPositionPayload = {};
+  if (draft.horizontalPoints !== initial.horizontalPoints) {
+    const offset = parseSignedOffsetPoints(draft.horizontalPoints);
+    if (offset === null) return null;
+    change.horizontalEmu = offset;
   }
-  const horizontalChanged = draft.horizontalPoints !== initial.horizontalPoints;
-  const verticalChanged = draft.verticalPoints !== initial.verticalPoints;
-  const relativeHChanged = draft.relativeToH !== initial.relativeToH;
-  const relativeVChanged = draft.relativeToV !== initial.relativeToV;
-  const horizontalEmu = horizontalChanged
-    ? parseSignedOffsetPoints(draft.horizontalPoints)
-    : basis.position?.horizontalEmu;
-  const verticalEmu = verticalChanged
-    ? parseSignedOffsetPoints(draft.verticalPoints)
-    : basis.position?.verticalEmu;
-  if (horizontalChanged && horizontalEmu === null) return { ok: false };
-  if (verticalChanged && verticalEmu === null) return { ok: false };
-  return {
-    ok: true,
-    value: {
-      ...(typeof horizontalEmu === 'number' ? { horizontalEmu } : {}),
-      ...(typeof verticalEmu === 'number' ? { verticalEmu } : {}),
-      ...(relativeHChanged || horizontalChanged || verticalChanged
-        ? { relativeToH: draft.relativeToH }
-        : {}),
-      ...(relativeVChanged || horizontalChanged || verticalChanged
-        ? { relativeToV: draft.relativeToV }
-        : {}),
-    },
-  };
+  if (draft.verticalPoints !== initial.verticalPoints) {
+    const offset = parseSignedOffsetPoints(draft.verticalPoints);
+    if (offset === null) return null;
+    change.verticalEmu = offset;
+  }
+  if (draft.positionMode === 'simple' || basis.position?.mode === 'simple') return change;
+  if (change.horizontalEmu !== undefined || draft.relativeToH !== initial.relativeToH)
+    change.relativeToH = draft.relativeToH;
+  if (change.verticalEmu !== undefined || draft.relativeToV !== initial.relativeToV)
+    change.relativeToV = draft.relativeToV;
+  return change;
 }
 
 interface EditorCommandPositionPayload {
@@ -218,19 +194,6 @@ interface EditorCommandPositionPayload {
   verticalEmu?: number;
   relativeToH?: string;
   relativeToV?: string;
-}
-
-function parsePercent(value: string): number | null {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) return null;
-  return parsed;
-}
-
-/** A size in points: positive, or 0 for the flat axis of a straight line (`allowZero`). */
-function parsePoints(value: string, allowZero = false): number | null {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed < 0 || (parsed === 0 && !allowZero)) return null;
-  return parsed;
 }
 
 /**
@@ -286,17 +249,11 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
         }
         errorKey.value = null;
         draft.value = {
-          widthPoints: String(emuToPoints(img.widthEmu)),
-          heightPoints: String(emuToPoints(img.heightEmu)),
-          cropLeft: String(img.crop.left),
-          cropTop: String(img.crop.top),
-          cropRight: String(img.crop.right),
-          cropBottom: String(img.crop.bottom),
+          ...sizeDraftFrom(img),
           title: img.title,
           description: img.description,
           hyperlink: img.hyperlink ?? '',
           wrap: img.wrap,
-          lockAspect: img.locks.changeAspect,
           ...positionDraftFrom(img),
         };
       },
@@ -356,64 +313,23 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
       { flush: 'post' }
     );
 
-    const aspectRatio = computed(() => {
-      const basis = targetRef.value ?? image.value;
-      if (!basis) return 1;
-      // A straight line's flat axis stays flat: no ratio links its two sides.
-      if (basis.widthEmu <= 0 || basis.heightEmu <= 0) return null;
-      return basis.widthEmu / basis.heightEmu;
-    });
-
-    const setWidth = (next: string) => {
-      const current = draft.value;
-      if (!current) return;
-      const ratio = aspectRatio.value;
-      if (!current.lockAspect || ratio === null) {
-        draft.value = { ...current, widthPoints: next };
-        return;
-      }
-      const width = parsePoints(next);
-      if (width === null) {
-        draft.value = { ...current, widthPoints: next };
-        return;
-      }
-      const height = Math.round((width / ratio) * 100) / 100;
-      draft.value = { ...current, widthPoints: next, heightPoints: String(height) };
-    };
-
-    const setHeight = (next: string) => {
-      const current = draft.value;
-      if (!current) return;
-      const ratio = aspectRatio.value;
-      if (!current.lockAspect || ratio === null) {
-        draft.value = { ...current, heightPoints: next };
-        return;
-      }
-      const height = parsePoints(next);
-      if (height === null) {
-        draft.value = { ...current, heightPoints: next };
-        return;
-      }
-      const width = Math.round(height * ratio * 100) / 100;
-      draft.value = { ...current, widthPoints: String(width), heightPoints: next };
+    const setSize = (side: 'width' | 'height', next: string) => {
+      const basis = targetRef.value;
+      if (draft.value && basis) draft.value = withSize(draft.value, side, next, basis);
     };
 
     const resetNatural = () => {
       const basis = targetRef.value;
       if (!basis?.intrinsic) return;
-      const width = (basis.intrinsic.pixelWidth * 72) / basis.intrinsic.dpiX;
-      const height = (basis.intrinsic.pixelHeight * 72) / basis.intrinsic.dpiY;
-      const current = draft.value;
-      if (!current) return;
-      draft.value = {
-        ...current,
-        widthPoints: String(Math.round(width * 100) / 100),
-        heightPoints: String(Math.round(height * 100) / 100),
-      };
+      if (draft.value) draft.value = withNaturalSize(draft.value, basis);
     };
 
     const updateDraft = (patch: Partial<DraftState>) => {
       if (draft.value) draft.value = { ...draft.value, ...patch };
+    };
+
+    const updateCrop = (patch: Parameters<typeof withCrop>[1]) => {
+      if (draft.value) draft.value = withCrop(draft.value, patch);
     };
 
     const apply = () => {
@@ -430,20 +346,15 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
       ) {
         return;
       }
-      const resizeDisabledLocal = basis.canResize === false;
-      const pictureOnlyDisabledLocal = basis.canCrop === false;
-      const command: {
+      const command: ImageSizeChange & {
         type: 'setImageProperties';
         drawingNodeId: string;
         expectedPackageRevision: number;
         selectionParagraphId: string;
         selectionOffset: number;
-        widthEmu?: number;
-        heightEmu?: number;
         title?: string;
         description?: string;
         hyperlink?: string | null;
-        crop?: { left: number; top: number; right: number; bottom: number };
         wrap?: ImageWrapTarget;
         horizontalEmu?: number;
         verticalEmu?: number;
@@ -457,38 +368,12 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
         selectionOffset: capturedSelection.offset,
       };
 
-      if (!resizeDisabledLocal) {
-        const width = parsePoints(currentDraft.widthPoints, basis.widthEmu === 0);
-        const height = parsePoints(currentDraft.heightPoints, basis.heightEmu === 0);
-        if (width === null || height === null) {
-          errorKey.value = 'imageProperties.errors.invalidDimensions';
-          return;
-        }
-        const widthEmu = pointsToEmu(width);
-        const heightEmu = pointsToEmu(height);
-        if (widthEmu !== basis.widthEmu) command.widthEmu = widthEmu;
-        if (heightEmu !== basis.heightEmu) command.heightEmu = heightEmu;
+      const size = sizeChangeFromDraft(currentDraft, basis);
+      if (typeof size === 'string') {
+        errorKey.value = `imageProperties.errors.${size}`;
+        return;
       }
-
-      if (basis.canCrop && !pictureOnlyDisabledLocal) {
-        const left = parsePercent(currentDraft.cropLeft);
-        const top = parsePercent(currentDraft.cropTop);
-        const right = parsePercent(currentDraft.cropRight);
-        const bottom = parsePercent(currentDraft.cropBottom);
-        if (left === null || top === null || right === null || bottom === null) {
-          errorKey.value = 'imageProperties.errors.invalidCrop';
-          return;
-        }
-        const basisCrop = basis.crop;
-        if (
-          left !== basisCrop.left ||
-          top !== basisCrop.top ||
-          right !== basisCrop.right ||
-          bottom !== basisCrop.bottom
-        ) {
-          command.crop = { left, top, right, bottom };
-        }
-      }
+      Object.assign(command, size);
 
       if (currentDraft.title !== basis.title) command.title = currentDraft.title;
       if (currentDraft.description !== basis.description)
@@ -501,18 +386,16 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
 
       const canEditPosition = basis.kind === 'anchored' && basis.canMove;
       if (canEditPosition && positionDraftChanged(currentDraft, basis)) {
-        const parsed = parsePositionCommandPayload(currentDraft, basis);
-        if (!parsed.ok) {
+        const position = positionChangeFromDraft(currentDraft, basis);
+        if (!position) {
           errorKey.value = 'imageProperties.errors.invalidPosition';
           return;
         }
-        if (
-          !validateDrawingPositionInput(positionInputFromPropertiesCommand(parsed.value, basis))
-        ) {
+        if (!validateDrawingPositionInput(positionInputFromPropertiesCommand(position, basis))) {
           errorKey.value = 'imageProperties.errors.invalidPosition';
           return;
         }
-        Object.assign(command, parsed.value);
+        Object.assign(command, position);
       }
 
       const hasMutation =
@@ -522,6 +405,7 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
         command.description !== undefined ||
         command.hyperlink !== undefined ||
         command.crop !== undefined ||
+        command.resetToNaturalSize !== undefined ||
         command.wrap !== undefined ||
         command.horizontalEmu !== undefined ||
         command.verticalEmu !== undefined ||
@@ -579,11 +463,6 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
               {t('dialogs.imageProperties.title')}
             </div>
             <div class="docx-dialog__body">
-              {errorKey.value ? (
-                <p class="docx-dialog__error">
-                  {t(errorKey.value as 'imageProperties.errors.invalidDimensions')}
-                </p>
-              ) : null}
               <section class="docx-dialog__section">
                 <div class="docx-dialog__section-label">
                   {t('dialogs.imageProperties.dimensions')}
@@ -597,7 +476,7 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
                     class="docx-dialog__input"
                     value={d.widthPoints}
                     disabled={resizeDisabled || target?.widthEmu === 0}
-                    onChange={(event) => setWidth((event.target as HTMLInputElement).value)}
+                    onChange={(event) => setSize('width', (event.target as HTMLInputElement).value)}
                   />
                   <span class="docx-dialog__unit">{t('imageProperties.units.points')}</span>
                 </div>
@@ -610,7 +489,9 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
                     class="docx-dialog__input"
                     value={d.heightPoints}
                     disabled={resizeDisabled || target?.heightEmu === 0}
-                    onChange={(event) => setHeight((event.target as HTMLInputElement).value)}
+                    onChange={(event) =>
+                      setSize('height', (event.target as HTMLInputElement).value)
+                    }
                   />
                   <span class="docx-dialog__unit">{t('imageProperties.units.points')}</span>
                 </div>
@@ -820,7 +701,7 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
                     disabled={pictureOnlyDisabled}
                     value={d.cropLeft}
                     onChange={(event) =>
-                      updateDraft({ cropLeft: (event.target as HTMLInputElement).value })
+                      updateCrop({ cropLeft: (event.target as HTMLInputElement).value })
                     }
                   />
                 </div>
@@ -834,7 +715,7 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
                     disabled={pictureOnlyDisabled}
                     value={d.cropTop}
                     onChange={(event) =>
-                      updateDraft({ cropTop: (event.target as HTMLInputElement).value })
+                      updateCrop({ cropTop: (event.target as HTMLInputElement).value })
                     }
                   />
                 </div>
@@ -848,7 +729,7 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
                     disabled={pictureOnlyDisabled}
                     value={d.cropRight}
                     onChange={(event) =>
-                      updateDraft({ cropRight: (event.target as HTMLInputElement).value })
+                      updateCrop({ cropRight: (event.target as HTMLInputElement).value })
                     }
                   />
                 </div>
@@ -862,7 +743,7 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
                     disabled={pictureOnlyDisabled}
                     value={d.cropBottom}
                     onChange={(event) =>
-                      updateDraft({ cropBottom: (event.target as HTMLInputElement).value })
+                      updateCrop({ cropBottom: (event.target as HTMLInputElement).value })
                     }
                   />
                 </div>
@@ -875,6 +756,11 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
               </section>
             </div>
             <div class="docx-dialog__footer">
+              <span data-docx-part="error" role="alert" class="docx-dialog__error">
+                {errorKey.value
+                  ? t(errorKey.value as 'imageProperties.errors.invalidDimensions')
+                  : null}
+              </span>
               <button type="button" class="docx-dialog__button" onClick={dismiss}>
                 {t('common.cancel')}
               </button>

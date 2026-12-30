@@ -1163,6 +1163,7 @@
     "cropTop": "Oben (%)",
     "errors": {
       "invalidCrop": "Zuschneidewerte müssen Prozentwerte zwischen 0 und 100 sein.",
+      "emptyCrop": "Der Zuschnitt muss einen Teil des Bildes sichtbar lassen.",
       "invalidDimensions": "Geben Sie positive Werte für Breite und Höhe ein.",
       "refused": "Diese Eigenschaften konnten nicht übernommen werden.",
       "invalidPosition": "Geben Sie gültige Werte für die horizontale und vertikale Position ein."

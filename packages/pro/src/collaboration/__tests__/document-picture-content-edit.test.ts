@@ -5,6 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Two editors in one room crop and turn a picture in `mc:Choice` (ECMA-376 Part 3, 7.6) whose
 // `pic:spPr` holds no `a:xfrm` (CT_ShapeProperties, Part 1, 20.2.2.6), so the turn creates one.
+// A crop also sizes the frame (`wp:extent`, Part 1, 20.4.2.7) and moves a floating picture.
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, expect, test } from 'bun:test';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
@@ -32,7 +33,17 @@ const PIC =
   '<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
   '<pic:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>';
 
-function pictureDocument(): Uint8Array {
+const INLINE = ['<wp:inline>', '</wp:inline>'] as const;
+/** 30 by 90 pt at (100, 50) pt from the page corner. */
+const FLOATING = [
+  '<wp:anchor behindDoc="0" simplePos="0" relativeHeight="1" locked="0" layoutInCell="1" ' +
+    'allowOverlap="1"><wp:simplePos x="0" y="0"/>' +
+    '<wp:positionH relativeFrom="page"><wp:posOffset>1270000</wp:posOffset></wp:positionH>' +
+    '<wp:positionV relativeFrom="page"><wp:posOffset>635000</wp:posOffset></wp:positionV>',
+  '</wp:anchor>',
+] as const;
+
+function pictureDocument([start, end]: readonly [string, string]): Uint8Array {
   const entries = unzipSync(
     zipDocument('', {
       overrides: '<Default Extension="png" ContentType="image/png"/>',
@@ -48,12 +59,15 @@ function pictureDocument(): Uint8Array {
       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
       'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
       'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">' +
-      '<w:body><w:p><w:r><w:t>A</w:t></w:r><w:r><w:drawing><wp:inline>' +
-      '<wp:extent cx="381000" cy="1143000"/><wp:docPr id="1" name="Picture"/><a:graphic>' +
+      '<w:body><w:p><w:r><w:t>A</w:t></w:r><w:r><w:drawing>' +
+      `${start}<wp:extent cx="381000" cy="1143000"/>` +
+      `${start === INLINE[0] ? '' : '<wp:wrapNone/>'}` +
+      '<wp:docPr id="1" name="Picture"/><a:graphic>' +
       '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
       `<mc:AlternateContent><mc:Choice Requires="wps">${PIC}</mc:Choice>` +
       `<mc:Fallback>${PIC}</mc:Fallback></mc:AlternateContent>` +
-      '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r><w:r><w:t>B</w:t></w:r></w:p>' +
+      `</a:graphicData></a:graphic>${end}</w:drawing></w:r>` +
+      '<w:r><w:t>B</w:t></w:r></w:p>' +
       '<w:p><w:r><w:t>Tail</w:t></w:r></w:p></w:body></w:document>'
   );
   entries['word/media/image1.png'] = PNG;
@@ -80,18 +94,24 @@ function mount(
 /** Selects the picture and returns what the editor reports for it. */
 function picture(editor: Editor) {
   const surface = editor.surface!;
-  const block = surface.layout().pages[0]!.fragments[0]!;
-  if (block.kind !== 'paragraph') throw Error('Missing picture paragraph');
-  const drawing = block.lines.flatMap((line) => line.drawings ?? [])[0]!;
-  expect(surface.selectDrawing(drawing.drawingNodeId, block.paragraphId)).toBe(true);
+  const page = surface.layout().pages[0]!;
+  const floating = page.anchoredDrawings?.[0];
+  if (floating) {
+    expect(surface.selectDrawing(floating.drawingNodeId, floating.anchorParagraphId)).toBe(true);
+  } else {
+    const block = page.fragments[0]!;
+    if (block.kind !== 'paragraph') throw Error('Missing picture paragraph');
+    const drawing = block.lines.flatMap((line) => line.drawings ?? [])[0]!;
+    expect(surface.selectDrawing(drawing.drawingNodeId, block.paragraphId)).toBe(true);
+  }
   const { rotationDegrees, crop } = editor.snapshot().image!;
   return { rotation: rotationDegrees, cropLeft: crop.left };
 }
 
 const crop = { left: 20, top: 0, right: 0, bottom: 0 };
 
-async function room() {
-  const peers = await harness.pair(pictureDocument());
+async function room(placement: readonly [string, string] = INLINE) {
+  const peers = await harness.pair(pictureDocument(placement));
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
     return mount(peer.room.document, [collaborationModule({ session: peer.room.session })]);
@@ -190,6 +210,86 @@ test('a turn while another participant deletes the picture converges', async () 
   picture(alice);
   picture(bob);
   expect(alice.exec({ type: 'transformImage', action: 'rotateCW' }).ok).toBe(true);
+  expect(bob.exec({ type: 'deleteImage' }).ok).toBe(true);
+  flush();
+  peers.resume();
+  const pkg = converged();
+  expect(serializeOoxmlPart(pkg.parts.get('/word/document.xml')!)).not.toContain('<w:drawing');
+});
+
+/** The frame of the picture in points: width, height, left, and top. */
+function frame(editor: Editor) {
+  picture(editor);
+  const { widthEmu, heightEmu, position } = editor.snapshot().image!;
+  return [widthEmu, heightEmu, position!.horizontalEmu!, position!.verticalEmu!].map(
+    (emu) => emu / 12_700
+  );
+}
+
+test('a crop of a floating picture sizes and moves its frame in one step for both sides', async () => {
+  const { peers, alice, bob, flush, converged } = await room(FLOATING);
+  const expectFrame = (expected: number[], cropLeft: number) => {
+    const left = converged();
+    for (const editor of [alice, bob, mount(writeOoxmlPackage(left))]) {
+      expect(frame(editor)).toEqual(expected);
+      expect(picture(editor).cropLeft).toBe(cropLeft);
+    }
+  };
+  expectFrame([30, 90, 100, 50], 0);
+  expect(alice.exec({ type: 'setImageProperties', crop }).ok).toBe(true);
+  expectFrame([24, 90, 106, 50], 20);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  expectFrame([30, 90, 100, 50], 0);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  expectFrame([24, 90, 106, 50], 20);
+
+  // The other participant takes the crop away while this one turns the picture.
+  peers.pause();
+  picture(alice);
+  picture(bob);
+  expect(
+    bob.exec({ type: 'setImageProperties', crop: { left: 0, top: 0, right: 0, bottom: 0 } }).ok
+  ).toBe(true);
+  expect(alice.exec({ type: 'transformImage', action: 'rotateCW' }).ok).toBe(true);
+  flush();
+  peers.resume();
+  expectFrame([30, 90, 100, 50], 0);
+  expect(picture(alice).rotation).toBe(90);
+});
+
+// Two first crops each insert an `a:srcRect`, and both stay. So this checks that the
+// participants agree, not that the two crops merge into one.
+test('two crops, or a crop and a resize, of one floating picture at the same time converge', async () => {
+  const { peers, alice, bob, flush, converged } = await room(FLOATING);
+  for (const other of [
+    { crop: { left: 0, top: 0, right: 0, bottom: 50 } },
+    { widthEmu: 762_000, heightEmu: 762_000 },
+  ]) {
+    peers.pause();
+    picture(alice);
+    picture(bob);
+    expect(alice.exec({ type: 'setImageProperties', crop }).ok).toBe(true);
+    expect(bob.exec({ type: 'setImageProperties', ...other }).ok).toBe(true);
+    flush();
+    peers.resume();
+    const reopened = mount(writeOoxmlPackage(converged()));
+    expect(frame(alice)).toEqual(frame(bob));
+    expect(frame(reopened)).toEqual(frame(alice));
+    expect(picture(reopened)).toEqual(picture(alice));
+    expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+    converged();
+    expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+    converged();
+    expect(frame(alice)).toEqual([30, 90, 100, 50]);
+  }
+});
+
+test('a crop while another participant deletes the floating picture converges', async () => {
+  const { peers, alice, bob, flush, converged } = await room(FLOATING);
+  peers.pause();
+  picture(alice);
+  picture(bob);
+  expect(alice.exec({ type: 'setImageProperties', crop }).ok).toBe(true);
   expect(bob.exec({ type: 'deleteImage' }).ok).toBe(true);
   flush();
   peers.resume();

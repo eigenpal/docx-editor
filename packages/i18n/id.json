@@ -1163,6 +1163,7 @@
     "cropTop": "Atas (%)",
     "errors": {
       "invalidCrop": "Nilai pangkas harus berupa persentase dari 0 hingga 100.",
+      "emptyCrop": "Pemangkasan harus menyisakan sebagian gambar yang terlihat.",
       "invalidDimensions": "Masukkan nilai lebar dan tinggi yang positif.",
       "refused": "Properti ini tidak dapat diterapkan.",
       "invalidPosition": "Masukkan nilai posisi horizontal dan vertikal yang valid."

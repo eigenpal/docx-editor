@@ -29,16 +29,23 @@ import { parentNodeOf } from '../package/ooxml-edit.ts';
 import {
   DRAWINGML_MAIN_NAMESPACE_URI,
   PIC_NAMESPACE_URI,
+  WP_NAMESPACE_URI,
   type OoxmlAttribute,
   type OoxmlElement,
   type OoxmlNode,
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
+import { schemaAttributeValue } from './drawing-distance-attributes.ts';
 import { attr, setRelationshipAttribute, setSchemaAttribute } from './drawing-attributes.ts';
 import { rebuildToAnchor } from './shape-resize.ts';
 
 /** The ops that change the picture inside a drawing's frame. */
 export type PictureContentOp = 'replaceDrawingResource' | 'cropDrawing' | 'transformDrawing';
+
+type Extent = Readonly<{ cx: number; cy: number }>;
+
+/** The wrap elements that can hold a `wp:effectExtent` (20.4.2.17 and 20.4.2.20). */
+const WRAPS_WITH_EFFECT = new Set(['wrapSquare', 'wrapTopAndBottom']);
 
 const DML = { namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI } as const;
 const PIC = { namespaceUri: PIC_NAMESPACE_URI } as const;
@@ -220,6 +227,119 @@ export function withPictureCrop(
     createdIn(blipFill, name, nextId(), 'pictureSrcRect', 'srcRect', attributes)
   );
   return rebuildToAnchor(anchor, blipFill, { ...blipFill, children } as OoxmlElement);
+}
+
+/**
+ * `anchor` with the own size of its picture, `a:xfrm/a:ext` (CT_PositiveSize2D, 20.1.7.3), set
+ * to `cx` by `cy` EMU, after its `wp:extent` was. An application can keep the proportions of
+ * `a:ext` in the new `wp:extent`, so an old `a:ext` would show a smaller picture. A picture
+ * without `a:ext` returns as it is.
+ */
+export function withPictureExtent(
+  part: OoxmlPart,
+  anchor: OoxmlElement,
+  cx: number,
+  cy: number
+): OoxmlElement {
+  const picture = shownPicture(part, anchor);
+  const spPr = picture && shapePropertiesOf(picture);
+  const xfrm = spPr && transformOf(spPr);
+  const ext =
+    xfrm &&
+    findDirectChild(xfrm.children, {
+      typedKind: 'pictureTransformExtent',
+      ...DML,
+      localName: 'ext',
+    });
+  if (!ext) return anchor;
+  const attributes = setSchemaAttribute(
+    setSchemaAttribute(ext.attributes, 'cx', String(Math.round(cx))),
+    'cy',
+    String(Math.round(cy))
+  );
+  return rebuildToAnchor(anchor, ext, { ...ext, attributes } as OoxmlElement);
+}
+
+/** How far the box of a `cx` by `cy` frame that turns about its centre reaches past the frame. */
+function turnOverhang({ cx, cy }: Extent, rotationDegrees: number) {
+  const turn = (rotationDegrees * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(turn));
+  const sin = Math.abs(Math.sin(turn));
+  return {
+    x: Math.max(0, (cx * cos + cy * sin - cx) / 2),
+    y: Math.max(0, (cx * sin + cy * cos - cy) / 2),
+  };
+}
+
+/** Two points. Saved sides of `wp:effectExtent` can be more than one point below the overhang. */
+const EFFECT_ROUNDING_EMU = 25_400;
+
+/**
+ * Whether the sides of a `wp:effectExtent` count the `overhang` of a turned picture. A turn in
+ * the editor leaves the sides as they are, and so do some applications. A frame without
+ * overhang, such as a square with a quarter turn, does not tell, so it counts as no. A frame
+ * near a square has little overhang, so the room of an effect can count as the turn there.
+ */
+function holdsOverhang(
+  attributes: readonly OoxmlAttribute[],
+  overhang: ReturnType<typeof turnOverhang>
+): boolean {
+  const holds = (name: string, need: number) => {
+    const side = Number(schemaAttributeValue(attributes, name) ?? 0);
+    return Math.round(need) === 0 || (side > 0 && side >= need - EFFECT_ROUNDING_EMU);
+  };
+  return (
+    Math.round(overhang.x + overhang.y) > 0 &&
+    holds('l', overhang.x) &&
+    holds('r', overhang.x) &&
+    holds('t', overhang.y) &&
+    holds('b', overhang.y)
+  );
+}
+
+/**
+ * `anchor` with the room for its turned picture after the frame goes from `from` to `to`.
+ * `wp:effectExtent` (CT_EffectExtent, 20.4.2.6) holds the room that the picture takes past its
+ * `wp:extent`, and a turned picture can count its corners there. Only sides that do so change,
+ * and the rest of each side stays as it is. The wrap element of a floating picture can hold a
+ * copy, which changes in the same way.
+ */
+export function withTurnedEffectExtent(
+  anchor: OoxmlElement,
+  rotationDegrees: number,
+  from: Extent,
+  to: Extent
+): OoxmlElement {
+  const before = turnOverhang(from, rotationDegrees);
+  const after = turnOverhang(to, rotationDegrees);
+  const x = after.x - before.x;
+  const y = after.y - before.y;
+  if (Math.round(x) === 0 && Math.round(y) === 0) return anchor;
+  const sides = [
+    ['l', x],
+    ['t', y],
+    ['r', x],
+    ['b', y],
+  ] as const;
+  const follow = (node: OoxmlNode): OoxmlNode => {
+    if (!isElement(node) || node.namespaceUri !== WP_NAMESPACE_URI) return node;
+    if (WRAPS_WITH_EFFECT.has(node.localName))
+      return { ...node, children: node.children.map(follow) } as OoxmlElement;
+    if (node.localName !== 'effectExtent' || !holdsOverhang(node.attributes, before)) return node;
+    let attributes = node.attributes;
+    for (const [name, change] of sides) {
+      const text = schemaAttributeValue(attributes, name);
+      const side = Number(text);
+      if (!text || !Number.isFinite(side)) continue;
+      // An application rounds the sides, so a side without overhang ends at 0, not below it.
+      const next = Math.round(
+        change < 0 ? Math.max(Math.min(side, 0), side + change) : side + change
+      );
+      attributes = setSchemaAttribute(attributes, name, String(next));
+    }
+    return { ...node, attributes } as OoxmlElement;
+  };
+  return { ...anchor, children: anchor.children.map(follow) } as OoxmlElement;
 }
 
 /**
