@@ -41,6 +41,10 @@ const bundleArgs = [
   `--tsconfig-override=${join(packageRoot, 'tsconfig.json')}`,
   // The shaper reads `harfbuzz.wasm` from beside the bundle by its original name.
   '--asset-naming=[name].[ext]',
+  // Core's browser image port imports `emf-converter`, which can draw through this native
+  // addon. The headless converter never calls that port. Bundled, the addon adds up to 80 MB,
+  // because Bun embeds both the glibc and the musl library on Linux.
+  '--external=@napi-rs/canvas',
   join(here, 'main.ts'),
 ];
 const build = spawnSync(

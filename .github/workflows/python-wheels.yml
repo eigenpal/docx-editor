@@ -93,6 +93,21 @@ jobs:
       - name: Build wheel
         working-directory: python/docx-to-markdown
         run: uv build --wheel
+      - name: Check wheel size
+        # PyPI rejects a file over the project limit of 100 MB. The upload stops there, so the
+        # release reaches PyPI without the wheels that come later.
+        working-directory: python/docx-to-markdown
+        shell: bash
+        run: |
+          limit=100000000
+          for wheel in dist/*.whl; do
+            size=$(wc -c < "$wheel" | tr -d ' ')
+            echo "$wheel: $size bytes"
+            if [ "$size" -gt "$limit" ]; then
+              echo "::error::$wheel is $size bytes. PyPI accepts at most $limit."
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheel-${{ matrix.tag }}
@@ -174,7 +189,8 @@ jobs:
           curl -sSf --connect-timeout 10 --max-time 30 -X POST -H 'Content-Type: application/json' -d "$payload" "$SLACK_WEBHOOK_URL" >/dev/null
 
   notify-failure:
-    # Nothing reached PyPI: no wheel built, or the upload itself failed.
+    # No wheel built, or the upload failed. An upload that fails partway leaves the earlier
+    # wheels on PyPI.
     if: always() && github.event_name == 'workflow_dispatch' && inputs.publish && needs.publish.result == 'failure'
     needs: [wheel, publish]
     runs-on: ubuntu-24.04
@@ -190,9 +206,9 @@ jobs:
           REF: ${{ github.ref_name }}
         run: |
           payload=$(jq -n --arg run_url "$RUN_URL" --arg run_n "$RUN_NUMBER" --arg ref "$REF" '{
-            text: ":x: docx-to-markdown \($ref) was NOT published to PyPI",
+            text: ":x: docx-to-markdown \($ref) was not fully published to PyPI",
             blocks: [
-              { type: "section", text: { type: "mrkdwn", text: ":x: *docx-to-markdown \($ref) was NOT published to PyPI*\nNo wheel built, or the upload failed. npm packages are unaffected." } },
+              { type: "section", text: { type: "mrkdwn", text: ":x: *docx-to-markdown \($ref) was not fully published to PyPI*\nNo wheel built, or the upload failed. Some wheels can already be on PyPI. npm packages are unaffected." } },
               { type: "context", elements: [ { type: "mrkdwn", text: "<\($run_url)|Run #\($run_n)>" } ] }
             ]
           }')
