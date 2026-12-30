@@ -842,6 +842,35 @@ describe('refuses invalid or locked drawing operations', () => {
     ).toBe('drawing-locked');
   });
 
+  test('crops and turns a picture that keeps its aspect ratio', () => {
+    let part = parse(inlinePictureDrawing());
+    const drawingNodeId = drawingOf(part).id;
+    part = apply(part, { op: 'setDrawingLocks', drawingNodeId, locks: { changeAspect: true } });
+    part = apply(part, {
+      op: 'cropDrawing',
+      drawingNodeId,
+      crop: { left: 1000, top: 0, right: 0, bottom: 0 },
+    });
+    part = apply(part, { op: 'transformDrawing', drawingNodeId, action: 'rotateCW' });
+    const projection = projectDrawing(drawingOf(part), {
+      ownerPartName: metadata.name,
+      supportedMcRequires: DEFAULT_SUPPORTED_MC_REQUIRES,
+      limits: DEFAULT_DRAWING_PROJECTION_LIMITS,
+    });
+    expect(projection?.locks.changeAspect).toBe(true);
+  });
+
+  test('refuses crop and turn when noResize lock is set', () => {
+    let part = parse(inlinePictureDrawing());
+    const drawingNodeId = drawingOf(part).id;
+    part = apply(part, { op: 'setDrawingLocks', drawingNodeId, locks: { resize: true } });
+    const crop = { left: 1000, top: 0, right: 0, bottom: 0 };
+    expect(refuse(part, { op: 'cropDrawing', drawingNodeId, crop })).toBe('drawing-locked');
+    expect(refuse(part, { op: 'transformDrawing', drawingNodeId, action: 'rotateCW' })).toBe(
+      'drawing-locked'
+    );
+  });
+
   test('refuses non-finite extent', () => {
     const part = parse(inlinePictureDrawing());
     const drawing = drawingOf(part);

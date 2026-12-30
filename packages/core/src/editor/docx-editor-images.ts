@@ -182,12 +182,7 @@ function capabilityFlags(
       (chart === 'frame' || (chart === 'none' && (projection.picture !== null || shapeWraps))) &&
       !locks.move &&
       !projection.hidden,
-    canCrop:
-      chart === 'none' &&
-      projection.picture !== null &&
-      !locks.resize &&
-      !locks.changeAspect &&
-      !projection.hidden,
+    canCrop: chart === 'none' && projection.picture !== null && !locks.resize && !projection.hidden,
   });
 }
 
@@ -638,7 +633,7 @@ export function gateImageCommand(
       return null;
     }
     case 'transformImage':
-      if (image.locks.changeAspect || image.locks.resize) {
+      if (image.locks.resize) {
         return { ok: false, code: 'locked', reason: 'the drawing is locked' };
       }
       return null;

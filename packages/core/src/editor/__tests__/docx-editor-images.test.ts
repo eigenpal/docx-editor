@@ -659,6 +659,49 @@ describe('docx-editor image commands', () => {
   });
 });
 
+describe('a picture that keeps its aspect ratio', () => {
+  // `a:graphicFrameLocks/@noChangeAspect` (CT_GraphicalObjectFrameLocking, ECMA-376 Part 1
+  // 20.1.2.2.19) disallows a change of the aspect ratio. It does not disallow a crop or a turn.
+  const locks = (attributes: string) =>
+    `<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="${A}" ${attributes}/></wp:cNvGraphicFramePr>`;
+
+  async function mountSelected(attributes: string): Promise<DocxEditorInstance> {
+    const editor = mountEditor(inlinePictureDocument({ graphicFramePr: locks(attributes) }));
+    selectInlineDrawing(editor);
+    await settleDrawingResources(editor);
+    return editor;
+  }
+
+  test.each(['', 'noChangeAspect="1"'])('can be cropped with locks "%s"', async (attributes) => {
+    const editor = await mountSelected(attributes);
+    expect(editor.snapshot().image!.canCrop).toBe(true);
+    const crop = { left: 0.1, top: 0, right: 0, bottom: 0 };
+    expect(editor.exec({ type: 'setImageProperties', crop })).toEqual({ ok: true, changed: true });
+    selectInlineDrawing(editor);
+    expect(editor.snapshot().image!.crop.left).toBeCloseTo(0.1, 5);
+  });
+
+  test('can be turned', async () => {
+    const editor = await mountSelected('noChangeAspect="1"');
+    const turn = { type: 'transformImage', action: 'rotateCW' } as const;
+    expect(editor.can(turn).ok).toBe(true);
+    expect(editor.exec(turn)).toEqual({ ok: true, changed: true });
+    selectInlineDrawing(editor);
+    expect(editor.snapshot().image!.rotationDegrees).toBe(90);
+  });
+
+  test('keeps the ratio while its handles size it', async () => {
+    const editor = await mountSelected('noChangeAspect="1"');
+    expect(selectedDrawingOverlayTargetOf(editor.surface)!.aspectLocked).toBe(true);
+  });
+
+  test('is not cropped or turned when its size is locked', async () => {
+    const editor = await mountSelected('noChangeAspect="1" noResize="1"');
+    expect(editor.snapshot().image!.canCrop).toBe(false);
+    expect(editor.can({ type: 'transformImage', action: 'rotateCW' }).ok).toBe(false);
+  });
+});
+
 describe('inserting a picture while one is selected in suggesting mode', () => {
   test('replaces an inline picture as a proposed deletion and insertion', async () => {
     const editor = createDocxEditor({

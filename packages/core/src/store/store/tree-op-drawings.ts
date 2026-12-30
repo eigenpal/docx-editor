@@ -315,10 +315,12 @@ function lockBlocks(anchor: OoxmlElement, op: DrawingTreeDocOp['op']): TreeOpRej
   const locks = effectiveLocks(anchor);
   if (op === 'deleteDrawing' && locks.select) return 'drawing-locked';
   if (op === 'resizeDrawing' && locks.resize) return 'drawing-locked';
-  if (op === 'cropDrawing' && (locks.resize || locks.changeAspect)) return 'drawing-locked';
+  // `noChangeAspect` (20.1.2.2.19) keeps the ratio of the frame while it is sized. It does not
+  // lock a crop or a turn, so those look at `noResize` only.
+  if (op === 'cropDrawing' && locks.resize) return 'drawing-locked';
   if (op === 'positionDrawing' && locks.move) return 'drawing-locked';
   if (op === 'setDrawingWrap' && locks.move) return 'drawing-locked';
-  if (op === 'transformDrawing' && (locks.resize || locks.changeAspect)) return 'drawing-locked';
+  if (op === 'transformDrawing' && locks.resize) return 'drawing-locked';
   if (op === 'setDrawingLocks') return null;
   if (op === 'setDrawingMetadata') return null;
   if (op === 'replaceDrawingResource' && locks.resize) return 'drawing-locked';
