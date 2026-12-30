@@ -124,3 +124,57 @@ test('a long heading fills its row for both participants', async () => {
   await until(() => !!reopened.surface);
   expect(rowText(reopened)).toBe(rowText(bob));
 });
+
+test('a row keeps the direct formatting of its heading for both participants', async () => {
+  const italic = '<w:r><w:rPr><w:i/></w:rPr><w:t>word</w:t></w:r>';
+  const pair = await harness.pair(zipDocument(body(run('One ') + italic + run(' more')), STYLES));
+  const alice = open(pair.alice);
+  const bob = open(pair.bob);
+  await until(() => !!alice.surface && !!bob.surface);
+  const flush = () => {
+    pair.alice.room.session.flushPendingJournals();
+    pair.bob.room.session.flushPendingJournals();
+  };
+  /** The row's painted text, with italic stretches in asterisks. */
+  const row = (editor: DocxEditorInstance) => {
+    const rowId = detectBodyTocs(editor.surface!.session.part())[0]?.resultParagraphIds[0];
+    return editor
+      .surface!.layout()
+      .pages.flatMap((page) => page.fragments)
+      .flatMap((fragment) =>
+        fragment.kind === 'paragraph' && fragment.paragraphId === rowId ? fragment.lines : []
+      )
+      .flatMap((line) => line.spans)
+      .map((span) => (span.style.italic ? `*${span.text}*` : span.text))
+      .join('');
+  };
+  const both = (check: (text: string) => boolean) => () => [alice, bob].every((e) => check(row(e)));
+
+  // Bob adds to the italic word while Alice's refresh is on its way.
+  pair.pause();
+  expect(alice.exec({ type: 'refreshToc' })).toEqual({ ok: true, changed: true });
+  const point = { paragraphId: harness.paragraphIdAt(pair.bob, 2), offset: 6 };
+  bob.surface!.setSelection({ anchor: point, head: point });
+  expect(bob.exec({ type: 'insertText', text: 'XX' }).ok).toBe(true);
+  flush();
+  pair.resume();
+  await until(both((text) => text.startsWith('One *word* more')));
+  await until(() =>
+    [alice, bob].every((e) => e.surface!.session.bodyText().includes('One woXXrd more'))
+  );
+
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  flush();
+  await until(both((text) => text.includes('Cached entry')));
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  flush();
+  await until(both((text) => text.startsWith('One *word* more')));
+
+  expect(bob.exec({ type: 'refreshToc' })).toEqual({ ok: true, changed: true });
+  flush();
+  await until(both((text) => text.startsWith('One *woXXrd* more')));
+
+  const reopened = open(undefined, new Uint8Array(await alice.save()));
+  await until(() => !!reopened.surface);
+  expect(row(reopened)).toBe(row(bob));
+});

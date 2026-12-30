@@ -1,8 +1,9 @@
 // Bounded TC entry collection. Field instructions are data; nested fields use cached results.
 import { fldCharType, instrTextValue, isInstrTextNode } from './field-nodes.ts';
-import { headingTextOf, OUTLINE_TEXT_MAX } from './heading-text.ts';
+import { headingPiecesOf, headingTextOf, OUTLINE_TEXT_MAX } from './heading-text.ts';
 import { findNode } from './ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
+import { runIsDirectlyHidden } from './run-hidden.ts';
 import {
   MAX_INLINE_CONTAINER_DEPTH,
   nextInlineContainerDepth,
@@ -289,6 +290,20 @@ export function tocSourceText(part: OoxmlPart, source: TocSourceHeading): string
   if (paragraph?.kind !== 'paragraph') return source.text;
   const whole = headingTextOf(paragraph, TOC_ENTRY_TEXT_MAX);
   return whole.startsWith(source.text) ? whole : source.text;
+}
+
+/**
+ * Whether a source is a heading whose whole text is hidden (`w:vanish`, ECMA-376 Part 1,
+ * 17.3.2.41). Its row would show only a leader and a page number.
+ */
+export function tocSourceIsHidden(part: OoxmlPart, source: TocSourceHeading): boolean {
+  const paragraph = source.tcEntry ? null : findNode(part, source.blockId);
+  if (paragraph?.kind !== 'paragraph') return false;
+  return headingPiecesOf(paragraph).every(({ runId, text, symbol }) => {
+    if (!symbol && text.trim() === '') return true;
+    const run = findNode(part, runId);
+    return run?.kind === 'run' && runIsDirectlyHidden(run);
+  });
 }
 
 /** Null means refresh cannot represent the requested sources without dropping entries. */

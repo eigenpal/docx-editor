@@ -1,4 +1,5 @@
 import { tocRowStyles } from '../package/toc-format.ts';
+import { withHeadingFormats } from './toc-heading-formats.ts';
 import { withHeadingSymbols } from './toc-heading-symbols.ts';
 import { resolveTocSources } from '../package/toc-sources.ts';
 import { tocRowOmitsPageNumber } from '../package/toc-rows.ts';
@@ -11,12 +12,8 @@ import {
   tocFieldRange,
   type DetectedToc,
 } from '../package/toc-detect.ts';
-import {
-  bookmarkPairNodes,
-  styledTocControl,
-  styledTocEntry,
-  type TocEntryPlan,
-} from '../package/toc-build.ts';
+import { bookmarkPairNodes, styledTocControl, styledTocEntry } from '../package/toc-build.ts';
+import type { TocRowPlan } from '../package/toc-text-format.ts';
 import {
   parseTocInstruction,
   TOC_ENTRY_TEXT_MAX,
@@ -282,7 +279,7 @@ function insertBookmarks(
 function replaceResultParagraphs(
   part: OoxmlPart,
   toc: DetectedToc,
-  entries: readonly TocEntryPlan[],
+  entries: readonly TocRowPlan[],
   options?: EditOptions
 ): TreeOpResult {
   const container = findNode(part, toc.containerId);
@@ -404,7 +401,7 @@ export function applyInsertToc(
   const control = withFreshParaIds(
     styledTocControl(
       mint,
-      op.entries.map((entry) => withHeadingSymbols(part, entry)),
+      op.entries.map((entry) => withHeadingFormats(part, withHeadingSymbols(part, entry))),
       instruction,
       op.alias,
       tocRowStyles(options?.tocStyles)
@@ -446,14 +443,17 @@ export function applyReplaceTocResult(
   const tocAfter = findDetectedToc(detectBodyTocs(current), complex.toc.id);
   if (!tocAfter) return { ok: false, reason: 'unknown-block' };
 
-  const entries: TocEntryPlan[] = op.entries.map((entry) =>
-    withHeadingSymbols(current, {
-      level: entry.level,
-      text: entry.text,
-      headingParagraphId: entry.headingParagraphId,
-      bookmarkName: entry.bookmarkName,
-      pageNumberText: entry.pageNumberText,
-    })
+  const entries = op.entries.map((entry) =>
+    withHeadingFormats(
+      current,
+      withHeadingSymbols(current, {
+        level: entry.level,
+        text: entry.text,
+        headingParagraphId: entry.headingParagraphId,
+        bookmarkName: entry.bookmarkName,
+        pageNumberText: entry.pageNumberText,
+      })
+    )
   );
 
   return replaceResultParagraphs(current, tocAfter, entries, options);
