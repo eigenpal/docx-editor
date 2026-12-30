@@ -33,6 +33,8 @@ export interface NestedTableCursor {
   readonly fragmentIndex: number;
   /** Set when row `nextRowIndex` continues from a page before. */
   readonly rowCursors?: readonly CellPlaceCursor[];
+  /** The continued row is an exact row that takes the height of its merged text. */
+  readonly rowTakesTextHeight?: true;
 }
 
 export function initialCellCursors(row: SemanticTableRow): CellPlaceCursor[] {

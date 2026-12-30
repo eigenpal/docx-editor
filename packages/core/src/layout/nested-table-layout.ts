@@ -13,11 +13,13 @@ import {
   type CellPlaceCursor,
   type TableFlowDeps,
 } from './semantic-table-layout.ts';
+import { fixedMergeGrowth, fixedMergeHeads } from './table-vmerge-fixed-heads.ts';
 import { vMergePlanFor } from './table-vmerge-plan.ts';
 import { publishDeferredRowAnchors, type DeferredRowAnchor } from './table-anchor-republish.ts';
 import {
   acceptVMergeSpansAt,
   admitVMergeSpansAt,
+  soloHeadRow,
   type RowVMergeLayoutOptions,
   type VMergeRowHeights,
 } from './table-vmerge-heights.ts';
@@ -55,8 +57,8 @@ export function nestedTableStructure(
  * A nested table inside a cell. Ordinary rows continue at row boundaries, and a row that does
  * not fit the band splits inside its cells as a top-level row does. Rows with vertical merges
  * continue the same way, also between the rows of a merge whose text fits its head row; a
- * taller merge moves to the next page from its head. Returns null for an empty table or past
- * the nesting ceiling.
+ * taller merge moves to the next page from its head, and splits there if that page cannot hold
+ * it. Returns null for an empty table or past the nesting ceiling.
  *
  * A header row (`w:tblHeader`, `CT_OnOff`, ECMA-376 Part 1 §17.4.49) does not repeat here.
  * §17.4.49 repeats it on each page. Layout repeats it only for a table outside a cell. A leading
@@ -138,6 +140,7 @@ export function emitNestedTable(
   let y = top;
   let nextRowIndex = startRowIndex;
   let rowCursors: readonly CellPlaceCursor[] | undefined;
+  let rowTakesTextHeight = false;
   const vMergePlan = vMergePlanFor(
     structure,
     tableLeft,
@@ -146,57 +149,68 @@ export function emitNestedTable(
     undefined,
     (row) => row.id === structure.rows[startRowIndex]?.id
   );
+  const fixedHeads = fixedMergeHeads(structure.rows);
+  const mergeGrowth =
+    fixedHeads && deps.measuringOnly && !bounded
+      ? fixedMergeGrowth(fixedHeads, structure, tableLeft, depth)
+      : null;
+  const placedStructure = mergeGrowth?.structure ?? structure;
   for (let rowIndex = startRowIndex; rowIndex < structure.rows.length; rowIndex++) {
-    const row = structure.rows[rowIndex]!;
+    let row = placedStructure.rows[rowIndex]!;
     const rowDeps =
       rowIndex === startRowIndex
-        ? firstRowContentDeps(structure, row, nestedFlowDeps)
+        ? firstRowContentDeps(placedStructure, row, nestedFlowDeps)
         : nestedFlowDeps;
     const rowProbeDeps =
-      rowIndex === startRowIndex ? firstRowContentDeps(structure, row, probeDeps) : probeDeps;
+      rowIndex === startRowIndex ? firstRowContentDeps(placedStructure, row, probeDeps) : probeDeps;
     const continued = rowIndex === startRowIndex ? continuation?.rowCursors : undefined;
     // As in a top-level table, a merge is planned only when the band holds all of its rows
     // from its head. Otherwise its head sizes its own row and the table can break between
     // the rows of the merge. A continued row was not planned on its first page either.
-    const vMerge = !bounded
-      ? acceptVMergeSpansAt(vMergePlan, rowIndex, y)
+    let vMerge = !bounded
+      ? mergeGrowth
+        ? mergeGrowth.optionsAt(rowIndex, y, rowDeps)
+        : acceptVMergeSpansAt(vMergePlan, rowIndex, y)
       : continued
         ? undefined
         : admitVMergeSpansAt(vMergePlan, rowIndex, y, maxBottom);
     if (bounded) {
-      const height = continued
-        ? Number.POSITIVE_INFINITY
-        : (vMerge?.heightFloorPt ??
-          measureRowHeight(
-            row,
-            structure.columnWidthsPt,
-            tableLeft,
-            depth,
-            rowProbeDeps,
-            structure.cellSpacingPt,
-            undefined,
-            y
-          ));
+      const measure = (probe: SemanticTableRow, detached?: RowVMergeLayoutOptions): number =>
+        measureRowHeight(
+          probe,
+          structure.columnWidthsPt,
+          tableLeft,
+          depth,
+          rowProbeDeps,
+          structure.cellSpacingPt,
+          detached,
+          y
+        );
       // A merge the band cannot hold breaks between its rows only when its text fits its
       // head row. A taller text moves the merge to the next page from its head. A row that
-      // also heads an admitted merge, or that an earlier merge covers, keeps the split path.
-      const movesMerge =
+      // an earlier merge covers keeps the split path, as does a row that also heads an
+      // admitted merge, unless the row is exact and would hide the text of the other merge.
+      const gainsBand = rawRows.length > 0 || !freshBand;
+      const fixedHead = fixedHeads?.has(rowIndex) === true;
+      // Inside a merged cell a table that moves can be clipped whole, so there an exact row
+      // moves only by the rule for other rows.
+      const exact = row.height.rule === 'exact' && !(gainsBand && deps.nestedMinimumYields);
+      const outgrows =
         !continued &&
-        !vMerge &&
-        (rawRows.length > 0 || !freshBand) &&
-        mergeOutgrowsHead(vMergePlan, row, rowIndex, (probe, detached) =>
-          measureRowHeight(
-            probe,
-            structure.columnWidthsPt,
-            tableLeft,
-            depth,
-            rowProbeDeps,
-            structure.cellSpacingPt,
-            detached,
-            y
-          )
-        );
-      if (movesMerge) break;
+        (!vMerge || (exact && !vMerge.coveredFromAbove)) &&
+        (gainsBand || fixedHead) &&
+        mergeOutgrowsHead(vMergePlan, row, rowIndex, measure, exact, vMerge);
+      if (outgrows && gainsBand) break;
+      // No page holds this merge, so its head sizes its own row. An exact row would hide the
+      // text there. The row then takes the height of its text and splits like an ordinary row,
+      // against `hRule="exact"` (§17.18.37), because the text has no other place to go.
+      rowTakesTextHeight = continued ? continuation?.rowTakesTextHeight === true : outgrows;
+      if (rowTakesTextHeight) row = { ...row, height: { rule: 'auto' } };
+      if (outgrows && vMerge) {
+        vMergePlan?.withdrawAt(rowIndex);
+        vMerge = undefined;
+      }
+      const height = continued ? Number.POSITIVE_INFINITY : (vMerge?.heightFloorPt ?? measure(row));
       if (y + height > maxBottom + 0.001) {
         // `w:cantSplit` moves the row once; a band that cannot gain room splits it anyway.
         const gainsRoom = !continued && (rawRows.length > 0 || !freshBand);
@@ -328,6 +342,7 @@ export function emitNestedTable(
             nextRowIndex,
             fragmentIndex: fragmentIndex + 1,
             ...(rowCursors ? { rowCursors } : {}),
+            ...(rowCursors && rowTakesTextHeight ? { rowTakesTextHeight } : {}),
           },
         }
       : {}),
@@ -440,21 +455,30 @@ function onlyHeadingPlaced(rows: readonly SemanticTableRow[], placed: number): b
 }
 
 /**
- * Whether a merge headed at `rowIndex` holds more text than its head row shows: the row with
- * its merged heads, at its content height, is taller than both the row without them and the
- * row's authored height.
+ * Whether a merge headed at `rowIndex`, other than those `admitted` detaches, holds more text
+ * than its head row shows. The row with its merged heads, at its content height, is taller
+ * than both the row without them and the row's authored height. An exact row
+ * (`ST_HeightRule`, §17.18.37) does not grow for its other cells either, so with `exact` each
+ * merged cell counts against the authored height alone.
  */
 function mergeOutgrowsHead(
   plan: VMergeRowHeights | null,
   row: SemanticTableRow,
   rowIndex: number,
-  measure: (row: SemanticTableRow, detached?: RowVMergeLayoutOptions) => number
+  measure: (row: SemanticTableRow, detached?: RowVMergeLayoutOptions) => number,
+  exact: boolean,
+  admitted?: RowVMergeLayoutOptions
 ): boolean {
-  const spans = plan?.spansAt(rowIndex) ?? [];
-  if (spans.length === 0) return false;
+  const heads = new Map(plan?.spansAt(rowIndex).map((span) => [span.headCellId, 0]));
+  for (const id of admitted?.detachedSpanHeightPtByCellId?.keys() ?? []) heads.delete(id);
+  if (heads.size === 0) return false;
+  const { height } = row;
+  if (exact && height.rule === 'exact')
+    return row.cells.some(
+      (cell) => heads.has(cell.id) && measure(soloHeadRow(row, cell)) > height.valuePt + 0.001
+    );
   const open: SemanticTableRow = { ...row, height: { rule: 'auto' } };
-  const detached = new Map(spans.map((span) => [span.headCellId, 0]));
-  const authored = row.height.rule === 'auto' ? 0 : row.height.valuePt;
-  const own = Math.max(measure(open, { detachedSpanHeightPtByCellId: detached }), authored);
+  const authored = height.rule === 'auto' ? 0 : height.valuePt;
+  const own = Math.max(measure(open, { detachedSpanHeightPtByCellId: heads }), authored);
   return measure(open) > own + 0.001;
 }
