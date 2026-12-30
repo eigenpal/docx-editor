@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Updating or inserting a table of contents wrote each entry as plain text in the style of its level.",
+  "after": "An entry keeps the font, bold, italics, case, strikethrough, hidden, spacing, position, superscript, and subscript formatting applied directly to parts of its heading.",
+  "reason": "The editing replica reads the formatting from the heading when it applies the existing operation and shares the row as ordinary runs with run properties, which released readers already apply. No shared field, operation shape, snapshot field, or protocol message changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/toc-row-text-peers.test.ts",
+    "packages/core/src/editor/__tests__/toc-heading-formatting.test.ts"
+  ],
+  "changeset": "toc-heading-formatting",
+  "migration": null
+}

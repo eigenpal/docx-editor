@@ -1124,7 +1124,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/fields#refresh-a-table-of-contents',
     notes:
-      'Insert a table of contents and customize one or all levels. Page number updates preserve formatting, while full updates rebuild read-only entries with level styles and recalculate page numbers. Unsupported source switches and suggesting mode prevent updates.',
+      'Insert a table of contents and customize one or all levels. Full updates combine level styles with bold, italics, and other direct heading formatting; page number updates keep saved entries. Unsupported source switches and suggesting mode prevent updates.',
   },
   {
     id: 'fields.cross-references',

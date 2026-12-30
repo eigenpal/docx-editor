@@ -349,14 +349,22 @@ Use `refreshToc` after you change headings or entry fields. Choose the update yo
 
 Each entry holds up to 4,096 characters. A longer heading is cut at that length. A longer `TC` field refuses the update.
 
-An entry shows a heading as it reads with every tracked change accepted. A field in the heading, such as a chapter number, shows its saved result. Note references, pictures, and equations stay out of the entry. A heading with no other content has no entry.
+An entry shows a heading as it reads with every tracked change accepted. A field in the heading, such as a chapter number, shows its saved result. Note references, pictures, and equations stay out of the entry. A heading with no other content has no entry, and neither does a heading whose words are all directly formatted as hidden.
+
+An entry takes its look from the paragraph style of its level. It also keeps some formatting that you apply directly to words in the heading:
+
+- Font, bold, italics, all caps, and small caps
+- Strikethrough, superscript, subscript, and hidden text
+- Character spacing, scale, and position
+
+Formatting from the heading style and from character styles stays out of the entry. So do direct size, color, underline, and highlight.
 
 Both commands appear in the context menu anywhere on the TOC, including its heading and dot leaders. **Insert > Refresh table of contents** rebuilds the TOC at the caret, or the document's only TOC.
 
 Click an entry and select **Update** on the table label. For an empty table, hover over the placeholder. The placeholder stays out of saved files, printed pages, and exports.
 
 - Select **Update page numbers only** after moving content between pages. This keeps the saved entries and their formatting.
-- Select **Update entire table** after adding, removing, or renaming headings. This rebuilds entries from the source text and applies the paragraph style for each level.
+- Select **Update entire table** after adding, removing, or renaming headings. This rebuilds entries from the headings and applies the paragraph style for each level.
 
 If the table grows or shrinks, the same update recalculates page numbers for the headings that move. This includes headings outside the visible pages.
 
@@ -379,9 +387,9 @@ To change an entry's text, edit the source heading and update the entire table. 
 
 **Mixed** means the levels have different values. Only the settings you change apply to all levels. For example, select **Italic** to italicize every entry and keep each level's indentation.
 
-To make an exception, select level 2 and clear **Italic** before you apply the changes. Level 2 keeps regular text even if its style inherits from level 1.
+To make an exception, select level 2 and clear **Italic** before you apply the changes. Level 2 keeps regular text even if its style inherits from level 1. Words with direct italics in a heading stay italic.
 
-All tables of contents in the document share the level styles. A full update replaces individual formatting with those styles. To keep individual formatting, select **Update page numbers only**.
+All tables of contents in the document share the level styles. A full update replaces formatting applied to the entries with those styles and the headings' direct formatting. To keep formatting applied to the entries, select **Update page numbers only**.
 
 If a level has no style, the editor recovers the formatting its saved entries share. Missing or conflicting values inherit from the base style. The editor adds default spacing and indentation only for levels without saved entries.
 

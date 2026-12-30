@@ -1,7 +1,8 @@
 import type { TocRowStyle } from './toc-format.ts';
 import { propertyElement } from '../store/tree-op-properties.ts';
-import { resolveTocSources, tocSourceText } from './toc-sources.ts';
+import { resolveTocSources, tocSourceIsHidden, tocSourceText } from './toc-sources.ts';
 import { TOC_SYMBOL_MARK, tocSymbolNode, type TocSymbol } from './toc-symbol-text.ts';
+import type { TocRowPlan } from './toc-text-format.ts';
 // Build TOC result paragraphs and ensure heading bookmarks.
 
 import {
@@ -10,7 +11,7 @@ import {
   resolveAllocationActor,
 } from './actor-scoped-ids.ts';
 import { WML_NAMESPACE_URI, XML_NAMESPACE_URI } from './ooxml-shared.ts';
-import type { OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 import { buildBookmarkIndex, type BookmarkIndex } from './bookmarks.ts';
 import { twips, type Twips } from '../units.ts';
 /** Outline heading shape consumed by TOC planning (mirrors DocumentOutlineEntry). */
@@ -154,6 +155,33 @@ function runWithText(mint: () => string, text: string, symbols?: readonly TocSym
       ...textWithSymbols(mint, piece, symbols),
     ]),
   } as unknown as OoxmlNode;
+}
+
+/** A row's text as runs: one plain run, or one per stretch of the heading's own formatting. */
+function entryTextRuns(mint: () => string, entry: TocRowPlan): OoxmlNode[] {
+  if (!entry.formats) return [runWithText(mint, entry.text, entry.symbols)];
+  let start = 0;
+  let symbolsBefore = 0;
+  return entry.formats.map(({ end, properties }) => {
+    const text = entry.text.slice(start, end);
+    const symbolsAfter = symbolsBefore + text.split(TOC_SYMBOL_MARK).length - 1;
+    const symbols = entry.symbols?.slice(symbolsBefore, symbolsAfter);
+    const run = runWithText(mint, text, symbols) as OoxmlElement;
+    start = end;
+    symbolsBefore = symbolsAfter;
+    if (properties.length === 0) return run;
+    const holder = {
+      id: mint(),
+      kind: 'runProperties',
+      namespaceUri: WML_NAMESPACE_URI,
+      localName: 'rPr',
+      prefix: 'w',
+      namespaceBindings: [],
+      attributes: [],
+      children: properties.map((property) => withFreshIds(property, mint)),
+    } as unknown as OoxmlNode;
+    return { ...run, children: [holder, ...run.children] } as OoxmlNode;
+  });
 }
 
 // A w:tab (CT_Empty, ECMA-376 Part 1 §17.3.3.32) uses the level's custom
@@ -358,13 +386,13 @@ export function buildTocEntryParagraph(
 
 export function styledTocEntry(
   mint: () => string,
-  entry: TocEntryPlan,
+  entry: TocRowPlan,
   instruction: TocInstruction,
   style?: TocRowStyle,
   paragraphPropertiesTemplate?: OoxmlNode
 ): OoxmlNode {
   const styleId = style?.id ?? `TOC${Math.min(entry.level + 1, 9)}`;
-  const runs: OoxmlNode[] = [runWithText(mint, entry.text, entry.symbols)];
+  const runs: OoxmlNode[] = entryTextRuns(mint, entry);
   const hasPageNumber = !instruction.omitPageNumbers && entry.pageNumberText !== '';
   if (hasPageNumber) {
     runs.push(pageTabRun(mint, !!style?.stop), ...pageNumberRuns(mint, entry));
@@ -427,7 +455,7 @@ export function buildTocContentControl(
 
 export function styledTocControl(
   mint: () => string,
-  entries: readonly TocEntryPlan[],
+  entries: readonly TocRowPlan[],
   instruction: TocInstruction,
   alias: string,
   styles?: ReadonlyMap<number, TocRowStyle>
@@ -623,6 +651,7 @@ export function planTocEntries(
   for (const heading of resolveTocSources(part, outline, instruction) ?? []) {
     if (entries.length >= TOC_MAX_ENTRIES) break;
     if (excludeParagraphIds.has(heading.blockId)) continue;
+    if (tocSourceIsHidden(part, heading)) continue;
 
     let bookmarkName = nameByParagraph.get(heading.blockId);
     if (!bookmarkName && instruction.hyperlink) {

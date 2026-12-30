@@ -7,7 +7,7 @@
 
 import { findNode } from '../package/ooxml-edit.ts';
 import { headingPiecesOf } from '../package/heading-text.ts';
-import type { OoxmlPart } from '../package/ooxml-tree.ts';
+import type { OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { tocEntryText, type TocEntryPlan } from '../package/toc-build.ts';
 import { TOC_ENTRY_TEXT_MAX } from '../package/toc-instruction.ts';
 import { TOC_SYMBOL_MARK } from '../package/toc-symbol-text.ts';
@@ -38,16 +38,30 @@ function sliceUnmarked(text: string): string {
   return kept;
 }
 
+/**
+ * A heading's text by run, with a mark for each symbol. Text that already holds the mark loses
+ * it when the heading has symbols, so every mark then stands for one symbol.
+ */
+export function markedHeadingPieces(
+  heading: OoxmlParagraphNode
+): readonly { readonly runId: string; readonly text: string; readonly symbol: boolean }[] {
+  const pieces = headingPiecesOf(heading);
+  const marks = pieces.some((piece) => piece.symbol);
+  return pieces.map(({ runId, text, symbol }) => ({
+    runId,
+    symbol: !!symbol,
+    text: symbol ? TOC_SYMBOL_MARK : marks ? text.replaceAll(TOC_SYMBOL_MARK, '') : text,
+  }));
+}
+
 /** The entry with its heading's symbols, or the entry unchanged when there are none. */
 export function withHeadingSymbols(part: OoxmlPart, entry: TocEntryPlan): TocEntryPlan {
   const heading = findNode(part, entry.headingParagraphId);
   if (!heading || heading.kind !== 'paragraph') return entry;
-  const pieces = headingPiecesOf(heading);
-  const symbols = pieces.flatMap((piece) => piece.symbol ?? []);
+  const symbols = headingPiecesOf(heading).flatMap((piece) => piece.symbol ?? []);
   if (symbols.length === 0) return entry;
-  // Text that already holds the mark loses it, so every mark stands for one symbol.
-  const marked = pieces
-    .map(({ symbol, text }) => (symbol ? TOC_SYMBOL_MARK : text.replaceAll(TOC_SYMBOL_MARK, '')))
+  const marked = markedHeadingPieces(heading)
+    .map((piece) => piece.text)
     .join('');
   const rowText = tocEntryText(sliceUnmarked(marked.trim()));
   // Only a row that is this heading's text gets its symbols; any other text is kept as given.
