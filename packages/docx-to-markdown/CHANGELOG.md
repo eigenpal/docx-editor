@@ -1,5 +1,13 @@
 # @docx-editor.dev/docx-to-markdown
 
+## 2.47.0
+
+### Patch Changes
+
+- bd1979e: Markdown export turns plain HTTP and HTTPS addresses with consistent formatting into links. Markdown escapes no longer change their destinations.
+- 41b440f: The Markdown example preserves literal backslashes when you preview part of a web address in a review.
+- Updated dependencies: @docx-editor.dev/core@2.47.0, @docx-editor.dev/fonts@2.47.0
+
 ## 2.46.0
 
 ### Patch Changes

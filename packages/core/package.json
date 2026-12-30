@@ -1,6 +1,6 @@
 {
   "name": "@docx-editor.dev/core",
-  "version": "2.46.0",
+  "version": "2.47.0",
   "description": "JavaScript DOCX engine for browsers and Node.js. Open, edit, render, and save .docx (OOXML) files, or build an editor without a framework.",
   "keywords": [
     "docx",
@@ -121,7 +121,7 @@
     "directory": "packages/core"
   },
   "dependencies": {
-    "@docx-editor.dev/i18n": "^2.46.0",
+    "@docx-editor.dev/i18n": "^2.47.0",
     "bidi-js": "1.1.0",
     "emf-converter": "5.0.19",
     "fast-xml-parser": "^5.12.1",

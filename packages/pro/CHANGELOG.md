@@ -1,5 +1,52 @@
 # @docx-editor.dev/pro
 
+## 2.47.0
+
+### Minor Changes
+
+- 755a2f8: [Breaking collaboration upgrade](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1772). Rooms compress the starting document to reduce storage and initial sync traffic. The server upgrades eligible rooms when it loads them.
+- 755a2f8: Listener edits reach the room before the call returns, and each undo or redo sends one update. Custom `CollaborationDocumentPort` implementations can use `afterPendingJournals` to report when an edit ends without a journal.
+- 755a2f8: [Breaking collaboration upgrade](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1672). Concurrent typing stays in the document when another participant joins an empty paragraph into the previous paragraph. Fixes #2947
+- 755a2f8: [Breaking collaboration upgrade](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1672). Keep text visible when two people type offline and join adjacent empty paragraphs.
+- 755a2f8: [Breaking collaboration upgrade](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1672). Keep joined text visible when two people edit it and one undoes and redoes an edit.
+- 4b7e977: Open collaboration rooms faster. The editor takes the document from the collaboration session, so you can mount it without `document`, and the room writes its DOCX bytes only when you read `document`. In React and Vue, check `session` instead of `document` to know when a room is ready.
+- b4513ae: The hyphenation `patterns` option accepts keys with a script or region, such as `en-GB`. The longest matching key applies, and other text in the language uses the primary key, such as `en`.
+- c8d5c87: Use `createServerCollaboration` to open a shared document for server automation. The host can read the room's parts without building a complete DOCX archive.
+
+### Patch Changes
+
+- 755a2f8: Stop a saved room upgrade if updates are missing or the export disagrees with the document in the previous format.
+- f52450f: Prevent redo from deleting text another participant added to a restored text box, footnote, or endnote. This includes equation text.
+- 755a2f8: Room compaction keeps the stored state while it holds an edit that waits for a missing update. Previously, the compacted room lost that edit.
+- 9f5c24e: Prevent an edit in an early Yjs listener from deleting text that another participant just sent.
+- b4513ae: A selection set by the host right after a peer's edit now reaches other participants, even at unchanged offsets. Later peer edits no longer move that selection to its earlier text.
+- 3d937ca: The collaboration server preserves out-of-order edits and the last complete export when a room closes. Isolate waiting rooms from older servers and their export jobs before rollback.
+- 755a2f8: Keep the picture and any unsent edits in a local draft if a custom picture reader throws. Save the draft before you rejoin the room.
+- d098393: Compaction keeps the original room when updates are missing. The server refuses upgrades, and `migrateCollaborationRoom` throws `remote-apply-failed` until those updates arrive.
+- 7c5c6df: Keep the next paragraph’s text when you join it to an empty paragraph that a peer’s Undo restored during reconnection.
+- 517750a: The editor does less work when placing text from long paragraphs after a shared edit.
+- 767d35e: The editor avoids repeated paragraph scans when you edit joined text after Undo or Redo.
+- 3d937ca: The collaboration server preserves edits that arrive when a participant reconnects during the last room save. It keeps the last complete DOCX while the room waits for missing updates.
+- 9c76581: Keep another participant's typing when you redo a document replacement that removed a header, footer, footnotes, or endnotes part.
+- f519315: Prevent redo of a cell merge from hiding text received in a previously blank cell.
+- 6106b5e: Block redo when a cell merge would move text to or from a cell that another participant removed.
+- a0675a3: Keep text when a listener interrupts collaborative Undo or Redo. Keep the local draft available if a listener stops a write before it reaches the room.
+- ec08c2c: Keep text changes visible in the editor and saved DOCX when a split triggers a listener that joins paragraphs.
+- 9efd4c8: Keep edits from collaboration listeners in the same server undo group. Keep adjacent typing in its own step.
+- a2eac17: Keep text that another participant sends while the editor records paragraph joins for Undo.
+- 230c4d3: Keep listener edits visible after reconnect, including paragraph joins and text changes during a join repair. Refuse edits until the document port can publish them.
+- 90d8694: Keep restored paragraph text visible in the editor and saved DOCX when a collaborator’s undo and redo arrive together.
+- e4b0900: Keep a collaborator’s text visible when updates for undoing a paragraph break arrive out of order.
+- 755a2f8: Keep offline typing visible when you redo a paragraph join that another participant also made. Redo waits if the destination no longer exists.
+- 3d937ca: The collaboration server checks saves between exports and keeps live edits available for repair if an export fails.
+- 75f819e: Review cards for later pages wait for their text while a large document opens. The active card stays visible.
+- d4b9a7c: The `reviewDecision` event lists each tracked change that a local decision accepts or rejects. Undo and redo of the decision fire it again with the same `decisionId`.
+- 5601b9f: Comment controls do fewer button lookups when a thread opens and when a comment is deleted. After a comment edit closes, focus stays in the document if you move there before the comment's actions button gets focus.
+- 15e326c: Undo in a collaborative document no longer leaves a tracked paragraph mark on the paragraph above when the undone edit inserted tracked paragraphs and deleted the empty paragraph after them, or inserted a tracked table. Fixes #3076
+- 755a2f8: An undo of a paste over a selection keeps the text that another participant joined to the selected paragraph at the same time. Previously, that text could disappear for everyone.
+- 12b383a: Keep typing in the restored paragraph when another participant undoes a short word before you undo a join.
+- Updated dependencies: @docx-editor.dev/core@2.47.0, @docx-editor.dev/react@2.47.0, @docx-editor.dev/vue@2.47.0
+
 ## 2.46.0
 
 ### Minor Changes
