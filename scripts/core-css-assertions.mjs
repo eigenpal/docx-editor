@@ -94,6 +94,19 @@ function isAnchored(selector) {
   return OWNED_PREFIXES.some((prefix) => selector.includes(prefix));
 }
 
+/**
+ * Whether a rule on a host's `dir` element or shadow host sets only the engine's custom
+ * properties. The chrome inherits its direction from there, and nothing on the host changes.
+ */
+function onlySetsChromeDirection(rule) {
+  const nodes = rule.nodes.filter((node) => node.type !== 'comment');
+  return (
+    rule.selectors.every((selector) =>
+      ['[dir=ltr]', '[dir=rtl]', ':host(:dir(rtl))'].includes(normalizeSelector(selector))
+    ) && nodes.every((node) => node.type === 'decl' && node.prop.startsWith('--docx-chrome-'))
+  );
+}
+
 /** @returns {string[]} problems; empty when the css satisfies the contract */
 export function coreCssProblems(rawCss) {
   const problems = [];
@@ -112,6 +125,12 @@ export function coreCssProblems(rawCss) {
   root.walkRules((rule) => {
     // Keyframe steps live under an at-rule and are not page selectors.
     if (rule.parent?.type === 'atrule' && /keyframes$/.test(rule.parent.name)) return;
+    if (onlySetsChromeDirection(rule)) return;
+    // Lightning CSS rewrites `:dir()` to `:lang()` for older browser targets, so a rule that
+    // uses it ignores the `dir` attribute in those host builds.
+    if (rule.selector.includes(':dir(')) {
+      problems.push(`uses :dir() instead of the --docx-chrome-* properties: ${rule.selector}`);
+    }
     for (const selector of rule.selectors) {
       if (KEYFRAME_STEP.test(selector.trim())) continue;
       if (!isAnchored(selector)) unanchored.add(selector.trim());

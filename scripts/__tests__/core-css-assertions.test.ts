@@ -76,6 +76,12 @@ describe('coreCssProblems holds on the minified file', () => {
     expect(coreCssProblems(await minify(VALID))).toEqual([]);
   });
 
+  test('accepts dir rules that set only the chrome direction', async () => {
+    const css = `${VALID}[dir='rtl']{--docx-chrome-rtl:1}:host(:dir(rtl)){--docx-chrome-rtl:1}`;
+    expect(coreCssProblems(css)).toEqual([]);
+    expect(coreCssProblems(await minify(css))).toEqual([]);
+  });
+
   // Every rejection is asserted on the MINIFIED file. Checking only the readable form
   // would miss a fold that made the assertion vacuous against what actually ships.
   const bad: ReadonlyArray<readonly [string, string]> = [
@@ -85,6 +91,8 @@ describe('coreCssProblems holds on the minified file', () => {
     ['a :root block', `${VALID}:root{--x:1}`],
     ['an unowned class', `${VALID}.btn{padding:0}`],
     ['an unanchored rule inside @media', `${VALID}@media (min-width:40px){.btn{padding:0}}`],
+    ['a :dir() selector', `${VALID}.docx-editor .x:dir(rtl){order:1}`],
+    ['a dir rule that styles the host', `${VALID}[dir='rtl']{--docx-chrome-rtl:1;order:1}`],
     ['a global @keyframes name', `${VALID}@keyframes enter{from{opacity:0}}`],
   ];
 

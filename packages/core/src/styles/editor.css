@@ -28,6 +28,32 @@
 @tailwind utilities;
 
 /* ============================================================================
+  * CHROME DIRECTION
+  * ============================================================================
+  * The nearest `dir` attribute sets these values, and the chrome inherits them. Use them
+  * instead of `:dir()`: Lightning CSS (Turbopack, Tailwind CSS 4) rewrites `:dir(rtl)` to a
+  * list of `:lang()` selectors for browsers without it, and that list ignores `dir`.
+  * They set custom properties only, so they change nothing on a host element. */
+[dir='ltr'] {
+  --docx-chrome-direction: ltr;
+  --docx-chrome-rtl: 0;
+  --docx-chrome-mirror: none;
+}
+
+[dir='rtl'] {
+  --docx-chrome-direction: rtl;
+  --docx-chrome-rtl: 1;
+  --docx-chrome-mirror: scaleX(-1);
+}
+
+/* In a shadow root, the `dir` attribute can be outside this stylesheet's reach. */
+:host(:dir(rtl)) {
+  --docx-chrome-direction: rtl;
+  --docx-chrome-rtl: 1;
+  --docx-chrome-mirror: scaleX(-1);
+}
+
+/* ============================================================================
   * CSS CUSTOM PROPERTIES (shadcn theme)
   * ============================================================================ */
 
@@ -3328,10 +3354,11 @@ a.docx-hyperlink:focus-visible,
 }
 
 /* Controls that mount inside the scroller are chrome, not pages: they take back the
- * direction the chrome declares with `dir`. `:dir()` follows the `dir` attribute, not the
- * scroller's `direction`, so a right-to-left host or catalog still reaches them. Each one
- * positions itself with physical coordinates, so mirroring its content moves nothing. */
-.docx-editor__scroll-container
+ * direction the chrome declares with `dir`. The custom property follows the `dir` attribute,
+ * not the scroller's `direction`, so a right-to-left host or catalog still reaches them. Each
+ * one positions itself with physical coordinates, so mirroring its content moves nothing.
+ * `[class]` keeps this rule as specific as the `:not([dir])` rule above, which it overrides. */
+.docx-editor__scroll-container[class]
   :is(
     .docx-contextmenu,
     .docx-dialog-mount,
@@ -3343,8 +3370,8 @@ a.docx-hyperlink:focus-visible,
     .docx-equation-popup,
     .docx-content-control-widget-popup,
     .docx-note-properties__panel
-  ):dir(rtl) {
-  direction: rtl;
+  ) {
+  direction: var(--docx-chrome-direction, ltr);
 }
 
 .docx-editor__content {
@@ -6237,12 +6264,12 @@ a.docx-hyperlink:focus-visible,
 
 /* A hex code is left-to-right text (#2434). In a right-to-left row, the field comes first, so
    `#` paints to the left of the digits and the Apply button stays at the end. */
-.docx-toolbar__swatch-hash:dir(rtl) {
-  order: 1;
+.docx-toolbar__swatch-hash {
+  order: var(--docx-chrome-rtl, 0);
 }
 
-.docx-toolbar__swatch-apply:dir(rtl) {
-  order: 2;
+.docx-toolbar__swatch-apply {
+  order: calc(2 * var(--docx-chrome-rtl, 0));
 }
 
 .docx-toolbar__swatch-hex {
@@ -9361,10 +9388,10 @@ p.docx-review__refused {
     [data-slot='list.indent'],
     [data-slot='list.outdent']
   )
-  svg:dir(rtl),
-.docx-editor .docx-menubar__item-caret:dir(rtl),
-.docx-review__send > svg:dir(rtl) {
-  transform: scaleX(-1);
+  svg,
+.docx-editor .docx-menubar__item-caret,
+.docx-review__send > svg {
+  transform: var(--docx-chrome-mirror, none);
 }
 
 /* ── Submenus ──────────────────────────────────────────────────────────────────────── */
@@ -10306,8 +10333,12 @@ p.docx-review__refused {
 }
 /* A drop-down list draws its own chevron, so it keeps room from the inline-end border and
    follows the theme's muted text colour. Two gradient halves make the chevron without an
-   image. A list box (`multiple` or `size` above 1) keeps the platform look. */
+   image: 15px and 10px from the right edge, or 10px and 15px from the left edge in
+   right-to-left chrome. A list box (`multiple` or `size` above 1) keeps the platform look. */
 .docx-editor .docx-dialog__select {
+  --docx-dialog-select-chevron-flip: calc(
+    var(--docx-chrome-rtl, 0) * (25px * var(--doc-ui-scale, 1) - 100%)
+  );
   --docx-dialog-select-chevron: var(--doc-text-muted);
   padding-inline-end: calc(28px * var(--doc-ui-scale, 1));
   cursor: pointer;
@@ -10318,15 +10349,10 @@ p.docx-review__refused {
     linear-gradient(45deg, transparent 50%, var(--docx-dialog-select-chevron) 50%),
     linear-gradient(135deg, var(--docx-dialog-select-chevron) 50%, transparent 50%);
   background-position:
-    right calc(15px * var(--doc-ui-scale, 1)) center,
-    right calc(10px * var(--doc-ui-scale, 1)) center;
+    calc(100% - 15px * var(--doc-ui-scale, 1) + var(--docx-dialog-select-chevron-flip)) center,
+    calc(100% - 10px * var(--doc-ui-scale, 1) + var(--docx-dialog-select-chevron-flip)) center;
   background-size: calc(5px * var(--doc-ui-scale, 1)) calc(5px * var(--doc-ui-scale, 1));
   background-repeat: no-repeat;
-}
-.docx-editor .docx-dialog__select:where(:not([multiple], [size]:not([size='1'])):dir(rtl)) {
-  background-position:
-    left calc(10px * var(--doc-ui-scale, 1)) center,
-    left calc(15px * var(--doc-ui-scale, 1)) center;
 }
 .docx-editor .docx-dialog__select:where(:disabled) {
   --docx-dialog-select-chevron: var(--doc-text-subtle);
