@@ -75,7 +75,7 @@ export interface TreeOpTarget {
   };
   /** The applier's point-placement rule, when this target inserts content. */
   readonly point?:
-    'run-content' | 'paragraph-sibling' | 'inline-control-split' | 'container-marker';
+    'run-content' | 'paragraph-sibling' | 'inline-control-interior' | 'container-marker';
   /** Boundary affinity for run-content insertion. */
   readonly bias?: TextInsertionBias;
   /**

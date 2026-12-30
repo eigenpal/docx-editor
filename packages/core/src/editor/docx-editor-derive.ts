@@ -23,6 +23,7 @@ import {
 import { contentLockEditRefusal, contentLockFormatRefusal } from './content-lock-format-refusal.ts';
 import { paragraphFormatLockRefusal } from './paragraph-format-lock-refusal.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
+import { hyperlinkPlacementRefusal } from './hyperlink-placement.ts';
 import { fieldCodeJoinRefusal } from './field-code-join-refusal.ts';
 import { mergeTargets } from './docx-editor-selection-edits.ts';
 import { documentRefusal } from './exec-document-refusal.ts';
@@ -442,6 +443,8 @@ export function gateCommand(
   if (locked) return { ok: false, refusal: locked, recordsRejection: true };
   const contentLocked = support.mutating ? contentLockEditRefusal(command, surface) : null;
   if (contentLocked) return { ok: false, refusal: contentLocked, recordsRejection: true };
+  const divided = hyperlinkPlacementRefusal(command, surface);
+  if (divided) return { ok: false, refusal: divided, recordsRejection: true };
   const paragraphLocked = paragraphFormatLockRefusal(
     command,
     surface,

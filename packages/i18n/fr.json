@@ -715,7 +715,7 @@
     "inertTarget": "Ce lien pointe vers une destination que l'éditeur n'ouvrira pas",
     "insertTitle": "Insérer un lien",
     "openLink": "Ouvrir le lien",
-    "refused": "Ce lien n'a pas pu être appliqué. Vérifiez l'adresse et réessayez.",
+    "refused": "Ce lien n'a pas pu être appliqué à cette sélection. Sélectionnez un autre texte et réessayez.",
     "urlLabel": "URL",
     "refusedAddress": "Cette adresse ne peut pas être utilisée. Utilisez une adresse web, e-mail, de téléphone ou FTP.",
     "refusedBookmarkName": "Ce nom de signet ne peut pas être utilisé. Saisissez un nom de signet après le signe #.",

@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A link on part of an inline content control, or a custom node inserted inside one, split the control into w:sdt copies with one w:id and one w:dataBinding, and the bound value became the text of one copy.",
+  "after": "The link or the custom node goes inside a rich text control, or a link goes around a whole control. A range that would divide a control is refused before any write, so the document and the bound value stay the same.",
+  "reason": "The editing replica decides the position or the refusal. Peers receive the resulting node changes from the primitive journal and do not replay the operation. A w:hyperlink or a w:sdt inside w:sdtContent is an ordinary node that released readers already apply. Operation encoding, stored fields, identities, and repair rules do not change.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-control-hyperlink.test.ts",
+    "packages/core/src/editor/__tests__/content-control-hyperlink.test.ts",
+    "packages/core/src/store/__tests__/inline-control-wrappers.test.ts",
+    "packages/core/src/automation/__tests__/automation-link-controls.test.ts"
+  ],
+  "changeset": "link-in-content-control",
+  "migration": null
+}

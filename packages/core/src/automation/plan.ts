@@ -36,6 +36,8 @@ import {
   placeholderInsertionRefusal,
 } from './text-edit-ledger.ts';
 import { isTextHyperlink } from '../store/store/tree-op-hyperlink-range.ts';
+import { inlineWrapperHost } from '../store/store/tree-op-inline-control-spans.ts';
+import { rejectContentEdit } from '../store/store/tree-op-validate-controls.ts';
 import type { ContentControlLock } from '../store/package/content-control-nodes.ts';
 import type { PlannedOperation } from './plan-types.ts';
 export type { PlannedOperation } from './plan-types.ts';
@@ -1315,6 +1317,19 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         'unsupported-content',
         'a link lives inside one paragraph',
         'crosses-paragraph-mark'
+      );
+    }
+    // Refused here, before the relationship is written. A lock or a binding keeps its own answer.
+    const linkedParagraph = reads.node(range.start.paragraphId);
+    if (
+      linkedParagraph?.kind === 'paragraph' &&
+      !inlineWrapperHost(linkedParagraph, range.start.offset, range.end.offset) &&
+      !rejectContentEdit(reads.part, linkedParagraph, range.start.offset, range.end.offset)
+    ) {
+      return refuse(
+        'unsupported-capability',
+        'a link would divide a content control there: link the whole control, or text inside a rich text control',
+        'indivisible-content'
       );
     }
     const conflict = touch(plan, range.start.paragraphId);

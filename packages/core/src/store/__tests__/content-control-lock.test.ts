@@ -133,12 +133,12 @@ describe('ST_Lock content edits', () => {
     expect(reject(part, insertInlineControl(firstOfKind(part, 'paragraph')))).toBe('bound');
   });
 
-  test('inserting an inline control splits an ordinary enclosing control', () => {
+  test('inserting an inline control nests in an ordinary enclosing control, which stays whole', () => {
     const part = inlineControlAtOffset('<w:tag w:val="old"/>');
     const paragraphId = firstOfKind(part, 'paragraph');
     const next = apply(part, insertInlineControl(paragraphId));
     expect(paragraphTextOf(next, paragraphId)).toBe('ABXCD');
-    expect(allNamed(next.root, 'sdt').map(textUnder)).toEqual(['B', 'X', 'C']);
+    expect(allNamed(next.root, 'sdt').map(textUnder)).toEqual(['BXC', 'X']);
   });
 
   test('inserting an inline control outside existing controls is unchanged', () => {

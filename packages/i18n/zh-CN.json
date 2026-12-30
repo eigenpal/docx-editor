@@ -712,7 +712,7 @@
     "inertTarget": "此链接指向编辑器不会打开的位置",
     "insertTitle": "插入链接",
     "openLink": "打开链接",
-    "refused": "无法应用该链接。请检查地址后重试。",
+    "refused": "无法将该链接应用于此所选内容。请选择其他文本后重试。",
     "urlLabel": "URL",
     "refusedAddress": "无法使用该地址。请使用网页、电子邮件、电话或 FTP 地址。",
     "refusedBookmarkName": "无法使用该书签名称。请在 # 号后输入书签名称。",

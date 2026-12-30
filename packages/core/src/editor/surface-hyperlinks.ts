@@ -43,6 +43,14 @@ import {
 
 import { paragraphDeletedRanges } from '../layout/paragraph-lines.ts';
 import { caretWordSelection } from '../layout/caret-word.ts';
+import {
+  LINK_DIVIDES_CONTROL_REASON,
+  linkCaretAt,
+  linkRangeKeepsControls,
+  promptReplacedAt,
+  type LinkCaret,
+  type ReplacedPrompt,
+} from './hyperlink-placement.ts';
 import { hyperlinkStyleFor, linkCharacterStyleIds } from '../store/package/hyperlink-style-edit.ts';
 
 /** WordprocessingML, for the demoted controls the reader preserves as generic nodes. */
@@ -297,6 +305,8 @@ export interface HyperlinkOpsDeps {
    * commit does not take it back. Asking first is what keeps a read-only document byte-identical.
    */
   readonly refusesWrite: () => boolean;
+  /** Tell the reader why a link was refused before any write. */
+  readonly publishRefusal?: (reason: string) => void;
   /**
    * Bind the collaboration actor around the relationship mint below.
    *
@@ -502,7 +512,42 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
       // before minting when the MODE would refuse the edit, for the same reason: the relationship
       // outlives the refusal that the ops do not survive.
       const active = scope();
-      if (!storyPart() || deps.refusesWrite()) return false;
+      const part = storyPart();
+      if (!part || deps.refusesWrite()) return false;
+
+      const existing = linkAtCaret();
+      const range = deps.orderedRange();
+      const paragraphId = range.from.paragraphId;
+      const collapsed =
+        paragraphId === range.to.paragraphId && range.from.offset === range.to.offset;
+      const retargets = existing !== null && (collapsed || withinLink(existing, range));
+
+      // A link that would divide an inline content control refuses here, before the mint too.
+      let caret: LinkCaret | null = null;
+      if (!retargets) {
+        if (range.to.paragraphId !== paragraphId) return false; // a link cannot span paragraphs
+        const { offset } = range.from;
+        const tracked = deps.replacementLanding?.(paragraphId, offset, range.to.offset) != null;
+        if (collapsed) {
+          // A caret resting in struck words relocates past the deletion before it inserts —
+          // the rule BOTH insert appliers follow, tracked and untracked — so the wrap must
+          // cover the SAME landing. Raw offsets committed a link that sliced the deletion
+          // the display text had actually landed beyond.
+          caret = linkCaretAt(
+            part,
+            paragraphId,
+            deps.insertionLanding?.(paragraphId, offset) ?? offset,
+            tracked
+          );
+        }
+        const placed = collapsed
+          ? caret !== null
+          : linkRangeKeepsControls(part, paragraphId, offset, range.to.offset, tracked);
+        if (!placed) {
+          deps.publishRefusal?.(LINK_DIVIDES_CONTROL_REASON);
+          return false;
+        }
+      }
 
       // The relationship is minted BEFORE the transaction: it lives on the package, outside
       // the undo stack, and a refused URL must not leave a half-applied edit behind.
@@ -520,15 +565,10 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
         ...(input.tooltip !== undefined ? { tooltip: input.tooltip } : {}),
       };
 
-      const existing = linkAtCaret();
-      const range = deps.orderedRange();
-      const collapsed =
-        range.from.paragraphId === range.to.paragraphId && range.from.offset === range.to.offset;
-
       // RETARGET when the caret is inside a link and the selection adds nothing: this is
       // Ctrl+K on an existing link, and replacing the element would throw away its authored
       // `w:history` / `w:tgtFrame` and its identity.
-      if (existing && (collapsed || withinLink(existing, range))) {
+      if (existing && retargets) {
         const ops: TreeDocOp[] = [];
         let retargetEdits: Parameters<typeof applyOps>[3];
         // Replacing the display text is a delete plus an insert over the link's own range;
@@ -605,14 +645,31 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
               }
             );
           } else {
-            const replaced = replaceTextOps(
+            const prompt = promptReplacedAt(
+              part,
               existing.paragraphId,
               existing.start,
-              existing.end,
-              input.text
+              existing.id
             );
-            if (!replaced) return false;
-            ops.push({ op: 'setHyperlinkTarget', linkId: existing.id, ...target }, ...replaced);
+            ops.push(
+              { op: 'setHyperlinkTarget', linkId: existing.id, ...target },
+              ...replaceTextOps(existing, input.text, prompt)
+            );
+            if (prompt?.holdsLink) {
+              // The new text replaces the whole prompt, and the link in it, so link the text again.
+              const style = hyperlinkStyleFor(deps.session.currentPackage(), {
+                createPart: !deps.collaborative,
+              });
+              if (style.edit) retargetEdits = [style.edit];
+              ops.push({
+                op: 'insertHyperlink',
+                paragraphId: existing.paragraphId,
+                start: prompt.start,
+                end: prompt.start + input.text.length,
+                ...target,
+                ...(style.styleId ? { styleId: style.styleId } : {}),
+              });
+            }
           }
         } else {
           // A target-only retarget stays untracked in every mode: OOXML has no revision
@@ -636,21 +693,22 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
       // when the caller supplied none — is inserted first and then wrapped, in one
       // transaction. That is what makes Ctrl+K on an empty caret
       // produce a usable link rather than nothing at all.
-      const paragraphId = range.from.paragraphId;
-      if (range.to.paragraphId !== paragraphId) return false; // a link cannot span paragraphs
       const ops: TreeDocOp[] = [];
       let start = range.from.offset;
       let end = range.to.offset;
 
-      if (collapsed) {
+      if (caret) {
         const display = input.text ?? input.url ?? input.anchor ?? '';
         if (display.length === 0) return false;
-        // A caret resting in struck words relocates past the deletion before it inserts —
-        // the rule BOTH insert appliers follow, tracked and untracked — so the wrap must
-        // cover the SAME landing. Raw offsets committed a link that sliced the deletion
-        // the display text had actually landed beyond.
-        start = deps.insertionLanding?.(paragraphId, start) ?? start;
-        ops.push({ op: 'insertText', paragraphId, offset: start, text: display });
+        start = caret.offset;
+        ops.push({
+          op: 'insertText',
+          paragraphId,
+          offset: start,
+          text: display,
+          ...(caret.bias ? { bias: caret.bias } : {}),
+          ...(caret.inside ? { inside: caret.inside } : {}),
+        });
         end = start + display.length;
       } else {
         const landing = deps.replacementLanding?.(paragraphId, start, end);
@@ -672,9 +730,10 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
           input.text !== undefined &&
           input.text !== deps.textOf(paragraphId).slice(start, end)
         ) {
-          const replaced = replaceTextOps(paragraphId, start, end, input.text);
-          if (!replaced) return false;
-          ops.push(...replaced);
+          if (input.text.length === 0) return false;
+          const prompt = promptReplacedAt(part, paragraphId, start);
+          ops.push(...replaceTextOps({ paragraphId, start, end }, input.text, prompt));
+          start = prompt?.start ?? start;
           end = start + input.text.length;
         }
       }
@@ -795,21 +854,25 @@ function suggestReplaceOps(
  * the run to its LEFT (the typing rule, see `applyInsertContent`), which at a link's start
  * is whatever plain text precedes it. This caller is not typing — it is rewriting the link's
  * own display text, so it names the run it means.
+ *
+ * At a `prompt`, the insert replaces the prompt's text, so only the text after it is left to
+ * delete.
  */
 function replaceTextOps(
-  paragraphId: string,
-  start: number,
-  end: number,
-  text: string
-): TreeDocOp[] | null {
-  if (text.length === 0) return null;
+  at: { readonly paragraphId: string; readonly start: number; readonly end: number },
+  text: string,
+  prompt: ReplacedPrompt | null
+): TreeDocOp[] {
+  const { paragraphId } = at;
+  const start = prompt?.start ?? at.start;
+  const left = at.end - (prompt?.end ?? at.start);
   const ops: TreeDocOp[] = [{ op: 'insertText', paragraphId, offset: start, text, bias: 'right' }];
-  if (end > start) {
+  if (left > 0) {
     ops.push({
       op: 'deleteText',
       paragraphId,
       start: start + text.length,
-      end: end + text.length,
+      end: start + text.length + left,
     });
   }
   return ops;

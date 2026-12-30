@@ -715,7 +715,7 @@
     "inertTarget": "Bu bağlantı, düzenleyicinin açmayacağı bir yere işaret ediyor",
     "insertTitle": "Bağlantı ekle",
     "openLink": "Bağlantıyı aç",
-    "refused": "Bu bağlantı uygulanamadı. Adresi denetleyip yeniden deneyin.",
+    "refused": "Bu bağlantı bu seçime uygulanamadı. Başka bir metin seçip yeniden deneyin.",
     "urlLabel": "URL",
     "refusedAddress": "Bu adres kullanılamaz. Web, e-posta, telefon veya FTP adresi kullanın.",
     "refusedBookmarkName": "Bu yer işareti adı kullanılamaz. # işaretinden sonra bir yer işareti adı yazın.",

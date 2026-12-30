@@ -178,7 +178,7 @@ export class Range extends ModelObject implements PromisedItem {
    * scheme this engine would refuse to OPEN is refused here too, by the same allowlist: a document
    * this API writes must not be one it would then decline to follow.
    * Partial retargeting and unlinking support ordinary text links directly inside a paragraph.
-   * Complex or nested link wrappers and collapsed ranges inside links refuse with `NotSupported`.
+   * Complex or nested link wrappers, collapsed ranges, and ranges that divide a control refuse.
    */
   get hyperlink(): string {
     return this.loadedProperty<string>('hyperlink');

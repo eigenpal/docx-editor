@@ -18,7 +18,10 @@ import { coveredTextFormDefinitionRefusal } from './text-form-field-deletion.ts'
 import { validateTextFormFieldDefault } from './tree-op-field-results.ts';
 import { validateSetLegacyCheckbox } from './legacy-checkbox-fields.ts';
 import { validateInsertBuildingBlock } from './building-block-insert.ts';
-import { paragraphBreakSplitsInlineControl } from './tree-op-inline-control-spans.ts';
+import {
+  inlineWrapperHost,
+  paragraphBreakSplitsInlineControl,
+} from './tree-op-inline-control-spans.ts';
 // Pre-application validation for tree ops (tree-ops seam).
 //
 // `validateTreeOp` runs BEFORE any tree work so a rejected op leaves the tree, revision
@@ -855,6 +858,7 @@ export function validateTreeOp(
       if (rangeTouchesHyperlink(paragraph, op.offset, op.offset)) {
         return 'invalid-property-value';
       }
+      if (!inlineWrapperHost(paragraph, op.offset, op.offset)) return 'indivisible-content';
       if (op.dataBinding !== undefined && !isAuthorableDataBinding(op.dataBinding)) {
         return 'invalid-property-value';
       }
@@ -889,6 +893,7 @@ export function validateTreeOp(
         const restriction = rejectContentEdit(part, paragraph, op.start, op.end);
         if (restriction) return restriction;
       }
+      if (!inlineWrapperHost(paragraph, op.start, op.end)) return 'indivisible-content';
       return validateHyperlinkTarget(op);
     }
     case 'setSectionMark': {
