@@ -23,6 +23,7 @@ import {
   MAX_SYMBOL_FONT_LENGTH,
   SYMBOL_PUA_BASE,
   SYMBOL_PUA_END,
+  symbolCaseProps,
 } from './symbol-run.ts';
 
 /**
@@ -191,7 +192,9 @@ export function symbolFieldGlyph(
   if (spec.sizePt !== null) {
     overrides.push({ localName: 'sz', attributes: { val: String(spec.sizePt * 2) } });
   }
-  const props = overrides.length > 0 ? [...baseProps, ...overrides] : baseProps;
+  const faceProps = overrides.length > 0 ? [...baseProps, ...overrides] : baseProps;
+  const family = font ?? resolveRunStyle(faceProps, themeFonts).fontFamily;
+  const props = symbolCaseProps(faceProps, family, themeFonts);
   const resolved = resolveRunStyle(props, themeFonts);
   const style = font ? withFontFamily(resolved, font) : resolved;
 
@@ -200,7 +203,6 @@ export function symbolFieldGlyph(
     return { text: String.fromCodePoint(spec.code), props, style };
   }
 
-  const family = font ?? style.fontFamily;
   if (isSymbolEncodedFamily(family)) {
     const effective =
       spec.code <= 0xff && spec.code + SYMBOL_PUA_BASE <= SYMBOL_PUA_END

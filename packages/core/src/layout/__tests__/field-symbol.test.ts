@@ -167,3 +167,15 @@ describe('symbolFieldGlyph', () => {
     expect(symbolFieldGlyph(spec, [])!.text).toBe('\uF007');
   });
 });
+
+// `w:caps` (§17.3.2.5) and `w:smallCaps` (§17.3.2.33) change letters only.
+describe.each(['caps', 'smallCaps'] as const)('a SYMBOL field in a w:%s run', (name) => {
+  const styleOf = (code: string) =>
+    symbolFieldGlyph(parseSymbolInstruction(code)!, [{ localName: name }])!.style;
+
+  test('keeps its case in a symbol font only', () => {
+    expect(styleOf('SYMBOL 109 \\f Symbol')[name]).toBe(false);
+    expect(styleOf('SYMBOL 109 \\f Georgia')[name]).toBe(true);
+    expect(styleOf('SYMBOL 109')[name]).toBe(true);
+  });
+});

@@ -71,6 +71,11 @@ export function isRenderableCodePoint(code: number): boolean {
   return true;
 }
 
+/** A code in the private-use area of the BMP, which means something only in its own font. */
+export function isPrivateUseCodePoint(code: number): boolean {
+  return code >= 0xe000 && code <= 0xf8ff;
+}
+
 /**
  * Resolve a `w:sym` node to the single glyph it should paint, or null for no glyph.
  *
@@ -104,11 +109,10 @@ export function symbolGlyphOf(node: OoxmlNode): SymbolGlyph | null {
       : code;
   if (symbolEncoded && effective >= SYMBOL_PUA_BASE && effective <= SYMBOL_PUA_END) {
     const mapped = mapSymbolPuaText(String.fromCodePoint(effective), font);
-    const unicode = mapped.codePointAt(0)! < SYMBOL_PUA_BASE;
-    return { text: mapped, font, unicode };
+    return { text: mapped, font, unicode: !isPrivateUseCodePoint(mapped.codePointAt(0)!) };
   }
   if (!isRenderableCodePoint(code)) return null;
-  return { text: String.fromCodePoint(code), font, unicode: code < 0xe000 || code > 0xf8ff };
+  return { text: String.fromCodePoint(code), font, unicode: !isPrivateUseCodePoint(code) };
 }
 
 /**

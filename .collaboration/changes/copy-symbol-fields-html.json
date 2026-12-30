@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Copied HTML left out SYMBOL fields with no saved result and w:sym characters with no Unicode equivalent. The page applied w:caps and w:smallCaps to symbol font characters.",
+  "after": "Copied HTML holds the character of each SYMBOL field and w:sym. A character from a symbol font keeps its case on the page and in copied HTML.",
+  "reason": "Only local layout, paint, and the HTML that a local copy writes to the clipboard change. Shared nodes, operation shapes, and package serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/clipboard-symbols.test.ts",
+    "packages/core/src/layout/__tests__/symbol-run-projection.test.ts",
+    "packages/core/src/layout/__tests__/field-symbol.test.ts"
+  ],
+  "changeset": "copy-symbol-fields-html",
+  "migration": null
+}

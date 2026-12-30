@@ -85,18 +85,21 @@ export const DESKTOP_JC_TO_TEXT_ALIGN: Readonly<Record<string, string>> = {
   distribute: 'justify',
 };
 
-/** Quote a file-supplied font name without removing Unicode letters. The
+/** A file-supplied font name as CSS can hold it, without removing Unicode letters. The
  *  allowlist strip comes FIRST: the read lane's inline-style parser splits on
  *  ';' and ':' without quote awareness, so a `;`/`:` surviving inside the quoted
- *  family would smuggle whole declarations out of an attacker-chosen font name.
- *  `escapeCssString` (the engine's ONE designated CSS escaper) then covers what
- *  the allowlist keeps. */
-export function desktopCssFontFamily(raw: string): string | null {
+ *  family would smuggle whole declarations out of an attacker-chosen font name. */
+export function desktopFontName(raw: string): string | null {
   const trimmed = raw.trim();
   if (trimmed.length === 0 || trimmed.length > 255) return null;
-  const value = trimmed.replace(/[^\p{L}\p{N} _.,-]/gu, '');
-  if (value.length === 0) return null;
-  return `"${escapeCssString(value)}"`;
+  const value = trimmed.replace(/[^\p{L}\p{N} _.,-]/gu, '').trim();
+  return value.length === 0 ? null : value;
+}
+
+/** Quote a {@link desktopFontName}. `escapeCssString` (the engine's ONE designated CSS
+ *  escaper) covers what the allowlist keeps. */
+export function desktopFontFamilyCss(name: string): string {
+  return `"${escapeCssString(name)}"`;
 }
 
 /** The painter's ST_Border → CSS style mapping (layout/table-borders.ts
