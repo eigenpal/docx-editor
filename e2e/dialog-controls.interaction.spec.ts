@@ -9,6 +9,8 @@
 //   3. The page numbers "Start at" field starts on the same column as the fields after a row
 //      label. It sat inside the radio row, left of that column. Its disabled field must not
 //      grey out the live "Start at" choice.
+//   4. In a right-to-left interface, the chevron, the directional icons, and the dialog follow
+//      the `dir` attribute. The page language stays English, so rules that read `lang` fail.
 //
 // Each test runs on the React demo and on the Vue demo.
 //
@@ -118,6 +120,26 @@ for (const adapter of ['react', 'vue'] as const) {
     await dialog.locator('.docx-dialog__checkbox-choice').click();
     await expect(choice).toBeChecked();
     await expect(field).toBeEnabled();
+  });
+
+  test(`${adapter}: right-to-left chrome mirrors from the dir attribute`, async ({ page }) => {
+    await page.goto(`${demoUrl(adapter)}?lang=ar`, { waitUntil: 'domcontentloaded' });
+    await page.locator(PAINTED_PAGE).first().click();
+    expect(await page.locator('html').getAttribute('lang')).not.toBe('ar');
+
+    const undoIcon = page.locator('.docx-editor [data-slot="history.undo"] svg').first();
+    await expect(undoIcon).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)');
+
+    await page.locator('[data-menu="format"] .docx-menubar__trigger').first().click();
+    await page.locator('[role="menuitem"][data-slot="paragraph.dialog"]').first().click();
+    const dialog = page.locator('.docx-dialog-mount [role="dialog"]');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveCSS('direction', 'rtl');
+    for (const select of await selectGeometry(dialog)) {
+      // Measured from the left edge, which is the inline end.
+      expect(select.backgroundPosition).not.toMatch(/100%|right/);
+      expect(select.backgroundPosition).toMatch(/\b10px.*\b15px/);
+    }
   });
 
   test(`${adapter}: Paragraph dialog lists use the dialog select class`, async ({ page }) => {
