@@ -9,6 +9,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import { isSymbolEncodedFamily, SYMBOL_ENCODED_FAMILIES } from '../../layout/symbol-encoding.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
@@ -51,7 +52,23 @@ function copyAll(editor: DocxEditorInstance): { text: string; shown: string } {
   return { text, shown: pasted.textContent ?? '' };
 }
 
+/** The copied HTML as [text, font-family] pairs, one for each text node. */
+function copiedFaces(editor: DocxEditorInstance): [string, string][] {
+  editor.surface!.selectAll();
+  const pasted = document.createElement('div');
+  pasted.innerHTML = editor.surface!.copyFlavours().html ?? '';
+  const faces: [string, string][] = [];
+  const walk = (node: Node, face: string): void => {
+    if (node.nodeType === Node.TEXT_NODE) faces.push([node.textContent ?? '', face]);
+    const own = node instanceof HTMLElement ? node.style.fontFamily.replaceAll('"', '') : '';
+    for (const child of node.childNodes) walk(child, own || face);
+  };
+  walk(pasted, '');
+  return faces;
+}
+
 const text = (value: string) => `<w:r><w:t xml:space="preserve">${value}</w:t></w:r>`;
+const face = (font: string) => `<w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr>`;
 const symbol = (font: string, char: string, rPr = '') =>
   `<w:r>${rPr}<w:sym w:font="${font}" w:char="${char}"/></w:r>`;
 
@@ -93,4 +110,36 @@ test('a hidden symbol stays out of the copied HTML', () => {
     `<w:p>${text('a')}${symbol('Wingdings', 'F0FC', '<w:rPr><w:vanish/></w:rPr>')}${text('b')}</w:p>`
   );
   expect(copyAll(editor)).toEqual({ text: 'ab', shown: 'ab' });
+});
+
+// A symbol font reads the bare character as one of its own bytes: Symbol draws U+00D7 (×) as a dot.
+test.each([...SYMBOL_ENCODED_FAMILIES])(
+  'no Unicode symbol copies in a symbol font when its run uses %s',
+  (family) => {
+    const bytes = Array.from({ length: 0xe0 }, (_, index) => (0xf020 + index).toString(16));
+    const { editor } = open(
+      `<w:p>${bytes.map((char) => symbol(family, char, face(family))).join('')}</w:p>`
+    );
+    const faces = copiedFaces(editor);
+    expect(faces.length).toBeGreaterThan(0);
+    expect(faces.filter(([, font]) => isSymbolEncodedFamily(font))).toEqual([]);
+  }
+);
+
+test('only the symbol leaves the symbol font of its run', () => {
+  const { editor } = open(
+    '<w:p><w:r><w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/><w:b/></w:rPr>' +
+      '<w:t>\uf061</w:t><w:sym w:font="Symbol" w:char="F0B4"/><w:t>\uf062</w:t></w:r></w:p>'
+  );
+  expect(copiedFaces(editor)).toEqual([
+    ['\uf061', 'Symbol'],
+    ['×', ''],
+    ['\uf062', 'Symbol'],
+  ]);
+  expect(editor.surface!.copyFlavours().html).toMatch(/<span[^>]*font-weight:bold[^>]*>×</);
+});
+
+test('a symbol keeps a run font that is not a symbol font', () => {
+  const { editor } = open(`<w:p>${symbol('Symbol', 'F0B4', face('Arial'))}</w:p>`);
+  expect(copiedFaces(editor)).toEqual([['×', 'Arial']]);
 });
