@@ -299,7 +299,7 @@ export function createSessionTextSearch(deps: {
     const pkg = deps.currentPackage();
     const many = typeof query !== 'string';
     const flags = `${options.matchCase === true ? 'c' : ''}${options.wholeWord === true ? 'w' : ''}`;
-    const scope = `${options.limit ?? ''}:${options.stories ?? 'all'}`;
+    const scope = `${options.limit ?? ''}:${options.stories ?? 'all'}:${options.view ?? 'allMarkup'}`;
     const key = JSON.stringify([currentFieldResultsMode(), flags, scope, query]);
     if (cache?.revision !== revision || cache.pkg !== pkg)
       cache = { revision, pkg, results: new Map() };

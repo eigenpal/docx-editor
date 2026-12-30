@@ -38,8 +38,9 @@ export interface TextMatch {
   /**
    * The matched text as it appears in the document. `selectMatch` and `replaceMatch` return
    * `notFound` and change nothing when the match's offsets no longer hold this text. Search
-   * also finds tracked deleted and moved text: `selectMatch` selects it for review, and
-   * `replaceMatch` refuses it with `unsupported`.
+   * finds tracked deleted and moved text where the review view shows it: `selectMatch` selects
+   * it for review, and `replaceMatch` refuses it with `unsupported`. `replaceMatch` also refuses
+   * a match with a tracked change inside that the view hides.
    */
   readonly text: string;
   /**

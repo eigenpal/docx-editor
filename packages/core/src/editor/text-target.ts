@@ -14,6 +14,8 @@
 import type { ExecResult, TextMatch, ViewScope } from '../contracts/editor.ts';
 import type { HighlightRange } from '../contracts/editor-highlights.ts';
 import { rangeHoldsText } from '../binding/document-search.ts';
+import { layoutProjectionOf } from '../layout/revision-projection.ts';
+import type { FieldResultTextView } from '../store/package/field-result-text.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import type { OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
@@ -21,6 +23,7 @@ import { isParagraph } from '../store/store/tree-op-segments.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { rangeOverlapsRemovedText } from './removed-text-spans.ts';
 import { textboxScopeOfParagraph } from './review-story-entry.ts';
+import type { RevisionFilterRead } from './surface-review-view.ts';
 import { noteScopeIdInLayout, partOfNodeId } from './surface-scope.ts';
 
 /** What `selectMatch` and `replaceMatch` accept. */
@@ -62,7 +65,20 @@ export function textTargetArgumentRefusal(target: TextTarget | undefined): strin
 }
 
 /** The paragraph a target names, with the part that holds it. */
-type TargetSurface = Pick<PaginatedSurface, 'session' | 'activeScope' | 'layout'>;
+type TargetSurface = Pick<PaginatedSurface, 'session' | 'activeScope' | 'layout'> & ViewSurface;
+
+type ViewSurface = Pick<PaginatedSurface, 'revisionDisplayMode'> & Partial<RevisionFilterRead>;
+
+/**
+ * The text the reader sees, for a search and for the check of what it found. A filter can paint
+ * either half of a change in any view, so with one a search reads both halves and misses neither.
+ */
+export function displayedTextView(surface: ViewSurface): FieldResultTextView {
+  if (surface.filtersRevisions?.()) return 'allMarkup';
+  const projection = layoutProjectionOf(surface.revisionDisplayMode());
+  if (projection === 'all-markup') return 'allMarkup';
+  return projection === 'proposed' ? 'current' : 'original';
+}
 
 interface TargetParagraph {
   readonly part: OoxmlPart;
@@ -79,6 +95,12 @@ const OVERLAPS_REMOVED: Refusal = Object.freeze({
   ok: false as const,
   code: 'unsupported' as const,
   reason: 'the match overlaps deleted text; accept or reject that change first',
+});
+
+const OVERLAPS_HIDDEN_INSERTION: Refusal = Object.freeze({
+  ok: false as const,
+  code: 'unsupported' as const,
+  reason: 'the match overlaps inserted text that this view hides; accept or reject it first',
 });
 
 /**
@@ -111,9 +133,11 @@ const INSIDE_FIELD: Refusal = Object.freeze({
 /**
  * Refused when the target expects text its offsets no longer hold. A declared `expectedText`
  * must equal the range's text. A match's `text` may be part of a field result, verified as the
- * same occurrence through its context; `partial` decides whether such a match is accepted.
+ * same occurrence through its context. A match can also show text around a revision the view
+ * hides. `partial` decides whether such matches are accepted.
  */
 function textRefusal(
+  surface: TargetSurface,
   target: TextTarget,
   found: TargetParagraph,
   partial: PartialFieldMatch
@@ -127,8 +151,13 @@ function textRefusal(
       ? undefined
       : { before: match.contextBefore, after: match.contextAfter };
   const end = target.start + target.length;
-  const held = rangeHoldsText(found.paragraph, target.start, end, expected, context);
+  const view = displayedTextView(surface);
+  const held = rangeHoldsText(found.paragraph, target.start, end, expected, context, view);
   if (held === 'equal') return null;
+  if (held === 'aroundHidden') {
+    if (partial === 'accept') return null;
+    return view === 'original' ? OVERLAPS_HIDDEN_INSERTION : OVERLAPS_REMOVED;
+  }
   if (held === 'partial') return partial === 'accept' ? null : INSIDE_FIELD;
   return { ok: false, code: 'notFound', reason: TEXT_TARGET_CHANGED };
 }
@@ -220,7 +249,7 @@ export function resolveTextTarget(
   const declared = target.scope;
   const found = paragraphOfTarget(surface, target.blockId);
   if (declared?.kind === 'frame') {
-    const changed = found ? textRefusal(target, found, partial) : null;
+    const changed = found ? textRefusal(surface, target, found, partial) : null;
     return changed ?? { ok: true, scope: declared };
   }
   if (
@@ -245,7 +274,7 @@ export function resolveTextTarget(
       reason: 'the match scope names a different story than the one that holds its paragraph',
     };
   }
-  return textRefusal(target, found, partial) ?? { ok: true, scope: story };
+  return textRefusal(surface, target, found, partial) ?? { ok: true, scope: story };
 }
 
 /** Whether `scope` is the story the reader is in. */
