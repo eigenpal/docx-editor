@@ -169,6 +169,11 @@
       "version": "2.46.0",
       "format": "docx-collaboration:1.6.6.2",
       "formatChanged": true
+    },
+    {
+      "version": "2.47.0",
+      "format": "docx-collaboration:1.7.7.2",
+      "formatChanged": true
     }
   ]
 }
