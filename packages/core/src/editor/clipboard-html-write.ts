@@ -10,7 +10,8 @@ import { completeClipboardSteps } from '../store/store/clipboard-fragment-walk.t
 // Every file-derived value is escaped or allowlist-validated before it reaches the output.
 
 import { hyphenDisplayOf } from '../layout/field-run-text.ts';
-import { symbolDisplayText } from '../store/package/symbol-glyph.ts';
+import { isSymbolEncodedFamily } from '../store/package/symbol-encoding.ts';
+import { isSymbolRunChild, symbolDisplayText } from '../store/package/symbol-glyph.ts';
 import { cssListStyleTypeOf } from './clipboard-html-list-formats.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import { readHalfPointMeasure } from '../store/units.ts';
@@ -67,9 +68,11 @@ import {
   parseIntValue,
   parseTwipsValue,
   ptFromTwips,
+  styledRunHtml,
   textUnder,
   wmlChild,
   wmlVal,
+  type RunTags,
 } from './clipboard-html-write-tree.ts';
 import { clipboardBookmarkName, clipboardHyperlinkTarget } from './clipboard-html-links.ts';
 import { clipboardLanguageTag } from './clipboard-html-language.ts';
@@ -120,12 +123,14 @@ export interface InteropHtmlOptions {
   readonly maxTotalImageBytes?: number;
 }
 
-interface RunCss {
+interface RunCss extends RunTags {
   readonly css: string;
+  /**
+   * The style of a `w:sym` in the run, without a symbol font. The symbol copies as a Unicode
+   * character, which such a font reads as another of its own bytes: Symbol draws × as a dot.
+   */
+  readonly symbolCss: string;
   readonly vanish: boolean;
-  readonly vertAlign: 'superscript' | 'subscript' | null;
-  readonly lang: string | null;
-  readonly rtl: boolean;
 }
 
 function scriptToggleOn(
@@ -147,7 +152,7 @@ function scriptToggleOn(
 function runCssOf(layers: RunPropertyLayers): RunCss {
   const sources = layers.all;
   if (runToggleOn(layers, 'vanish')) {
-    return { css: '', vanish: true, vertAlign: null, lang: null, rtl: false };
+    return { css: '', symbolCss: '', vanish: true, vertAlign: null, lang: null, rtl: false };
   }
   const rules: string[] = [];
 
@@ -240,7 +245,10 @@ function runCssOf(layers: RunPropertyLayers): RunCss {
       foldAttribute(sources, 'lang', 'eastAsia')
   );
 
-  return { css: rules.join(';'), vanish: false, vertAlign, lang, rtl };
+  const css = rules.join(';');
+  // The font is the first rule.
+  const symbolCss = isSymbolEncodedFamily(font) ? rules.slice(1).join(';') : css;
+  return { css, symbolCss, vanish: false, vertAlign, lang, rtl };
 }
 
 function paragraphCssOf(
@@ -531,7 +539,9 @@ function renderRun(
   const rPr = run.children.find((child) => child.kind === 'runProperties');
   const style = runStyle(ctx, paragraphPPr, rPr && isElement(rPr) ? rPr : null);
 
+  let out = '';
   let inner = '';
+  let css = style.css;
   for (const child of run.children) {
     if (!isElement(child)) continue;
     if (child.kind === 'fldChar') {
@@ -540,6 +550,12 @@ function renderRun(
     }
     if (child.kind === 'instrText') continue;
     if ((!fields.inert && fields.stack.some((mode) => mode === 'instr')) || style.vanish) continue;
+    const childCss = isSymbolRunChild(child) ? style.symbolCss : style.css;
+    if (childCss !== css) {
+      out += styledRunHtml(style, css, inner);
+      inner = '';
+      css = childCss;
+    }
     const positionalTab = desktopPositionalTabHtml(child);
     if (positionalTab !== '') {
       inner += positionalTab;
@@ -583,14 +599,7 @@ function renderRun(
         break;
     }
   }
-  if (inner === '') return '';
-  if (style.vertAlign === 'superscript') inner = `<sup>${inner}</sup>`;
-  else if (style.vertAlign === 'subscript') inner = `<sub>${inner}</sub>`;
-  const attributes =
-    `${style.lang === null ? '' : ` lang="${style.lang}"`}` +
-    `${style.rtl ? ' dir="rtl"' : ''}` +
-    `${style.css === '' ? '' : ` style="${escapeAttr(style.css)}"`}`;
-  return attributes === '' ? inner : `<span${attributes}>${inner}</span>`;
+  return out + styledRunHtml(style, css, inner);
 }
 
 function renderInline(
