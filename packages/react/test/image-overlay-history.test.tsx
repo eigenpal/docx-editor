@@ -31,17 +31,25 @@ const PNG_1X1 = Uint8Array.from(
   (c) => c.charCodeAt(0)
 );
 
-function inlinePictureDocument(): Uint8Array {
+function inlinePictureDocument(floating = false): Uint8Array {
+  const open = floating
+    ? '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" allowOverlap="1" behindDoc="0" locked="0" layoutInCell="1" relativeHeight="1">' +
+      '<wp:simplePos x="0" y="0"/>' +
+      '<wp:positionH relativeFrom="column"><wp:align>center</wp:align></wp:positionH>' +
+      '<wp:positionV relativeFrom="paragraph"><wp:posOffset>254000</wp:posOffset></wp:positionV>'
+    : '<wp:inline distT="0" distB="0" distL="0" distR="0">';
   const drawing =
-    '<wp:inline distT="0" distB="0" distL="0" distR="0">' +
+    open +
     '<wp:extent cx="914400" cy="914400"/>' +
+    (floating ? '<wp:wrapNone/>' : '') +
     '<wp:docPr id="1" name="green" descr="Green square"/>' +
     '<wp:cNvGraphicFramePr/>' +
     `<a:graphic xmlns:a="${A}"><a:graphicData uri="${PIC}">` +
     `<pic:pic xmlns:pic="${PIC}"><pic:nvPicPr><pic:cNvPr id="1" name=""/><pic:cNvPicPr/></pic:nvPicPr>` +
     '<pic:blipFill><a:blip r:embed="rIdImage"><a:stretch><a:fillRect/></a:stretch></a:blip></pic:blipFill>' +
     '<pic:spPr><a:xfrm rot="0"><a:ext cx="914400" cy="914400"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>' +
-    '</pic:pic></a:graphicData></a:graphic></wp:inline>';
+    '</pic:pic></a:graphicData></a:graphic>' +
+    (floating ? '</wp:anchor>' : '</wp:inline>');
   const body =
     `<w:document xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}">` +
     `<w:body><w:p><w:r><w:t>before</w:t></w:r><w:r><w:drawing>${drawing}</w:drawing></w:r><w:r><w:t>after</w:t></w:r></w:p></w:body></w:document>`;
@@ -108,11 +116,11 @@ function overlayRoot(container: HTMLElement): HTMLElement {
 
 afterEach(cleanup);
 
-test('Mod+Z on the overlay undoes a resize, and Mod+Shift+Z redoes it', async () => {
+async function mount(document: Uint8Array) {
   let instance: DocxEditorInstance | null = null;
   const view = render(
     <DocxEditorRoot
-      document={inlinePictureDocument()}
+      document={document}
       imageDecodePort={decodePort}
       onReady={(editor) => {
         instance = editor as DocxEditorInstance;
@@ -124,7 +132,11 @@ test('Mod+Z on the overlay undoes a resize, and Mod+Shift+Z redoes it', async ()
     </DocxEditorRoot>
   );
   for (let attempt = 0; attempt < 50 && !instance?.surface; attempt++) await settle();
-  const editor = instance!;
+  return { view, editor: instance! as DocxEditorInstance };
+}
+
+test('Mod+Z on the overlay undoes a resize, and Mod+Shift+Z redoes it', async () => {
+  const { view, editor } = await mount(inlinePictureDocument());
   await selectDrawing(editor);
   const beforeWidth = editor.getSelectedImage()!.widthEmu;
   fireEvent.keyDown(overlayRoot(view.container), { key: 'ArrowRight', altKey: true });
@@ -141,4 +153,38 @@ test('Mod+Z on the overlay undoes a resize, and Mod+Shift+Z redoes it', async ()
   fireEvent.keyDown(overlayRoot(view.container), { key: 'Z', ctrlKey: true, shiftKey: true });
   await selectDrawing(editor);
   expect(editor.getSelectedImage()!.widthEmu).toBe(resizedWidth);
+});
+
+test('a click on a selected floating picture or its handle leaves the undo history alone', async () => {
+  const { view, editor } = await mount(inlinePictureDocument(true));
+  await selectDrawing(editor);
+  const surface = editor.surface!;
+  const part = (selector: string) => view.container.querySelector<HTMLElement>(selector)!;
+  const press = async (target: HTMLElement, moveBy: number) => {
+    const at = { clientX: 100, clientY: 100, bubbles: true, cancelable: true, pointerId: 1 };
+    fireEvent(target, new PointerEvent('pointerdown', { ...at, button: 0 }));
+    await settle();
+    fireEvent(window, new PointerEvent('pointerup', { ...at, clientX: 100 + moveBy }));
+    await settle();
+  };
+
+  // One undone nudge, so that a commit from a click would also clear the redo history.
+  fireEvent.keyDown(overlayRoot(view.container), { key: 'ArrowRight' });
+  fireEvent.keyDown(overlayRoot(view.container), { key: 'z', metaKey: true });
+  await selectDrawing(editor);
+  const revision = surface.session.packageRevision();
+  const position = editor.getSelectedImage()!.position;
+  expect(editor.snapshot().canUndo).toBe(false);
+  expect(editor.snapshot().canRedo).toBe(true);
+
+  await press(part('.docx-image-selection-overlay__frame'), 0);
+  await press(part('.docx-image-selection-overlay__handle'), 0);
+  expect(surface.session.packageRevision()).toBe(revision);
+  expect(editor.getSelectedImage()!.position).toEqual(position);
+  expect(editor.snapshot().canUndo).toBe(false);
+  expect(editor.snapshot().canRedo).toBe(true);
+
+  await press(part('.docx-image-selection-overlay__frame'), 40);
+  expect(surface.session.packageRevision()).toBe(revision + 1);
+  expect(editor.snapshot().canUndo).toBe(true);
 });
