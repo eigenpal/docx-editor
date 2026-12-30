@@ -1168,7 +1168,7 @@
       "invalidPosition": "Masukkan nilai posisi horizontal dan vertikal yang valid."
     },
     "hyperlink": "Hyperlink",
-    "nonPictureHint": "Pangkas dan reset ukuran asli hanya tersedia untuk gambar.",
+    "nonPictureHint": "Pangkas dan reset ukuran asli tidak tersedia untuk objek ini.",
     "resetNaturalSize": "Reset ke ukuran asli",
     "units": {
       "points": "pt"
@@ -1254,6 +1254,8 @@
     "chartDrawing": "Ini adalah bagan. Anda dapat menghapusnya, tetapi tidak dapat mengeditnya sebagai gambar.",
     "chartFrame": "Ini adalah bagan. Anda dapat mengubah ukuran, posisi, pembungkusan teks, dan teks alternatifnya.",
     "diagramFrame": "Ini adalah diagram. Anda dapat mengubah ukuran, posisi, pembungkusan teks, dan teks alternatifnya.",
+    "pictureContent": "Gambar ini mewakili konten lain. Anda dapat mengubah ukuran, posisi, pembungkusan teks, dan teks alternatifnya.",
+    "pictureTransform": "Gambar ini tidak dapat diputar atau dibalik",
     "diagramRescale": "Ukuran diagram ini tidak dapat diubah. Gambar tersimpannya digunakan bersama diagram lain atau tidak dapat diskalakan ke ukuran tersebut.",
     "chartClipboard": "Bagan hanya dapat disalin, dipotong, atau ditempel sendiri, tidak bersama konten lain.",
     "chartClipboardStale": "Bagan yang disalin tidak lagi tersedia. Salin bagan lagi.",

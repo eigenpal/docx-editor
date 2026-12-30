@@ -140,7 +140,11 @@ export function withShapeGeometryExtent(
 }
 
 /** `anchor` with the descendant `from` swapped for `to`, copying only the ancestor path. */
-function rebuildToAnchor(anchor: OoxmlElement, from: OoxmlElement, to: OoxmlElement): OoxmlElement {
+export function rebuildToAnchor(
+  anchor: OoxmlElement,
+  from: OoxmlElement,
+  to: OoxmlElement
+): OoxmlElement {
   if (anchor.id === from.id) return to;
   let changed = false;
   const children = anchor.children.map((child) => {

@@ -14,7 +14,10 @@ import {
   positionCommandHasFields,
   propertiesCommandHasFields,
 } from './image-command-fields.ts';
-import { drawingAtomProjection } from '../store/package/drawing-atom-projection.ts';
+import {
+  drawingAtomProjection,
+  projectPackageDrawing,
+} from '../store/package/drawing-atom-projection.ts';
 import { commandProtectionRefusal } from './command-protection.ts';
 import * as member from './group-member-selection.ts';
 import { inlineToFloatingPosition } from './inline-wrap-placement.ts';
@@ -25,6 +28,8 @@ import {
   drawingGate,
   imageSizeRefusal,
   intrinsicOf,
+  pictureContentFixed,
+  pictureContentRefusal,
   type ChartGate,
 } from './image-state-rules.ts';
 import {
@@ -62,10 +67,6 @@ import type {
   DrawingTransform,
 } from '../store/package/drawing-projection.ts';
 import {
-  createDrawingRelationshipResolver,
-  DEFAULT_DRAWING_PROJECTION_LIMITS,
-  DEFAULT_SUPPORTED_MC_REQUIRES,
-  projectDrawing,
   type DrawingLocks,
   type DrawingProjection,
   type ImageWrapTarget,
@@ -138,12 +139,7 @@ function projectDrawingForRecord(
   const pkg = surface.session.currentPackage();
   if (!drawing) return null;
   if (drawing.kind !== 'drawing') return drawingAtomProjection(part, record.drawingNodeId, pkg);
-  return projectDrawing(drawing as import('../store/package/ooxml-tree.ts').OoxmlDrawingNode, {
-    ownerPartName: record.ownerPartName,
-    supportedMcRequires: DEFAULT_SUPPORTED_MC_REQUIRES,
-    limits: DEFAULT_DRAWING_PROJECTION_LIMITS,
-    resolveRelationship: createDrawingRelationshipResolver(pkg, record.ownerPartName),
-  });
+  return projectPackageDrawing(pkg, part, drawing);
 }
 
 function positionInputOf(projection: DrawingProjection): DrawingPositionInput | null {
@@ -170,7 +166,8 @@ function capabilityFlags(
   chart: ChartGate,
   gateLocks: DrawingLocks,
   shapeWraps = false,
-  shapeResizes = true
+  shapeResizes = true,
+  pictureFixed = false
 ): Pick<SelectedImageState, 'canResize' | 'canMove' | 'canChangeWrap' | 'canCrop'> {
   const locks = chart === 'locked' ? { resize: true, move: true, changeAspect: true } : gateLocks;
   // An inline text box flows with its line: it resizes in place but is never dragged.
@@ -185,6 +182,7 @@ function capabilityFlags(
     canCrop:
       chart === 'none' &&
       projection.picture !== null &&
+      !pictureFixed &&
       !locks.resize &&
       !locks.changeAspect &&
       !projection.hidden,
@@ -245,7 +243,8 @@ export function selectedImageStateOf(surface: PaginatedSurface | null): Selected
       chart,
       locks,
       shapeFrameWraps(surface!, projection, chart),
-      shapeFrameResizes(surface!, projection, chart)
+      shapeFrameResizes(surface!, projection, chart),
+      !!projection.picture && pictureContentFixed(surface!, record.drawingNodeId, 'cropDrawing')
     ),
     ...member.memberImageFields(surface!, record.drawingNodeId),
     shapeFormat: chart === 'none' ? selectedShapeFormat(surface!, record.drawingNodeId) : null,
@@ -606,18 +605,21 @@ export function gateImageCommand(
     shapePictureCommandRefusal(command, surface, record) ??
     objectCommandRefusal(command, surface, record?.drawingNodeId);
   if (refusal) return refusal;
+  const contentRefusal = (id: string) =>
+    chartDrawingRefusal(surface, command, id) ??
+    pictureContentRefusal(surface, command, record && projectDrawingForRecord(surface, record));
   if (command.type === 'replaceImage') {
     if (!(command.data instanceof Uint8Array) || command.data.byteLength === 0) {
       return { ok: false, code: 'invalidArgs', reason: 'replaceImage requires image bytes' };
     }
     const resolved = selectedOrRequestedId(surface, command);
     if ('ok' in resolved) return resolved;
-    return chartDrawingRefusal(surface, command, resolved.id);
+    return contentRefusal(resolved.id);
   }
   const resolved = selectedOrRequestedId(surface, command);
   if ('ok' in resolved) return resolved;
-  const chartRefusal = chartDrawingRefusal(surface, command, resolved.id);
-  if (chartRefusal) return chartRefusal;
+  const fixed = contentRefusal(resolved.id);
+  if (fixed) return fixed;
   const image = selectedImageStateOf(surface);
   if (!image) {
     return { ok: false, code: 'notFound', reason: 'no drawing is selected' };

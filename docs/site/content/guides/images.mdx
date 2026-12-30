@@ -167,7 +167,7 @@ Outside a component, call `editor.getSelectedImage()` or read `editor.snapshot()
 | `resourceStatus` | `pending`, `ready`, `unrenderable`, `external`, or `missing` |
 | `canResize`, `canMove` | False for locked or hidden drawings, rotated legacy VML text boxes, and viewing mode. `canMove` is also false for inline drawings. |
 | `canChangeWrap` | True for pictures, charts, diagrams, and DrawingML text boxes, shapes, lines, and groups. False for legacy VML shapes, move-locked drawings, and a shape selected inside a group. |
-| `canCrop` | True for pictures only |
+| `canCrop` | True for pictures, except a picture that stands in for other content |
 
 Check `canResize`, `canMove`, `canChangeWrap`, and `canCrop` before you offer the matching control.
 
@@ -197,6 +197,8 @@ if (editor.can({ type: 'setImageWrapType', target: 'square' }).ok) {
 | `deleteImage`        | Deletes the picture                                           |
 | `setShapeFill`       | Sets or removes the fill of a shape, text box, line, or group |
 | `setShapeOutline`    | Sets the outline visibility, color, and width in points       |
+
+A picture can stand in for an object that the editor doesn't draw, such as a 3D model. The file keeps that picture in `mc:Fallback`. `replaceImage`, `transformImage`, and a crop refuse it with the code `unsupported`. You can still change its size, position, wrapping, and alternative text.
 
 `snapshot().image.shapeFormat` reads the selected shape's fill and outline, or `null` for a picture. Each shape command is one undo step. Each completed drag or resize gesture is one undo step. Alternative text reads `@descr`, then `@title`. A picture with neither is decorative.
 

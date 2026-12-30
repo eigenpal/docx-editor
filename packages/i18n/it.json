@@ -71,6 +71,8 @@
     "chartDrawing": "Questo è un grafico. Puoi eliminarlo, ma non puoi modificarlo come immagine.",
     "chartFrame": "Questo è un grafico. Puoi cambiarne dimensione, posizione, disposizione del testo e testo alternativo.",
     "diagramFrame": "Questo è un diagramma. Puoi cambiarne dimensione, posizione, disposizione del testo e testo alternativo.",
+    "pictureContent": "Questa immagine sostituisce un altro contenuto. Puoi cambiarne dimensione, posizione, disposizione del testo e testo alternativo.",
+    "pictureTransform": "Non è possibile ruotare o capovolgere questa immagine",
     "diagramRescale": "Questo diagramma non può essere ridimensionato. Il suo disegno salvato è condiviso con un altro diagramma oppure non può essere scalato a quella dimensione.",
     "chartClipboard": "Un grafico può essere copiato, tagliato o incollato solo da solo, non insieme ad altro contenuto.",
     "chartClipboardStale": "Il grafico copiato non è più disponibile. Copia di nuovo il grafico.",
@@ -1109,7 +1111,7 @@
     "cropRight": "Destra (%)",
     "cropBottom": "Inferiore (%)",
     "resetNaturalSize": "Ripristina dimensione originale",
-    "nonPictureHint": "Il ritaglio e il ripristino della dimensione originale sono disponibili solo per le immagini.",
+    "nonPictureHint": "Il ritaglio e il ripristino della dimensione originale non sono disponibili per questo oggetto.",
     "errors": {
       "invalidDimensions": "Inserisci valori positivi per larghezza e altezza.",
       "invalidCrop": "I valori di ritaglio devono essere percentuali da 0 a 100.",

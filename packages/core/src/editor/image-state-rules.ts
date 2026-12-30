@@ -12,7 +12,9 @@
 import type { EditorCommand, ExecResult, SelectedImageState } from '../contracts/editor.ts';
 import type { DrawingLocks, DrawingProjection } from '../store/package/drawing-projection.ts';
 import { chartDrawingOf, chartFrameEdit } from '../store/store/tree-op-chart-drawing.ts';
-import { chartDrawingLocks } from '../store/store/tree-op-drawings.ts';
+import { chartDrawingLocks, validateDrawingOp } from '../store/store/tree-op-drawings.ts';
+import type { PictureContentOp } from '../store/store/drawing-picture-edit.ts';
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { diagramDrawingOf } from '../store/store/tree-op-diagram-drawing.ts';
 import { diagramDrawingPartShared } from '../store/package/diagram-frame.ts';
 import type { InlineDrawingRecord } from '../layout/drawing-layout.ts';
@@ -40,6 +42,61 @@ export const CHART_FRAME_REASON =
  */
 export const DIAGRAM_FRAME_REASON =
   'this drawing is a diagram; only its size, position, wrap and alt text change';
+
+/**
+ * The engine's reason for a replacement, crop, turn or flip of a picture that takes none: a
+ * picture from `mc:Fallback`, or one without the element that holds the value. Adapters
+ * translate it through `DISABLED_REASON_KEYS` in `@docx-editor.dev/i18n`.
+ */
+export const PICTURE_CONTENT_REASON =
+  'this picture stands in for other content; only its size, position, wrap and alt text change';
+
+/**
+ * The engine's reason for a turn or flip of a picture that takes other picture edits, but has no
+ * transform to write. Adapters translate it through `DISABLED_REASON_KEYS` in
+ * `@docx-editor.dev/i18n`.
+ */
+export const PICTURE_TRANSFORM_REASON = 'this picture cannot be turned or flipped';
+
+const NO_CROP = { left: 0, top: 0, right: 0, bottom: 0 } as const;
+const contentAnswers = new WeakMap<OoxmlPart, Map<string, boolean>>();
+
+/**
+ * Whether the store has no picture content that `op` can change in the picture `drawingNodeId`.
+ * The store answers, so `can()` and the write agree. A part is immutable, so its answer holds
+ * until an edit makes a new part; the selected image is read on every snapshot.
+ */
+export function pictureContentFixed(
+  surface: PaginatedSurface,
+  drawingNodeId: string,
+  op: PictureContentOp
+): boolean {
+  const part = partOfNodeId(surface.session, drawingNodeId) ?? surface.session.part();
+  let answers = contentAnswers.get(part);
+  if (!answers) contentAnswers.set(part, (answers = new Map()));
+  const key = `${op}:${drawingNodeId}`;
+  let fixed = answers.get(key);
+  if (fixed === undefined) {
+    const refusal = validateDrawingOp(
+      part,
+      op === 'cropDrawing'
+        ? { op, drawingNodeId, crop: NO_CROP }
+        : op === 'transformDrawing'
+          ? { op, drawingNodeId, action: 'rotateCW' }
+          : { op, drawingNodeId, relationshipId: 'rId1' }
+    );
+    fixed = refusal === 'not-a-picture-drawing';
+    answers.set(key, fixed);
+  }
+  return fixed;
+}
+
+/** The op with which `command` changes the picture itself, or null when it changes the frame. */
+function pictureContentOpOf(command: EditorCommand): PictureContentOp | null {
+  if (command.type === 'replaceImage') return 'replaceDrawingResource';
+  if (command.type === 'transformImage') return 'transformDrawing';
+  return command.type === 'setImageProperties' && command.crop !== undefined ? 'cropDrawing' : null;
+}
 
 /** Whether `drawingNodeId` names a chart: drawn, shown by its saved fallback, or a placeholder. */
 export function isChartDrawing(surface: PaginatedSurface, drawingNodeId: string): boolean {
@@ -120,6 +177,28 @@ export function chartDrawingRefusal(
     return { ok: false, code: 'unsupported', reason: CHART_DRAWING_REASON };
   if (!changesChartGraphic(command)) return null;
   return { ok: false, code: 'unsupported', reason: CHART_FRAME_REASON };
+}
+
+/**
+ * The refusal of an image command that changes the picture itself, when the store has nothing to
+ * change in it ({@link pictureContentFixed}) or a resize lock holds the image, or null. A drawing
+ * that shows no picture has its own rules, so this gives null for it.
+ */
+export function pictureContentRefusal(
+  surface: PaginatedSurface,
+  command: EditorCommand,
+  projection: DrawingProjection | null
+): ExecResult | null {
+  const op = pictureContentOpOf(command);
+  if (!op || !projection?.picture) return null;
+  const id = projection.drawingNodeId;
+  if (!pictureContentFixed(surface, id, op))
+    return op === 'replaceDrawingResource' && projection.locks.resize
+      ? { ok: false, code: 'locked', reason: 'the drawing is locked' }
+      : null;
+  const turnOnly = op === 'transformDrawing' && !pictureContentFixed(surface, id, 'cropDrawing');
+  const reason = turnOnly ? PICTURE_TRANSFORM_REASON : PICTURE_CONTENT_REASON;
+  return { ok: false, code: 'unsupported', reason };
 }
 
 export function imageContextEqual(

@@ -1,0 +1,278 @@
+// Edit the content of the picture a drawing shows: its image, its crop, and its turn and flips.
+//
+// The picture is a `pic:pic` (CT_Picture, ECMA-376 Part 1, 20.2.2.5) in `a:graphicData`:
+// - the image is `a:blip/@r:embed` in its `pic:blipFill` (CT_BlipFillProperties, 20.2.2.1);
+// - the crop is `a:srcRect` (CT_RelativeRect, 20.1.8.55) in the same `pic:blipFill`;
+// - the turn and flips are on `a:xfrm` (CT_Transform2D, 20.1.7.6) in its `pic:spPr`
+//   (CT_ShapeProperties, 20.2.2.6). `a:xfrm` is optional there, so a turn creates it.
+//
+// `mc:AlternateContent` (Part 3, 7.5) can hold the drawing, or the picture in its
+// `a:graphicData`. The edit writes the picture in the `mc:Choice` that the page shows and leaves
+// the copy in `mc:Fallback` (Part 3, 7.7) as it is, as the wrap and position edits do. A picture
+// that itself comes from `mc:Fallback` stands in for an object the editor does not draw. An
+// application that draws the object would never show the edit, so the edit refuses.
+
+import { findGraphicData } from '../package/drawing-group-frame.ts';
+import {
+  selectedRunLevelMcBranch,
+  type DrawingTransform,
+  type SourceCrop,
+} from '../package/drawing-projection.ts';
+import {
+  isElement,
+  isMcAlternateContent,
+  isMcFallback,
+} from '../package/drawing-projection-walk.ts';
+import { findDirectChild } from '../package/drawing-shape-readers.ts';
+import { outerNamespaceScope } from '../package/omml-align-ids.ts';
+import { parentNodeOf } from '../package/ooxml-edit.ts';
+import {
+  DRAWINGML_MAIN_NAMESPACE_URI,
+  PIC_NAMESPACE_URI,
+  type OoxmlAttribute,
+  type OoxmlElement,
+  type OoxmlNode,
+  type OoxmlPart,
+} from '../package/ooxml-tree.ts';
+import { attr, setRelationshipAttribute, setSchemaAttribute } from './drawing-attributes.ts';
+import { rebuildToAnchor } from './shape-resize.ts';
+
+/** The ops that change the picture inside a drawing's frame. */
+export type PictureContentOp = 'replaceDrawingResource' | 'cropDrawing' | 'transformDrawing';
+
+const DML = { namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI } as const;
+const PIC = { namespaceUri: PIC_NAMESPACE_URI } as const;
+
+const isPicture = (node: OoxmlElement): boolean =>
+  node.kind === 'picture' ||
+  (node.kind === 'generic' && node.namespaceUri === PIC_NAMESPACE_URI && node.localName === 'pic');
+
+/** The `pic:pic` in `anchor` that the page shows, or null. */
+function shownPicture(part: OoxmlPart, anchor: OoxmlElement): OoxmlElement | null {
+  const data = findGraphicData(anchor);
+  for (const child of data?.children ?? []) {
+    if (!isElement(child)) continue;
+    if (isPicture(child)) return child;
+    if (!isMcAlternateContent(child)) continue;
+    const { branch } = selectedRunLevelMcBranch(child, outerNamespaceScope(part, child.id));
+    // A branch shows its first element (`selectCompatibilityBranch`).
+    const children: readonly OoxmlNode[] = branch && isElement(branch) ? branch.children : [];
+    const shown = children.find(isElement);
+    if (shown && isPicture(shown)) return shown;
+  }
+  return null;
+}
+
+/** Whether `node` is in the `mc:Fallback` of an alternate in its own paragraph. */
+function inFallback(part: OoxmlPart, node: OoxmlElement): boolean {
+  for (let at = parentNodeOf(part, node.id); at && at.kind !== 'paragraph';) {
+    if (isMcFallback(at)) return true;
+    at = parentNodeOf(part, at.id);
+  }
+  return false;
+}
+
+const blipFillOf = (picture: OoxmlElement) =>
+  findDirectChild(picture.children, {
+    typedKind: 'pictureBlipFill',
+    ...PIC,
+    localName: 'blipFill',
+  });
+const blipOf = (blipFill: OoxmlElement) =>
+  findDirectChild(blipFill.children, { typedKind: 'pictureBlip', ...DML, localName: 'blip' });
+const shapePropertiesOf = (picture: OoxmlElement) =>
+  findDirectChild(picture.children, {
+    typedKind: 'pictureShapeProperties',
+    ...PIC,
+    localName: 'spPr',
+  });
+
+const transformOf = (parent: OoxmlElement) =>
+  findDirectChild(parent.children, { typedKind: 'pictureTransform', ...DML, localName: 'xfrm' });
+
+/** The most alternates in alternates that a search enters. Deeper content counts as a match. */
+const MAX_ALTERNATE_DEPTH = 32;
+
+/** Whether alternate content in `parent` holds the `a:xfrm`. A second one beside it is not valid. */
+function holdsAlternateTransform(parent: OoxmlElement, depth = 0): boolean {
+  if (depth > MAX_ALTERNATE_DEPTH) return true;
+  return parent.children.some(
+    (child) =>
+      isElement(child) &&
+      isMcAlternateContent(child) &&
+      child.children.some(
+        (branch) =>
+          isElement(branch) && (!!transformOf(branch) || holdsAlternateTransform(branch, depth + 1))
+      )
+  );
+}
+
+/** The element of the shown picture that `op` writes, or null when it has none to write. */
+function editTarget(part: OoxmlPart, anchor: OoxmlElement, op: PictureContentOp) {
+  const picture = shownPicture(part, anchor);
+  if (!picture || inFallback(part, picture)) return null;
+  if (op === 'transformDrawing') {
+    const spPr = shapePropertiesOf(picture);
+    return spPr && !transformOf(spPr) && holdsAlternateTransform(spPr) ? null : spPr;
+  }
+  const blipFill = blipFillOf(picture);
+  return blipFill && op === 'replaceDrawingResource' ? blipOf(blipFill) : blipFill;
+}
+
+/** Whether `op` has a picture to change in `anchor`. When it has none, the op must refuse. */
+export function pictureContentEditable(
+  part: OoxmlPart,
+  anchor: OoxmlElement,
+  op: PictureContentOp
+): boolean {
+  return editTarget(part, anchor, op) !== null;
+}
+
+type DrawingMlName = Pick<OoxmlElement, 'prefix' | 'namespaceBindings'>;
+
+/**
+ * The prefix of a DrawingML child of `parent`. A document can bind DrawingML as the default
+ * namespace, which `pic:pic` then replaces, so the child declares a prefix when none is in scope.
+ */
+function drawingMlNameIn(part: OoxmlPart, parent: OoxmlElement): DrawingMlName {
+  const scope = outerNamespaceScope(part, parent.id);
+  for (const binding of parent.namespaceBindings) scope.set(binding.prefix, binding.namespaceUri);
+  for (const [prefix, uri] of scope)
+    if (uri === DRAWINGML_MAIN_NAMESPACE_URI)
+      return { namespaceBindings: [], ...(prefix === '' ? {} : { prefix }) };
+  return {
+    prefix: 'a',
+    namespaceBindings: [{ prefix: 'a', namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI }],
+  };
+}
+
+/**
+ * A DrawingML element for `parent`. A typed element is valid only in a typed parent, and a
+ * picture in `mc:AlternateContent` keeps its elements generic.
+ */
+function createdIn(
+  parent: OoxmlElement,
+  name: DrawingMlName,
+  id: string,
+  kind: string,
+  localName: string,
+  attributes: readonly OoxmlAttribute[],
+  children: readonly OoxmlElement[] = []
+): OoxmlElement {
+  return {
+    id,
+    kind: parent.kind === 'generic' ? 'generic' : kind,
+    ...DML,
+    localName,
+    ...name,
+    attributes,
+    children,
+  } as OoxmlElement;
+}
+
+/** `anchor` with `relationshipId` as the image of its picture. */
+export function withPictureResource(
+  part: OoxmlPart,
+  anchor: OoxmlElement,
+  relationshipId: string
+): OoxmlElement {
+  const blip = editTarget(part, anchor, 'replaceDrawingResource');
+  if (!blip) return anchor;
+  const embedded = setRelationshipAttribute(blip.attributes, 'embed', relationshipId);
+  return rebuildToAnchor(anchor, blip, {
+    ...blip,
+    attributes: setRelationshipAttribute(embedded, 'link', undefined),
+  } as OoxmlElement);
+}
+
+/** `anchor` with `crop`, in 1/1000 of a percent, as the source rectangle of its picture. */
+export function withPictureCrop(
+  part: OoxmlPart,
+  anchor: OoxmlElement,
+  crop: SourceCrop,
+  nextId: () => string
+): OoxmlElement {
+  const blipFill = editTarget(part, anchor, 'cropDrawing');
+  if (!blipFill) return anchor;
+  const srcRect = findDirectChild(blipFill.children, {
+    typedKind: 'pictureSrcRect',
+    ...DML,
+    localName: 'srcRect',
+  });
+  let attributes: readonly OoxmlAttribute[] = srcRect?.attributes ?? [];
+  const edges = [
+    ['l', crop.left],
+    ['t', crop.top],
+    ['r', crop.right],
+    ['b', crop.bottom],
+  ] as const;
+  for (const [name, value] of edges)
+    attributes = setSchemaAttribute(attributes, name, String(Math.round(value)));
+  if (srcRect) return rebuildToAnchor(anchor, srcRect, { ...srcRect, attributes } as OoxmlElement);
+  // `a:srcRect` follows `a:blip` in CT_BlipFillProperties.
+  const blip = blipOf(blipFill);
+  const at = blip ? blipFill.children.findIndex((child) => child.id === blip.id) + 1 : 0;
+  const children = [...blipFill.children];
+  const name = drawingMlNameIn(part, blipFill);
+  children.splice(
+    at,
+    0,
+    createdIn(blipFill, name, nextId(), 'pictureSrcRect', 'srcRect', attributes)
+  );
+  return rebuildToAnchor(anchor, blipFill, { ...blipFill, children } as OoxmlElement);
+}
+
+/**
+ * `anchor` with its picture turned or flipped by `action` from `current`. A picture without
+ * `a:xfrm` gets one at `extentEmu`, the size of its `wp:extent` (CT_PositiveSize2D, 20.4.2.7).
+ */
+export function withPictureTransform(
+  part: OoxmlPart,
+  anchor: OoxmlElement,
+  current: DrawingTransform,
+  extentEmu: Readonly<{ cx: number; cy: number }>,
+  action: 'rotateCW' | 'rotateCCW' | 'flipH' | 'flipV',
+  nextId: () => string
+): OoxmlElement {
+  const spPr = editTarget(part, anchor, 'transformDrawing');
+  if (!spPr) return anchor;
+  const quarterTurns = action === 'rotateCW' ? 90 : action === 'rotateCCW' ? 270 : 0;
+  const rotation = Math.round(((current.rotationDegrees + quarterTurns) % 360) * 60_000);
+  const flipH = current.flipHorizontal !== (action === 'flipH');
+  const flipV = current.flipVertical !== (action === 'flipV');
+  const turned = (attributes: readonly OoxmlAttribute[]) =>
+    setSchemaAttribute(
+      setSchemaAttribute(
+        setSchemaAttribute(attributes, 'rot', rotation === 0 ? undefined : String(rotation)),
+        'flipH',
+        flipH ? '1' : undefined
+      ),
+      'flipV',
+      flipV ? '1' : undefined
+    );
+  const xfrm = transformOf(spPr);
+  if (xfrm)
+    return rebuildToAnchor(anchor, xfrm, {
+      ...xfrm,
+      attributes: turned(xfrm.attributes),
+    } as OoxmlElement);
+  // `a:xfrm` is the first child of CT_ShapeProperties. It holds `a:off` (CT_Point2D, 20.1.7.4)
+  // and `a:ext` (CT_PositiveSize2D, 20.1.7.3).
+  const name = drawingMlNameIn(part, spPr);
+  const off = createdIn(spPr, name, nextId(), 'pictureTransformOffset', 'off', [
+    attr('x', '0'),
+    attr('y', '0'),
+  ]);
+  const ext = createdIn(spPr, name, nextId(), 'pictureTransformExtent', 'ext', [
+    attr('cx', String(extentEmu.cx)),
+    attr('cy', String(extentEmu.cy)),
+  ]);
+  const created = createdIn(spPr, name, nextId(), 'pictureTransform', 'xfrm', turned([]), [
+    off,
+    ext,
+  ]);
+  return rebuildToAnchor(anchor, spPr, {
+    ...spPr,
+    children: [created, ...spPr.children],
+  } as OoxmlElement);
+}

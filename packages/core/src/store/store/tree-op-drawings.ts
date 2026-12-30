@@ -9,6 +9,21 @@ import {
   validateMoveInlineDrawing,
 } from './tree-op-move-inline-drawing.ts';
 import { atomProjectionForEdit } from '../package/drawing-atom-choice.ts';
+import { namespaceScopeForNode } from '../package/drawing-projection-walk.ts';
+import { outerNamespaceScope } from '../package/omml-align-ids.ts';
+import {
+  attr,
+  relAttr,
+  setRelationshipAttribute,
+  setSchemaAttribute,
+} from './drawing-attributes.ts';
+import {
+  pictureContentEditable,
+  withPictureCrop,
+  withPictureResource,
+  withPictureTransform,
+  type PictureContentOp,
+} from './drawing-picture-edit.ts';
 // Canonical drawing mutations over the OOXML tree (typed-drawings-and-images task 11).
 //
 // Pure tree edits only — package media/relationship lifecycle stays in task 12. Each op
@@ -40,7 +55,6 @@ import { ST_POSITIVE_COORDINATE_MAX } from '../package/ooxml-drawing-rules.ts';
 import { sanitizeHref } from '../package/sinks.ts';
 import {
   DRAWINGML_MAIN_NAMESPACE_URI,
-  PIC_NAMESPACE_URI,
   RELATIONSHIPS_NAMESPACE_URI,
   WP_NAMESPACE_URI,
   type OoxmlAttribute,
@@ -191,22 +205,6 @@ function isElement(node: OoxmlNode): node is OoxmlElement {
   return node.kind !== 'textValue';
 }
 
-function attr(localName: string, value: string): OoxmlAttribute {
-  return { kind: 'genericExtension', namespaceUri: '', localName, value };
-}
-
-function setSchemaAttribute(
-  attributes: readonly OoxmlAttribute[],
-  localName: string,
-  value: string | undefined
-): OoxmlAttribute[] {
-  const next = attributes.filter(
-    (attribute) => !(attribute.localName === localName && attribute.namespaceUri === '')
-  );
-  if (value !== undefined) next.push(attr(localName, value));
-  return next;
-}
-
 function replaceNodeShallow<T extends OoxmlElement>(
   node: T,
   patch: Partial<T> & { readonly children?: readonly OoxmlNode[] }
@@ -253,6 +251,8 @@ function projectionOf(part: OoxmlPart, drawing: OoxmlDrawingNode): DrawingProjec
     ownerPartName: part.name,
     supportedMcRequires: DEFAULT_SUPPORTED_MC_REQUIRES,
     limits: DEFAULT_DRAWING_PROJECTION_LIMITS,
+    // `mc:Choice/@Requires` names prefixes that an ancestor of the drawing can declare.
+    namespaceScope: namespaceScopeForNode(outerNamespaceScope(part, drawing.id), drawing),
   });
 }
 
@@ -267,10 +267,6 @@ function validateCrop(crop: SourceCrop): boolean {
     return false;
   }
   return crop.left + crop.right < MAX_CROP_PERMILLE && crop.top + crop.bottom < MAX_CROP_PERMILLE;
-}
-
-function cropPermille(value: number): string {
-  return String(Math.round(value));
 }
 
 function readFrameLocksFromTree(anchor: OoxmlElement): DrawingLocksInput {
@@ -374,6 +370,15 @@ function drawingContext(
   return { drawing, anchor, projection };
 }
 
+/** The refusal of an edit inside the frame, when the page shows no picture that it can change. */
+function pictureContentRejection(
+  part: OoxmlPart,
+  anchor: OoxmlElement,
+  op: PictureContentOp
+): TreeOpRejection | null {
+  return pictureContentEditable(part, anchor, op) ? null : 'not-a-picture-drawing';
+}
+
 function validateRelationshipId(value: string): boolean {
   return value.length > 0 && value.length <= 512 && /^[A-Za-z0-9._-]+$/.test(value);
 }
@@ -432,7 +437,7 @@ export function validateDrawingOp(part: OoxmlPart, op: DrawingTreeDocOp): TreeOp
       if (!validateRelationshipId(op.relationshipId)) return 'invalid-drawing-value';
       const ctx = drawingContext(part, op.drawingNodeId, op.op);
       if (typeof ctx === 'string') return ctx;
-      return lockBlocks(ctx.anchor, op.op);
+      return lockBlocks(ctx.anchor, op.op) ?? pictureContentRejection(part, ctx.anchor, op.op);
     }
     case 'resizeDrawing': {
       const { cx, cy } = op.extentEmu;
@@ -454,7 +459,7 @@ export function validateDrawingOp(part: OoxmlPart, op: DrawingTreeDocOp): TreeOp
       if (!validateCrop(op.crop)) return 'invalid-drawing-value';
       const ctx = drawingContext(part, op.drawingNodeId, op.op);
       if (typeof ctx === 'string') return ctx;
-      return lockBlocks(ctx.anchor, op.op);
+      return lockBlocks(ctx.anchor, op.op) ?? pictureContentRejection(part, ctx.anchor, op.op);
     }
     case 'positionDrawing': {
       if (!validateDrawingPositionInput(op.position)) return 'invalid-drawing-value';
@@ -500,7 +505,7 @@ export function validateDrawingOp(part: OoxmlPart, op: DrawingTreeDocOp): TreeOp
       const ctx = drawingContext(part, op.drawingNodeId, op.op);
       if (typeof ctx === 'string') return ctx;
       if (!ctx.projection.picture) return 'not-a-drawing';
-      return lockBlocks(ctx.anchor, op.op);
+      return lockBlocks(ctx.anchor, op.op) ?? pictureContentRejection(part, ctx.anchor, op.op);
     }
     case 'setShapeFormat':
       return validateShapeFormat(part, op);
@@ -534,222 +539,6 @@ function updateExtent(anchor: OoxmlElement, cx: number, cy: number): OoxmlElemen
   return replaceNodeShallow(anchor, {
     children: anchor.children.map((child) => (child.id === extent.id ? updated : child)),
   });
-}
-
-function findPictureNode(anchor: OoxmlElement): OoxmlElement | null {
-  const graphic = findDirectChild(anchor.children, { kind: 'drawingGraphic' });
-  if (!graphic) return null;
-  const data = findDirectChild(graphic.children, { kind: 'drawingGraphicData' });
-  if (!data) return null;
-  return findDirectChild(data.children, { kind: 'picture' });
-}
-
-function findBlipNode(picture: OoxmlElement): OoxmlElement | null {
-  const blipFill =
-    findDirectChild(picture.children, { kind: 'pictureBlipFill' }) ??
-    findDirectChild(picture.children, { namespaceUri: PIC_NAMESPACE_URI, localName: 'blipFill' });
-  if (!blipFill) return null;
-  return (
-    findDirectChild(blipFill.children, { kind: 'pictureBlip' }) ??
-    findDirectChild(blipFill.children, {
-      namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI,
-      localName: 'blip',
-    })
-  );
-}
-
-function relAttr(localName: 'embed' | 'link' | 'id', value: string): OoxmlAttribute {
-  return {
-    kind: 'genericExtension',
-    namespaceUri: RELATIONSHIPS_NAMESPACE_URI,
-    localName,
-    prefix: 'r',
-    value,
-  };
-}
-
-function setRelationshipAttribute(
-  attributes: readonly OoxmlAttribute[],
-  localName: 'embed' | 'link' | 'id',
-  value: string | undefined
-): OoxmlAttribute[] {
-  const filtered = attributes.filter(
-    (attribute) =>
-      !(attribute.localName === localName && attribute.namespaceUri === RELATIONSHIPS_NAMESPACE_URI)
-  );
-  if (value !== undefined) filtered.push(relAttr(localName, value));
-  return filtered;
-}
-
-function updateBlipRelationship(anchor: OoxmlElement, relationshipId: string): OoxmlElement {
-  const picture = findPictureNode(anchor);
-  if (!picture) return anchor;
-  const blipFill = picture.children.find(
-    (child) =>
-      isElement(child) && (child.kind === 'pictureBlipFill' || child.localName === 'blipFill')
-  ) as OoxmlElement | undefined;
-  if (!blipFill) return anchor;
-  const blip = findBlipNode(picture);
-  if (!blip) return anchor;
-  const updatedBlip = replaceNodeShallow(blip, {
-    attributes: setRelationshipAttribute(
-      setRelationshipAttribute(blip.attributes, 'link', undefined),
-      'embed',
-      relationshipId
-    ),
-  });
-  const updatedFill = replaceNodeShallow(blipFill, {
-    children: blipFill.children.map((child) => (child.id === blip.id ? updatedBlip : child)),
-  });
-  const updatedPicture = replaceNodeShallow(picture, {
-    children: picture.children.map((child) => (child.id === blipFill.id ? updatedFill : child)),
-  });
-  const graphic = findDirectChild(anchor.children, { kind: 'drawingGraphic' })!;
-  const data = findDirectChild(graphic.children, { kind: 'drawingGraphicData' })!;
-  const updatedData = replaceNodeShallow(data, {
-    children: data.children.map((child) => (child.id === picture.id ? updatedPicture : child)),
-  });
-  const updatedGraphic = replaceNodeShallow(graphic, {
-    children: graphic.children.map((child) => (child.id === data.id ? updatedData : child)),
-  });
-  return replaceNodeShallow(anchor, {
-    children: anchor.children.map((child) => (child.id === graphic.id ? updatedGraphic : child)),
-  });
-}
-
-function updateCrop(anchor: OoxmlElement, crop: SourceCrop, nextId: () => string): OoxmlElement {
-  const picture = findPictureNode(anchor);
-  if (!picture) return anchor;
-  const blipFill = picture.children.find(
-    (child) =>
-      isElement(child) && (child.kind === 'pictureBlipFill' || child.localName === 'blipFill')
-  ) as OoxmlElement | undefined;
-  if (!blipFill) return anchor;
-  let srcRect =
-    findDirectChild(blipFill.children, { kind: 'pictureSrcRect' }) ??
-    findDirectChild(blipFill.children, {
-      namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI,
-      localName: 'srcRect',
-    });
-  const attrs = setSchemaAttribute(
-    setSchemaAttribute(
-      setSchemaAttribute(
-        setSchemaAttribute(srcRect?.attributes ?? [], 'l', cropPermille(crop.left)),
-        't',
-        cropPermille(crop.top)
-      ),
-      'r',
-      cropPermille(crop.right)
-    ),
-    'b',
-    cropPermille(crop.bottom)
-  );
-  if (!srcRect) {
-    srcRect = {
-      id: nextId(),
-      kind: 'pictureSrcRect',
-      namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI,
-      localName: 'srcRect',
-      prefix: 'a',
-      namespaceBindings: [],
-      attributes: attrs,
-      children: [],
-    } as OoxmlElement;
-    const blipIndex = blipFill.children.findIndex(
-      (child) => isElement(child) && (child.kind === 'pictureBlip' || child.localName === 'blip')
-    );
-    const insertAt = blipIndex >= 0 ? blipIndex + 1 : 0;
-    const nextChildren = [...blipFill.children];
-    nextChildren.splice(insertAt, 0, srcRect);
-    const updatedFill = replaceNodeShallow(blipFill, { children: nextChildren });
-    const updatedPicture = replaceNodeShallow(picture, {
-      children: picture.children.map((child) => (child.id === blipFill.id ? updatedFill : child)),
-    });
-    return updatePictureInAnchor(anchor, updatedPicture);
-  }
-  const updatedSrcRect = replaceNodeShallow(srcRect, { attributes: attrs });
-  const updatedFill = replaceNodeShallow(blipFill, {
-    children: blipFill.children.map((child) => (child.id === srcRect!.id ? updatedSrcRect : child)),
-  });
-  const updatedPicture = replaceNodeShallow(picture, {
-    children: picture.children.map((child) => (child.id === blipFill.id ? updatedFill : child)),
-  });
-  return updatePictureInAnchor(anchor, updatedPicture);
-}
-
-function updatePictureInAnchor(anchor: OoxmlElement, picture: OoxmlElement): OoxmlElement {
-  const graphic = findDirectChild(anchor.children, { kind: 'drawingGraphic' })!;
-  const data = findDirectChild(graphic.children, { kind: 'drawingGraphicData' })!;
-  const updatedData = replaceNodeShallow(data, {
-    children: data.children.map((child) => (child.id === picture.id ? picture : child)),
-  });
-  const updatedGraphic = replaceNodeShallow(graphic, {
-    children: graphic.children.map((child) => (child.id === data.id ? updatedData : child)),
-  });
-  return replaceNodeShallow(anchor, {
-    children: anchor.children.map((child) => (child.id === graphic.id ? updatedGraphic : child)),
-  });
-}
-
-function findShapeProperties(picture: OoxmlElement): OoxmlElement | null {
-  return (
-    findDirectChild(picture.children, { kind: 'pictureShapeProperties' }) ??
-    findDirectChild(picture.children, { namespaceUri: PIC_NAMESPACE_URI, localName: 'spPr' })
-  );
-}
-
-function updateTransform(
-  anchor: OoxmlElement,
-  projection: DrawingProjection,
-  action: 'rotateCW' | 'rotateCCW' | 'flipH' | 'flipV'
-): OoxmlElement {
-  const picture = findPictureNode(anchor);
-  if (!picture || !projection.picture) return anchor;
-  const spPr = findShapeProperties(picture);
-  if (!spPr) return anchor;
-  const xfrm =
-    findDirectChild(spPr.children, { kind: 'drawingTransform' }) ??
-    findDirectChild(spPr.children, {
-      namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI,
-      localName: 'xfrm',
-    });
-  let rotationDegrees = projection.picture.transform.rotationDegrees;
-  let flipHorizontal = projection.picture.transform.flipHorizontal;
-  let flipVertical = projection.picture.transform.flipVertical;
-  switch (action) {
-    case 'rotateCW':
-      rotationDegrees = (rotationDegrees + 90) % 360;
-      break;
-    case 'rotateCCW':
-      rotationDegrees = (rotationDegrees + 270) % 360;
-      break;
-    case 'flipH':
-      flipHorizontal = !flipHorizontal;
-      break;
-    case 'flipV':
-      flipVertical = !flipVertical;
-      break;
-  }
-  const attrs = [...(xfrm?.attributes ?? [])];
-  const rotAttr = Math.round(rotationDegrees * 60_000);
-  const nextAttrs = setSchemaAttribute(
-    setSchemaAttribute(
-      setSchemaAttribute(attrs, 'rot', rotAttr === 0 ? undefined : String(rotAttr)),
-      'flipH',
-      flipHorizontal ? '1' : undefined
-    ),
-    'flipV',
-    flipVertical ? '1' : undefined
-  );
-  if (!xfrm) return anchor;
-  const updatedXfrm = replaceNodeShallow(xfrm, { attributes: nextAttrs });
-  const updatedSpPr = replaceNodeShallow(spPr, {
-    children: spPr.children.map((child) => (child.id === xfrm.id ? updatedXfrm : child)),
-  });
-  const updatedPicture = replaceNodeShallow(picture, {
-    children: picture.children.map((child) => (child.id === spPr.id ? updatedSpPr : child)),
-  });
-  return updatePictureInAnchor(anchor, updatedPicture);
 }
 
 function updateDocPrMetadata(
@@ -1549,7 +1338,7 @@ export function applyDrawingOp(
     case 'replaceDrawingResource': {
       const ctx = drawingContext(part, op.drawingNodeId, op.op);
       if (typeof ctx === 'string') return { ok: false, reason: ctx };
-      const updatedAnchor = updateBlipRelationship(ctx.anchor, op.relationshipId);
+      const updatedAnchor = withPictureResource(part, ctx.anchor, op.relationshipId);
       return replaceDrawingAnchor(part, ctx.drawing, updatedAnchor, op, options);
     }
     case 'resizeDrawing': {
@@ -1579,7 +1368,7 @@ export function applyDrawingOp(
     case 'cropDrawing': {
       const ctx = drawingContext(part, op.drawingNodeId, op.op);
       if (typeof ctx === 'string') return { ok: false, reason: ctx };
-      const updatedAnchor = updateCrop(ctx.anchor, op.crop, nextId);
+      const updatedAnchor = withPictureCrop(part, ctx.anchor, op.crop, nextId);
       return replaceDrawingAnchor(part, ctx.drawing, updatedAnchor, op, options);
     }
     case 'positionDrawing': {
@@ -1615,7 +1404,16 @@ export function applyDrawingOp(
     case 'transformDrawing': {
       const ctx = drawingContext(part, op.drawingNodeId, op.op);
       if (typeof ctx === 'string') return { ok: false, reason: ctx };
-      const updatedAnchor = updateTransform(ctx.anchor, ctx.projection, op.action);
+      const picture = ctx.projection.picture;
+      if (!picture) return { ok: false, reason: 'not-a-drawing' };
+      const updatedAnchor = withPictureTransform(
+        part,
+        ctx.anchor,
+        picture.transform,
+        ctx.projection.extentEmu,
+        op.action,
+        nextId
+      );
       return replaceDrawingAnchor(part, ctx.drawing, updatedAnchor, op, options);
     }
     case 'setShapeFormat':

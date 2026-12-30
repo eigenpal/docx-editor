@@ -1168,7 +1168,7 @@
       "invalidPosition": "请输入有效的水平和垂直位置值。"
     },
     "hyperlink": "超链接",
-    "nonPictureHint": "裁剪和恢复原始大小仅适用于图片。",
+    "nonPictureHint": "裁剪和恢复原始大小不适用于此对象。",
     "resetNaturalSize": "恢复原始大小",
     "units": {
       "points": "磅"
@@ -1254,6 +1254,8 @@
     "chartDrawing": "这是一个图表。可以删除它，但不能像图片一样编辑它。",
     "chartFrame": "这是一个图表。可以更改其大小、位置、文字环绕和替代文字。",
     "diagramFrame": "这是一个关系图。可以更改其大小、位置、文字环绕和替代文字。",
+    "pictureContent": "此图片代替其他内容显示。可以更改其大小、位置、文字环绕和替代文字。",
+    "pictureTransform": "无法旋转或翻转此图片",
     "diagramRescale": "无法调整此关系图的大小。其保存的绘图与另一个关系图共享，或无法缩放到该大小。",
     "chartClipboard": "图表只能单独复制、剪切或粘贴，不能与其他内容一起操作。",
     "chartClipboardStale": "复制的图表已不可用。请重新复制图表。",
