@@ -1,6 +1,6 @@
 // Raw paragraph text in the canonical model offset vocabulary.
 
-import { inlineCharacterTextOf, isSymbolElement, SYMBOL_TEXT } from '../package/hyphen-text.ts';
+import { inlineCharacterTextOf } from '../package/hyphen-text.ts';
 import { fieldAtomText } from '../package/field-nodes.ts';
 import { hardBreakKind, hardBreakText } from '../package/hard-break.ts';
 import type { OoxmlPart, OoxmlParagraphNode } from '../package/ooxml-tree.ts';
@@ -50,55 +50,6 @@ export function paragraphModelTextOf(paragraph: OoxmlParagraphNode): string {
     }
   }
   return text;
-}
-
-/**
- * Paragraph model text with its symbols left out. A symbol reads as "(" in model text; text
- * that is written back as plain characters, such as a heading's table of contents row, must
- * not turn it into a parenthesis. @internal
- */
-export function withoutSymbols(paragraph: OoxmlParagraphNode, text: string): string {
-  if (!text.includes(SYMBOL_TEXT)) return text;
-  let kept = '';
-  let at = 0;
-  for (const segment of segmentsOf(paragraph)) {
-    if (!isSymbolElement(segment.node) || segment.start < at) continue;
-    kept += text.slice(at, segment.start);
-    at = segment.end;
-  }
-  return kept + text.slice(at);
-}
-
-/** A symbol's `w:font` and `w:char`, as the file wrote them. @internal */
-export interface ParagraphSymbol {
-  readonly font: string | null;
-  readonly char: string;
-}
-
-/**
- * Paragraph model text with each symbol replaced by `mark`, and the symbols in order. Text
- * that already holds `mark` loses it first, so every mark left stands for one symbol. @internal
- */
-export function withSymbolMarks(
-  paragraph: OoxmlParagraphNode,
-  text: string,
-  mark: string
-): { readonly text: string; readonly symbols: readonly ParagraphSymbol[] } {
-  const symbols: ParagraphSymbol[] = [];
-  let marked = '';
-  let at = 0;
-  for (const segment of segmentsOf(paragraph)) {
-    const node = segment.node;
-    if (node.kind === 'textValue' || !isSymbolElement(node) || segment.start < at) continue;
-    const attribute = (name: string) =>
-      node.attributes.find((entry) => entry.localName === name)?.value ?? null;
-    const char = attribute('char');
-    if (char === null) continue;
-    marked += text.slice(at, segment.start).replaceAll(mark, '') + mark;
-    symbols.push({ font: attribute('font'), char });
-    at = segment.end;
-  }
-  return { text: marked + text.slice(at).replaceAll(mark, ''), symbols };
 }
 
 /** How a text read spells a manual line break: the character a text write uses for one. */

@@ -1,6 +1,6 @@
 import type { TocRowStyle } from './toc-format.ts';
 import { propertyElement } from '../store/tree-op-properties.ts';
-import { resolveTocSources } from './toc-sources.ts';
+import { resolveTocSources, tocSourceText } from './toc-sources.ts';
 import { TOC_SYMBOL_MARK, tocSymbolNode, type TocSymbol } from './toc-symbol-text.ts';
 // Build TOC result paragraphs and ensure heading bookmarks.
 
@@ -639,7 +639,7 @@ export function planTocEntries(
 
     entries.push({
       level: heading.level,
-      text: heading.tcEntry ? heading.text.trim() : tocEntryText(heading.text),
+      text: heading.tcEntry ? heading.text.trim() : tocEntryText(tocSourceText(part, heading)),
       headingParagraphId: heading.blockId,
       bookmarkName,
       pageNumberText: heading.omitPageNumber

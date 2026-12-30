@@ -21,6 +21,7 @@ import { areInsertableTexts, MAX_INSERTED_HYPHENS } from '../store/tree-op-inlin
 import { validateTreeOp } from '../store/tree-ops.ts';
 import { projectVisibleParagraphText } from '../store/text-projection.ts';
 import { projectParagraphText } from '../../automation/text-projection.ts';
+import { TOC_ENTRY_TEXT_MAX } from '../package/toc-instruction.ts';
 import { withHeadingSymbols } from '../store/toc-heading-symbols.ts';
 
 const W = WML_NAMESPACE_URI;
@@ -247,7 +248,7 @@ describe('hyphen elements in paragraph text', () => {
   });
 
   test('a long heading keeps its symbols in the bounded table of contents row', () => {
-    const long = 'x'.repeat(205);
+    const long = 'x'.repeat(TOC_ENTRY_TEXT_MAX + 5);
     const part = load(
       '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r>' +
         `<w:sym w:font="Wingdings" w:char="F0FC"/><w:t xml:space="preserve"> ${long}</w:t>` +
@@ -256,13 +257,13 @@ describe('hyphen elements in paragraph text', () => {
     const heading = part.root.children[0]!.children.find((node) => node.kind === 'paragraph')!;
     const entry = withHeadingSymbols(part, {
       level: 0,
-      text: 'x'.repeat(200),
+      text: 'x'.repeat(TOC_ENTRY_TEXT_MAX),
       headingParagraphId: heading.id,
       bookmarkName: '_Toc1',
       pageNumberText: '1',
     });
     expect(entry.symbols).toHaveLength(1);
-    expect(entry.text).toBe(`\ufdd0 ${'x'.repeat(200)}`);
+    expect(entry.text).toBe(`\ufdd0 ${'x'.repeat(TOC_ENTRY_TEXT_MAX)}`);
   });
 
   test('a content control value written back keeps its hyphens', () => {

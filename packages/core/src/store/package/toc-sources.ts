@@ -1,5 +1,7 @@
 // Bounded TC entry collection. Field instructions are data; nested fields use cached results.
 import { fldCharType, instrTextValue, isInstrTextNode } from './field-nodes.ts';
+import { headingTextOf, OUTLINE_TEXT_MAX } from './heading-text.ts';
+import { findNode } from './ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 import {
   MAX_INLINE_CONTAINER_DEPTH,
@@ -7,6 +9,8 @@ import {
   WML_NAMESPACE_URI,
 } from './ooxml-shared.ts';
 import {
+  TC_MAX_INSTRUCTION_CHARS,
+  TOC_ENTRY_TEXT_MAX,
   TOC_MAX_ENTRIES,
   TOC_MAX_FIELD_NESTING,
   TOC_MAX_INSTRUCTION_CHARS,
@@ -25,8 +29,8 @@ export interface TocSourceHeading extends TocOutlineHeading {
   readonly tcEntry?: boolean;
   readonly omitPageNumber?: boolean;
 }
-function tokens(raw: string): string[] | null {
-  if (raw.length > TOC_MAX_INSTRUCTION_CHARS) return null;
+function tokens(raw: string, max = TOC_MAX_INSTRUCTION_CHARS): string[] | null {
+  if (raw.length > max) return null;
   const out: string[] = [];
   const pattern = /\s*(?:"([^"]*)"|([^\s"]+))/gy;
   let at = 0;
@@ -117,10 +121,10 @@ interface TcEntry extends TocSourceHeading {
   readonly identifier?: string;
 }
 function tcEntry(raw: string, blockId: string): TcEntry | null {
-  const parts = tokens(raw);
+  const parts = tokens(raw, TC_MAX_INSTRUCTION_CHARS);
   if (!parts || parts[0]?.toUpperCase() !== 'TC' || !parts[1]) return null;
   const text = parts[1];
-  if (text.length > 200) return null;
+  if (text.length > TOC_ENTRY_TEXT_MAX) return null;
   let level = 0;
   let identifier = 'c';
   let omitPageNumber = false;
@@ -148,6 +152,12 @@ interface OpenField {
   separated: boolean;
   invalid: boolean;
   paragraphId: string;
+}
+/** Text past the bound is dropped. What fits stays, so the field still reads as a TC entry. */
+function append(field: OpenField, text: string): void {
+  const room = TC_MAX_INSTRUCTION_CHARS - field.text.length;
+  if (text.length > room) field.invalid = true;
+  field.text += text.slice(0, room);
 }
 interface Collected {
   readonly entries: readonly TcEntry[];
@@ -231,8 +241,7 @@ function collect(part: OoxmlPart): Collected {
       const field = stack[stack.length - 1];
       if (field && !field.separated) {
         const chunk = instrTextValue(node);
-        if (field.text.length + chunk.length > TOC_MAX_INSTRUCTION_CHARS) field.invalid = true;
-        else field.text += chunk;
+        append(field, chunk);
       }
       if (!field?.separated) return;
     }
@@ -250,13 +259,10 @@ function collect(part: OoxmlPart): Collected {
       for (let i = stack.length - 2; i >= 0; i--) {
         const field = stack[i]!;
         if (field.separated || stack.slice(i + 1).some((nested) => !nested.separated)) continue;
-        if (field.text.length + value.length > TOC_MAX_INSTRUCTION_CHARS) field.invalid = true;
-        else field.text += value;
+        append(field, value);
       }
       if (node.kind === 'tab' && stack.length && !stack[stack.length - 1]!.separated) {
-        const field = stack[stack.length - 1]!;
-        if (field.text.length < TOC_MAX_INSTRUCTION_CHARS) field.text += '\t';
-        else field.invalid = true;
+        append(stack[stack.length - 1]!, '\t');
       }
       return;
     }
@@ -270,6 +276,19 @@ function collect(part: OoxmlPart): Collected {
   const result = { entries, order, invalid };
   collectedByPart.set(part, result);
   return result;
+}
+
+/**
+ * The text of the row a source stands for. An outline entry holds the start of a long heading,
+ * which is enough for navigation. Its row holds the heading's whole text.
+ */
+export function tocSourceText(part: OoxmlPart, source: TocSourceHeading): string {
+  // A cut that kept a surrogate pair whole is one unit shorter than the outline's bound.
+  if (source.tcEntry || source.text.length < OUTLINE_TEXT_MAX - 1) return source.text;
+  const paragraph = findNode(part, source.blockId);
+  if (paragraph?.kind !== 'paragraph') return source.text;
+  const whole = headingTextOf(paragraph, TOC_ENTRY_TEXT_MAX);
+  return whole.startsWith(source.text) ? whole : source.text;
 }
 
 /** Null means refresh cannot represent the requested sources without dropping entries. */

@@ -20,14 +20,13 @@
 // chains are deliberately not chased: both are bounded-cost rules, and the style-level
 // answer is what a navigation pane keys on for the documents this slice loads.
 
-import { withDisplayedHyphens } from './hyphen-text.ts';
-import { paragraphTextOf, withoutSymbols } from '../store/paragraph-model-text.ts';
+import { headingTextOf, OUTLINE_TEXT_MAX } from './heading-text.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 import { styleOutlineLevel } from './style-outline.ts';
 
 /** One heading of the outline, in document order. `level` is 0-based (Heading 1 = 0). */
 export interface DocumentOutlineEntry {
-  /** The paragraph's text, control characters flattened, bounded to 200 characters. */
+  /** The text the paragraph shows with tracked changes accepted, bounded to 200 characters. */
   readonly text: string;
   /** 0-based outline level: `heading 1` / `outlineLvl 0` → 0. */
   readonly level: number;
@@ -38,9 +37,6 @@ export interface DocumentOutlineEntry {
 /** Identifier-ish strings from a file (style ids): bounded, no control characters. */
 const STYLE_ID_MAX = 128;
 const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/;
-/** Flatten controls (tabs, stray C0/C1) to spaces INSIDE heading text, then trim. */
-const CONTROL_CHARS_ALL = /[\u0000-\u001F\u007F-\u009F]/g;
-const OUTLINE_TEXT_MAX = 200;
 
 function isElement(node: OoxmlNode): node is OoxmlElement {
   return node.kind !== 'textValue';
@@ -120,18 +116,12 @@ export function collectDocumentOutline(
   if (levels.size === 0) return [];
   const entries: DocumentOutlineEntry[] = [];
   for (const paragraph of bodyParagraphs(part)) {
-    if (!isElement(paragraph)) continue;
+    if (paragraph.kind !== 'paragraph') continue;
     const styleId = paragraphStyleId(paragraph);
     if (styleId === undefined) continue;
     const level = levels.get(styleId);
     if (level === undefined) continue;
-    // A symbol reads as "(" in model text; an entry, and the TOC row built from it, leaves it out.
-    const model = paragraphTextOf(part, paragraph.id) ?? '';
-    const raw = paragraph.kind === 'paragraph' ? withoutSymbols(paragraph, model) : model;
-    const text = withDisplayedHyphens(raw)
-      .replace(CONTROL_CHARS_ALL, ' ')
-      .trim()
-      .slice(0, OUTLINE_TEXT_MAX);
+    const text = headingTextOf(paragraph, OUTLINE_TEXT_MAX);
     if (text.length === 0) continue;
     entries.push({ text, level, blockId: paragraph.id });
   }

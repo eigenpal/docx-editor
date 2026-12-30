@@ -15,6 +15,13 @@ export interface TocInstruction {
 
 /** Longest TOC field instruction read. Instructions come from a file; the parse is bounded. */
 export const TOC_MAX_INSTRUCTION_CHARS = 256;
+/**
+ * Longest text one entry holds, in UTF-16 units. The text comes from a heading or a TC field of
+ * the file, so it is bounded. Long enough for a whole clause styled as a heading.
+ */
+export const TOC_ENTRY_TEXT_MAX = 4096;
+/** Longest TC field instruction read: an entry's text and its switches. */
+export const TC_MAX_INSTRUCTION_CHARS = TOC_ENTRY_TEXT_MAX + TOC_MAX_INSTRUCTION_CHARS;
 /** Most entries one generated table of contents may hold. */
 export const TOC_MAX_ENTRIES = 512;
 /** Most bookmarks minted during one TOC refresh. */

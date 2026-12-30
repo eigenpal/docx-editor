@@ -6,19 +6,16 @@
 // derives the same row from the same tree, so the op carries nothing new.
 
 import { findNode } from '../package/ooxml-edit.ts';
-import { withDisplayedHyphens } from '../package/hyphen-text.ts';
+import { headingPiecesOf } from '../package/heading-text.ts';
 import type { OoxmlPart } from '../package/ooxml-tree.ts';
 import { tocEntryText, type TocEntryPlan } from '../package/toc-build.ts';
+import { TOC_ENTRY_TEXT_MAX } from '../package/toc-instruction.ts';
 import { TOC_SYMBOL_MARK } from '../package/toc-symbol-text.ts';
-import { paragraphModelTextOf, withSymbolMarks } from './paragraph-model-text.ts';
-
-const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/g;
-/** The outline's own bound on heading text (`binding/document-outline.ts`). */
-const HEADING_TEXT_MAX = 200;
 
 /**
- * The outline's bound applied to marked text: marks do not count, and leading whitespace
+ * The entry bound applied to marked text: marks do not count, and leading whitespace
  * after a mark does not either, since the outline trims the text with its symbols left out.
+ * A surrogate pair that does not fit is left out whole, as in `headingTextOf`.
  */
 function sliceUnmarked(text: string): string {
   let kept = '';
@@ -31,7 +28,8 @@ function sliceUnmarked(text: string): string {
       continue;
     }
     if (char !== TOC_SYMBOL_MARK) {
-      if (counted === HEADING_TEXT_MAX) break;
+      const pair = char >= '\uD800' && char <= '\uDBFF';
+      if (counted + (pair ? 1 : 0) >= TOC_ENTRY_TEXT_MAX) break;
       started = true;
       counted += 1;
     }
@@ -44,13 +42,16 @@ function sliceUnmarked(text: string): string {
 export function withHeadingSymbols(part: OoxmlPart, entry: TocEntryPlan): TocEntryPlan {
   const heading = findNode(part, entry.headingParagraphId);
   if (!heading || heading.kind !== 'paragraph') return entry;
-  const marked = withSymbolMarks(heading, paragraphModelTextOf(heading), TOC_SYMBOL_MARK);
-  if (marked.symbols.length === 0) return entry;
-  const rowText = tocEntryText(
-    sliceUnmarked(withDisplayedHyphens(marked.text).replace(CONTROL_CHARS, ' ').trim())
-  );
+  const pieces = headingPiecesOf(heading);
+  const symbols = pieces.flatMap((piece) => piece.symbol ?? []);
+  if (symbols.length === 0) return entry;
+  // Text that already holds the mark loses it, so every mark stands for one symbol.
+  const marked = pieces
+    .map(({ symbol, text }) => (symbol ? TOC_SYMBOL_MARK : text.replaceAll(TOC_SYMBOL_MARK, '')))
+    .join('');
+  const rowText = tocEntryText(sliceUnmarked(marked.trim()));
   // Only a row that is this heading's text gets its symbols; any other text is kept as given.
   if (tocEntryText(rowText.replaceAll(TOC_SYMBOL_MARK, '')) !== entry.text) return entry;
   const kept = rowText.split(TOC_SYMBOL_MARK).length - 1;
-  return { ...entry, text: rowText, symbols: marked.symbols.slice(0, kept) };
+  return { ...entry, text: rowText, symbols: symbols.slice(0, kept) };
 }
