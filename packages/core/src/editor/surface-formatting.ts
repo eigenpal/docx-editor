@@ -2,6 +2,7 @@ import { paragraphIndexIn } from '../layout/document-order.ts';
 import { paragraphOpeningPage } from '../layout/paragraph-lines.ts';
 import { revisionMarkupStyleForEditing } from '../layout/revision-markup-style.ts';
 import { layoutDerivedSpacingStyleForEditing } from '../layout/layout-derived-spacing.ts';
+import { withRunLetterCase } from '../layout/symbol-run.ts';
 import {
   formattingRangeBesideRestrictedControl,
   formattingRunAt,
@@ -455,7 +456,8 @@ export function selectionRunStyle(
   cells?: readonly string[],
   paragraphOrder?: readonly string[]
 ): ResolvedRunStyle | null {
-  return selectionSpans(layout, selection, cells, paragraphOrder)[0]?.style ?? null;
+  const span = selectionSpans(layout, selection, cells, paragraphOrder)[0];
+  return span ? withRunLetterCase(span.style, span.props) : null;
 }
 
 /** The run properties in force across the selection, taken from its first span. */

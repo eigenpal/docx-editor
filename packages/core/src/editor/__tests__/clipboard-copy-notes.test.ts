@@ -533,3 +533,31 @@ test('cell paste follows only referenced note drawings and stops at cycles', () 
   expect(layout(end('') + def('endnote', 3, 'Unused', drawing))).toBeNull();
   expect(layout(end(drawing))).toMatchObject({ shape: null, hasDrawing: true });
 });
+
+test('a note cited only in the replaced result of a SYMBOL field does not ship', () => {
+  // The field (ECMA-376 Part 1 §17.16.5.61) shows its symbol, so the citation has no anchor.
+  const mark = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const code = 'SYMBOL 176 \\f Symbol';
+  const complex =
+    mark('begin') +
+    `<w:r><w:instrText>${code}</w:instrText></w:r>` +
+    mark('separate') +
+    ref('footnote', 3) +
+    mark('end');
+  const simple = `<w:fldSimple w:instr="${code}">${ref('footnote', 4)}</w:fldSimple>`;
+  const { html } = noteBodySteps(
+    open(
+      p(run('body') + ref('footnote', 2) + ref('endnote', 2)),
+      def('footnote', 2, 'cited', complex + simple + ref('footnote', 5)) +
+        def('footnote', 3, 'complex') +
+        def('footnote', 4, 'simple') +
+        def('footnote', 5, 'nested'),
+      def('endnote', 2, 'end')
+    )
+  );
+  expect(html).toContain('°');
+  expect(html).toContain('cited');
+  expect(html).toContain('nested');
+  expect(html).not.toContain('complex');
+  expect(html).not.toContain('simple');
+});

@@ -16,6 +16,7 @@ import {
 import { piecesOfParagraph } from '../field-projection.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { symbolGlyphOf } from '../symbol-run.ts';
+import { displayText } from '../run-style.ts';
 import { styleForFontSlot } from '../script-itemization.ts';
 import { paintSemanticLayout } from '../../output/semantic-paint.ts';
 
@@ -276,5 +277,42 @@ describe('a w:sym that opens the paragraph', () => {
       (element) => element.textContent === '\u2001'
     );
     expect(painted?.style.textDecorationLine).toBe('line-through');
+  });
+});
+
+// `w:caps` (§17.3.2.5) and `w:smallCaps` (§17.3.2.33) change letters only, and the bytes of a
+// symbol font are not letters. The Symbol μ and π have capitals in Unicode.
+describe.each(['caps', 'smallCaps'] as const)('a symbol in a w:%s run', (name) => {
+  const styleOf = (font: string, char: string) =>
+    project(
+      `<w:p><w:r><w:rPr><w:${name}/></w:rPr><w:t>a</w:t><w:sym w:font="${font}" w:char="${char}"/></w:r></w:p>`
+    );
+
+  test('keeps its case in a symbol font, in measurement and in paint', () => {
+    const [letter, mu] = styleOf('Symbol', 'F06D');
+    expect(letter!.style[name]).toBe(true);
+    expect(mu!.style[name]).toBe(false);
+    expect(displayText(mu!.text, mu!.style)).toBe('μ');
+
+    const measurer = createFixedMeasurer();
+    const body = `<w:p><w:r><w:rPr><w:${name}/></w:rPr><w:sym w:font="Symbol" w:char="F06D"/></w:r></w:p>`;
+    const host = document.createElement('div');
+    paintSemanticLayout(host, layoutSemanticDocument(partOf(body), 0, { measurer }), { scale: 1 });
+    const span = [...host.querySelectorAll<HTMLElement>('.layout-run-text')].find(
+      (element) => element.textContent === 'μ'
+    )!;
+    expect(span.style.textTransform).not.toBe('uppercase');
+    expect(span.style.fontVariant).not.toBe('small-caps');
+  });
+
+  test('keeps its case when the symbol font comes from the run', () => {
+    const pieces = project(
+      `<w:p><w:r><w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/><w:${name}/></w:rPr><w:sym w:char="F070"/></w:r></w:p>`
+    );
+    expect(pieces[0]!.style[name]).toBe(false);
+  });
+
+  test('changes case in an ordinary font', () => {
+    expect(styleOf('Georgia', '00E9')[1]!.style[name]).toBe(true);
   });
 });

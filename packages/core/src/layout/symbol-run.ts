@@ -6,6 +6,7 @@
 import type { OoxmlProperty } from '@docx-editor.dev/core/store';
 import { resolveRunStyle, type ResolvedRunStyle, type ThemeFonts } from './run-style.ts';
 import type { SymbolGlyph } from '../store/package/symbol-glyph.ts';
+import { isSymbolEncodedFamily } from './symbol-encoding.ts';
 
 export {
   isRenderableCodePoint,
@@ -18,10 +19,6 @@ export {
   type SymbolGlyph,
 } from '../store/package/symbol-glyph.ts';
 
-/**
- * The glyph's resolved style: the run's own properties with `rFonts` overridden to
- * `@w:font`. No font keeps the run font unchanged.
- */
 /**
  * The run a symbol's own face overrides, keyed by the symbol's property list. A caret beside a
  * symbol reports the face it types in, which is the run's, not the symbol's.
@@ -38,15 +35,60 @@ export function symbolRunOf(props: readonly OoxmlProperty[]): SymbolRun | null {
   return symbolRuns.get(props) ?? null;
 }
 
+/** The letter case of the run, keyed by the property list of a symbol that keeps its own. */
+const letterCaseRuns = new WeakMap<readonly OoxmlProperty[], LetterCase>();
+
+type LetterCase = Pick<ResolvedRunStyle, 'caps' | 'smallCaps'>;
+
+const OWN_LETTER_CASE: readonly OoxmlProperty[] = Object.freeze([
+  { localName: 'caps', attributes: { val: '0' } },
+  { localName: 'smallCaps', attributes: { val: '0' } },
+]);
+
+/**
+ * The properties of one symbol drawn in `family`. `w:caps` (CT_OnOff, §17.3.2.5) and
+ * `w:smallCaps` (CT_OnOff, §17.3.2.33) change letters only, and the bytes of a symbol font are
+ * not letters: the Symbol μ stays μ. A symbol from any other font is a letter of that font.
+ */
+export function symbolCaseProps(
+  props: readonly OoxmlProperty[],
+  family: string | null,
+  themeFonts?: ThemeFonts
+): readonly OoxmlProperty[] {
+  if (!isSymbolEncodedFamily(family)) return props;
+  const { caps, smallCaps } = resolveRunStyle(props, themeFonts);
+  if (!caps && !smallCaps) return props;
+  const own = [...props, ...OWN_LETTER_CASE];
+  letterCaseRuns.set(own, { caps, smallCaps });
+  return own;
+}
+
+/** `style` with the letter case of its run, for a reader of the formatting a run states. */
+export function withRunLetterCase(
+  style: ResolvedRunStyle,
+  props: readonly OoxmlProperty[]
+): ResolvedRunStyle {
+  const letterCase = letterCaseRuns.get(props);
+  return letterCase ? { ...style, ...letterCase } : style;
+}
+
+/**
+ * The glyph's resolved style: the run's own properties with `rFonts` overridden to
+ * `@w:font`. No font keeps the run font unchanged.
+ */
 export function symbolRunStyle(
   runProps: readonly OoxmlProperty[],
   glyph: SymbolGlyph,
   themeFonts?: ThemeFonts
 ): { readonly props: readonly OoxmlProperty[]; readonly style: ResolvedRunStyle } {
-  if (!glyph.font) return { props: runProps, style: resolveRunStyle(runProps, themeFonts) };
+  if (!glyph.font) {
+    const family = resolveRunStyle(runProps, themeFonts).fontFamily;
+    const props = symbolCaseProps(runProps, family, themeFonts);
+    return { props, style: resolveRunStyle(props, themeFonts) };
+  }
   // The glyph names its own font. Reset the hint and override the East Asian and complex
   // script slots too, because neighboring Han or a right-to-left run selects them on its own.
-  const props: readonly OoxmlProperty[] = [
+  const faceProps: readonly OoxmlProperty[] = [
     ...runProps,
     {
       localName: 'rFonts',
@@ -59,6 +101,7 @@ export function symbolRunStyle(
       },
     },
   ];
+  const props = symbolCaseProps(faceProps, glyph.font, themeFonts);
   symbolRuns.set(props, { props: runProps, style: resolveRunStyle(runProps, themeFonts) });
   return { props, style: resolveRunStyle(props, themeFonts) };
 }
@@ -83,4 +126,6 @@ export function carrySymbolRun(
 ): void {
   const run = symbolRuns.get(source);
   if (run) symbolRuns.set(target, run);
+  const letterCase = letterCaseRuns.get(source);
+  if (letterCase) letterCaseRuns.set(target, letterCase);
 }

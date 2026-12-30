@@ -10,11 +10,9 @@ import { completeClipboardSteps } from '../store/store/clipboard-fragment-walk.t
 // Every file-derived value is escaped or allowlist-validated before it reaches the output.
 
 import { hyphenDisplayOf } from '../layout/field-run-text.ts';
-import { isSymbolEncodedFamily } from '../store/package/symbol-encoding.ts';
-import { isSymbolRunChild, symbolDisplayText } from '../store/package/symbol-glyph.ts';
+import { symbolGlyphOf } from '../store/package/symbol-glyph.ts';
 import { cssListStyleTypeOf } from './clipboard-html-list-formats.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
-import { readHalfPointMeasure } from '../store/units.ts';
 import { readFragmentPackage } from '../store/package/fragment-package-read.ts';
 import { withoutStoryEndParagraph } from '../store/package/ooxml-story-end-repair.ts';
 import { resolveContentType } from '../store/package/content-types.ts';
@@ -35,12 +33,22 @@ import { isFldSimple } from '../store/package/field-nodes.ts';
 import { isInlineRunContainer, MAX_INLINE_CONTAINER_DEPTH } from '../store/package/ooxml-shared.ts';
 import { clipboardBase64Of } from './clipboard-html-base64.ts';
 import {
-  advanceFieldCharacter,
   advanceFieldState,
+  fieldHidesContent,
   fieldsUnbalancedSteps,
+  walkSimpleFieldResult,
   type FieldState,
 } from './clipboard-html-write-fields.ts';
 import { equationHtml } from './clipboard-html-write-equations.ts';
+import { runCssOf, type RunCss } from './clipboard-html-write-run-css.ts';
+import {
+  captureFieldInstruction,
+  captureFieldValueStyle,
+  fieldCharacterHtml,
+  simpleSymbolFieldHtml,
+  symbolCss,
+  symbolText,
+} from './clipboard-html-write-symbols.ts';
 import { isOmmlEquationAtom } from '../store/package/omml-display.ts';
 import {
   foldAttribute,
@@ -49,17 +57,13 @@ import {
   paragraphPropertySources,
   relatedPart,
   runPropertyLayers,
-  runBooleanOn,
-  runToggleOn,
   styleChain,
   styleIndexOf,
   toggleOn,
-  type RunPropertyLayers,
   type StyleIndex,
 } from './clipboard-html-write-cascade.ts';
 import {
   attrOf,
-  cssHexColor,
   cssShading,
   escapeAttr,
   escapeHtml,
@@ -72,24 +76,19 @@ import {
   textUnder,
   wmlChild,
   wmlVal,
-  type RunTags,
 } from './clipboard-html-write-tree.ts';
 import { clipboardBookmarkName, clipboardHyperlinkTarget } from './clipboard-html-links.ts';
-import { clipboardLanguageTag } from './clipboard-html-language.ts';
 import { htmlNumberingIndexOf, type HtmlNumberingIndex } from './clipboard-html-write-numbering.ts';
 import { noteDefinitionsOf, renderNoteList, shippedNoteIds } from './clipboard-html-write-notes.ts';
 import { renderHtmlTable } from './clipboard-html-write-table.ts';
 import { desktopTabStopsCss } from './clipboard-html-tab-stops.ts';
 import {
-  DESKTOP_HIGHLIGHT_COLORS,
   DESKTOP_JC_TO_TEXT_ALIGN,
   desktopBorderCss,
-  desktopCssFontFamily,
   desktopLineSpacingCss,
   desktopNoteReferenceHtml,
   desktopParagraphClassOf,
   desktopPositionalTabHtml,
-  desktopUnderlineCss,
   type DesktopNoteBodyContext,
 } from './clipboard-html-desktop-elements.ts';
 
@@ -121,134 +120,6 @@ export interface InteropHtmlOptions {
   readonly maxImageBytes?: number;
   /** Total image budget. Default 8 MiB. Images beyond either budget are omitted. */
   readonly maxTotalImageBytes?: number;
-}
-
-interface RunCss extends RunTags {
-  readonly css: string;
-  /**
-   * The style of a `w:sym` in the run, without a symbol font. The symbol copies as a Unicode
-   * character, which such a font reads as another of its own bytes: Symbol draws × as a dot.
-   */
-  readonly symbolCss: string;
-  readonly vanish: boolean;
-}
-
-function scriptToggleOn(
-  layers: RunPropertyLayers,
-  rtl: boolean,
-  latinName: string,
-  complexName: string
-): boolean {
-  const hasComplex =
-    (layers.direct !== null && wmlChild(layers.direct, complexName) !== null) ||
-    lastProperty(layers.defaults, complexName) !== null ||
-    lastProperty(layers.tableLevel, complexName) !== null ||
-    lastProperty(layers.paragraphLevel, complexName) !== null ||
-    lastProperty(layers.characterLevel, complexName) !== null;
-  const name = rtl && hasComplex ? complexName : latinName;
-  return runToggleOn(layers, name);
-}
-
-function runCssOf(layers: RunPropertyLayers): RunCss {
-  const sources = layers.all;
-  if (runToggleOn(layers, 'vanish')) {
-    return { css: '', symbolCss: '', vanish: true, vertAlign: null, lang: null, rtl: false };
-  }
-  const rules: string[] = [];
-
-  const rtl = toggleOn(sources, 'rtl');
-  const font =
-    (rtl ? foldAttribute(sources, 'rFonts', 'cs') : undefined) ??
-    foldAttribute(sources, 'rFonts', 'ascii') ??
-    foldAttribute(sources, 'rFonts', 'hAnsi') ??
-    foldAttribute(sources, 'rFonts', 'eastAsia') ??
-    (!rtl ? foldAttribute(sources, 'rFonts', 'cs') : undefined);
-  if (font !== undefined) {
-    const family = desktopCssFontFamily(font);
-    if (family) rules.push(`font-family:${family}`);
-  }
-  // Half-points, or a universal measure (`ST_HpsMeasure`, ECMA-376 Part 1, 17.18.42).
-  const sz = readHalfPointMeasure(
-    (rtl ? foldAttribute(sources, 'szCs', 'val') : undefined) ??
-      foldAttribute(sources, 'sz', 'val') ??
-      (!rtl ? foldAttribute(sources, 'szCs', 'val') : undefined)
-  );
-  if (sz !== null && sz > 0) rules.push(`font-size:${Math.round((sz / 2) * 100) / 100}pt`);
-  // An OFF that overrides a style must be EXPLICIT in the CSS: the emitted
-  // paragraph class maps back to w:pStyle on paste, and a silent off would let
-  // the style re-bold what the author deliberately un-bolded.
-  const styleLayers: RunPropertyLayers = { ...layers, direct: null };
-  const styleSources = layers.direct ? sources.slice(0, -1) : sources;
-  if (scriptToggleOn(layers, rtl, 'b', 'bCs')) rules.push('font-weight:bold');
-  else if (scriptToggleOn(styleLayers, rtl, 'b', 'bCs')) rules.push('font-weight:normal');
-  if (scriptToggleOn(layers, rtl, 'i', 'iCs')) rules.push('font-style:italic');
-  else if (scriptToggleOn(styleLayers, rtl, 'i', 'iCs')) rules.push('font-style:normal');
-
-  const decorations: string[] = [];
-  const underline = lastProperty(sources, 'u');
-  const underlineOn = underline !== null && wmlVal(underline) !== 'none';
-  if (underlineOn) decorations.push('underline');
-  // `w:dstrike` is NOT a §17.7.3 toggle: two style levels both set must never XOR off.
-  const doubleStrike = runBooleanOn(layers, 'dstrike');
-  if (runToggleOn(layers, 'strike') || doubleStrike) decorations.push('line-through');
-  if (decorations.length > 0) {
-    rules.push(`text-decoration:${decorations.join(' ')}`);
-  } else {
-    const styleU = lastProperty(styleSources, 'u');
-    if (
-      (styleU !== null && wmlVal(styleU) !== 'none') ||
-      runToggleOn(styleLayers, 'strike') ||
-      runBooleanOn(styleLayers, 'dstrike')
-    ) {
-      rules.push('text-decoration:none');
-    }
-  }
-  // A `w:u w:val="none"` must not emit decoration styling, and the double-strike
-  // marker only travels when no underline claims text-decoration-style.
-  if (underlineOn) rules.push(...desktopUnderlineCss(underline));
-  if (doubleStrike && !underlineOn) rules.push('text-decoration-style:double');
-
-  const color = cssHexColor(foldAttribute(sources, 'color', 'val'));
-  if (color) rules.push(`color:${color}`);
-  const spacing = parseTwipsValue(foldAttribute(sources, 'spacing', 'val'));
-  if (spacing !== null) rules.push(`letter-spacing:${Math.round((spacing / 20) * 100) / 100}pt`);
-
-  // Highlight wins over shading when both are present.
-  const highlightVal = wmlVal(lastProperty(sources, 'highlight'));
-  const highlight =
-    highlightVal !== undefined && Object.hasOwn(DESKTOP_HIGHLIGHT_COLORS, highlightVal)
-      ? DESKTOP_HIGHLIGHT_COLORS[highlightVal]
-      : undefined;
-  const shdFill = cssShading(lastProperty(sources, 'shd'));
-  if (highlight) {
-    // The mso declaration lets a reader reconstruct w:highlight instead of shading.
-    rules.push(`background-color:${highlight}`, `mso-highlight:${highlightVal}`);
-  } else if (shdFill) {
-    rules.push(`background-color:${shdFill}`);
-  }
-
-  if (runToggleOn(layers, 'caps')) rules.push('text-transform:uppercase');
-  else if (runToggleOn(styleLayers, 'caps')) rules.push('text-transform:none');
-  if (runToggleOn(layers, 'smallCaps')) rules.push('font-variant:small-caps');
-  else if (runToggleOn(styleLayers, 'smallCaps')) rules.push('font-variant:normal');
-
-  const vertAlignVal = wmlVal(lastProperty(sources, 'vertAlign'));
-  const vertAlign =
-    vertAlignVal === 'superscript' || vertAlignVal === 'subscript' ? vertAlignVal : null;
-  // An RTL run's language is the BIDI one; `w:val` names the Latin language. The
-  // read lane routes the tag back into the right w:lang SLOT (bidi for rtl runs,
-  // eastAsia for CJK tags), so the round trip never overwrites w:val with it.
-  const lang = clipboardLanguageTag(
-    (rtl ? foldAttribute(sources, 'lang', 'bidi') : undefined) ??
-      foldAttribute(sources, 'lang', 'val') ??
-      foldAttribute(sources, 'lang', 'bidi') ??
-      foldAttribute(sources, 'lang', 'eastAsia')
-  );
-
-  const css = rules.join(';');
-  // The font is the first rule.
-  const symbolCss = isSymbolEncodedFamily(font) ? rules.slice(1).join(';') : css;
-  return { css, symbolCss, vanish: false, vertAlign, lang, rtl };
 }
 
 function paragraphCssOf(
@@ -545,12 +416,24 @@ function renderRun(
   for (const child of run.children) {
     if (!isElement(child)) continue;
     if (child.kind === 'fldChar') {
-      if (!fields.inert) advanceFieldCharacter(child, fields);
+      const value = fields.inert ? '' : fieldCharacterHtml(child, fields, style);
+      if (value !== '') {
+        out += styledRunHtml(style, css, inner) + value;
+        inner = '';
+      }
       continue;
     }
-    if (child.kind === 'instrText') continue;
-    if ((!fields.inert && fields.stack.some((mode) => mode === 'instr')) || style.vanish) continue;
-    const childCss = isSymbolRunChild(child) ? style.symbolCss : style.css;
+    if (child.kind === 'instrText') {
+      captureFieldInstruction(child, fields);
+      continue;
+    }
+    if (style.vanish) continue;
+    if (fieldHidesContent(fields)) {
+      captureFieldValueStyle(child, fields, style);
+      continue;
+    }
+    const symbol = symbolGlyphOf(child);
+    const childCss = symbol ? symbolCss(style, symbol) : style.css;
     if (childCss !== css) {
       out += styledRunHtml(style, css, inner);
       inner = '';
@@ -594,8 +477,9 @@ function renderRun(
       // deletedText only appears under deletions; noteReference has no HTML mapping in v1.
       default:
         // A non-breaking hyphen copies as U+2011 and an optional hyphen as U+00AD. A symbol
-        // (w:sym, CT_Sym, ECMA-376 Part 1 §17.3.3.30) copies as its Unicode character.
-        inner += hyphenDisplayOf(child)?.text ?? escapeHtml(symbolDisplayText(child));
+        // (w:sym, CT_Sym, ECMA-376 Part 1 §17.3.3.30) copies as the character it shows.
+        inner +=
+          hyphenDisplayOf(child)?.text ?? escapeHtml(symbol ? symbolText(style, symbol) : '');
         break;
     }
   }
@@ -649,10 +533,22 @@ function renderInline(
         if (name !== null) out += `<a id="${escapeAttr(name)}"></a>`;
         break;
       }
-      case 'fldSimple':
+      case 'fldSimple': {
+        const value = simpleSymbolFieldHtml(child, fields, (rPr) =>
+          runStyle(ctx, paragraphPPr, rPr)
+        );
+        if (value !== null) {
+          if (!fieldHidesContent(fields)) out += value;
+          // The saved result does not show, but a field it opens still counts.
+          advanceFieldState(child, fields, depth);
+          break;
+        }
         // Cached results remain visible when nested simple fields become generic.
-        out += renderInline(ctx, child.children, paragraphPPr, fields, depth + 1);
+        out += walkSimpleFieldResult(child, fields, () =>
+          renderInline(ctx, child.children, paragraphPPr, fields, depth + 1)
+        );
         break;
+      }
       case 'contentControl': {
         const content = child.children.find((inner) => inner.kind === 'contentControlContent');
         if (content && isElement(content)) {

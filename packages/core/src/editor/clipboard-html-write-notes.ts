@@ -9,6 +9,9 @@ import {
 } from '../store/package/ooxml-tree.ts';
 import { relationshipsOf } from '../store/package/package-edit.ts';
 import { attributeValueOf } from '../store/store/tree-op-nodes.ts';
+import { isFldSimple } from '../store/package/field-nodes.ts';
+import { fieldHidesContent, walkSimpleFieldResult } from './clipboard-html-write-fields.ts';
+import { advanceFieldRun, replacesSimpleResult } from './clipboard-html-write-symbols.ts';
 import { isElement } from './clipboard-html-write-tree.ts';
 import { runPropertyLayers, runToggleOn } from './clipboard-html-write-cascade.ts';
 import { renderedTableCellContexts } from './clipboard-html-write-table.ts';
@@ -117,11 +120,14 @@ function collectNoteReferences(
     }
     if (child.kind === 'run') {
       if (child.children.some((inner) => inner.kind === 'fldChar')) {
-        if (!field.inert) advance(child, field);
+        if (!field.inert) advanceFieldRun(child, field);
         continue;
       }
-      if (child.children.some((inner) => inner.kind === 'instrText')) continue;
-      if (!field.inert && field.stack.some((mode) => mode === 'instr')) continue;
+      if (child.children.some((inner) => inner.kind === 'instrText')) {
+        advanceFieldRun(child, field);
+        continue;
+      }
+      if (fieldHidesContent(field)) continue;
       const rPr = child.children.find((inner) => inner.kind === 'runProperties');
       const layers = runPropertyLayers(
         ctx.styles,
@@ -141,6 +147,17 @@ function collectNoteReferences(
           kind: child.localName === 'footnoteReference' ? 'footnote' : 'endnote',
           id,
         });
+      }
+      continue;
+    }
+    if (isFldSimple(child)) {
+      // A symbol replaces the saved result, so a citation there has no anchor.
+      if (replacesSimpleResult(child, field)) {
+        if (!field.inert) advance(child, field);
+      } else {
+        walkSimpleFieldResult(child, field, () =>
+          collectNoteReferences(ctx, child, out, field, advance, pPr, tableCells)
+        );
       }
       continue;
     }
