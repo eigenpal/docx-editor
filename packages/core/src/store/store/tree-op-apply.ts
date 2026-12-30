@@ -83,7 +83,7 @@ import { resolveRevisionOperation } from './tree-op-revisions.ts';
 import { applySetRevisionAttribution } from './revision-author-change.ts';
 import { applyInsertCommentMarker } from './tree-op-comments.ts';
 import { applyDeleteTracked } from './tree-op-tracked-delete.ts';
-import { withoutCharacterStyles } from './hyperlink-run-style.ts';
+import { givesWayToLinkStyle, withoutCharacterStyles } from './hyperlink-run-style.ts';
 import {
   applyInsertTracked,
   applyInsertTrackedElement,
@@ -129,6 +129,7 @@ import {
   formatSdtDateDisplay,
   fromEdit,
   innermostContentControlAround,
+  isContentControlContentNode,
   isContentControlNode,
   isParagraphMarkRevision,
   joinableSiblings,
@@ -147,6 +148,7 @@ import {
   runPropertiesNodeOf,
   sdtPrChild,
 } from './tree-op-nodes.ts';
+import { isFldSimple } from '../package/field-nodes.ts';
 import { caretAfterBlockRemoval, paragraphIdsWithin } from './tree-op-blocks.ts';
 import { tableAncestorOf } from './tree-op-table-shared.ts';
 import {
@@ -1574,28 +1576,39 @@ function hyperlinkElement(
 }
 
 /**
- * Mark a run with a character style (`w:rStyle`), keeping everything else it carries.
+ * Mark a run with the link's character style (`w:rStyle`), keeping everything else it
+ * carries except the direct color and underline that would hide the style
+ * (`givesWayToLinkStyle`).
  *
- * `w:rStyle` is the FIRST child of `w:rPr` (CT_RPr, ECMA-376 §17.3.2.27) and there is at
+ * `w:rStyle` is the FIRST child of `w:rPr` (CT_RPr, ECMA-376 §17.3.2.28) and there is at
  * most one, so an existing reference is REPLACED in place rather than joined by a second —
  * two `w:rStyle` children make the `w:rPr` schema-invalid, and a repair of that drops
  * the run's formatting entirely.
+ *
+ * Reaches the runs in the containers `formattable-runs.ts` lists: an inline content control
+ * (`w:sdt`, CT_SdtRun, §17.5.2.31) and a simple field (`w:fldSimple`, CT_SimpleField,
+ * §17.16.19) in the link show the link style too. A control's own properties stay.
  */
-function withCharacterStyle(
+function withLinkStyle(
   node: OoxmlNode,
   styleId: string,
   nextId: () => string,
   depth = 0
 ): OoxmlNode {
-  if (depth >= MAX_INLINE_CONTAINER_DEPTH) return node;
+  if (depth >= MAX_INLINE_CONTAINER_DEPTH || node.kind === 'textValue') return node;
   // A revision wrapper is not a run: the style goes on the runs INSIDE it. Marking the
   // wrapper itself minted a `w:rPr` child on `w:ins` — a shape `CT_RunTrackChange` has no
   // room for — the moment a link was applied over tracked display text, which is every
   // link created in suggesting mode.
-  if (isInlineRunContainer(node)) {
+  if (
+    isInlineRunContainer(node) ||
+    isContentControlNode(node) ||
+    isContentControlContentNode(node) ||
+    isFldSimple(node)
+  ) {
     return withChildren(
       node,
-      node.children.map((child) => withCharacterStyle(child, styleId, nextId, depth + 1)),
+      node.children.map((child) => withLinkStyle(child, styleId, nextId, depth + 1)),
       null
     );
   }
@@ -1617,14 +1630,7 @@ function withCharacterStyle(
     // `w:rPr` must be the run's first child.
     return withChildren(node, [created, ...node.children], null);
   }
-  const withoutOld = rPr.children.filter(
-    (child) =>
-      child.kind === 'textValue' ||
-      child.localName !== 'rStyle' ||
-      // Namespace-checked: an `<x:rStyle>` from a foreign namespace is preserved content,
-      // not the WML character-style reference this replaces.
-      child.namespaceUri !== WML_NAMESPACE_URI
-  );
+  const withoutOld = rPr.children.filter((child) => !givesWayToLinkStyle(child));
   const nextRpr = withChildren(rPr, [rStyle, ...withoutOld], null);
   return withChildren(
     node,
@@ -1646,9 +1652,9 @@ function withCharacterStyle(
  * `styleId` marks the wrapped runs with a character style (`w:rStyle`), which is how documents
  * make a new link LOOK like one. It is written here rather than through `setRunProperties`
  * because `w:rStyle` is preserved, not accepted: it is not in the set a property write
- * replaces, so routing it through one would make a later bold toggle delete it. Direct
- * formatting on the runs is untouched — a style reference sits beside it, and the cascade
- * already resolves direct formatting as the winner.
+ * replaces, so routing it through one would make a later bold toggle delete it. The direct
+ * color and underline of the marked runs go, because direct formatting wins over a character
+ * style (ECMA-376 §17.7.2) and would hide the link. Other direct formatting stays.
  */
 function applyInsertHyperlink(
   part: OoxmlPart,
@@ -1727,7 +1733,7 @@ function applyInsertHyperlink(
   const styled =
     op.styleId === undefined
       ? inside
-      : inside.map((child) => withCharacterStyle(child, op.styleId!, nextId));
+      : inside.map((child) => withLinkStyle(child, op.styleId!, nextId));
   const link = hyperlinkElement(nextId, op, styled);
   const pPr = host === paragraph ? paragraphPropertiesNodeOf(paragraph) : null;
   const children = [...(pPr ? [pPr] : []), ...before, link, ...after];

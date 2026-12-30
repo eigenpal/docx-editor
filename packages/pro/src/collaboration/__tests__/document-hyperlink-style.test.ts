@@ -60,24 +60,33 @@ const STYLED_SOURCE = zipDocument(
   }
 );
 
+const HYPERLINK_STYLES = {
+  overrides:
+    '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>',
+  documentRels:
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+    '</Relationships>',
+  extraXml: {
+    'word/styles.xml':
+      '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/>' +
+      '<w:rPr><w:u w:val="single"/></w:rPr></w:style></w:styles>',
+  },
+};
+
 /** The same body, with a styles part that already defines the hyperlink style. */
 const HYPERLINK_SOURCE = zipDocument(
   '<w:p><w:r><w:t xml:space="preserve">Visit example today and tomorrow</w:t></w:r></w:p>' +
     '<w:sectPr/>',
-  {
-    overrides:
-      '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>',
-    documentRels:
-      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-      '<Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
-      '</Relationships>',
-    extraXml: {
-      'word/styles.xml':
-        '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-        '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/>' +
-        '<w:rPr><w:u w:val="single"/></w:rPr></w:style></w:styles>',
-    },
-  }
+  HYPERLINK_STYLES
+);
+
+/** The same, where the text has a direct color. */
+const COLORED_SOURCE = zipDocument(
+  '<w:p><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr>' +
+    '<w:t xml:space="preserve">Visit example today and tomorrow</w:t></w:r></w:p><w:sectPr/>',
+  HYPERLINK_STYLES
 );
 
 const cleanups: (() => void)[] = [];
@@ -107,6 +116,22 @@ function runStyles(pkg: OoxmlPackage): string[] {
     values.push(node.attributes.find((a) => a.localName === 'val')?.value ?? '');
   });
   return values;
+}
+
+/** The text of each run in the main document part, marked `*` where the run has a `w:color`. */
+function coloredRuns(pkg: OoxmlPackage): string[] {
+  const runs: string[] = [];
+  walk(pkg.parts.get(pkg.mainDocumentPart)!.root, (node: OoxmlNode) => {
+    if (node.kind !== 'run') return;
+    let text = '';
+    let colored = '';
+    walk(node, (child: OoxmlNode) => {
+      if (child.kind === 'textValue') text += child.value;
+      else if (child.localName === 'color') colored = '*';
+    });
+    runs.push(text + colored);
+  });
+  return runs;
 }
 
 /** Number of `w:hyperlink` elements in the main document part. */
@@ -277,6 +302,74 @@ describe('a new link adds the hyperlink style for every participant', () => {
     expect(hasStylesPart(peerPkg)).toBe(false);
     ctx.harness.expectConverged(ctx.peer, await ctx.observer());
   });
+});
+
+describe('a new link over text with direct color', () => {
+  test('the peer sees the color go from the link only, and undo and redo follow', async () => {
+    const ctx = await editorWithPeer(COLORED_SOURCE);
+    const peerRuns = () => coloredRuns(ctx.harness.packageOf(ctx.peer));
+    const linked = ['Visit *', 'example', ' today and tomorrow*'];
+    ctx.link(6, 13);
+    await ctx.settle();
+    expect(peerRuns()).toEqual(linked);
+
+    ctx.surface.undo();
+    await ctx.settle();
+    expect(peerRuns().every((run) => run.endsWith('*'))).toBe(true);
+    expect(linkCount(ctx.harness.packageOf(ctx.peer))).toBe(0);
+
+    ctx.surface.redo();
+    await ctx.settle();
+    expect(peerRuns()).toEqual(linked);
+    ctx.harness.expectConverged(ctx.peer, await ctx.observer());
+  });
+
+  test('a peer that deletes part of the text while offline converges', async () => {
+    const ctx = await editorWithPeer(COLORED_SOURCE);
+    ctx.offline();
+    const peerParagraph = ctx.harness.paragraphIdAt(ctx.peer, 0);
+    const deleted = ctx.peer.store.transact({ kind: 'body' }, (context) => {
+      context.apply({ op: 'deleteText', paragraphId: peerParagraph, start: 0, end: 8 });
+    });
+    expect(deleted.ok).toBe(true);
+    ctx.peer.port.flushPendingJournals();
+    ctx.link(6, 13);
+    await ctx.settle();
+    ctx.reconnect();
+    await ctx.settle();
+    const peerPkg = ctx.harness.packageOf(ctx.peer);
+    expect(bodyText(peerPkg)).toBe('ample today and tomorrow');
+    expect(linkCount(peerPkg)).toBe(1);
+    expect(coloredRuns(peerPkg)).toContain('ample');
+    ctx.harness.expectConverged(ctx.peer, await ctx.observer());
+  });
+});
+
+// The shared text format decides which color wins on the text around the link, as for any other
+// run property change. Both participants must agree, and the link must keep its style.
+test('a peer that recolors the paragraph while offline converges with a new link', async () => {
+  const ctx = await editorWithPeer(COLORED_SOURCE);
+  ctx.offline();
+  const recolored = ctx.peer.store.transact({ kind: 'body' }, (context) => {
+    context.apply({
+      op: 'setRunProperties',
+      paragraphId: ctx.harness.paragraphIdAt(ctx.peer, 0),
+      start: 0,
+      end: 32,
+      properties: [{ localName: 'color', attributes: { val: '0000FF' } }],
+    });
+  });
+  expect(recolored.ok).toBe(true);
+  ctx.peer.port.flushPendingJournals();
+  ctx.link(6, 13);
+  await ctx.settle();
+  ctx.reconnect();
+  await ctx.settle();
+  const peerPkg = ctx.harness.packageOf(ctx.peer);
+  expect(bodyText(peerPkg)).toBe('Visit example today and tomorrow');
+  expect(linkCount(peerPkg)).toBe(1);
+  expect(runStyles(peerPkg)).toContain('Hyperlink');
+  ctx.harness.expectConverged(ctx.peer, await ctx.observer());
 });
 
 describe('two editors in one room', () => {
