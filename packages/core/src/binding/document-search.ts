@@ -45,7 +45,7 @@ import type { FieldResultTextView } from '../store/package/field-result-text.ts'
 import { bodyStoryRoot, storyRootsOf } from '../store/package/story-blocks.ts';
 import { walkParagraphInline } from '../store/package/content-control-walk.ts';
 import type { OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
-import { projectRevisionViewText } from '../store/store/revision-text-view.ts';
+import { hiddenRevisionSpans, projectRevisionViewText } from '../store/store/revision-text-view.ts';
 import type {
   ProjectedParagraphText,
   ProjectedTextOccurrences,
@@ -315,10 +315,20 @@ export function searchableTextEntry(
   return searchableText.allMarkup.get(paragraph);
 }
 
+/** Whether `view` hides a pending revision (`w:ins`, `w:del`, or a move) inside `[start, end)`. */
+function hidesRevisionIn(
+  paragraph: OoxmlParagraphNode,
+  start: number,
+  end: number,
+  view: FieldResultTextView
+): boolean {
+  return hiddenRevisionSpans(paragraph, view).some((span) => span.start < end && start < span.end);
+}
+
 /**
  * How a model range still holds an expected text: `equal` when its model text or its shown
- * text is exactly `expected`, `aroundHidden` when its shown text is, but `view` hides a revision
- * inside the range, `partial` when it is a field result that still shows `expected` as the very
+ * text is exactly `expected`, `aroundHidden` when `view` also hides a revision inside the range,
+ * with or without text, `partial` when it is a field result that still shows `expected` as the very
  * occurrence a search reported, and `differs` otherwise.
  */
 export type RangeTextHold = 'equal' | 'aroundHidden' | 'partial' | 'differs';
@@ -342,7 +352,9 @@ export function rangeHoldsText(
 ): RangeTextHold {
   const model = paragraphModelTextOf(paragraph);
   if (start < 0 || end < start || end > model.length) return 'differs';
-  if (model.slice(start, end) === expected) return 'equal';
+  if (model.slice(start, end) === expected) {
+    return hidesRevisionIn(paragraph, start, end, view) ? 'aroundHidden' : 'equal';
+  }
   const projected = searchableTextOf(paragraph, view);
   const from = projected.projectedOffset(start);
   const to = projected.projectedOffset(end);
@@ -352,7 +364,10 @@ export function rangeHoldsText(
     // Every revision's text in the range, inside a field result too, against what `view` shows.
     const all = searchableTextOf(paragraph);
     const whole = all.displaySlice(all.projectedOffset(start), all.projectedOffset(end));
-    return whole === raw ? 'equal' : 'aroundHidden';
+    // A floating object has no text to compare, so the hidden spans are read as well.
+    return whole === raw && !hidesRevisionIn(paragraph, start, end, view)
+      ? 'equal'
+      : 'aroundHidden';
   }
   if (
     expected.length === 0 ||

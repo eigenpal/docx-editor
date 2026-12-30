@@ -129,6 +129,44 @@ describe('Find reads the same view everywhere', () => {
     expect(counts(mount('original', MOVES).editor, ...queries)).toEqual([1, 0, 0, 1]);
   });
 
+  // A floating object has no text, so only its place in the paragraph shows that it is hidden.
+  const FLOATING =
+    '<w:r><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="914400" cy="914400"/><wp:wrapNone/><wp:docPr id="7" name="Object"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="x"/></a:graphic></wp:anchor></w:drawing></w:r>';
+
+  test.each([
+    ['original', 'ins'],
+    ['original', 'moveTo'],
+    ['proposed', 'del'],
+    ['proposed', 'moveFrom'],
+  ] as const)('in %s, a replacement keeps a floating object in a hidden w:%s', (view, element) => {
+    const hidden = `<w:${element} w:id="1" ${STAMP}>${FLOATING}</w:${element}>`;
+    const { editor, xml } = mount(view, p(run('one '), hidden, run('two')));
+    const before = xml();
+    const [match] = editor.findMatches('one two');
+    const command = { type: 'replaceMatch', match: match!, text: 'new' } as const;
+    expect(editor.can(command)).toMatchObject({ ok: false, code: 'unsupported' });
+    expect(editor.exec(command)).toMatchObject({ ok: false, code: 'unsupported' });
+    expect(editor.exec({ type: 'replaceAllMatches', query: 'one two', text: 'new' })).toMatchObject(
+      {
+        replacements: { replaced: 0, skipped: 1 },
+      }
+    );
+    expect(xml()).toBe(before);
+    expect(editor.selectMatch(match!).ok).toBe(true);
+  });
+
+  test('a match from All Markup does not replace text that Original hides', () => {
+    const { editor, xml } = mount('all-markup', p(run('one '), ins(1, 'new '), run('two')));
+    const before = xml();
+    const [match] = editor.findMatches('one new two');
+    expect(editor.exec({ type: 'setReviewDisplayMode', mode: 'original' }).ok).toBe(true);
+    expect(editor.exec({ type: 'replaceMatch', match: match!, text: 'x' })).toMatchObject({
+      ok: false,
+      code: 'unsupported',
+    });
+    expect(xml()).toBe(before);
+  });
+
   test('a match in a header follows the view', () => {
     const xml = p(run('Head '), del(1, 'gone '), run('line'));
     const bytes = replacePart(storyParityDocx(), 'word/header1.xml', (part) =>
