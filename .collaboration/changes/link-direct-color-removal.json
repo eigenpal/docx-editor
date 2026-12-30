@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A new link kept the direct color and underline of its text, which hid the hyperlink character style.",
+  "after": "A new link removes the direct w:color and w:u from the runs it marks with the hyperlink character style. Other run properties stay. The style also reaches runs in inline content controls and simple fields.",
+  "reason": "The removal is an ordinary run property change in the same transaction as the link. Shared data, operation fields, and the stored representation stay unchanged. As for any run property change, a peer's concurrent color change can lose to it on the text after the link; participants still converge.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-hyperlink-style.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-control-hyperlink.test.ts",
+    "packages/core/src/store/__tests__/hyperlink-ops.test.ts"
+  ],
+  "changeset": "link-over-direct-color",
+  "migration": null
+}

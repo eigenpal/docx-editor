@@ -140,6 +140,126 @@ describe('insertHyperlink wraps a range without disturbing it', () => {
     }
   });
 
+  /** The direct run properties of each run, in document order, as `text: names`. */
+  function directFormatting(part: OoxmlPart): string[] {
+    const found: string[] = [];
+    const visit = (node: OoxmlNode): void => {
+      if (node.kind === 'textValue') return;
+      if (node.kind !== 'run') return node.children.forEach(visit);
+      const rPr = node.children.find((child) => child.localName === 'rPr');
+      const names =
+        rPr && rPr.kind !== 'textValue' ? rPr.children.map((child) => child.localName) : [];
+      const textOf = (child: OoxmlNode): string =>
+        child.kind === 'textValue' ? child.value : child.children.map(textOf).join('');
+      found.push(`${textOf(node)}: ${names.join(' ')}`);
+    };
+    visit(part.root);
+    return found;
+  }
+
+  test('direct color and underline give way to the link style, on the linked text only', () => {
+    const rPr =
+      '<w:rPr><w:rFonts w:ascii="Arial"/><w:b/><w:color w:val="000000"/><w:sz w:val="22"/>' +
+      '<w:highlight w:val="yellow"/><w:u w:val="none"/></w:rPr>';
+    const next = apply(load(`<w:p><w:r>${rPr}<w:t>bold link tail</w:t></w:r></w:p>`), {
+      op: 'insertHyperlink',
+      paragraphId: PARAGRAPH,
+      start: 5,
+      end: 9,
+      anchor: 'top',
+      styleId: 'Hyperlink',
+    });
+    expect(directFormatting(next)).toEqual([
+      'bold : rFonts b color sz highlight u',
+      'link: rStyle rFonts b sz highlight',
+      ' tail: rFonts b color sz highlight u',
+    ]);
+  });
+
+  const RED = '<w:rPr><w:b/><w:color w:val="FF0000"/></w:rPr>';
+  const redRun = (text: string) => `<w:r>${RED}<w:t>${text}</w:t></w:r>`;
+  const control = (properties: string, content: string) =>
+    `<w:sdt><w:sdtPr>${properties}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
+  const linkAll = (part: OoxmlPart): OoxmlPart =>
+    apply(part, {
+      op: 'insertHyperlink',
+      paragraphId: PARAGRAPH,
+      start: 0,
+      end: paragraphTextOf(part, PARAGRAPH).length,
+      anchor: 'top',
+      styleId: 'Hyperlink',
+    });
+
+  for (const [name, body, expected] of [
+    ['a plain text control', control('<w:text/>', redRun('abc')), ['abc']],
+    ['a rich text control', control('', redRun('abc')), ['abc']],
+    [
+      'text on each side of a control',
+      redRun('x') + control('<w:text/>', redRun('abc')) + redRun('y'),
+      ['x', 'abc', 'y'],
+    ],
+    [
+      'a nested control',
+      control('', redRun('ab') + control('<w:text/>', redRun('cd'))),
+      ['ab', 'cd'],
+    ],
+    [
+      'a control in a tracked insertion',
+      `<w:ins w:id="9" w:author="Ada" w:date="2026-01-02T03:04:05Z">${control('', redRun('abc'))}</w:ins>`,
+      ['abc'],
+    ],
+  ] as const) {
+    test(`the link style reaches ${name}`, () => {
+      const next = linkAll(load(`<w:p>${body}</w:p>`));
+      expect(directFormatting(next)).toEqual(expected.map((text) => `${text}: rStyle b`));
+    });
+  }
+
+  test('the link style reaches the result of a simple field', () => {
+    const part = load(
+      `<w:p>${redRun('x')}<w:fldSimple w:instr=" PAGE ">${redRun('7')}</w:fldSimple>${redRun('y')}</w:p>`
+    );
+    expect(directFormatting(linkAll(part))).toEqual(['x: rStyle b', '7: rStyle b', 'y: rStyle b']);
+  });
+
+  test("a control's own run properties stay", () => {
+    const part = load(`<w:p>${control(`${RED}<w:text/>`, redRun('abc'))}</w:p>`);
+    const properties = (source: OoxmlPart): string =>
+      /<w:sdtPr>.*<\/w:sdtPr>/s.exec(serializeOoxmlPart(source))![0];
+    expect(properties(linkAll(part))).toBe(properties(part));
+  });
+
+  test('a control with locked content refuses the link', () => {
+    const part = load(
+      `<w:p>${control('<w:lock w:val="contentLocked"/><w:text/>', redRun('abc'))}</w:p>`
+    );
+    const op = { op: 'insertHyperlink', paragraphId: PARAGRAPH, start: 0, end: 3 } as const;
+    expect(applyTreeOp(part, { ...op, anchor: 'top', styleId: 'Hyperlink' }).ok).toBe(false);
+  });
+
+  test('a recorded formatting change keeps its old properties', () => {
+    const change =
+      '<w:rPrChange w:id="3" w:author="Ada" w:date="2026-01-02T03:04:05Z">' +
+      '<w:rPr><w:color w:val="00FF00"/><w:u w:val="double"/></w:rPr></w:rPrChange>';
+    const next = linkAll(
+      load(
+        `<w:p><w:r><w:rPr><w:b/><w:color w:val="FF0000"/>${change}</w:rPr><w:t>abc</w:t></w:r></w:p>`
+      )
+    );
+    expect(directFormatting(next)).toEqual(['abc: rStyle b rPrChange']);
+    const xml = serializeOoxmlPart(next);
+    expect(xml).toContain('<w:rPr><w:color w:val="00FF00"/><w:u w:val="double"/></w:rPr>');
+    expect(xml).not.toContain('FF0000');
+  });
+
+  test('direct color stays when the link takes no style', () => {
+    const next = apply(
+      load('<w:p><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t>link</w:t></w:r></w:p>'),
+      { op: 'insertHyperlink', paragraphId: PARAGRAPH, start: 0, end: 4, anchor: 'top' }
+    );
+    expect(directFormatting(next)).toEqual(['link: color']);
+  });
+
   test('a bookmark inside the linked range travels into the link', () => {
     const part = load(
       '<w:p><w:r><w:t>abc</w:t></w:r><w:bookmarkStart w:id="1" w:name="mid"/>' +

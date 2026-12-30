@@ -580,10 +580,11 @@ export type TreeDocOp =
       /**
        * Wrap `[start, end)` of a paragraph in a `w:hyperlink`.
        *
-       * The RANGE is the link — text and formatting inside it are untouched, and runs that
-       * straddle either edge are divided so the link covers exactly the characters asked
-       * for. Exactly one of `relationshipId` (an external target, already minted on the
-       * package) or `anchor` (a bookmark in this document) names where it goes.
+       * The RANGE is the link — its text is untouched, and so is its formatting except what
+       * `styleId` replaces. Runs that straddle either edge are divided so the link covers
+       * exactly the characters asked for. Exactly one of `relationshipId` (an external target,
+       * already minted on the package) or `anchor` (a bookmark in this document) names where
+       * it goes.
        *
        * A collapsed range is refused: a link with no text is markup with nothing to click,
        * and the caller that wants "insert a link with display text" inserts the text first.
@@ -602,6 +603,8 @@ export type TreeDocOp =
        * not accepted: it is not in the set a property write replaces, and putting it there
        * would make a later bold toggle delete it. Marking the text is part of making it a
        * link — the standard command does both in one operation — so the op that wraps it also styles it.
+       * The runs lose their direct color and underline (`w:color`, `w:u`), which would hide
+       * the style (ECMA-376 §17.7.2). Neither change is tracked in suggesting mode.
        * Omitted for a document that declares no such style.
        */
       readonly styleId?: string;

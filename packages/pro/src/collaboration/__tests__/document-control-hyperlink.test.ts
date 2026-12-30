@@ -58,8 +58,24 @@ const documentWith = (type: string) =>
   run(' B') +
   '</w:p>';
 
-async function connectedPair(type = '') {
-  const pair = await harness.pair(zipDocument(documentWith(type)));
+/** A styles part that declares the hyperlink style, which a new link then uses. */
+const LINK_STYLE = {
+  overrides:
+    '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>',
+  documentRels:
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+    '</Relationships>',
+  extraXml: {
+    'word/styles.xml':
+      '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/>' +
+      '<w:rPr><w:u w:val="single"/></w:rPr></w:style></w:styles>',
+  },
+};
+
+async function connectedPair(type = '', parts?: typeof LINK_STYLE) {
+  const pair = await harness.pair(zipDocument(documentWith(type), parts));
   const [alice, bob] = [pair.alice, pair.bob].map((peer) => {
     peer.detach();
     return mount({
@@ -82,6 +98,31 @@ async function connectedPair(type = '') {
 
 const HREF = 'https://example.com/terms';
 const LINK_IN_CONTROL = /<w:sdtContent>.*<w:hyperlink .*<\/w:hyperlink>.*<\/w:sdtContent>/;
+
+// The link style goes on the runs in the control (`w:rStyle`, 17.3.2.29), which the peer edits.
+test('a link over a whole control styles its text while the peer types in it', async () => {
+  const { pair, alice, bob, flush, converge } = await connectedPair('<w:text/>', LINK_STYLE);
+  pair.pause();
+  select(alice, 0, 9);
+  expect(alice.exec({ type: 'insertHyperlink', href: HREF }).ok).toBe(true);
+  select(bob, 4);
+  bob.surface!.type('Y');
+  flush();
+  pair.resume();
+  converge();
+  const styled = /<w:sdtContent><w:r><w:rPr><w:rStyle w:val="Hyperlink"\/>/;
+  expect(markup(bob)).toMatch(styled);
+  expect(bob.surface!.session.bodyText()).toBe('A vaYlue B');
+  expect([controls(alice), controls(bob), ids(alice), ids(bob)]).toEqual([1, 1, 1, 1]);
+
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(markup(bob)).not.toContain('w:rStyle');
+  expect(bob.surface!.session.bodyText()).toContain('Y');
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(markup(mount({ document: await bob.save() }))).toMatch(styled);
+});
 
 for (const mode of ['edit', 'suggest'] as const) {
   test(`${mode}: a link inside a rich text control converges while the peer types in it`, async () => {

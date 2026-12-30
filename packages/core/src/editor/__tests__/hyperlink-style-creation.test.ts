@@ -31,8 +31,8 @@ const THEME =
   '<a:hlink><a:srgbClr val="467886"/></a:hlink><a:folHlink><a:srgbClr val="96607D"/></a:folHlink>' +
   '</a:clrScheme></a:themeElements></a:theme>';
 
-function docx(options: { styles?: string; theme?: boolean } = {}): Uint8Array {
-  const { styles, theme } = options;
+function docx(options: { styles?: string; theme?: boolean; rPr?: string } = {}): Uint8Array {
+  const { styles, theme, rPr = '' } = options;
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
@@ -58,7 +58,7 @@ function docx(options: { styles?: string; theme?: boolean } = {}): Uint8Array {
     ...(theme ? { 'word/theme/theme1.xml': strToU8(THEME) } : {}),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>` +
-        '<w:p><w:r><w:t xml:space="preserve">Visit example today and tomorrow</w:t></w:r></w:p>' +
+        `<w:p><w:r>${rPr}<w:t xml:space="preserve">Visit example today and tomorrow</w:t></w:r></w:p>` +
         '</w:body></w:document>'
     ),
   });
@@ -205,5 +205,35 @@ describe('a new link where the document has no hyperlink style', () => {
     expect(out['word/document.xml']).toContain('<w:rStyle w:val="hyperlink"/>');
     expect(hyperlinkStyles(out['word/styles.xml'])).toEqual([]);
     expect(hyperlinkStyleFor(null).styleId).toBe('Hyperlink');
+  });
+});
+
+describe('a new link over text with direct color', () => {
+  const RED = '<w:rPr><w:b/><w:color w:val="FF0000"/><w:sz w:val="28"/></w:rPr>';
+  const paintedLink = (container: HTMLElement): CSSStyleDeclaration =>
+    getComputedStyle(container.querySelector('a.docx-hyperlink span')!);
+
+  test('the link paints and saves in the link color, and the text around it keeps its own', () => {
+    const { editor, container } = mount(docx({ rPr: RED }));
+    link(editor, 6, 13);
+    const painted = paintedLink(container);
+    expect(painted.color.replace(/\s/g, '')).toMatch(/rgb\(5,99,193\)|#0563c1/i);
+    expect(painted.textDecorationLine || painted.textDecoration).toContain('underline');
+
+    const xml = saved(editor)['word/document.xml']!;
+    const wrapped = /<w:hyperlink\b.*?<\/w:hyperlink>/s.exec(xml)![0];
+    expect(wrapped).not.toContain('w:color');
+    expect(wrapped).toContain('<w:b/>');
+    expect(wrapped).toContain('<w:sz w:val="28"/>');
+    expect(xml.match(/<w:color w:val="FF0000"\/>/g)).toHaveLength(2);
+  });
+
+  test('one undo gives the text its own color back', () => {
+    const { editor } = mount(docx({ rPr: RED }));
+    link(editor, 6, 13);
+    editor.surface!.undo();
+    const xml = saved(editor)['word/document.xml']!;
+    expect(xml).not.toContain('w:hyperlink');
+    expect(xml).toContain('<w:color w:val="FF0000"/>');
   });
 });

@@ -252,7 +252,8 @@ await context.sync();
 
 - The runtime validates the URL.
 - A partial span inside a link can be retargeted or unlinked.
-- Removing a link clears its hyperlink character style. Text keeps other character styles, direct formatting, and extension attributes.
+- Adding a link applies the hyperlink character style and removes the direct color and underline of the linked text. Other direct formatting stays.
+- Removing a link clears its hyperlink character style. Text keeps other character styles, direct formatting, and extension attributes. The color and underline that the link replaced do not return, but undo restores them.
 - Collapsed ranges and complex or nested link wrappers refuse.
 - A link goes around a whole inline content control, or inside a rich text control. A range that would divide a control refuses with `edit.indivisible-content`.
 - There is no `Hyperlink` object.

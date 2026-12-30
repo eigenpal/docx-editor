@@ -1,4 +1,5 @@
-// Unlinking takes the link's character style off its runs.
+// The link's character style on its runs: what gives way to it when a link is added, and how
+// unlinking takes it off.
 //
 // A new link marks its runs with the hyperlink character style (`w:rStyle`, CT_String,
 // ECMA-376 §17.3.2.29), so the text shows the link color and underline. That style says
@@ -8,8 +9,20 @@
 
 import { MAX_INLINE_CONTAINER_DEPTH } from '../package/ooxml-shared.ts';
 import { WML_NAMESPACE_URI, type OoxmlNode } from '../package/ooxml-tree.ts';
-import { wmlAttributeValue } from './tree-op-table-shared.ts';
+import { isWmlElement, wmlAttributeValue } from './tree-op-table-shared.ts';
 import { runPropertiesNodeOf } from './tree-op-nodes.ts';
+
+/**
+ * Whether a child of a run's `w:rPr` gives way when a new link marks the run: the character
+ * style that the link style replaces (`w:rStyle`, CT_String, ECMA-376 §17.3.2.29), and the
+ * direct color (`w:color`, CT_Color, §17.3.2.6) and underline (`w:u`, CT_Underline,
+ * §17.3.2.40). Direct formatting applies after a character style (§17.7.2), so a run that
+ * kept its own color would not look like a link. A same-named element from another namespace
+ * is preserved content.
+ */
+export function givesWayToLinkStyle(child: OoxmlNode): boolean {
+  return isWmlElement(child, 'rStyle') || isWmlElement(child, 'color') || isWmlElement(child, 'u');
+}
 
 function namesStyle(child: OoxmlNode, styleIds: ReadonlySet<string>): boolean {
   if (child.kind === 'textValue') return false;
