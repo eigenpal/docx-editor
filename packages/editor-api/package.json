@@ -1,6 +1,6 @@
 {
   "name": "@docx-editor.dev/editor-api",
-  "version": "2.46.0",
+  "version": "2.47.0",
   "description": "Edit DOCX files from code or AI agents with a supported subset of the Office.js document API, on a server or in an open editor.",
   "sideEffects": false,
   "engines": {
@@ -96,6 +96,6 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@docx-editor.dev/core": "~2.46.0"
+    "@docx-editor.dev/core": "~2.47.0"
   }
 }

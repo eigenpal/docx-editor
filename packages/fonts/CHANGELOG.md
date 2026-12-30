@@ -1,5 +1,9 @@
 # @docx-editor.dev/fonts
 
+## 2.47.0
+
+No changes in this release.
+
 ## 2.46.0
 
 ### Patch Changes

@@ -1,5 +1,268 @@
 # @docx-editor.dev/core
 
+## 2.47.0
+
+### Minor Changes
+
+- b4a934c: Automation text reads and `search` accept the `noMarkup` projection, which shows pending insertions and hides pending deletions. A match in this view answers a model span, which can cover a hidden deletion. `getNoteText`, `getFieldResult`, and `getContentControlText` now refuse an unknown projection, as the other reads do.
+- 8d168bb: Chart controls in both adapters reuse the selected chart's appearance. The chart pane reads the workbook once for the data fields.
+- 24ffb44: Copy and cut keep charts, diagrams, and comments in a selection. You can cut individual shapes from groups and paste formatted text and pictures into editable text boxes.
+- 3c4daaf: Equations draw script, fraktur, double-struck, sans-serif, and monospace letters from `m:scr`, such as ℝ and 𝔤, instead of plain letters. The `format` of an equation text expression has a new `script` field for this alphabet.
+- a6ce09a: Scale the toolbar, menus, popovers, and dialogs with `--doc-ui-scale`. Set `baseScale` on a page-width fit to scale the document independently. Fixes #3200
+- 62aecf4: Equations draw equation arrays aligned at their ampersands, fractions without a rule or with a slash, functions, lower and upper limits, accents, group characters, and phantoms, instead of showing their text. The expression API reads and writes these structures as new `EquationExpression` kinds. Fixes #3245
+- 6de7295: Pages show the document's background color when the document turns on background display. Text with an automatic color turns white on a dark page. Fixes #3246
+- ce1416a: Set `markRenumberedListItems: false` in `revisionMarkup` to show only the new number, without marks, on list items that a tracked change elsewhere renumbers. The Track changes options dialog has a matching checkbox. Fixes #3082
+- d4b9a7c: The `reviewDecision` event lists each tracked change that a local decision accepts or rejects. Undo and redo of the decision fire it again with the same `decisionId`.
+- 01cffaf: In suggesting mode, inserting or deleting a table column records one tracked change that you can accept or reject. A column change inside a merged cell is refused with a reason. Fixes #3237
+- c4c2afe: In suggesting mode, deleting a whole table, deleting a row that another author suggested, and changing cell shading, borders, or vertical alignment record tracked changes that you can accept or reject. A suggested row is one tracked change without extra marks on its cells, and deleting your own suggested row or table takes the suggestion back.
+- b0b9e94: The `getTableCellProperties` automation operation returns `gridColumn` and `gridSpan`, so you can find a table cell's grid column without a selection, including in rows that skip leading columns. Fixes #2928
+
+### Patch Changes
+
+- b4513ae: A line that opens with vertical `ADVANCE` fields now has the correct height, also when the moves cancel. Compressed and multiple line spacing no longer scale those moves.
+- defa5ee: Update the dependencies for EMF images, PDF fonts, and text editing.
+- b4513ae: Body table rows now grow when an aligned, square-wrapped shape or picture leaves no room for an empty paragraph mark. Rows with an exact height keep that height.
+- b7c83ea: Some cell edits in AutoFit tables with tracked changes repeat fewer width measurements in views that hide revisions. If one layout update changes a list indent and edits another cell in the same table, the list column now uses the new indent.
+- b4513ae: With `w:balanceSingleByteDoubleByteWidth`, character spacing now counts twice after full-width East Asian characters, except Hangul. A single space next to a tab or after a line break now takes the balanced width.
+- b4513ae: With `w:balanceSingleByteDoubleByteWidth` in compatibility modes before 15, justified and distributed lines now stretch the spaces between East Asian characters by the same steps as the characters. Text around these spaces moves to its correct position.
+- b4513ae: Adjacent paragraphs with matching outer borders share one box when their side bars differ. Each paragraph keeps its own bar.
+- b4513ae: Adjacent paragraphs with matching outer borders share one box when only the border between them differs.
+- b4513ae: An empty paragraph now moves to the next page when its line does not fit. A saved page position before the next text no longer prevents this move.
+- b4513ae: A paragraph with only tabs, or tabs and spaces, now moves below floating tables that leave no room on its line. The text after it no longer starts one line too high.
+- b5b6fc1: Go To checks a bookmark name without rebuilding the bookmark list. Panels that read the same selection share the results.
+- 01215c8: Typing in a long document with data-bound content controls reads less of the document on each key. Some edits, such as typing in one of several controls that share a value, can still read all of it.
+- 5344abb: A pointer press checks only the page under the pointer. A header or note clipped by its page cannot take a click on another page.
+- a71977b: Large documents request fonts for the first pages sooner. The editor requests symbol fonts for later pages before it lays out those pages.
+- ec066fb: Moving the caret or typing inside comment replies takes less time in documents with many comments.
+- 0c898a8: Backspace and Delete now remove the correct character while a large document opens.
+- e0b7937: After some edits, a toolbar formatting lookup can start on the paragraph's first page instead of the document's first page.
+- 94e79c0: The editor keeps the caret in view when comments extend above the first page. Bookmark jumps and Undo also account for this space.
+- b4513ae: Merged cells over fixed-height rows no longer lose text at a page break when they contain a nested table with header rows. Text in neighboring merged cells also stays visible.
+- e53ed9b: The editor avoids repeated table checks when an edit moves content to another page. This also applies to headers, footers, notes, and text boxes.
+- b4513ae: Table cells no longer show too much space when only the first of two same-style paragraphs uses contextual spacing. The first paragraph's removed space now reduces the space before the next paragraph, as in body text.
+- b4513ae: Keep the first line of a paragraph inside a narrow table cell when its hanging indent is wider than the cell.
+- b4513ae: Fix column widths in centered AutoFit tables in compatibility mode 15. A column that widens for its content no longer adds extra space for simple side borders.
+- b4513ae: In compatibility mode 15, text in centered tables with automatic or absolute widths no longer shifts when a cell's left and right borders differ in width. Cell margins now start at the center of each border, as they do beside equal borders.
+- b4513ae: Vertically centered text now aligns with a taller inline picture. In mode 15, single spacing also accounts for the font size of the picture run.
+- b4513ae: When a paragraph centers its characters vertically and uses exact line spacing, text now sits in the middle of each line. The line height and page layout don't change.
+- de199e9: Text wraps more consistently around floating pictures when you edit a paragraph or change the picture position.
+- b4513ae: Text in sections with a `linesAndChars` document grid now adds the grid's `w:charSpace` after each character. With `w:balanceSingleByteDoubleByteWidth`, Latin letters, ASCII digits, and ASCII spaces add half of it. Runs that turn off `w:snapToGrid` keep their own spacing.
+- b4513ae: Table rows now fit a legacy checkbox that is alone in its cell. A larger paragraph mark no longer makes the row taller.
+- 8049a2d: Select All and Delete now clear numbered paragraphs in one step when bookmarks end between paragraphs and the selection contains manual breaks.
+- 4f5d431: Keep document text aligned with the page and caret when the browser sets a minimum font size. Fixes #2946
+- b4513ae: In Latin text, a line can now end at a space before a closing mark, such as `word ,next`, when the run sets a non-East Asian language in `w:eastAsia` or the paragraph turns off `w:kinsoku`. Table column widths use the same break.
+- b4513ae: Columns with lines up to 12 points tall can fit more lines in the first column. The next continuous section starts below the tallest column.
+- b4513ae: Compatibility modes before 15 balance plain paragraphs across columns before a continuous section, including columns with different widths.
+- b4513ae: Compatibility mode 15 balances columns of different widths and lines taller than 12 points before a continuous section.
+- b4513ae: Later columns of a continuous section that starts below the page top now open at the correct height. The space before the first paragraph collapses with the space after the last paragraph of the previous column.
+- b4513ae: A paragraph that widow control or **Keep lines together** moves whole to a later column now keeps the space above it when the columns start below the page top. The space collapses with the space after the previous paragraph.
+- 665cbcb: The editor spends less time positioning review cards when you open a long document with tracked changes.
+- 825bfe2: The editor skips repeated checks for fields, text boxes, and symbol characters when it opens documents.
+- b4513ae: Contextual spacing now applies between same-style paragraphs on either side of a section break, also when the next section starts with a table. Paragraphs also keep that spacing while a long document opens in parts.
+- 04f943e: When a document opens, the editor uses continued list numbers to select fonts for each list marker.
+- bf4631f: Copying a large selection does less work before its formatting reaches the clipboard, and divides that work into shorter steps. This includes long tables and content controls.
+- cf88c4a: Copying text with many footnotes or endnotes takes less work. The clipboard gets the same notes, text, and formatting.
+- 7cf0fb7: Long documents with repeated paragraphs open faster.
+- 6c88374: Text that you copy into another application keeps `SYMBOL` fields and symbols that have no Unicode character. All caps and small caps no longer change characters from a symbol font, such as μ, on the page or in copied text.
+- 2db54e8: Text that you copy into another application keeps ticked check boxes and symbols such as the degree sign. Before, the copied HTML left them out.
+- 0526bf8: The editor checks long selections that include tables of contents faster, including after Undo and Redo.
+- 24ffb44: Deleting or cutting a selection now removes the positional tabs in it. Rows of leader dots no longer stay behind after you select all and delete.
+- 326edef: Decimal fields in React and Vue follow the editor locale and accept a comma or a period. Fixes #3103
+- c5c6856: Dialog drop-down lists keep space between the chevron and the border, and share the `docx-dialog__select` class. The page numbers "Start at" field lines up with the other fields. Fixes #2943
+- b4513ae: Paragraphs that hold only an inline drawing now follow a small minimum line height. Thin rules and shapes no longer take the height of a text line.
+- f8cdd69: Line breaking does less work for each character in paragraphs with East Asian text or an East Asian language. Line breaks stay the same.
+- 4334f4a: You can edit and save documents with missing parts, such as pictures. Other participants can also edit the document and undo their changes.
+- b4513ae: An otherwise empty paragraph now keeps the space above it, once, below the last square-wrapped picture that blocks its mark. In compatibility mode 15 or later, its own pictures stay in place when an earlier picture moves the mark.
+- b4513ae: In AutoFit tables with a stated width and automatic cells, an empty column now takes spare width for its cell margins plus 6 twips of content.
+- b4513ae: An empty numbered paragraph at the end of a table cell no longer widens its AutoFit column. The list number still appears in the cell.
+- b4513ae: An empty paragraph now moves below a floating table when its first-line indent exceeds the space on the right. It stays beside the table when the space matches the indent and is at least 0.25 inches wide.
+- b4513ae: Text beside an object with tight or through wrapping now follows the object's explicit wrap polygon. Shadows and other effects no longer push the text farther away, and polygons that reach past the object keep their full width.
+- 37a8815: The text shaper no longer keeps each finished document's copy of the font data after export.
+- 3000c9e: Deleting, cutting, or replacing text that contains many bookmarks takes less time during local editing.
+- af85ede: Large documents with many repeated XML elements use fewer temporary objects during opening.
+- f7c493c: The editor checks fewer rows when you open a long table.
+- e940da2: Large documents open faster when the editor fills in missing paragraph IDs or replaces duplicate IDs.
+- 505dc43: Large documents with long paragraphs open and reflow faster. Line breaks, widths, and text offsets stay the same.
+- c4e04ce: The editor avoids repeated measurements when it places rows with tracked text or sizes columns with Latin text.
+- 632b583: The editor skips unnecessary property checks when it opens documents with many cross-references.
+- 11c101d: The toolbar checks for fields faster when you move or extend a selection across ordinary paragraphs.
+- b4513ae: In compatibility mode 15, justified text now narrows its spaces to keep a blank text form field at the end of a paragraph on its line. Previously, the field could wrap to the next line.
+- 969288c: Find can show matches you add or remove before you stop typing in documents with headers, footers, or notes.
+- eadd419: Find can show matches you add or remove before you stop typing. This applies to documents without headers, footers, or notes.
+- e2e7bf4: Find updates matches sooner when you type in or after a table or content control.
+- a03418f: The first search with a match in a header, footer, or note does less work, especially in documents with many notes.
+- b4513ae: In compatibility mode 15, the first row's outer borders now size and position left-aligned AutoFit tables with automatic width. Wider, compound, or missing outer borders in later rows no longer shift text or change line breaks in other rows.
+- b4513ae: In compatibility mode 15 or later, one floating picture followed by a page break now reserves the paragraph's space after. The picture and break move to the next page when that space does not fit, so no page is lost.
+- b4513ae: A row of a text-anchored floating table that ends a page now moves to the next page when its bottom border does not fit above the bottom margin.
+- b4513ae: In compatibility mode 15, the text distance above a full-width, text-anchored floating table now moves the earlier lines it covers below the table. The table keeps its place.
+- b4513ae: From compatibility mode 14, the text in a floating table no longer wraps around a square-wrapped picture or shape anchored earlier in the body. The table keeps its row heights and its floating position.
+- b4513ae: Floating tables with vertically merged cells now keep their authored vertical position when all rows fit on the page. This applies to tables positioned from the page or margin.
+- b4513ae: Page- and margin-anchored tables that break across pages no longer count lines of a next row whose minimum height does not fit, or that cannot split. In compatibility mode 15, bottom alignment to the margin still counts the lines of a row that cannot split. In older compatibility modes, such a table now stays on its page when the lines it covers fit below its first part.
+- b4513ae: In compatibility mode 15, body text right of a floating table now keeps its distance from the outer side borders. Wide floating tables with center or right alignment now keep that alignment past the left page edge.
+- b4513ae: In compatibility mode 15, a footer that contains only a centered text frame with no vertical position prints that frame at the top margin, and the body starts below it.
+- b4513ae: A page number in a page-positioned footer frame now sits beside footer text without moving body text to later pages. The number can cross the text's top border, which it shortens only in compatibility mode 15.
+- 0f2c1eb: An edit that moves text in a long document with footnotes lays out the later pages with less work. The time for these pages now follows their number, not the length of the whole document, and a page-count header or footer adds less to it. Typing in an endnote no longer adds empty pages after the body text.
+- 91c6c0a: Documents with many footnotes use less memory after opening and during export.
+- 2688fd4: Formatting, list commands, Undo, and Redo locate selected paragraphs faster in long documents.
+- 6102bd3: The editor spends less time checking for text frames and floating tables when opening or editing large documents.
+- b4513ae: In compatibility mode 15, a table positioned by a page- or margin-anchored text frame now stays whole when it reaches into the bottom margin. It breaks across pages only when it reaches past the page edge.
+- b4513ae: A text-anchored frame that holds a table and paragraphs now stacks them in document order. Text after the frame starts below their combined height, including empty paragraphs.
+- 5d693bf: Content pasted from Google Docs keeps its hanging indents, text wrapping around pictures, picture rotation, and picture borders. A rotated picture in line with text keeps its proportions in every document, and one near a quarter turn takes its turned size on the line.
+- b4513ae: A header table whose cell paragraphs share one text frame now sits at the frame position. It no longer adds its height to the header or moves the body text down.
+- 10fd050: Open documents where a table that contains only header rows does not fit beside a footnote. The table moves to the next page.
+- b4513ae: In compatibility mode 15 or later, header text now starts below a page-positioned, square-wrapped picture with no room beside it. That text stays visible when the picture ends near the middle of the page, and the body starts below it.
+- b4513ae: In compatibility mode 15, a header picture in a page-positioned text frame now keeps its authored place. Header and body text wrap around the frame instead of moving below the picture.
+- b4513ae: In compatibility mode 15, a table at the start of a header moves below a picture that overlaps it. The header text and body move with the table.
+- 1bab165: Moving the caret and scrolling do less work in long documents while a paragraph highlight is visible.
+- b4513ae: The East Asian font hint now allows line breaks between symbols and Latin labels. Narrow bullets reserve one em for wrapping and automatic column widths, while aligned tabs use the measured width.
+- b4513ae: A selection set by the host right after a peer's edit now reaches other participants, even at unchanged offsets. Later peer edits no longer move that selection to its earlier text.
+- b4513ae: With automatic hyphenation on, a word that changes text color or underline part of the way through now hyphenates at the same points as a word with one style.
+- aaa110d: The editor does less work when you delete or replace a picture in a long document.
+- 402ca75: Find updates results faster when you type in one body paragraph, including in documents with headers, footers, or notes. Undo and Redo can restore recent matches.
+- a168554: The editor avoids repeated font checks when you open large documents with East Asian text or SYMBOL fields.
+- e0065f3: The editor opens long comment threads faster when many replies refer to the same text.
+- b4513ae: A standalone page break now uses the paragraph mark’s line height when both stay on the same page. The break moves to the next page if that line does not fit.
+- d280a0b: Jumps, Undo, and Redo show the correct position when header, footer, or note paragraphs join in the displayed text. Bookmark marks show for each joined paragraph in a footnote or endnote.
+- fb52ea6: The caret and arrow keys work correctly when typing in a table changes a column width and moves text of a joined paragraph to another page. Paragraphs join when the view hides a tracked paragraph mark, such as a deleted or moved one.
+- 020249c: Find and `scrollToBlock` scroll to the correct height for a paragraph in a header, footer, footnote, or endnote. The view no longer stops above or below the target.
+- dda77fc: In the Original and No Markup views, text typed in joined table paragraphs goes to the correct paragraph after a row moves or a column width changes. Without collaboration, typing in joined paragraphs no longer lays out other joined groups in the body again.
+- 16d94f0: Typing in text with many comments or tracked changes updates the highlights with less work.
+- 0b1d4de: Page numbers in headers and footers no longer keep a closed document in memory when your app keeps its pages. Drawings in headers and footers, and picture bullets anywhere in the document, can still keep it.
+- b4513ae: In compatibility mode 15, a table or paragraph set to keep with next now moves with the text after it when that text's line spacing does not fit above the page's footnotes. Pages without a footnote reference keep their layout.
+- b4513ae: Justified lines with balanced character widths now keep the full width of Korean punctuation, even beside Chinese text. Lines of only Korean-language ideographs, punctuation, and spaces stretch their spaces, not the gaps between characters.
+- 639ecab: The editor repeats fewer row checks when you delete or cut many table rows in suggesting mode. The suggested deletions are unchanged.
+- b4513ae: Text in a table cell wraps beside its paragraph's square-wrapped picture when a larger word on the same line reaches the picture.
+- b4513ae: A line can now end after a zero-width non-joiner between Latin words, numbers, or parts of a URL. Arabic, Persian, and Indic words that contain the character stay whole.
+- 965b737: Reduce the work for the first edit in a text box while a document opens.
+- b4513ae: Text after a page- or margin-anchored floating table that opens a section now starts at the page top. Its space before no longer pushes it down.
+- b4513ae: Tabs now stay with long words near floating objects, and opening center or right tabs add no width before them. In compatibility mode 15, opening tabs in body paragraphs now use center and right stops in order on each line.
+- b4513ae: Before compatibility mode 15, fixed-width floating tables centered on the margin or page now center their cell content, also with merged cells, an automatic width, or a centered table alignment. Tables with uneven outer cell margins start at the correct position.
+- b4513ae: Center single side borders on the grid lines of fixed-width floating tables before compatibility mode 15. Cell text gets the correct width and position beside those borders.
+- b4513ae: In compatibility mode 14, fixed-layout floating tables with cell spacing respect numeric offsets from the page or margin. The first cell no longer starts too far right.
+- b4513ae: Before compatibility mode 15, a page- or margin-anchored table that breaks across pages now moves the earlier lines it covers below its first part when they fit there. The table no longer moves to the next page in that case.
+- b4513ae: In documents with compatibility mode 14 or earlier, or with no mode, AutoFit table columns keep their stated width when a negative trailing paragraph indent makes room for the text.
+- de6ec3d: Repeated lookups of link and picture relationships in long lists use an index instead of searching the list each time. Targets and safety checks stay the same.
+- c1b74ac: Changing the indent of a list level, for example with `List.setLevelIndents()`, now updates the column widths of AutoFit tables that contain the list. Previously, a table could keep its old widths until its next edit.
+- 291dc7f: Edits in All Markup take less time in long documents with lists when no tracked change moves a list number.
+- 85c900b: The editor checks fewer paragraphs when you type in a document with numbered lists or contextual spacing.
+- f45f9f4: The editor does less work when you type near the end of a long paragraph, including after Undo.
+- 50c8fcf: Documents with repeated long paragraphs open faster. The editor reuses their line breaks when text, formatting, and layout match.
+- c295004: Left and Right respond sooner when the caret moves to a page that the editor has not yet shown.
+- b4513ae: Rows beside a vertical merge now reserve space when the merged cells repeat the same bottom border.
+- 50240cf: Opening a document takes less work for text that mixes Latin with other scripts of independent characters, such as Greek, Cyrillic, Chinese, Japanese, and Korean. Text with combining marks behaves as before.
+- b4513ae: In compatibility mode 14, the size of tabs or spaces before an inline picture controls the extra line spacing.
+- 278b273: Arrow keys move the caret before the next edit even when the editor has not yet shown the page.
+- e2a4d82: The editor can reuse unchanged pages when an edit adds or removes a page before them.
+- ad44f58: Display integrals and other n-ary operators with limits at the side place the upper limit near the top of the operator and the lower limit near its bottom.
+- 8833903: Documents with long chains of comment replies or circular reply links open faster.
+- b4513ae: A field whose instruction spans paragraphs no longer shows a blank line before its result. This applies when its first paragraph holds only field codes, including a nested field.
+- b4513ae: Nested tables can continue on the next page without repeating header rows. In compatibility mode 15 and later, leading header rows stay together when possible.
+- b4513ae: Nested table headers now stay whole when they fit on a fresh page. In mode 15, they also stay with the first line of the next row when possible.
+- b4513ae: Nested table rows now move when the remaining space cannot hold their minimum height. Before mode 15, the first row can still start where one line fits.
+- b4513ae: In older compatibility modes, `w:noLeading` now removes the font's extra line gap. Lines in body text, tables, headers, and footers move closer together.
+- b4513ae: Paragraph borders set to `none` now keep their authored gap above, below, and between paragraphs without drawing a line. Borders set to `nil` still take no space.
+- 39b9b82: Copying text with footnotes, endnotes, or fields needs fewer page searches.
+- dadacc2: Pasting one line of plain text no longer copies every paragraph ID to find the last new paragraph.
+- f7361dd: Start editing the first page sooner in large documents with a long table after the opening text.
+- de23a95: The editor shows the first pages of a long table while the rest of the document loads.
+- b4513ae: An empty first paragraph now keeps the correct height when a document has an unused picture bullet. The size of its paragraph mark no longer changes that height.
+- 38d7082: Undo and Redo keep your caret at the selected bookmark while a document opens. If another editor removes that paragraph, the caret moves to the next paragraph or the end of the preceding one.
+- b4513ae: Tables whose rows split the same columns differently now take their column widths from the overlapping cells. When such a table narrows, columns with only merged cells also shrink, and wide merged content spreads across its columns.
+- b4513ae: In compatibility mode 15, a paragraph at the top of a page now keeps its space before when its first word doesn't fit beside its floating table and moves below it.
+- f6de205: The first edit near the end of a document is faster when footnote numbering restarts on each page.
+- b4513ae: The first line on a page now ignores its minimum line height when a legacy document turns on `w:suppressSpacingAtTopOfPage`.
+- 171019a: The editor skips unnecessary table and image searches when you edit text.
+- 9a49529: The editor locates the caret with fewer text reads after you paste a long paragraph.
+- 23067ef: Content pasted from Google Docs keeps its paragraphs, empty lines, lists, and tables instead of landing in one paragraph. Headings, nested numbering, checklists, list marker formats, line spacing, page breaks, horizontal lines, and column widths also stay. Pasted HTML keeps picture alternative text, borders of merged cells, and the space inside paragraph borders. A whole line copied from Chrome no longer adds a line break when you paste it.
+- 2827e95: In suggesting mode, a pasted paragraph and table form one review item. One rejection removes both and keeps the original text. Fixes #2944
+- 09e89fa: PDF export uses loaded substitutes for text beyond the font request limit. Strict font checks include these families. Fixes #3153
+- b4513ae: Columns contribute equal amounts when a merged cell needs more space in an automatically sized table with percentage widths.
+- b4513ae: In compatibility modes 14 and later, a document's only inline picture bullet definition now reserves space on the first body line when that paragraph has no list marker. The first line and the text below it match the expected position, and no image or marker appears.
+- b4513ae: The mark of a paragraph that holds only a picture without text wrapping now moves below an earlier picture or floating table that covers its line. The picture stays in place, and the following text starts below the mark.
+- 8d5d44e: The picture command responds faster when you select many paragraphs of plain text.
+- e8ddd29: Placing the caret in ordinary text no longer searches every page for a selected floating drawing. Selection listeners do less work in long documents.
+- b4513ae: Right-aligned positional tabs align text and inline pictures beside a floating object in left-to-right paragraphs. A long label can continue on the other side of the object.
+- 126c345: The picture command responds faster when you select many bookmarked paragraphs.
+- bac39ba: The picture command responds faster when you select many paragraphs with styles, numbering, or direct text formatting.
+- b4513ae: Full-width punctuation next to ordinary or ideographic spaces now compresses to fit a line, while the spaces keep their widths. Balanced spaces before a Simplified Chinese character also count as room for it.
+- b4513ae: East Asian punctuation now compresses to fit full-width lines on pages that contain a floating table or another wrapped object, including in the paragraph that anchors the table. Lines beside the object keep natural punctuation.
+- bfa5d35: Copying, replacing, and moving selected text takes less work near the end of long documents. Arrow keys also reuse paragraph positions in right-to-left text.
+- c26b1c1: Typing, deleting, or inserting a picture now replaces the whole selection while a large document opens.
+- e9c521d: The editor does less work when you extend a selection in a long document.
+- b5df8c9: Selecting a pie or doughnut chart with many custom slice colors takes less time.
+- 066dddd: The editor reads long comment threads with less work. Large conversations on a tracked change no longer exceed the browser's argument limit.
+- 54f131e: The editor rejects hyperlink targets that contain vertical tabs or form feeds, including at either end.
+- 818af84: When the editor refuses to copy or cut selected table cells or rows, they stay selected.
+- 54f131e: Document export releases its font memory allowance before it reports a timeout or cancellation. You can retry immediately.
+- 7e0172a: Opening a document can take less work when at least two data-bound content controls in the same part show outdated values. Typing can too, when an edit updates at least two other data-bound controls in one part.
+- b544fe7: Documents with repeated tracked changes open faster. Each paragraph keeps its own review history.
+- 314c810: Internal links keep keyboard focus and place the caret after leading page and column breaks while a document opens. Scrolling to a bookmark preserves the selected range.
+- 14440e5: Bookmark and heading jumps stop reading pages when the editor finds the destination. Repeated jumps reuse the same results.
+- db56ca6: An edit near the end of a long document no longer reads every earlier page to check for note-only sheets before layout resumes.
+- 24ffb44: Pasting whole paragraphs immediately after a cut in the same document no longer duplicates tracked deletions at paragraph joins.
+- a9b57d2: Select All, formatted copies, and saves run faster in large documents with tables. The editor shows the end of a long paste sooner.
+- a907df7: Large documents open faster when they contain no comments, tracked changes, or drawings.
+- e325ecd: After a large paste, the editor locates the caret without checking every text run on moved pages.
+- 208616b: After an edit in a large table cell, Save reuses earlier checks of unchanged nested rows and paragraphs. Other parts of Save still read them.
+- ed649a5: Documents with many footnotes open faster when the editor can reuse the space it reserved for each note.
+- 85e7443: Typing in a paragraph that has a content control reads less of a long document when tracked changes and comments are on. Accepting or rejecting a change beside a content control also reads less.
+- b2a1599: Typing in text with many comments updates the review queue faster. Edits keep comments in order and update replies when comment ranges change.
+- b4513ae: In compatibility modes before 15, a row's outer borders no longer shift or resize left-aligned AutoFit tables with automatic width. This applies when the row changes only those borders, to single or thick lines within the cell margins.
+- c8ab611: The npm package descriptions, keywords, and READMEs describe the packages as a DOCX editor SDK and name what each package does.
+- b4513ae: Keep a continuous section directly below a page-anchored text frame when an empty section mark follows the frame. In compatibility modes 14 and 15, the mark no longer adds its height below the frame or moves text to an extra page.
+- b4513ae: Continuous section breaks keep the space above their empty paragraph after any inline table in compatibility mode 15 or later. The space can come from the paragraph, a style, or the document defaults.
+- cce6f64: Reduce the work to accept or reject tracked changes and to remove a section break. Suggested section breaks keep their behavior.
+- fb71678: Chart toolbar controls reuse the selected chart’s settings. Opening the controls skips repeated reads of the embedded workbook.
+- 197118f: Saving or copying a table cell that holds a long nested table or thousands of paragraphs no longer writes that cell in one uninterrupted step.
+- ea16a1f: Bookmark and heading jumps can proceed during opening after a tracked table of contents or an unclosed field. Editing and automation preserve field codes across block-level custom XML.
+- 69d420e: Documents with large tables open faster and finish laying out all pages sooner.
+- 0b52047: The editor reuses style settings when you open a document with many paragraphs of the same style.
+- 41998f8: The editor allocates fewer text spans when you open a document with repeated paragraphs.
+- cceb3af: The editor does less work when it opens documents with numbered lists and many paragraph styles.
+- cae8f89: Open documents where a table row fits in no column left on a page that two sections share, and move the row to the next page. Keep exact-height table rows whole when a section balances its columns.
+- 76e2cbb: When you edit a later paragraph while a large document opens, the editor can show the caret page sooner.
+- b4513ae: Floating drawings positioned from a left or right margin now align across that margin on odd, even, and mirrored pages. From compatibility mode 15, header and footer text wraps beside them, and square-wrapped header drawings affect only lines they cross.
+- 67eb3e6: Typing in a long document without content controls no longer checks every page for content-control boundaries after each edit.
+- b4513ae: In compatibility modes before 15, the last line of a paragraph now moves below an earlier full-width picture when the space after the paragraph reaches into that picture.
+- b4513ae: Paragraphs that continue after a manual page or column break now share one gap with the next paragraph. The gap is the larger of the two spacing values, so later text no longer sits too low.
+- b4513ae: Spaces between East Asian text and a full-width closing mark now take room on the line. Punctuation compression makes room for them, also on lines with symbols or Latin text; otherwise, the preceding character, its spaces, and the mark move to the next line together.
+- b4513ae: Fixed-layout tables with cell spacing and an automatic width now count the spacing inside merged cells once. Cells after a merged cell no longer shift right, and the table keeps its grid width.
+- b4513ae: Leader dots after a space now wrap together, even when the first period is in a separate run. The word before the dots stays on its line.
+- 5670833: `setSelection` returns `notFound` for a range that names a removed paragraph, and the selection does not move. While a large document opens, page updates no longer move one missing end of a selection to the document start.
+- 258f03d: In suggesting mode, `Paragraph.delete()`, `Range.delete()`, `Range.clear()`, `Body.clear()`, and `insertText(text, 'Replace')` in the browser editor API record paragraph removals as tracked changes that you can accept or reject, also when `changeTrackingMode` is `Off`. A removal that has no tracked form, such as the last paragraph of a story, refuses with `NotSupported` instead of deleting content.
+- 21677be: Suggesting mode inserts continuous section breaks, and next-page breaks in sections that start another way. The break and the change to the following section are one tracked change. Reject removes the break and restores how that section started. Fixes #3087
+- c135677: Pressing Tab in body text outside a table usually skips a search through every table cell.
+- b4513ae: Custom tab stops listed out of order no longer take a tab, so titles and page numbers reach intended stops. A stop that repeats one from the paragraph style keeps it and does not block later stops.
+- e4d3ef2: Pressing Tab or Shift+Tab repeatedly in a table no longer searches the cells of the other tables in the document.
+- b4513ae: A wrapping picture that stands above its own paragraph no longer covers the table before that paragraph. The table moves below the picture, or beside it when there is space.
+- f0cf6c9: Typing or moving through body text skips unrelated table handle checks.
+- b0b4d3f: Changing the zoom hides the resize handle so a drag cannot resize the wrong table column. Each pointer move over a page now searches for a divider once.
+- 44ce395: Table row, column, and select handles no longer appear when the pointer is over a dialog, menu, or toolbar that covers the page.
+- b4513ae: A bottom border that is wider than the inside horizontal border now shares the top cell margin of the next row. The text of that row no longer starts too low, and more rows can fit on a page.
+- b4513ae: Table cells now keep the space between same-style paragraphs when a document turns on `w:allowSpaceOfSameStyleInTable`. This applies only in compatibility modes before 15.
+- b4513ae: In left-to-right paragraphs, a border around trailing spaces alone no longer draws a box or increases line height. Borders around text and spaces that precede text stay visible.
+- b4513ae: Text after a floating table with vertically merged cells now fills the space above the table when all rows fit on the page. This applies to tables positioned from the text.
+- b4513ae: A line that holds text or a tab before a floating picture now moves below an earlier wrapping picture that leaves it no room. The floating picture stays in place, and the following text starts below the line.
+- 69e9e70: Selecting text skips repeated paragraph searches. Moving the pointer over a page without tables skips checks for tables on other pages.
+- b4513ae: Text below a horizontal VML line with top and bottom wrapping now clears part of the stroke. Before mode 14 or without a declared mode, this applies to strokes of at least 1.5 points.
+- b4513ae: Keep text wrapping within the picture frame when you change a picture to tight or through wrapping.
+- 43040c9: Updating or inserting a table of contents keeps bold, italics, superscript, and other character formatting applied directly to words in a heading. Size, color, underline, and formatting from the heading style stay out of the entry, and so does a heading whose text is all hidden. Fixes #3271
+- d2a7607: Updating or inserting a table of contents keeps the full text of headings and TC entries longer than 200 characters. An entry can hold up to 4,096 characters. Entries and the document outline also show the saved result of a field in a heading, and leave out note references and text with a tracked deletion. Fixes #3270
+- 258f03d: Color and border pickers in the toolbar's More menu open inside the menu, which scrolls to show them completely.
+- b4513ae: Full-width punctuation now compresses to fit lines that combine character spacing with digits or ASCII parentheses. The digits and parentheses keep their widths.
+- b4513ae: Text with character spacing now keeps the automatic gaps between East Asian text and Latin letters or digits. The spacing widens or narrows each gap, so line breaks and table column widths match the document more closely.
+- 8aa8ac6: Copying, cutting, or right-clicking a selected picture works in Next.js apps built with Turbopack. These actions failed with a `ReferenceError`, and a right-click replaced the page with an error screen. Fixes #3244
+- 258f03d: In a shared document, undoing an added table, row, or column removes it completely when another participant moved or restored it, instead of leaving rows without cells. This includes rows that others put in the table, and redo restores them. Saved files leave out tables whose rows have no cells.
+- b4513ae: Spaces that end a paragraph after an inline picture wider than the text column now stay on the picture's line, except in compatibility mode 14. They no longer add an empty line that moves the following paragraphs down.
+- b4513ae: In compatibility mode 14, spaces that end a paragraph after an opening inline picture wider than the text column start a new line. When text or spaces wrap after such a picture, its line takes the height of the picture instead of a text line.
+- f632966: Two text wrapping caches no longer hold a reference to the drawing provider of a closed document.
+- b4513ae: Paragraphs with an explicit automatic line spacing of zero now take almost no height instead of a full line. Text after them no longer starts too low on the page.
+- b4513ae: An explicit zero cell spacing on the table or every row keeps adjacent borders separate. Row heights and page breaks include both borders.
+- b4513ae: Text and paragraph marks with a zero font size now use the smallest line height, not the inherited size. Forms that use them as thin spacers no longer stretch or add pages.
+- b4513ae: Paragraphs with a minimum line height of zero now keep their natural line height in sections with a line grid. Table rows and pages that use this setting no longer grow too tall.
+- b4513ae: Single table borders with a width of zero, or without a width, now display as quarter-point lines and take no space. Table text and the content below no longer shift.
+- Updated dependencies: @docx-editor.dev/i18n@2.47.0
+
 ## 2.46.0
 
 ### Minor Changes
