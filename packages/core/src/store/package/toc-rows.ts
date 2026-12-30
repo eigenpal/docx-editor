@@ -1,5 +1,5 @@
 import { visibleHyphenText } from './hyphen-text.ts';
-import { resolveTocSources, type TocSourceHeading } from './toc-sources.ts';
+import { resolveTocSources, tocSourceText, type TocSourceHeading } from './toc-sources.ts';
 import { fldCharType, isInstrTextNode, instrTextValue } from './field-nodes.ts';
 import { sliceTocParagraph } from './toc-result.ts';
 // Resolve a cached TOC result row back to the heading it stands for.
@@ -151,9 +151,13 @@ export function resolveTocRowHeadings(
   outline: readonly TocOutlineHeading[],
   excludeParagraphIds: ReadonlySet<string>
 ): readonly (string | null)[] {
-  const candidates = (resolveTocSources(part, outline, toc.instruction) ?? []).filter(
-    (heading) => !excludeParagraphIds.has(heading.blockId)
-  );
+  const candidates = (resolveTocSources(part, outline, toc.instruction) ?? [])
+    .filter((heading) => !excludeParagraphIds.has(heading.blockId))
+    .map((heading) => ({
+      blockId: heading.blockId,
+      title: tocEntryText(tocSourceText(part, heading)),
+      cutTitle: tocEntryText(heading.text),
+    }));
   const byParagraphId = new Set(candidates.map((heading) => heading.blockId));
 
   const bookmarks = buildBookmarkIndex(part);
@@ -161,10 +165,9 @@ export function resolveTocRowHeadings(
   // share a title still resolve to distinct rows.
   const unusedByTitle = new Map<string, string[]>();
   for (const heading of candidates) {
-    const key = tocEntryText(heading.text);
-    const bucket = unusedByTitle.get(key);
+    const bucket = unusedByTitle.get(heading.title);
     if (bucket) bucket.push(heading.blockId);
-    else unusedByTitle.set(key, [heading.blockId]);
+    else unusedByTitle.set(heading.title, [heading.blockId]);
   }
 
   return toc.resultParagraphIds.map((paragraphId) => {
@@ -176,9 +179,7 @@ export function resolveTocRowHeadings(
     const anchored = anchor === undefined ? undefined : bookmarks.get(anchor);
     if (anchored && byParagraphId.has(anchored.paragraphId)) {
       const bucket = unusedByTitle.get(
-        tocEntryText(
-          candidates.find((heading) => heading.blockId === anchored.paragraphId)?.text ?? ''
-        )
+        candidates.find((heading) => heading.blockId === anchored.paragraphId)?.title ?? ''
       );
       const at = bucket?.indexOf(anchored.paragraphId) ?? -1;
       if (bucket && at >= 0) bucket.splice(at, 1);
@@ -188,6 +189,16 @@ export function resolveTocRowHeadings(
     for (const title of rowTitles(result)) {
       const bucket = unusedByTitle.get(title);
       if (bucket?.length) return bucket.shift() ?? null;
+    }
+    // A saved row can hold only the start of a long heading.
+    for (const title of rowTitles(result)) {
+      const cut = candidates.find(
+        (heading) =>
+          heading.cutTitle === title &&
+          heading.title !== title &&
+          unusedByTitle.get(heading.title)?.[0] === heading.blockId
+      );
+      if (cut) return unusedByTitle.get(cut.title)!.shift() ?? null;
     }
     return null;
   });

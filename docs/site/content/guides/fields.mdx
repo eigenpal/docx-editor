@@ -347,6 +347,10 @@ Use `refreshToc` after you change headings or entry fields. Choose the update yo
 | Rebuild entries and page numbers | `editor.exec({ type: 'refreshToc', mode: 'entire' })` |
 | Keep existing entries and update their page numbers | `editor.exec({ type: 'refreshToc', mode: 'pageNumbers' })` |
 
+Each entry holds up to 4,096 characters. A longer heading is cut at that length. A longer `TC` field refuses the update.
+
+An entry shows a heading as it reads with every tracked change accepted. A field in the heading, such as a chapter number, shows its saved result. Note references, pictures, and equations stay out of the entry. A heading with no other content has no entry.
+
 Both commands appear in the context menu anywhere on the TOC, including its heading and dot leaders. **Insert > Refresh table of contents** rebuilds the TOC at the caret, or the document's only TOC.
 
 Click an entry and select **Update** on the table label. For an empty table, hover over the placeholder. The placeholder stays out of saved files, printed pages, and exports.

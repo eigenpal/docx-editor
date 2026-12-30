@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Updating or inserting a table of contents cut each heading at 200 characters. A TC entry longer than 200 characters stopped the update. A field, note reference, or picture in a heading became a placeholder character in its row, and tracked deletions stayed in it.",
+  "after": "Entries hold up to 4,096 characters of a heading or TC entry. They show saved field results and leave out note references, pictures, and tracked deletions.",
+  "reason": "The editing replica writes the rows with the operations it already uses, and released readers apply the row text as any other text. No shared field, operation shape, snapshot field, or protocol message changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/toc-row-text-peers.test.ts",
+    "packages/core/src/editor/__tests__/toc-long-headings.test.ts",
+    "packages/core/src/editor/__tests__/toc-heading-content.test.ts"
+  ],
+  "changeset": "toc-long-headings",
+  "migration": null
+}

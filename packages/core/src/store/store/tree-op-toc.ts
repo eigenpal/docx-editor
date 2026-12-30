@@ -17,7 +17,11 @@ import {
   styledTocEntry,
   type TocEntryPlan,
 } from '../package/toc-build.ts';
-import { parseTocInstruction, TOC_MAX_ENTRIES } from '../package/toc-instruction.ts';
+import {
+  parseTocInstruction,
+  TOC_ENTRY_TEXT_MAX,
+  TOC_MAX_ENTRIES,
+} from '../package/toc-instruction.ts';
 import {
   createNodeIdAllocator,
   findNode,
@@ -62,7 +66,7 @@ function validateEntriesAndBookmarks(
     if (!Number.isInteger(entry.level) || entry.level < 0 || entry.level > 8) return 'invalidArgs';
     if (
       typeof entry.text !== 'string' ||
-      entry.text.length > 200 ||
+      entry.text.length > TOC_ENTRY_TEXT_MAX ||
       !isValidXmlText(entry.text) ||
       typeof entry.headingParagraphId !== 'string' ||
       entry.headingParagraphId.length === 0 ||
