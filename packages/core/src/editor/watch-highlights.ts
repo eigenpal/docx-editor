@@ -113,7 +113,16 @@ export function watchHighlights(
     timer = timers.setTimeout(apply, Math.max(0, wait));
   };
 
+  // `findMatches` reads the text that the review view shows.
+  let { reviewDisplayMode, hiddenReviewAuthors } = editor.snapshot();
   const offPages = editor.on('selectionChange', (snapshot) => {
+    if (
+      snapshot.reviewDisplayMode !== reviewDisplayMode ||
+      snapshot.hiddenReviewAuthors !== hiddenReviewAuthors
+    ) {
+      ({ reviewDisplayMode, hiddenReviewAuthors } = snapshot);
+      if (typeof currentSource === 'function') apply();
+    }
     const total = snapshot.page.total;
     if (total === pageTotal) return;
     pageTotal = total;

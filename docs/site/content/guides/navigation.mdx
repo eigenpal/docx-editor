@@ -577,10 +577,10 @@ The shortcuts work only while focus is in the same editor: its pages, pane, or c
 - `highlightAnchor()` supports body, table cells, and block content controls only.
 - Search caps results at 2,000. When `truncated` is `true`, show the count as a minimum, such as `2000+`.
 - Viewing mode searches body stories only. Editing mode also searches headers, footers, notes, and text boxes.
-- Matches go stale after document changes. Search again.
+- Matches go stale after document changes and after a change of review view or tracked change filter. Search again.
 - `replaceMatch` and `selectMatch()` return `notFound` when the text at a match changed. A `scope` that names another story returns `invalidArgs`. A text-box match returns `unsupported` from `replaceMatch`.
 - `replaceAcceptedText` edits a paragraph in a text box, header, footer, or note without opening it. It returns `notFound` when the paragraph no longer holds the accepted text you checked.
-- Search also finds tracked deleted and moved text. `selectMatch()` selects it for review. `replaceMatch` returns `unsupported` for a match that overlaps it, and changes nothing.
+- Search reads the text that the review view shows. **All Markup** shows tracked deleted and moved text, so search finds it there, and `selectMatch()` selects it for review. `replaceMatch` returns `unsupported` for a match that overlaps that text or has a hidden tracked change inside, and changes nothing. When a reviewer or tracked change filter is active, search reads deleted and inserted text in every view.
 - While a document opens, `selectMatch()` returns `unsupported` for a match in a note that has no layout yet. Call it again after the document opens.
 - A match inside a field result covers the whole field. If the match is only part of the shown result, `selectMatch()` selects the field and `replaceMatch` returns `unsupported`.
 - `replaceAllMatches` refuses a query with more than 2,000 matches with `unsupported`. Narrow the query, or replace in steps.

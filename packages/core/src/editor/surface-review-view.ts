@@ -14,6 +14,12 @@ import {
 } from '../layout/revision-projection.ts';
 import type { ChangeBarsMode } from '../output/semantic-paint-change-bars.ts';
 
+/** A read for lanes inside this package. The public surface contract does not have it. */
+export interface RevisionFilterRead {
+  /** Whether a reviewer or tracked-change filter makes the page differ from the review view. */
+  filtersRevisions(): boolean;
+}
+
 export interface ReviewViewState {
   /** The view the reader chose, as the chrome names it. */
   readonly view: () => ReviewDisplayMode;

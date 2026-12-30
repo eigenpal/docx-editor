@@ -1,6 +1,7 @@
 import { openTreeSessionViewFromPackage } from '../binding/tree-session.ts';
 import { withPart } from '../store/package/ooxml-package.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import type { RevisionFilterRead } from './surface-review-view.ts';
 import type { TextMatch } from '../contracts/editor.ts';
 import type { TextTarget } from './text-target.ts';
 import type { Input } from './surface-format-input.ts';
@@ -136,6 +137,8 @@ export function replacementSearch(surface: PaginatedSurface, settle = true) {
     session,
     layout: () => edit.layout,
     activeScope: () => surface.activeScope(),
+    revisionDisplayMode: () => surface.revisionDisplayMode(),
+    filtersRevisions: () => (surface as Partial<RevisionFilterRead>).filtersRevisions?.() ?? false,
     remember: (hits: readonly TextMatch[]) => rememberMatches(edit, hits),
     finish: batch.flush,
     select(next: SemanticSelection) {

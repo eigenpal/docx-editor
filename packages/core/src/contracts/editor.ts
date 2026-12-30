@@ -415,6 +415,8 @@ export interface Editor
    * This includes viewing mode and surfaces without header, footer, or note entry methods.
    * Text boxes in footnotes and endnotes remain excluded until their drawings are selectable.
    *
+   * The search reads the text that the review view shows. All Markup shows tracked deleted text.
+   *
    * Pass a match to `exec({ type: 'replaceMatch', match, text })` to replace it, which records a
    * tracked replacement in suggesting mode, or to {@link selectMatch} and then
    * {@link addComment} to comment on it. For headless or server use, see `body.search` in

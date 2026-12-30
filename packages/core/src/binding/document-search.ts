@@ -41,13 +41,14 @@ import {
 } from '../store/package/note-nodes.ts';
 import { isFldSimple } from '../store/package/field-nodes.ts';
 import { FieldResultsModeMemo } from '../store/package/field-result-mode.ts';
+import type { FieldResultTextView } from '../store/package/field-result-text.ts';
 import { bodyStoryRoot, storyRootsOf } from '../store/package/story-blocks.ts';
 import { walkParagraphInline } from '../store/package/content-control-walk.ts';
 import type { OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
-import {
-  projectVisibleParagraphText,
-  type ProjectedParagraphText,
-  type ProjectedTextOccurrences,
+import { projectRevisionViewText } from '../store/store/revision-text-view.ts';
+import type {
+  ProjectedParagraphText,
+  ProjectedTextOccurrences,
 } from '../store/store/text-projection.ts';
 import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
@@ -74,6 +75,8 @@ export interface DocumentSearchOptions {
   readonly limit?: number;
   /** Stories the facade can navigate in its current mode. */
   readonly stories?: 'all' | 'body';
+  /** The review view whose text is searched. Default: `allMarkup`, every pending revision. */
+  readonly view?: FieldResultTextView;
 }
 
 /**
@@ -276,39 +279,49 @@ function resultRunAddressAt(
  * Each paragraph's searchable text, keyed by the paragraph node. Nodes are frozen and an edit
  * replaces only the nodes it changes, so a paragraph the edit did not touch keeps its entry
  * across revisions, and no revision retains a text of its own: an entry lives exactly as long
- * as its node. The text depends on the node and on the field-results mode of the call, and
- * the memo keeps one entry per mode. Building this text was nearly all of a search's cost: a
- * caller asking many queries of one revision paid the whole document again for each.
+ * as its node. The text depends on the node, on the review view, and on the field-results mode
+ * of the call, and there is one entry per view and mode. Building this text was nearly all of
+ * a search's cost: a caller asking many queries of one revision paid the whole document again
+ * for each.
  */
-const searchableText = new FieldResultsModeMemo<OoxmlParagraphNode, ProjectedParagraphText>();
+const searchableText = {
+  allMarkup: new FieldResultsModeMemo<OoxmlParagraphNode, ProjectedParagraphText>(),
+  current: new FieldResultsModeMemo<OoxmlParagraphNode, ProjectedParagraphText>(),
+  original: new FieldResultsModeMemo<OoxmlParagraphNode, ProjectedParagraphText>(),
+};
 
-/** `paragraph`'s text as a search reads it, built once per node and field-results mode. */
-function searchableTextOf(paragraph: OoxmlParagraphNode): ProjectedParagraphText {
-  let projected = searchableText.get(paragraph);
+/** `paragraph`'s text as a search of `view` reads it, built once per node, view, and mode. */
+function searchableTextOf(
+  paragraph: OoxmlParagraphNode,
+  view: FieldResultTextView = 'allMarkup'
+): ProjectedParagraphText {
+  const memo = searchableText[view];
+  let projected = memo.get(paragraph);
   if (!projected) {
-    projected = projectVisibleParagraphText(paragraph, paragraphModelTextOf(paragraph));
-    searchableText.set(paragraph, projected);
+    projected = projectRevisionViewText(paragraph, paragraphModelTextOf(paragraph), view);
+    memo.set(paragraph, projected);
   }
   return projected;
 }
 
 /**
- * The searchable text already built for `paragraph` in the current field-results mode, or
+ * The All Markup text already built for `paragraph` in the current field-results mode, or
  * undefined. A read only: the tests observe with it that an edit keeps the entries of the
  * paragraphs it did not touch. @internal
  */
 export function searchableTextEntry(
   paragraph: OoxmlParagraphNode
 ): ProjectedParagraphText | undefined {
-  return searchableText.get(paragraph);
+  return searchableText.allMarkup.get(paragraph);
 }
 
 /**
  * How a model range still holds an expected text: `equal` when its model text or its shown
- * text is exactly `expected`, `partial` when it is a field result that still shows `expected`
- * as the very occurrence a search reported, and `differs` otherwise.
+ * text is exactly `expected`, `aroundHidden` when its shown text is, but `view` hides a revision
+ * inside the range, `partial` when it is a field result that still shows `expected` as the very
+ * occurrence a search reported, and `differs` otherwise.
  */
-export type RangeTextHold = 'equal' | 'partial' | 'differs';
+export type RangeTextHold = 'equal' | 'aroundHidden' | 'partial' | 'differs';
 
 /**
  * Whether the model range `[start, end)` of `paragraph` still holds `expected`.
@@ -324,17 +337,23 @@ export function rangeHoldsText(
   start: number,
   end: number,
   expected: string,
-  context?: { readonly before?: string; readonly after?: string }
+  context?: { readonly before?: string; readonly after?: string },
+  view: FieldResultTextView = 'allMarkup'
 ): RangeTextHold {
   const model = paragraphModelTextOf(paragraph);
   if (start < 0 || end < start || end > model.length) return 'differs';
   if (model.slice(start, end) === expected) return 'equal';
-  const projected = searchableTextOf(paragraph);
+  const projected = searchableTextOf(paragraph, view);
   const from = projected.projectedOffset(start);
   const to = projected.projectedOffset(end);
   const raw = projected.displaySlice(from, to);
   const shown = bounded(raw, raw.length);
-  if (shown === expected || shown.slice(0, SEARCH_QUERY_MAX) === expected) return 'equal';
+  if (shown === expected || shown.slice(0, SEARCH_QUERY_MAX) === expected) {
+    // Every revision's text in the range, inside a field result too, against what `view` shows.
+    const all = searchableTextOf(paragraph);
+    const whole = all.displaySlice(all.projectedOffset(start), all.projectedOffset(end));
+    return whole === raw ? 'equal' : 'aroundHidden';
+  }
   if (
     expected.length === 0 ||
     to - from === end - start ||
@@ -465,6 +484,7 @@ export function searchScanOptions(options: DocumentSearchOptions) {
   return {
     ...(options.matchCase === undefined ? {} : { matchCase: options.matchCase }),
     ...(options.wholeWord === undefined ? {} : { wholeWord: options.wholeWord }),
+    ...(options.view === undefined ? {} : { view: options.view }),
   };
 }
 
@@ -482,7 +502,7 @@ export function paragraphHasMoreMatches(
   count: number,
   scan: ReturnType<typeof searchScanOptions>
 ): boolean {
-  return searchableTextOf(paragraph).findOccurrences(query, count + 1, scan).matches.length > count;
+  return paragraphOccurrences(paragraph, query, count + 1, scan).matches.length > count;
 }
 
 /**
@@ -496,7 +516,7 @@ export function paragraphOccurrences(
   max: number,
   scan: ReturnType<typeof searchScanOptions>
 ): ProjectedTextOccurrences {
-  return searchableTextOf(paragraph).findOccurrences(query, max, scan);
+  return searchableTextOf(paragraph, scan.view).findOccurrences(query, max, scan);
 }
 
 /**
@@ -531,7 +551,7 @@ export function scanSearchParagraph(
   // An earlier `paragraphOccurrences` read of this paragraph for the single query in `open`.
   known?: ProjectedTextOccurrences
 ): boolean {
-  const projected = searchableTextOf(paragraph);
+  const projected = searchableTextOf(paragraph, scan.view);
   if (projected.text.length === 0) return false;
   // Run starts are derived once per paragraph that has a hit, not per occurrence.
   let starts: RunStart[] | null = null;

@@ -31,6 +31,7 @@ import type { PaginatedSurface, ScaleMutableSurface } from './paginated-surface-
 import { mapSelectionAcrossText } from './surface-remote-caret.ts';
 import { replacementOps } from './replacement-ops.ts';
 import { partOfNodeId, storyScopeOfNodeId } from './surface-scope.ts';
+import { displayedTextView } from './text-target.ts';
 
 type ReplaceAllCommand = Extract<EditorCommand, { type: 'replaceAllMatches' }>;
 type Refusal = Exclude<ExecResult, { ok: true }>;
@@ -184,6 +185,7 @@ function planReplaceAll(
     ...(command.matchCase !== undefined ? { matchCase: command.matchCase } : {}),
     ...(command.wholeWord !== undefined ? { wholeWord: command.wholeWord } : {}),
     stories: searchStoriesForSurface(surface, 'editing'),
+    view: displayedTextView(surface),
   });
   // A capped scan does not know every match, and replacing a prefix would leave the rest.
   if (result.truncated) {

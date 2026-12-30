@@ -15,6 +15,7 @@ import {
 import { captureSearchResult } from './document-search-result.ts';
 import { openTextboxAt } from './review-story-entry.ts';
 import {
+  displayedTextView,
   isActiveStory,
   resolveTextTarget,
   textTargetArgumentRefusal,
@@ -190,7 +191,12 @@ export function findDocumentMatches(
   const scan = {
     ...(options?.matchCase !== undefined ? { matchCase: options.matchCase } : {}),
     ...(options?.wholeWord !== undefined ? { wholeWord: options.wholeWord } : {}),
-    ...(surface ? { stories: searchStoriesForSurface(surface, editingMode) } : {}),
+    ...(surface
+      ? {
+          stories: searchStoriesForSurface(surface, editingMode),
+          view: displayedTextView(surface),
+        }
+      : {}),
   };
   const pending = surface && replacementSearch(surface);
   const session = pending?.session ?? surface?.session;
@@ -259,6 +265,7 @@ function findDocumentMatchesWithoutWalk(
       matchCase: options.matchCase ?? false,
       wholeWord: options.wholeWord ?? false,
       stories: searchStoriesForSurface(surface, editingMode),
+      view: displayedTextView(surface),
     },
     most
   );
