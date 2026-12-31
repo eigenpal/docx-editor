@@ -14,11 +14,11 @@ import { turnedShapeBounds } from './vector-shape-hit.ts';
 /**
  * The box a drawing's frame rings, in the record's coordinates: its painted box, or for a
  * turned shape the upright box its extent covers once turned about its centre. A quarter-turned
- * line keeps a thin frame; a line at another angle gets the box around it. An inline picture that
- * paints outside its room on the line keeps a frame on the picture, without that room.
+ * line keeps a thin frame; a line at another angle gets the box around it. A turned picture
+ * whose `wp:effectExtent` can hold the room of the turn keeps a frame on the picture itself.
  */
 function frameBounds(record: InlineDrawingRecord | AnchoredDrawingRecord) {
-  if (record.kind === 'inlineDrawing' && record.geometry.turnedPaintBox)
+  if (record.geometry.effectHoldsTurn)
     return clipBoxToRegion(record.geometry.contentBounds, record.paintBounds);
   return turnedShapeBounds(record) ?? record.paintBounds;
 }

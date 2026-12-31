@@ -252,15 +252,16 @@ export function turnedPicturePaintBox(
 
 /**
  * The painted area of a picture whose geometry is built in its turned box. The effect extent
- * (`wp:effectExtent`, 20.4.2.6) starts at the extent. For a picture in line with the text it
- * already holds the turned box, so the area is the larger of the two on each side.
+ * (`wp:effectExtent`, 20.4.2.6) starts at the box the picture lays out by. Where that is the
+ * extent, the effect extent already holds the turned box, so the area is the larger of the two on
+ * each side.
  */
 export function turnedPicturePaintBounds(
   projection: DrawingProjection,
   geometry: Pick<DrawingGeometry, 'contentBounds' | 'paintBounds' | 'effectInsets'>,
   extent: Readonly<{ anchorX: number; anchorY: number; extentWidth: number; extentHeight: number }>
 ): LayoutBox {
-  if (projection.kind !== 'inline') return geometry.paintBounds;
+  if (projection.turnLayout === 'turned') return geometry.paintBounds;
   const { contentBounds: box, effectInsets: effect } = geometry;
   const x = Math.min(box.x, extent.anchorX - effect.left);
   const y = Math.min(box.y, extent.anchorY - effect.top);

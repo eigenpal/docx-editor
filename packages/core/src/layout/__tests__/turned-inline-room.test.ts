@@ -260,6 +260,40 @@ describe('a turned picture that reaches past its line', () => {
   });
 });
 
+describe('the selection frame of a floating picture whose effect extent holds its turn', () => {
+  // `wp:effectExtent` (CT_EffectExtent, 20.4.2.6) starts at the extent of 120 pt by 80 pt. It holds
+  // the 20 pt above and below that a quarter turn adds, and 2 pt of another effect on each side.
+  const effect = { l: 2, t: 22, r: 2, b: 22 };
+  for (const [name, mode] of [
+    ['mode 12', 12],
+    ['a document without a mode', undefined],
+  ] as const) {
+    test(`is on the picture, not on its room, in ${name}`, async () => {
+      const layout = await layOutFixture({
+        float: { kind: 'picture', rot: QUARTER, size: SIZE, effect },
+        ...(mode === undefined ? {} : { mode }),
+      });
+      const drawing = layout.pages[0]!.anchoredDrawings![0]!;
+      const frame = findDrawingOverlayFrameInLayout(layout, drawing.drawingNodeId)!;
+      expect(frame.width).toBeCloseTo(80, 4);
+      expect(frame.height).toBeCloseTo(120, 4);
+      // The area that takes a click counts the turn one time.
+      expect(drawing.hitBounds.height).toBeCloseTo(124, 4);
+    });
+  }
+
+  test('keeps the room of another effect around the turned box in mode 15', async () => {
+    const layout = await layOutFixture({
+      mode: 15,
+      float: { kind: 'picture', rot: QUARTER, size: SIZE, effect: { l: 2, t: 2, r: 2, b: 2 } },
+    });
+    const drawing = layout.pages[0]!.anchoredDrawings![0]!;
+    const frame = findDrawingOverlayFrameInLayout(layout, drawing.drawingNodeId)!;
+    expect(frame.width).toBeCloseTo(84, 4);
+    expect(frame.height).toBeCloseTo(124, 4);
+  });
+});
+
 describe('a turned text box that reaches past its line', () => {
   for (const [name, lines] of [
     ['over the line above', lead],

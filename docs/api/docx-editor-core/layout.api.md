@@ -951,6 +951,7 @@ export interface DrawingGeometry {
     // (undocumented)
     readonly contentBounds: LayoutBox;
     readonly curveClipUnit?: readonly VectorShapePoint[];
+    readonly effectHoldsTurn?: true;
     // (undocumented)
     readonly effectInsets: DrawingInsets;
     // (undocumented)
