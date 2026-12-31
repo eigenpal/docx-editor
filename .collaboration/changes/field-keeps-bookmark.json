@@ -2,7 +2,7 @@
   "impact": "no-impact",
   "fields": [],
   "before": "Deleting or replacing a simple field removed the bookmark markers in its result, also a marker whose partner stands outside the field. Text that replaced a field with a separate begin and end character left the markers beside the new text. Navigation, the bookmark list, and the document API read a wrong place for a bookmark in a field.",
-  "after": "Text that replaces a field stands between the markers of a bookmark in its result. Deleting a simple field leaves a marker whose partner stands outside the field. Every reader gives such a bookmark the range of the whole field.",
+  "after": "Text that replaces a field stands between the markers of a bookmark in its result. Deleting a simple field leaves a marker whose partner stands outside the field. Every reader gives a bookmark around text in a field the range of the whole field, and an empty bookmark one place.",
   "reason": "The local edit moves and deletes existing marker nodes with the shared operations that edits around plain text already use, and earlier participants apply them as before. The positions are read from the local tree and are not shared. No shared field, operation, node identity, snapshot, or protocol message changes.",
   "tests": ["packages/pro/src/collaboration/__tests__/document-replace-field-bookmarks.test.ts"],
   "changeset": "field-keeps-bookmark",
