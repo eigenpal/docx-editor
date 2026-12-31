@@ -19,6 +19,7 @@ import {
   decodeCheckboxGlyph,
   isInlineControl,
 } from './content-control-checkbox.ts';
+import { propertiesAfterPlaceholder, typingPropertiesAfter } from './tree-op-prompt-bias.ts';
 import { valueContent, withParagraphDiff } from './content-control-value-content.ts';
 import { applyFieldResultOp, isFieldResultOp } from './tree-op-field-results.ts';
 import { removeCoveredTextFormDefinitions } from './text-form-field-deletion.ts';
@@ -43,7 +44,6 @@ import {
   noteReferenceEndingAt,
   noteTypingProperties,
 } from './note-typing-boundary.ts';
-import { withFreshIds } from '../package/hf-lifecycle-shell.ts';
 import { endsFitTextGroup, insertAfterFitTextGroup } from './fit-text-typing-boundary.ts';
 import {
   isContentRevisionKind,
@@ -234,6 +234,7 @@ import type {
   TreeOpResult,
 } from './tree-op-types.ts';
 import { contentControlAtCaret, validateTreeOp } from './tree-op-validate.ts';
+import { controlTakingText } from './tree-op-validate-controls.ts';
 import { isDrawingTreeDocOp } from './tree-op-drawings.ts';
 import { applyInsertFragment, withParentBindings } from './tree-op-fragment.ts';
 import { applyDrawingContentEdit } from './drawing-content-edit.ts';
@@ -751,10 +752,9 @@ function applyInsertContent(
   }
   // A control struck whole is deleted content (`isStruckControl`): the lanes below put the text
   // beside the deletion, so the control neither replaces its prompt nor unwraps as temporary.
-  const atCaret = contentControlAtCaret(part, paragraph, offset, offset, bias);
+  const atCaret = controlTakingText(part, paragraph, offset, inside, bias);
   const control = atCaret && !isStruckControl(part, atCaret.id) ? atCaret : null;
-  // A named owner keeps the content: a prompt beside it at a shared edge is not replaced.
-  if (control && isShowingPlaceholder(control) && (inside === undefined || inside === control.id)) {
+  if (control && isShowingPlaceholder(control)) {
     return applyPlaceholderReplace(part, control, builders, options);
   }
 
@@ -912,12 +912,13 @@ function applyInsertContent(
       );
       return finishContentEdit(inserted, control, options);
     }
+    const properties = propertiesAfterPlaceholder(part, paragraph, offset, nextId);
     inserted = fromEdit(
       insertChildren(
         part,
         site.holder.id,
         site.holder.children.length,
-        [runElement(nextId, nodes)],
+        [runElement(nextId, [...properties, ...nodes])],
         deferOptions(options, control)
       ),
       effect
@@ -948,9 +949,7 @@ function applyInsertContent(
         : leftRun && leftRun.kind === 'run'
           ? fieldInsertionEndAt(paragraph, offset)
             ? insertedRunProperties(nextId, leftRun)
-            : leftRun.children
-                .filter((child) => child.kind === 'runProperties')
-                .map((child) => withFreshIds(child, nextId))
+            : typingPropertiesAfter(paragraph, leftRun, nextId)
           : emptyParagraphRunProperties(paragraph, nextId);
     inserted = fromEdit(
       insertChildren(
