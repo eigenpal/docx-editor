@@ -1285,7 +1285,7 @@ export interface EditorCommands
   /** Outline of the selected shape, text box, line or group. */
   setShapeOutline: SetShapeOutlineCommand;
 
-  /** Size, alt text, crop, position, and border of the selected image, from the properties dialog. */
+  /** Properties dialog of the selected image. `resetToNaturalSize` gives the visible part its size at the image's own resolution. */
   setImageProperties: {
     /** Expected drawing node id captured when the dialog opened. */
     drawingNodeId?: string;
@@ -1303,7 +1303,6 @@ export interface EditorCommands
     hyperlink?: string | null;
     /** Hidden edges (`a:srcRect`). Comes first and keeps the scale; size and position fields then replace their own value. */
     crop?: ImageCropPercent;
-    /** The visible part gets the size it has at the image's own resolution. */
     resetToNaturalSize?: boolean;
     wrap?: ImageWrapTarget;
     horizontalEmu?: number;
