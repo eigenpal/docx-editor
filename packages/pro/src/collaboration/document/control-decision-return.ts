@@ -26,6 +26,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *
  * The decisions live in this session. Two participants who both close the document before their
  * decisions meet get no value back. A control around several paragraphs gets none either.
+ * The same holds when one of them also splits the paragraph while they are apart.
  */
 import * as Y from 'yjs';
 import { controlTexts, type ControlText, type SharedProperties } from './control-texts.ts';

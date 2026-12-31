@@ -121,6 +121,44 @@ const KINDS = [
   ['text control', '<w:text/>', 'Ann', 'Bea', 'Cat', null, null, null],
 ] as const;
 
+/** Split the first paragraph in front of its control. */
+const split = (person: Peer): void => {
+  expect(person.editor.exec({ type: 'setEditingMode', mode: 'editing' }).ok).toBe(true);
+  caret(person, 0, 1);
+  expect(person.editor.exec({ type: 'splitParagraph' }).ok).toBe(true);
+};
+
+for (const order of ORDERS) {
+  describe(`a paragraph split in front of its control, clients ${order.join(' and ')}`, () => {
+    for (const splitter of ['the first', 'the second'])
+      test(`two suggested values stay in one control when ${splitter} splits`, async () => {
+        const { a, b } = await two(PLACES['in a line'](DROPDOWN, 'Ann'), order);
+        if (splitter === 'the first') split(a);
+        else split(b);
+        suggest(a, 'Bea');
+        suggest(b, 'Cat');
+        exchange(a, b);
+        const { text } = await reads(a, b);
+        expect(text).toContain('{+Bea}');
+        expect(text).toContain('{+Cat}');
+        // Each suggestion keeps its own properties. The old value can lose its strike.
+        step(a, 'undo');
+        exchange(a, b);
+        expect(await reads(a, b)).toMatchObject({
+          text: expect.stringContaining('{+Cat}'),
+          value: 'Cat',
+        });
+        step(a, 'redo');
+        step(b, 'undo');
+        exchange(a, b);
+        expect(await reads(a, b)).toMatchObject({
+          text: expect.stringContaining('{+Bea}'),
+          value: 'Bea',
+        });
+      });
+  });
+}
+
 for (const [place, build] of Object.entries(PLACES)) {
   for (const order of ORDERS) {
     describe(`a control ${place}, clients ${order.join(' and ')}`, () => {

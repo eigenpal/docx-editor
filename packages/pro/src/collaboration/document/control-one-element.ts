@@ -43,10 +43,19 @@ function isPrompt(control: ElementShell): boolean {
   );
 }
 
-/** One copy of a control's properties, and how well it stands for the control. */
-interface Copy {
+/** A wrapper element, and the stored value that it was read from. */
+interface StoredShell {
   readonly shell: ElementShell;
   readonly signature: string;
+}
+
+/** One copy of a control's properties, and how well it stands for the control. */
+interface Copy extends StoredShell {
+  /**
+   * The copy's content element (`w:sdtContent`, §17.5.2.36). A control has one at most, and two
+   * copies can store its ID in two ways after somebody split the paragraph.
+   */
+  readonly content: StoredShell | null;
   readonly rank: number;
 }
 
@@ -63,13 +72,22 @@ const isValue = (item: LinearItem): boolean =>
 const controlAt = (wrap: readonly ElementShell[], id: string): number =>
   wrap.findIndex((shell) => shell.id === id && isWml(shell, 'sdt'));
 
+/** The content element of a control at `index` of a wrapper list, if it stands there. */
+function contentAt({ wrap, wrapSignatures }: LinearAttributes, index: number): StoredShell | null {
+  const shell = wrap[index];
+  const signature = wrapSignatures?.[index];
+  return shell && signature !== undefined && isWml(shell, 'sdtContent')
+    ? { shell, signature }
+    : null;
+}
+
 /** Characters that stand together in one control and hold different copies of its properties. */
 export interface DividedControl {
   readonly id: string;
   readonly start: number;
   readonly end: number;
   /** The copy that every one of them shows. */
-  readonly shown: { readonly shell: ElementShell; readonly signature: string };
+  readonly shown: StoredShell & { readonly content: StoredShell | null };
 }
 
 /** The controls whose characters hold different copies of the properties, outer ones first. */
@@ -101,7 +119,8 @@ export function dividedControls<Item>(
     wrap.forEach((shell, index) => {
       const signature = wrapSignatures?.[index];
       if (signature === undefined || !isWml(shell, 'sdt')) return;
-      const copy: Copy = { shell, signature, rank: rankOf(wrap, value, shell) };
+      const rank = rankOf(wrap, value, shell);
+      const copy: Copy = { shell, signature, content: contentAt(attributes, index + 1), rank };
       const span = open.get(shell.id);
       if (!span) open.set(shell.id, { start: at, best: copy, divided: false });
       else {
@@ -137,14 +156,17 @@ export function agreeControlProperties(items: readonly LinearItem[]): readonly L
 function withCopy(
   attributes: LinearAttributes,
   id: string,
-  { shell, signature }: DividedControl['shown']
+  shown: DividedControl['shown']
 ): LinearAttributes {
   const index = controlAt(attributes.wrap, id);
   const signatures = attributes.wrapSignatures;
-  if (index < 0 || !signatures || signatures[index] === signature) return attributes;
+  if (index < 0 || !signatures || signatures[index] === shown.signature) return attributes;
+  const content = contentAt(attributes, index + 1) && shown.content;
+  const copyAt = (at: number): StoredShell | null =>
+    at === index ? shown : at === index + 1 ? content : null;
   return Object.freeze({
     ...attributes,
-    wrap: Object.freeze(attributes.wrap.map((own, at) => (at === index ? shell : own))),
-    wrapSignatures: Object.freeze(signatures.map((own, at) => (at === index ? signature : own))),
+    wrap: Object.freeze(attributes.wrap.map((own, at) => copyAt(at)?.shell ?? own)),
+    wrapSignatures: Object.freeze(signatures.map((own, at) => copyAt(at)?.signature ?? own)),
   });
 }
