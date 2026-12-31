@@ -1144,15 +1144,19 @@ function axisHasOffset(axis: OoxmlElement, offsetEmu: number): boolean {
   const placements = (axis.children as readonly OoxmlNode[]).filter(isAxisPlacement);
   if (placements.length !== 1 || placements[0]!.localName !== 'posOffset') return false;
   const [value, ...rest] = placements[0]!.children as readonly OoxmlNode[];
-  return rest.length === 0 && value?.kind === 'textValue' && value.value === emuText(offsetEmu);
+  return rest.length === 0 && value?.kind === 'textValue' && hasEmu(value.value, offsetEmu);
 }
 
 const emuText = (emu: number): string => String(Math.round(emu));
 
+/** Whether a written distance is `emu`, also with leading zeros (`xsd:int`, `xsd:long`). */
+const hasEmu = (text: string | undefined, emu: number): boolean =>
+  text !== undefined && /^-?\d+$/.test(text) && Number(text) === Math.round(emu);
+
 /**
  * Places the anchor on one axis (`CT_PosH`/`CT_PosV`, ECMA-376 Part 1 §20.4.2.10 and
  * §20.4.2.11). An axis that already has the base and the offset (`ST_PositionOffset`,
- * §20.4.2.12) keeps its nodes, so a move to the same place is not an edit.
+ * §20.4.3.3) keeps its nodes, so a move to the same place is not an edit.
  */
 function updateAxisPosition(
   anchor: OoxmlElement,
@@ -1196,7 +1200,7 @@ function updatePosition(
   position: DrawingPositionInput,
   nextId: () => string
 ): OoxmlElement {
-  if (parseOoxmlBoolean(schemaAttributeValue(anchor.attributes, 'simplePos'))) {
+  if (parseOoxmlBoolean(schemaAttributeValue(anchor.attributes, 'simplePos')?.trim())) {
     const simple =
       findDirectChild(anchor.children, { kind: 'drawingSimplePos' }) ??
       findDirectChild(anchor.children, { namespaceUri: WP_NAMESPACE_URI, localName: 'simplePos' });
@@ -1207,7 +1211,7 @@ function updatePosition(
       ['x', position.horizontalEmu],
       ['y', position.verticalEmu],
     ] as const) {
-      if (emu !== undefined && schemaAttributeValue(attrs, name) !== emuText(emu))
+      if (emu !== undefined && !hasEmu(schemaAttributeValue(attrs, name), emu))
         attrs = setSchemaAttribute(attrs, name, emuText(emu));
     }
     if (attrs === simple.attributes) return anchor;

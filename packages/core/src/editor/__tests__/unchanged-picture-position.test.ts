@@ -69,8 +69,16 @@ function placed(editor: DocxEditorInstance): Position {
 const DRAWINGS = {
   // The top of the picture is over the text of an earlier paragraph.
   'a floating picture': PLACED,
+  'a picture whose offsets have leading zeros': PLACED.replace(
+    /<wp:posOffset>(-?)/g,
+    '<wp:posOffset>$100'
+  ),
   'a picture in alternate content': alternate(PLACED),
   'a picture with page coordinates': SIMPLE,
+  'a picture with page coordinates and spaces in the flag': SIMPLE.replace(
+    'simplePos="true"',
+    'simplePos=" 1 "'
+  ),
   'a legacy text box': VML_BOX.replace(/margin-left:.*?margin-top:.*?;/, 'left:20.0pt;top:10pt;'),
 };
 
