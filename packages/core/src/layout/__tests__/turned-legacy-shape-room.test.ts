@@ -194,6 +194,13 @@ describe('the room of a turned legacy shape', () => {
       expect(room(line)).toBeCloseTo(Math.max(extent[0], covered.width), 0);
       expect(line.box.height).toBeGreaterThanOrEqual(Math.max(extent[1], covered.height) - 0.5);
       expect(line.box.height).toBeLessThan(Math.max(extent[1], covered.height) + 10);
+      // The turned box is in the middle of its room; in mode 12 the unturned extent is at the
+      // bottom right of the room, so the turned box can reach below the baseline.
+      const middle = centre(line, drawing);
+      const width = Math.max(extent[0], covered.width);
+      const height = Math.max(extent[1], covered.height);
+      expect(middle.x).toBeCloseTo(mode === 12 ? width - WIDTH / 2 : width / 2, 0);
+      expect(middle.y).toBeCloseTo(mode === 12 ? HEIGHT / 2 : height / 2, 0);
     }
   });
 
