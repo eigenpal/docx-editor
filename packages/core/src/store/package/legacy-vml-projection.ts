@@ -18,6 +18,7 @@ import { legacyVectorGroup, type LegacyVectorGroup } from './legacy-vml-group.ts
 import { inlineLegacyProjection, legacyPlaceholderProjection } from './legacy-vml-placeholder.ts';
 import { legacyHorizontalRule, pictureRuleAlign } from './legacy-vml-rule.ts';
 import { legacyPathShape } from './legacy-vml-path-shape.ts';
+import { turnedLegacyShape } from './legacy-vml-turn.ts';
 import {
   legacyLineReach,
   legacyPictureBorder,
@@ -39,6 +40,7 @@ import {
   boundedVml,
   children,
   element,
+  legacyRotationDegrees,
   named,
   numeric,
   off,
@@ -419,7 +421,9 @@ function readProjection(node: OoxmlElement, preview?: OoxmlElement): DrawingProj
   const style = supportedStyle(root, true, !!textbox);
   if (!style) return null;
   const floating = style.get('position') === 'absolute';
-  if (style.has('rotation') && !textArt && !textbox) return null;
+  // Text art and a text box carry their own turn. Any other floating shape with a turn is refused.
+  const turn = textArt || textbox ? 0 : legacyRotationDegrees(style.get('rotation'));
+  if (!Number.isFinite(turn) || (turn !== 0 && floating)) return null;
   if (!readOnly && !textArt && !textArtRenderer && isUnrenderedTextArt(root)) return null;
   // A line spans its `from` and `to` points.
   const line =
@@ -501,6 +505,8 @@ function readProjection(node: OoxmlElement, preview?: OoxmlElement): DrawingProj
     ? legacyLineShape(root, width, height, line.ends)
     : (vectorGroup?.vectorShape ?? boxShape);
   if (line && !vectorShape) return null;
+  // A turn needs geometry that turns as a whole: one picture, or shapes without member text.
+  const turnable = vectorShape && !vectorGroup?.groupPicture && !vectorGroup?.groupTextboxes;
   const wrapNodes = children(root).filter((n) => named(n, WORD_VML, 'wrap'));
   if (wrapNodes.length > 1) return null;
   const wrapNode = wrapNodes[0];
@@ -593,6 +599,7 @@ function readProjection(node: OoxmlElement, preview?: OoxmlElement): DrawingProj
   // A read-only preview of one picture resolves to that picture, so it carries effects too.
   const sole = !photo && !textboxStory && !textArt ? soleImage(fragments, inset) : {};
   const pictured = !!photo || !!sole.soleImageRelationshipId;
+  if (turn !== 0 && !turnable && (!photo || border)) return null;
   if (hasImageEffects(root) && (!pictured || border)) return null;
   const outerCx = Math.round((vector ? width : outerWidth) * 12700),
     outerCy = Math.round((vector ? height : outerHeight) * 12700);
@@ -669,7 +676,7 @@ function readProjection(node: OoxmlElement, preview?: OoxmlElement): DrawingProj
             fillMode: 'stretch' as const,
             presetGeometry: null,
             transform: Object.freeze({
-              rotationDegrees: 0,
+              rotationDegrees: turn,
               flipHorizontal: false,
               flipVertical: false,
               offsetEmu: Object.freeze({ x: 0, y: 0 }),
@@ -680,7 +687,9 @@ function readProjection(node: OoxmlElement, preview?: OoxmlElement): DrawingProj
             }),
           })
         : null,
-    vectorShape: border ? pictureOutline(border, outerCx, outerCy) : vectorShape,
+    vectorShape: border
+      ? pictureOutline(border, outerCx, outerCy)
+      : vectorShape && turnedLegacyShape(vectorShape, turn),
     groupPicture:
       photo && border
         ? Object.freeze({

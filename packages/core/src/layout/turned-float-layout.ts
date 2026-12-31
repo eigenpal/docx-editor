@@ -30,7 +30,10 @@
 // It paints turned about the centre of that room in every mode. Layout marks an inline object
 // only where it keeps its extent though it turns nearer a quarter turn.
 //
-// Legacy VML shapes keep their own rules. The mark of a floating object needs its atom. An object
+// A legacy VML shape on the line (`rotation` in its `style`, Part 4, 19.1.2.19) has its own rule,
+// at any angle (`legacyTurnedRoom`). A floating one keeps its own wrap (`float-wrap-input.ts`).
+//
+// The mark of a floating object needs its atom. An object
 // inside a text box is not in the atom map, and a part over the drawing scan budget has no map
 // (`drawingAtomIdentities`), so floating objects there keep the extent layout. The mark of an
 // inline object needs only its projection.
@@ -104,14 +107,14 @@ function anchorObjectTurn(anchor: OoxmlElement): FloatTurn | null {
 
 /**
  * How an object with a turn lays out, and the turn of a floating one; null for a projection that
- * needs no mark: no turn, a legacy VML shape, or an inline object that takes its turned box.
+ * needs no mark: no turn, a floating legacy VML shape, or an inline object that takes its turned box.
  */
 function turnLayoutOf(
   projection: DrawingProjection,
   atom: OoxmlNode | undefined,
   applies: boolean
-): Pick<DrawingProjection, 'turnLayout' | 'layoutTurn'> | null {
-  if (projection.legacyVml) return null;
+): Partial<DrawingProjection> | null {
+  if (projection.legacyVml) return legacyTurnedRoom(projection, applies);
   if (projection.kind === 'inline') {
     const degrees = drawingTurnDegrees(projection);
     if (applies || degrees === undefined || !quarterTurned(degrees)) return null;
@@ -124,6 +127,51 @@ function turnLayoutOf(
   return {
     turnLayout: applies && quarterTurned(turn.rotationDegrees) ? 'turned' : 'extent',
     layoutTurn: Object.freeze({ ...turn }),
+  };
+}
+
+/**
+ * The room a turned legacy VML shape takes on its line. ECMA-376 does not define it.
+ *
+ * Where `applies`, the room is the whole box that the turned shape covers, at any angle. In mode
+ * 12 or without a declared mode, the room is as wide as the wider of that box and the unturned
+ * extent, and as high as the higher one. The extent then sits at the bottom right of the room,
+ * and the shape turns about the centre of the extent, so it can reach past the room.
+ *
+ * The room beside the extent goes to the effect extent. Nearer a quarter turn, where `applies`,
+ * the line already takes the box with the sides swapped (`inlineEffectInsetsPt`), so only the
+ * rest is added. A placeholder paints upright, so it fills the room instead.
+ */
+function legacyTurnedRoom(
+  projection: DrawingProjection,
+  applies: boolean
+): Partial<DrawingProjection> | null {
+  if (projection.kind !== 'inline') return null;
+  const degrees = projection.placeholderTurnDegrees ?? drawingTurnDegrees(projection);
+  if (!degrees) return null;
+  const { cx, cy } = projection.extentEmu;
+  const box = turnedBoxSize(degrees, { width: cx, height: cy });
+  const room = applies ? box : { width: Math.max(cx, box.width), height: Math.max(cy, box.height) };
+  if (projection.placeholderTurnDegrees !== undefined) {
+    return {
+      extentEmu: Object.freeze({ cx: Math.round(room.width), cy: Math.round(room.height) }),
+    };
+  }
+  const quarter = quarterTurned(degrees);
+  const [width, height] = applies && quarter ? [cy, cx] : [cx, cy];
+  // The share of the spare room at the left and the top: half where the shape is centred in it.
+  const share = applies ? 0.5 : 1;
+  const across = Math.round(room.width - width),
+    down = Math.round(room.height - height);
+  const effect = projection.effectExtentEmu;
+  return {
+    ...(!applies && quarter ? { turnLayout: 'extent' as const } : {}),
+    effectExtentEmu: Object.freeze({
+      left: effect.left + across * share,
+      right: effect.right + across * (1 - share),
+      top: effect.top + down * share,
+      bottom: effect.bottom + down * (1 - share),
+    }),
   };
 }
 

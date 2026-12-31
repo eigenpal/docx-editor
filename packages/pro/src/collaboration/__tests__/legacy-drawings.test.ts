@@ -29,17 +29,19 @@ const GROUP =
   '</v:group></w:pict>';
 const RULE =
   '<w:pict><v:rect o:hralign="center" o:hrstd="t" o:hr="t" style="width:0pt;height:1.5pt" fillcolor="#a0a0a0" stroked="f"/></w:pict>';
-// A turned rectangle is outside the painted subset, so it keeps its box as a placeholder.
+// A closed freeform on the line is outside the painted subset, so it keeps its box as a placeholder.
 const UNSUPPORTED =
-  '<w:pict><v:rect style="width:60pt;height:30pt;rotation:30" fillcolor="red"/></w:pict>';
+  '<w:pict><v:shape style="width:60pt;height:30pt" coordsize="21600,21600" path="m10800,l,21600,21600,21600xe" fillcolor="red"/></w:pict>';
 
-function fixture(): Uint8Array {
+const BLOCKS =
+  '<w:p><w:r><w:t>Alpha paragraph</w:t></w:r></w:p>' +
+  `<w:p><w:r>${GROUP}</w:r></w:p>` +
+  `<w:p><w:r>${RULE}</w:r></w:p>` +
+  `<w:p><w:r>${UNSUPPORTED}<w:t>after</w:t></w:r></w:p>`;
+
+function fixture(blocks: string): Uint8Array {
   const document =
-    `<w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:v="${V}" xmlns:o="${O}"><w:body>` +
-    '<w:p><w:r><w:t>Alpha paragraph</w:t></w:r></w:p>' +
-    `<w:p><w:r>${GROUP}</w:r></w:p>` +
-    `<w:p><w:r>${RULE}</w:r></w:p>` +
-    `<w:p><w:r>${UNSUPPORTED}<w:t>after</w:t></w:r></w:p>` +
+    `<w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:v="${V}" xmlns:o="${O}"><w:body>${blocks}` +
     '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>' +
     '</w:body></w:document>';
   return zipSync({
@@ -56,9 +58,9 @@ function fixture(): Uint8Array {
     'word/document.xml': strToU8(document),
   });
 }
-const FIXTURE = fixture();
+const FIXTURE = fixture(BLOCKS);
 
-async function peer(name: string, host?: { ydoc: Y.Doc }) {
+async function peer(name: string, host?: { ydoc: Y.Doc }, bytes = FIXTURE) {
   const ydoc = new Y.Doc(),
     awareness = new Awareness(ydoc);
   if (host) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(host.ydoc));
@@ -67,7 +69,7 @@ async function peer(name: string, host?: { ydoc: Y.Doc }) {
     awareness,
     documentId: 'legacy-drawings',
     identity: { actorId: name, name },
-    bootstrap: host ? { kind: 'join' } : { kind: 'create', document: FIXTURE },
+    bootstrap: host ? { kind: 'join' } : { kind: 'create', document: bytes },
   });
   const container = document.createElement('div');
   document.body.append(container);
@@ -170,6 +172,83 @@ test('two editors keep legacy drawings through edits, deletion and a late join',
     await verify(a, b, 2);
     late = await peer('Late', a);
     await verify(a, late, 2);
+  } finally {
+    late?.destroy();
+    a.destroy();
+    b.destroy();
+  }
+});
+
+/** The turned shape on its line: its fill, its size before the turn, and the height of the line. */
+function turnedShape(client: Peer) {
+  for (const page of client.editor.surface!.layout().pages) {
+    for (const block of page.fragments) {
+      if (block.kind !== 'paragraph') continue;
+      for (const line of block.lines) {
+        const drawing = line.drawings?.[0];
+        if (!drawing) continue;
+        const { width, height } = drawing.geometry.contentBounds;
+        return {
+          id: drawing.drawingNodeId,
+          paragraphId: drawing.paragraphId,
+          fill: drawing.vectorShape?.components[0]?.fillHex,
+          size: [Math.round(width), Math.round(height)],
+          line: Math.round(line.box.height),
+        };
+      }
+    }
+  }
+  throw new Error('no turned shape');
+}
+
+test('two editors keep a turned shape and its room through edits, undo and a late join', async () => {
+  const shape =
+    '<w:pict><v:rect style="width:120pt;height:80pt;rotation:90" fillcolor="#0000ff" stroked="f"/></w:pict>';
+  const a = await peer('Alice', undefined, fixture(`<w:p><w:r><w:t>One</w:t>${shape}</w:r></w:p>`)),
+    b = await peer('Bob', a);
+  let late: Peer | undefined;
+  const same = async (client: Peer) => {
+    expect(await fingerprint(a)).toBe(await fingerprint(client));
+    const { fill, size, line } = turnedShape(client);
+    expect({ fill, size, line }).toEqual({
+      fill: turnedShape(a).fill,
+      size: [120, 80],
+      line: turnedShape(a).line,
+    });
+    expect(line).toBeGreaterThanOrEqual(120);
+  };
+  try {
+    await same(b);
+    const blue = turnedShape(a).fill;
+    // Alice recolors the shape while Bob types in front of it.
+    const { id, paragraphId } = turnedShape(a);
+    expect(a.editor.surface!.selectDrawing(id, paragraphId)).toBe(true);
+    expect(a.editor.exec({ type: 'setShapeFill', color: 'FF0000' })).toMatchObject({ ok: true });
+    caretAt(b, 0, 3);
+    expect(b.editor.exec({ type: 'insertText', text: ' two' })).toMatchObject({ changed: true });
+    sync(a, b);
+    await same(b);
+    expect(turnedShape(b).fill).not.toBe(blue);
+    expect(await fingerprint(b)).toContain('rotation:90');
+    expect(await fingerprint(b)).toContain('One two');
+    expect(a.editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    sync(a, b);
+    await same(b);
+    expect(turnedShape(b).fill).toBe(blue);
+    late = await peer('Late', a);
+    await same(late);
+    // Bob deletes the shape while Alice types.
+    const only = b.editor.surface!.session.paragraphIds()[0]!;
+    b.editor.surface!.setSelection({
+      anchor: { paragraphId: only, offset: 'One two'.length },
+      head: { paragraphId: only, offset: 'One two'.length + 1 },
+    });
+    expect(b.editor.surface!.deleteSelection()).toBe(true);
+    caretAt(a, 0, 0);
+    expect(a.editor.exec({ type: 'insertText', text: 'A' })).toMatchObject({ changed: true });
+    sync(a, b);
+    expect(await fingerprint(a)).toBe(await fingerprint(b));
+    expect(await fingerprint(a)).not.toContain('rotation:90');
   } finally {
     late?.destroy();
     a.destroy();

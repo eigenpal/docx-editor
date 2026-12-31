@@ -7,7 +7,15 @@
 
 import type { DrawingProjection } from './drawing-projection.ts';
 import type { OoxmlElement } from './ooxml-tree.ts';
-import { attribute as a, children, named, points, styleOf, VML } from './legacy-vml-values.ts';
+import {
+  attribute as a,
+  children,
+  legacyRotationDegrees,
+  named,
+  points,
+  styleOf,
+  VML,
+} from './legacy-vml-values.ts';
 
 const EMPTY_EDGES = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
 const SHAPES = ['shape', 'rect', 'roundrect', 'oval', 'line', 'polyline', 'arc', 'group'];
@@ -33,6 +41,7 @@ export function legacyPlaceholderProjection(
   if (!style || style.get('position') === 'absolute') return null;
   const width = points(style.get('width')),
     height = points(style.get('height'));
+  const turn = legacyRotationDegrees(style.get('rotation'));
   const size = (n: number) => Number.isFinite(n) && n > 0 && n <= MAX_POINTS;
   if (!size(width) || !size(height)) return null;
   return inlineLegacyProjection(node, root, width, height, {
@@ -44,6 +53,7 @@ export function legacyPlaceholderProjection(
         detail: LEGACY_PLACEHOLDER_DETAIL,
       }),
     ]),
+    ...(turn ? { placeholderTurnDegrees: turn } : {}),
   });
 }
 
@@ -57,7 +67,7 @@ export function inlineLegacyProjection(
   width: number,
   height: number,
   fields: Pick<DrawingProjection, 'hidden' | 'diagnostics'> &
-    Partial<Pick<DrawingProjection, 'horizontalRule'>>
+    Partial<Pick<DrawingProjection, 'horizontalRule' | 'placeholderTurnDegrees'>>
 ): DrawingProjection {
   return Object.freeze({
     drawingNodeId: node.id,

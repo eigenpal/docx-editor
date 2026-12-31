@@ -309,9 +309,9 @@ describe('bounded legacy VML projections', () => {
     }
   });
 
-  test('refuses rotation, unsupported crop, remote source markup and oversized drawings', () => {
+  test('refuses a floating turn, unsupported crop, remote source markup and oversized drawings', () => {
     const samples = [
-      `<w:pict>${photo('width:72pt;height:36pt;rotation:90')}</w:pict>`,
+      `<w:pict>${photo('position:absolute;width:72pt;height:36pt;rotation:90')}</w:pict>`,
       `<w:pict>${photo('width:10001pt;height:36pt')}</w:pict>`,
       `<w:pict>${photo().replace('r:id="rPhoto"', 'src="https://example.invalid/image.png"')}</w:pict>`,
       `<w:pict>${photo().replace('r:id="rPhoto"', 'r:id="rPhoto" cropleft="0.6" cropright="0.6"')}</w:pict>`,

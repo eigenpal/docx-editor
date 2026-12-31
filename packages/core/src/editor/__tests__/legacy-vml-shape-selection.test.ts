@@ -45,3 +45,28 @@ test('a standalone VML shape takes fill and outline edits', async () => {
     container.remove();
   }
 });
+
+test('a turned shape in line with text selects, and a fill edit keeps its turn', async () => {
+  const turned = RECT.replace(/position:absolute;margin-left:72pt;margin-top:120pt;/, '').replace(
+    'z-index:2',
+    'rotation:30'
+  );
+  const { editor, container } = await mount(p(text('Before ') + turned + text(' after')));
+  try {
+    const page = editor.surface!.layout().pages[0]!;
+    const record = page.fragments.flatMap((block) =>
+      block.kind === 'paragraph' ? block.lines.flatMap((line) => line.drawings ?? []) : []
+    )[0]!;
+    expect(editor.surface!.selectDrawing(record.drawingNodeId, record.paragraphId)).toBe(true);
+    expect(editor.getSelectedImage!()).toMatchObject({ canResize: false, canMove: false });
+    for (const action of ['rotateCW', 'flipH'] as const)
+      expect(editor.can({ type: 'transformImage', action })).toMatchObject({ ok: false });
+    expect(editor.exec({ type: 'setShapeFill', color: 'FF0000' })).toMatchObject({ ok: true });
+    const xml = await saved(editor);
+    expect(xml).toContain('fillcolor="#ff0000"');
+    expect(xml).toContain('rotation:30');
+  } finally {
+    editor.destroy();
+    container.remove();
+  }
+});
