@@ -1,4 +1,4 @@
-// Synthetic documents with one floating object, for the turned-float layout tests. The page is
+// Synthetic documents with one turned object, for the turned-drawing layout tests. The page is
 // 600 pt by 800 pt with 50 pt margins, so the content box is 500 pt wide from x = 50. Lines of
 // "word" fill the body, so a test can read where text wraps around the object.
 
@@ -52,6 +52,8 @@ export interface FloatOptions {
   readonly behind?: boolean;
   readonly layoutInCell?: boolean;
   readonly size?: Readonly<{ width: number; height: number }>;
+  /** Put the object in line with the text (`wp:inline`), without a position or wrapping. */
+  readonly inline?: boolean;
 }
 
 export const align = (axis: 'H' | 'V', relativeFrom: string, value: string) =>
@@ -98,7 +100,7 @@ function graphic(options: FloatOptions, cx: number, cy: number): string {
   }
 }
 
-/** A `w:r` holding one floating object. */
+/** A `w:r` holding one floating object, or one in line with the text. */
 export function floatRun(options: FloatOptions = {}): string {
   const size = options.size ?? EXTENT;
   const cx = Math.round(size.width * EMU);
@@ -106,17 +108,19 @@ export function floatRun(options: FloatOptions = {}): string {
   const dist = options.dist ?? { t: 0, b: 0, l: 0, r: 0 };
   const effect = options.effect ?? { l: 0, t: 0, r: 0, b: 0 };
   const e = (points: number) => Math.round(points * EMU);
+  const extent = `<wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="${e(effect.l)}" t="${e(effect.t)}" r="${e(effect.r)}" b="${e(effect.b)}"/>`;
+  const content = `<wp:docPr id="1" name="Float"/><a:graphic>${graphic(options, cx, cy)}</a:graphic>`;
+  if (options.inline)
+    return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">${extent}${content}</wp:inline></w:drawing></w:r>`;
   return (
     `<w:r><w:drawing><wp:anchor distT="${e(dist.t)}" distB="${e(dist.b)}" distL="${e(dist.l)}" distR="${e(dist.r)}" simplePos="0" relativeHeight="1" behindDoc="${options.behind ? 1 : 0}" locked="0" layoutInCell="${options.layoutInCell === false ? 0 : 1}" allowOverlap="1">` +
     `<wp:simplePos x="0" y="0"/>${options.horizontal ?? align('H', 'margin', 'right')}${options.vertical ?? align('V', 'margin', 'top')}` +
-    `<wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="${e(effect.l)}" t="${e(effect.t)}" r="${e(effect.r)}" b="${e(effect.b)}"/>` +
-    `${options.wrap ?? '<wp:wrapSquare wrapText="bothSides"/>'}<wp:docPr id="1" name="Float"/>` +
-    `<a:graphic>${graphic(options, cx, cy)}</a:graphic></wp:anchor></w:drawing></w:r>`
+    `${extent}${options.wrap ?? '<wp:wrapSquare wrapText="bothSides"/>'}${content}</wp:anchor></w:drawing></w:r>`
   );
 }
 
 export const WORDS = 'word '.repeat(500).trim();
-const text = (value: string) => `<w:r><w:t xml:space="preserve">${value}</w:t></w:r>`;
+export const text = (value: string) => `<w:r><w:t xml:space="preserve">${value}</w:t></w:r>`;
 
 export interface DocumentOptions {
   readonly float: FloatOptions;
@@ -124,6 +128,8 @@ export interface DocumentOptions {
   readonly mode?: number;
   /** Where the object is anchored: the first body paragraph, the header, or a table cell. */
   readonly story?: 'body' | 'header' | 'cell';
+  /** The body's blocks, in place of the paragraph with the object and the words. */
+  readonly blocks?: string;
   /** With `story: 'header'`: the header's blocks, in place of one paragraph with the object. */
   readonly headerBlocks?: string;
   /** Section and settings variations; the defaults give the plain 600 by 800 pt page. */
@@ -177,6 +183,7 @@ export function turnedFloatDocx(options: DocumentOptions): Uint8Array {
     story === 'header'
       ? `<w:hdr ${NS}>${options.headerBlocks ?? `<w:p>${run}${text('Header')}</w:p>`}</w:hdr>`
       : '';
+  const body = options.blocks ?? paragraphs.join('');
   const sectPr = sectionXml(header !== '', section);
   const compat =
     options.mode === undefined
@@ -203,7 +210,7 @@ export function turnedFloatDocx(options: DocumentOptions): Uint8Array {
         '</Relationships>'
     ),
     'word/document.xml': strToU8(
-      `<w:document ${NS}><w:body>${paragraphs.join('')}${sectPr}</w:body></w:document>`
+      `<w:document ${NS}><w:body>${body}${sectPr}</w:body></w:document>`
     ),
     'word/settings.xml': strToU8(settings),
     'word/media/image1.png': PNG,
@@ -227,26 +234,31 @@ export interface TurnedFloatLayout {
   readonly lines: readonly LineRecord[];
 }
 
-/** Lay a document with one floating object out headlessly, as an export does. */
-export async function layOutTurnedFloat(options: DocumentOptions): Promise<TurnedFloatLayout> {
+/** Lay a fixture document out headlessly, as an export does. */
+export async function layOutFixture(options: DocumentOptions): Promise<SemanticLayout> {
   const opened = openDocumentForExport(turnedFloatDocx(options), {
     measurer: createFixedMeasurer(6, 12),
   });
   if (!opened.ok) throw new Error(opened.reason);
   try {
-    const layout = await opened.session.layout();
-    const page = layout.pages[options.section?.secondPage ? 1 : 0]!;
-    const drawing =
-      options.story === 'header'
-        ? page.header!.anchoredDrawings![0]!
-        : (page.anchoredDrawings?.[0] ?? fragmentDrawing(page));
-    const lines = linesOf(layout).filter((line) =>
-      line.spans.some((span) => span.text.includes('word'))
-    );
-    return { layout, page, drawing, lines };
+    return await opened.session.layout();
   } finally {
     opened.session.dispose();
   }
+}
+
+/** Lay a document with one floating object out. */
+export async function layOutTurnedFloat(options: DocumentOptions): Promise<TurnedFloatLayout> {
+  const layout = await layOutFixture(options);
+  const page = layout.pages[options.section?.secondPage ? 1 : 0]!;
+  const drawing =
+    options.story === 'header'
+      ? page.header!.anchoredDrawings![0]!
+      : (page.anchoredDrawings?.[0] ?? fragmentDrawing(page));
+  const lines = linesOf(layout).filter((line) =>
+    line.spans.some((span) => span.text.includes('word'))
+  );
+  return { layout, page, drawing, lines };
 }
 
 function fragmentDrawing(page: PageRecord): AnchoredDrawingRecord {

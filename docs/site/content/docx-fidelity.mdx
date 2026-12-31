@@ -71,7 +71,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - An inline picture sits at its run's `w:position` offset from the text baseline. Automatic spacing below one line scales the space below the baseline.
 - In compatibility modes 14 and 15, a body paragraph of only inline drawings can be shorter than its font. A minimum line height grows to fit the drawing and its effect extent. Text, list markers, and line grids keep the font height.
 - An unrotated inline picture with a stretch fill fits its frame in whole twips. The picture keeps its display proportions. Dimensions smaller than one twip retain their original precision.
-- A rotated inline picture keeps its proportions. The saved `wp:effectExtent` sets the room for its corners, so a file without one can show the corners over nearby text. The top of the page body cuts off a corner that passes it.
+- A rotated inline picture keeps its proportions. The saved `wp:effectExtent` sets the room for its corners. In body and header text, the line cuts off a corner that passes it, except where the paragraph has its own space before or after.
 - Spaces that end a paragraph directly after a wide inline picture stay on the picture's line. Text and nonbreaking spaces start a new line. In compatibility mode 14, the spaces after an opening picture wider than the line also start a new line.
 - In compatibility mode 14, text can wrap after an inline picture that opens a body paragraph. With single line spacing, the picture's line then takes the height of the picture.
 - In compatibility mode 14, a body line can hold only tabs or spaces before one inline picture. With automatic spacing above single, the font size of the tabs or spaces sets the extra height. List markers, line grids, and right-to-left paragraphs keep the font of the picture's run.
@@ -211,6 +211,7 @@ For image movement, pointer placement, accepted formats, and custom drop handler
 - A right-to-left line beside a floating object fills the passage to the right of the object first. Text never reorders across the object.
 - When you change an object to tight or through wrapping, its wrap polygon matches the object's frame.
 - In mode 11, 14, and 15 or later, a quarter-turned floating object aligns and wraps by its turned box. Its wrap polygon turns with it in every mode.
+- In the same modes, a quarter-turned inline object takes its turned box on the line. In other modes, it keeps its unturned size there, and a text box or shape can paint over nearby text.
 - With tight or through wrapping, an explicit wrap polygon sets where text stops. Shadows and other effects don't widen it. With square wrapping, they do.
 - After a manual line break beside a floating picture, a right positional tab can still reach the opposite margin. Text on the far side can start one line too low.
 - Outside table cells, objects positioned from the left or right margin align and offset within that whole margin. Inside and outside placement swaps sides on even pages. In mode 15 or later, header and footer text wraps beside these objects at that horizontal position.

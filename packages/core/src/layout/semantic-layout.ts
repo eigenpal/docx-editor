@@ -2709,6 +2709,8 @@ function* layoutBlocksPass(
         props: entry.props,
         styleCascade,
         measurer,
+        spaceBefore: pending.length === 0 ? fragmentBefore + fragmentTopExtent : 0,
+        spaceAfter: spacing.after,
         clipDrawing: clipLineDrawing,
       });
       lineCounter += 1;

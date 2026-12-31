@@ -45,6 +45,25 @@ export function clipInlineDrawingRecordVertically(
   );
 }
 
+/**
+ * Clip a picture that paints in its turned box (`turnedPicturePaintBox`) to its line. The line
+ * keeps room for less than that box, so the box can reach over the lines above and below. The cut
+ * is at the line's edges, or past the paragraph's own space before its first line and after its
+ * last one (`w:spacing`, CT_Spacing, ECMA-376 Part 1, 17.3.1.33). The top border and its gap
+ * (`w:pBdr`, CT_PBdr, 17.3.1.24) count as space before. Any other drawing keeps its identity: a
+ * shape and a text box paint over the neighbouring lines.
+ */
+export function clipTurnedPictureToLine(
+  drawing: InlineDrawingRecord,
+  top: number,
+  bottom: number
+): InlineDrawingRecord {
+  const bounds = drawing.paintBounds;
+  if (!drawing.geometry.turnedPaintBox) return drawing;
+  if (bounds.y >= top && bounds.y + bounds.height <= bottom) return drawing;
+  return clipInlineDrawingRecordVertically(drawing, top, bottom);
+}
+
 /** Clip paint/hit to `region` on both axes; authored `width`/`height` stay unchanged. */
 export function clipInlineDrawingRecordToRegion(
   drawing: InlineDrawingRecord,
@@ -82,18 +101,51 @@ function placedContentOrigin(drawing: InlineDrawingRecord): {
 
 /**
  * Clip an inline drawing to the paper sideways and the body band vertically. Text art whose ink
- * rises over its box (an arch) keeps that ink past the band.
+ * rises over its box (an arch) keeps that ink past the band, and a turned text box
+ * (`a:xfrm/@rot`, CT_Transform2D, ECMA-376 Part 1, 20.1.7.6) keeps the corners that turn past
+ * it, as a turned shape does.
  */
 export function clipInlineDrawingToBodyBand(
   drawing: InlineDrawingRecord,
   paper: LayoutBox,
   bandHeight: number
 ): InlineDrawingRecord {
-  const art = drawing.textArt?.inkBounds !== undefined;
+  const past =
+    drawing.textArt?.inkBounds !== undefined || !!drawing.textboxStory?.chromeRotationDegrees;
   return clipInlineDrawingRecordToRegion(drawing, {
     x: paper.x,
-    y: art ? -1e5 : 0,
+    y: past ? -1e5 : 0,
     width: paper.width,
-    height: art ? 2e5 : bandHeight,
+    height: past ? 2e5 : bandHeight,
   });
+}
+
+/**
+ * Clip an inline drawing of a table cell, a header, a note, or a text box to `region`, the room
+ * its paragraph has. A turned one can reach above the paragraph. In a header or a note it does so
+ * as in the body: a picture is cut at its line (`band`), and a text box is not cut above. A table
+ * cell and a text box cut a picture at the top of their content (`band.contentTop`) instead of at
+ * its line. A table cell (`band.cell`) also cuts a text box there, unless that text box keeps the
+ * room of its extent.
+ */
+export function clipStoryLineDrawing(
+  drawing: InlineDrawingRecord,
+  region: LayoutBox,
+  band: {
+    readonly top: number;
+    readonly bottom: number;
+    readonly contentTop?: number;
+    readonly cell?: boolean;
+  }
+): InlineDrawingRecord {
+  const { contentTop } = band;
+  const picture = drawing.geometry.turnedPaintBox;
+  const box =
+    drawing.textboxStory?.chromeRotationDegrees && (!band.cell || drawing.keepsExtentRoom);
+  if (!picture && !box) return clipInlineDrawingRecordToRegion(drawing, region);
+  const top = box ? -1e5 : Math.min(region.y, contentTop ?? band.top);
+  return clipInlineDrawingRecordToRegion(
+    contentTop === undefined ? clipTurnedPictureToLine(drawing, band.top, band.bottom) : drawing,
+    { ...region, y: top, height: region.y + region.height - top }
+  );
 }

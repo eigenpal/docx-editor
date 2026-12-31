@@ -46,7 +46,7 @@ import { createPictureBulletResourceResolver } from './numbering-picture-bullet-
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
 import { walkDrawingAtoms } from './drawing-inline-walk.ts';
-import { markTurnedFloats, rememberMarkedFloats } from './turned-float-layout.ts';
+import { markTurnedDrawings, rememberMarkedDrawings } from './turned-float-layout.ts';
 import { unwrapZeroHeightObjects, zeroHeightLegacyShapesWrap } from './zero-height-line-wrap.ts';
 import { compatibilityProfileFromSettings } from './compatibility/compatibility-profile.ts';
 import { settingsPartOf } from '../store/package/note-properties.ts';
@@ -216,11 +216,11 @@ function subtreeDrawingAtoms(node: OoxmlNode, composeDepth: number): SubtreeDraw
   return result;
 }
 
-/** Whether the package's compatibility mode lays quarter-turned floats out by their turned box. */
-function turnedFloatsApply(pkg: OoxmlPackage): boolean {
+/** Whether the package's compatibility mode lays quarter-turned drawings out by their turned box. */
+function turnedDrawingsApply(pkg: OoxmlPackage): boolean {
   const settings = settingsPartOf(pkg);
   return compatibilityProfileFromSettings(settings?.root ?? null).has(
-    'quarterTurnedFloatsLayOutTurned'
+    'quarterTurnedDrawingsLayOutTurned'
   );
 }
 
@@ -387,7 +387,7 @@ function createPartDrawingContextSlot(options: {
   const diagramToken = diagramPartsToken(pkg);
   const stylesPart = stylesPartOf(pkg);
   const atomIdentities = drawingAtomIdentities(part);
-  const turnedFloats = turnedFloatsApply(pkg);
+  const turnedDrawings = turnedDrawingsApply(pkg);
   const wrapLegacyShapes = zeroHeightLegacyShapesWrap(pkg);
   const layoutProjections = (
     source: OoxmlPart,
@@ -398,7 +398,7 @@ function createPartDrawingContextSlot(options: {
     // §17.3.3.9), alternate content and legacy objects. A bounded walk
     // returns null, never evidence that there are no projections.
     if (atoms?.size === 0) return new Map<string, DrawingProjection>();
-    return markTurnedFloats(
+    return markTurnedDrawings(
       unwrapZeroHeightObjects(
         indexInlineDrawingProjectionsInPart(
           source,
@@ -408,14 +408,14 @@ function createPartDrawingContextSlot(options: {
         wrapLegacyShapes
       ),
       atoms,
-      turnedFloats
+      turnedDrawings
     );
   };
   const atomProjections = layoutProjections(part, pkg, atomIdentities);
-  rememberMarkedFloats(part, atomProjections);
+  rememberMarkedDrawings(part, atomProjections);
   /** A compatible next part lays out with this slot's marked projections too. */
   const keepsLayout = (nextPart: OoxmlPart): true => {
-    rememberMarkedFloats(nextPart, atomProjections);
+    rememberMarkedDrawings(nextPart, atomProjections);
     return true;
   };
   const hasObjects = atomIdentities
@@ -629,7 +629,7 @@ function createPartDrawingContextSlot(options: {
       if (diagramPartsToken(nextPkg) !== diagramToken) return false;
       // A settings-only edit can change wrapping without replacing any drawing node.
       if (zeroHeightLegacyShapesWrap(nextPkg) !== wrapLegacyShapes) return false;
-      if (turnedFloatsApply(nextPkg) !== turnedFloats) return false;
+      if (turnedDrawingsApply(nextPkg) !== turnedDrawings) return false;
       if (nextPart === part && stylesPartOf(nextPkg) === stylesPart) {
         lastCompatiblePart = nextPart;
         return keepsLayout(nextPart);
