@@ -77,18 +77,23 @@ function placesIn(text: Y.Text): Map<Identity, number> {
 /**
  * The key of a paragraph in a source text: where the first character the paragraph holds a
  * moved copy of, deleted or not, stands in the source, or null when the source holds none
- * of its copies.
+ * of its copies. A paragraph also takes along text that it only shows (`adoptFollowingText`),
+ * and such a copy names the character it stood after. That character's place says nothing of
+ * where the paragraph starts, so it counts only when the paragraph holds no other copy.
  */
 function keyIn(text: Y.Text, places: ReadonlyMap<Identity, number>): number | null {
   const marks = marksOfText(text);
+  let brought: number | null = null;
   for (let item = firstItem(text); item; item = item.right) {
     for (let offset = 0; offset < item.length; offset += 1) {
       if (!marks.origin('move', item.id.client, item.id.clock + offset)) continue;
       const at = places.get(itemIdentity(text, item, offset));
-      if (at !== undefined) return at;
+      if (at === undefined) continue;
+      if (!marks.follow(item.id.client, item.id.clock + offset)) return at;
+      brought ??= at;
     }
   }
-  return null;
+  return brought;
 }
 
 export class CopyHolderOrder {

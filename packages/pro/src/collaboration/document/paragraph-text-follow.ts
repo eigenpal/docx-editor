@@ -50,6 +50,7 @@ import {
   distinctIncoming,
   positionsNow,
 } from './paragraph-text-follow-reads.ts';
+import type { FollowingText, PlacedText, ShownText } from './paragraph-text-follow-types.ts';
 import { MovePriorities, splitReputCopies } from './paragraph-text-reput.ts';
 
 const EMPTY: ReadonlySet<LogicalId> = new Set();
@@ -76,47 +77,8 @@ interface TypedOriginal {
 /** Negative when paragraph `a` comes before paragraph `b` in the document. */
 export type DocumentOrder = (a: LogicalId, b: LogicalId) => number;
 
-/**
- * Characters of one paragraph's text, as the index last read them: their positions, and the
- * identities at those positions. A writer that changes the text earlier in its transaction,
- * as a join that first deletes what a removed paragraph's copies hid, moves the positions,
- * not the identities.
- */
-export interface PlacedText {
-  readonly positions: readonly number[];
-  readonly identities: readonly (Identity | null)[];
-  /** The Yjs item ID of each character (`TextIdentities.items`), which finds it again. */
-  readonly items: readonly string[];
-}
-
-/**
- * Text of a deleted paragraph that follows a move: its positions, shown after the character
- * `after`, or before it when `before` is set.
- */
-export interface FollowingText extends PlacedText {
-  /** This suffix of the same paragraph must move out of its old position on adoption. */
-  readonly displaced?: true;
-  readonly source: LogicalId;
-  readonly after: Identity;
-  readonly before: boolean;
-  /** Where it shows, when not where a copy of `after` shows: its original's paragraph. */
-  readonly target?: LogicalId;
-  /** An undo or a join into an empty paragraph places it at the start of `target`. */
-  readonly atStart?: true;
-  /** The join that sent it to `target` (`TextJoinTarget.joinRank`): it orders text from joins. */
-  readonly joinRank?: readonly number[];
-}
-
 export { positionsNow } from './paragraph-text-follow-reads.ts';
-
-/** What one paragraph shows of its own text, and what it shows of others'. */
-export interface ShownText {
-  readonly identities: TextIdentities;
-  /** Positions of the paragraph's own text that do not show here. */
-  readonly hidden: ReadonlySet<number>;
-  /** Text from deleted paragraphs that shows in this one. */
-  readonly incoming: readonly FollowingText[];
-}
+export type { FollowingText, PlacedText, ShownText } from './paragraph-text-follow-types.ts';
 
 export class TextFollow {
   private readonly index = new IdentityIndex();
@@ -733,6 +695,10 @@ export class TextFollow {
     let anchored = joinTarget(into?.anchors, this, this.originalParagraph, this.isDeleted);
     const out: Open[] = [];
     let open: Open | null = null;
+    // Where the nearest character in front shows, for moved text with no place of its own.
+    let behind: Placement | undefined;
+    /** Where the item that holds the position starts. */
+    let start = 0;
     const ownCopies = copiesIn(identities);
     /** Characters this paragraph holds a copy of that a move, not an undo or redo, wrote. */
     let movedCopies: Set<Identity> | null = null;
@@ -747,6 +713,7 @@ export class TextFollow {
     };
     for (let position = 0; position < identities.ids.length; position += 1) {
       const id = identities.ids[position] ?? null;
+      if (identities.starts[position]) start = position;
       // A character that already has a shown copy shows there, not as following text, and an
       // original goes nowhere when this paragraph holds a copy of it, which follows instead.
       const isCopy = isCopyAt(identities, position);
@@ -769,6 +736,7 @@ export class TextFollow {
         (id !== null && (elsewhere || (!isCopy && ownCopies.has(id))))
       ) {
         open = null;
+        if (elsewhere) behind = { identity: id!, before: false };
         continue;
       }
       // A split moves a suffix, so text after a character it moves always moves with it, but
@@ -788,7 +756,7 @@ export class TextFollow {
         this.leadingAnchor(source, live, identities.anchors[position]) ??
         (live || continues
           ? undefined
-          : this.movedAfter(source, identities, position, into, anchored));
+          : this.movedAfter(source, identities, position, into, anchored, start, behind));
       // Its anchors can also show only as following text (`chainAnchorsOf`).
       const anchors = identities.anchors[position];
       const chain: readonly Identity[] | undefined =
@@ -818,6 +786,7 @@ export class TextFollow {
           items: [identities.items[position]!],
         };
         out.push(open);
+        if (placement) behind = placement;
         continue;
       }
       if (open && adjoins) {
@@ -957,7 +926,9 @@ export class TextFollow {
     identities: TextIdentities,
     position: number,
     into: TextJoinTarget | null,
-    anchored: ReturnType<typeof joinTarget>
+    anchored: ReturnType<typeof joinTarget>,
+    start: number,
+    behind: Placement | undefined
   ): Placement | undefined {
     // Moved text another paragraph still holds shows there, and an original typed in another
     // source follows by its own anchors. A copy's original does not hold it back: the copy
@@ -982,10 +953,14 @@ export class TextFollow {
       if (holders.some((holder) => holder !== source && this.followsOutOf(holder, id)))
         return undefined;
     }
-    for (const identity of identities.copiedAfter[position] ?? []) {
+    // A participant can delete the start of a copied insert: the rest went in after the same.
+    for (const identity of identities.copiedAfter[start] ?? []) {
       const target = this.shownCopy(identity);
       if (target !== null && target !== source) return { identity, before: false };
     }
+    // The characters it went in after can be deleted, or show only as following text: it goes
+    // with the text in front of it.
+    if (identities.moved[position] && behind) return behind;
     // Last, a copy that would show nowhere goes back to where its original stood, when that
     // paragraph is live: every paragraph around it was deleted or undone. A paragraph's own
     // text, and text a participant deleted, never come back this way.

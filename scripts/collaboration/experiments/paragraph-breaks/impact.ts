@@ -89,6 +89,7 @@ const bodyJoin = {
       document + 'paragraph-text-identity.ts',
       document + 'paragraph-text-reput.ts',
       document + 'paragraph-text-follow.ts',
+      document + 'paragraph-text-follow-types.ts',
       document + 'paragraph-text-follow-chain.ts',
       document + 'paragraph-text-follow-reads.ts',
       document + 'paragraph-text-moves.ts',
