@@ -19,6 +19,7 @@ import type { IdentityRun } from './paragraph-identity-index.ts';
 import {
   isCopyAt,
   itemIdentity,
+  nodeIdentity,
   offeredIdentity,
   type Identity,
   type TextIdentities,
@@ -82,10 +83,14 @@ function findNeighbor(
 /** Where each identity a text holds stands first. */
 function placesHeld(text: Y.Text): ReadonlyMap<Identity, number> {
   const held = new Map<Identity, number>();
+  const marks = marksOfText(text);
   let place = 0;
   for (let item = firstItem(text); item; item = item.right) {
     for (let offset = 0; offset < item.length; offset += 1, place += 1) {
-      const identity = itemIdentity(text, item, offset);
+      const clock = item.id.clock + offset;
+      const identity = marks.origin('node', item.id.client, clock)
+        ? nodeIdentity(marks, item.id.client, clock)
+        : itemIdentity(text, item, offset);
       if (!held.has(identity)) held.set(identity, place);
     }
   }
@@ -296,6 +301,8 @@ export class ShownNeighbors {
       for (let clock = id.clock; clock >= start; clock -= 1) {
         if (marks.origin('move', client, clock) ?? marks.origin('restore', client, clock)) {
           first = itemIdentity(text, item, clock - start);
+        } else if (marks.origin('node', client, clock)) {
+          first = nodeIdentity(marks, client, clock);
         } else if (
           item.content instanceof Y.ContentString ||
           this.document.holdsCopyIn(client, clock, clock + 1) ||

@@ -46,10 +46,13 @@ const ORDERS = [
   },
 ] as const;
 
-/** A paragraph from a line such as `x>Two`, where `>` is a tab. */
+/** The nodes a line shows: `>` is a tab, and `|` is a break (`w:br`, CT_Br, §17.3.3.1). */
+const NODES: Readonly<Record<string, string>> = { '>': 'tab', '|': 'br' };
+
+/** A paragraph from a line such as `x>Two`. */
 const paragraphXml = (line: string): string =>
-  `<w:p>${[...line.matchAll(/>|[^>]+/g)]
-    .map(([part]) => `<w:r>${part === '>' ? '<w:tab/>' : `<w:t>${part}</w:t>`}</w:r>`)
+  `<w:p>${[...line.matchAll(/[>|]|[^>|]+/g)]
+    .map(([part]) => `<w:r>${NODES[part] ? `<w:${NODES[part]}/>` : `<w:t>${part}</w:t>`}</w:r>`)
     .join('')}</w:p>`;
 
 const paragraphsOf = (pkg: OoxmlPackage): OoxmlElement[] => {
@@ -66,10 +69,27 @@ const linesOf = (pkg: OoxmlPackage): string[] =>
     walk(paragraph, (node) => {
       if (node.kind === 'textValue') return;
       if (node.localName === 't') line += nodeText(node);
-      else if (node.localName === 'tab') line += '>';
+      else
+        for (const [mark, name] of Object.entries(NODES)) if (node.localName === name) line += mark;
     });
     return line;
   });
+
+/** Give each participant what every other one wrote. */
+const syncAll = (peers: readonly Peer[]): void => {
+  const docs = peers.map((peer) => peer.ydoc);
+  const updates = docs.map((doc) => Y.encodeStateAsUpdate(doc));
+  for (const doc of docs) for (const update of updates) Y.applyUpdate(doc, update, 'sync');
+};
+
+/** Each participant sends the others what they do not have yet, one after the other. */
+const syncInTurn = (peers: readonly Peer[]): void => {
+  for (let round = 0; round < 2; round += 1)
+    for (const { ydoc: from } of peers)
+      for (const { ydoc: to } of peers)
+        if (from !== to)
+          Y.applyUpdate(to, Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)), 'sync');
+};
 
 async function openRoom(ids: Readonly<Record<string, number>>, lines: readonly string[]) {
   const harness = createPeerHarness('typing-beside-deleted-tab', { offlineEditing: true }, ids);
@@ -282,11 +302,7 @@ for (const { label, ids } of ORDERS) {
       const { alice, bob, type, join, expectLines } = room;
       const carol = await room.harness.joinDetached(bob, 'carol');
       room.pause();
-      const sync = (): void => {
-        const docs = [alice, bob, carol].map((peer) => peer.ydoc);
-        const updates = docs.map((doc) => Y.encodeStateAsUpdate(doc));
-        for (const doc of docs) for (const update of updates) Y.applyUpdate(doc, update, 'sync');
-      };
+      const sync = (): void => syncAll([alice, bob, carol]);
       join(bob, 0);
       join(bob, 0);
       join(carol, 1);
@@ -301,6 +317,83 @@ for (const { label, ids } of ORDERS) {
       type(alice, 0, 0, 'F');
       sync();
       expectLines([`F${start!.replace('Red', 'REed')}`, 'end'], carol);
+    });
+
+    // Each split moves the node. Its two copies are one node, which stays in front of `Value`.
+    test.each(['Name>Value', 'Name|Value', '>Value'])(
+      'two participants split %s on both sides of its node',
+      async (line) => {
+        const room = await openRoom(ids, ['One', line, 'end']);
+        const { alice, bob, split, expectLines } = room;
+        const at = line.search(/[>|]/);
+        room.pause();
+        split(alice, 1, at);
+        split(bob, 1, at + 1);
+        room.resume();
+        const lines = linesOf(room.harness.packageOf(alice));
+        expect(lines).toHaveLength(5);
+        expect(lines.join('')).toBe(`One${line}end`);
+        expectLines(lines, await room.harness.join(bob, 'carol'));
+        // A participant that does not know the marks of moved nodes shows the same text.
+        const marks = alice.ydoc.getMap('dx:tm');
+        const ofNodes = [...marks.keys()].filter((key) => key.startsWith('n'));
+        expect(ofNodes.length).toBeGreaterThan(0);
+        for (const key of ofNodes) marks.delete(key);
+        expectLines(lines, await room.harness.join(alice, 'dave'));
+      }
+    );
+
+    // Two joins of one paragraph each write its tab. Those copies stand between the letter and
+    // what it was typed after, but came at the same time, so the letter is not behind them.
+    test('typing in a paragraph that two participants join twice', async () => {
+      const room = await openRoom(ids, ['a', 'b', '>c', 'end']);
+      const { alice, bob, type, join, expectLines } = room;
+      const carol = await room.harness.joinDetached(bob, 'carol');
+      room.pause();
+      for (const peer of [alice, bob]) {
+        join(peer, 1);
+        join(peer, 0);
+      }
+      type(carol, 1, 1, 'Q');
+      syncAll([alice, bob, carol]);
+      expectLines(['abQ>c', 'end'], carol);
+    });
+
+    test('typing in front of a tab that both participants join behind it', async () => {
+      const room = await openRoom(ids, ['One', '>fghi', '>jk', 'end']);
+      const { alice, bob, type, join, expectLines } = room;
+      room.pause();
+      join(alice, 1);
+      join(alice, 0);
+      type(bob, 1, 5, 'Q');
+      join(bob, 1);
+      room.resume();
+      expectLines(['One>fghiQ>jk', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    // Undoing one participant's joins brings a paragraph back that shows one letter. A tab its
+    // text still holds shows elsewhere, and the typing beside that letter does not follow it.
+    test('typing in a paragraph that an undo of two joins brings back', async () => {
+      const room = await openRoom(ids, ['abc', 'f>', '>h', 'end']);
+      const { alice, bob, type, join, split, expectLines } = room;
+      const carol = await room.harness.joinDetached(alice, 'carol');
+      const sync = (): void => syncInTurn([alice, bob, carol]);
+      room.pause();
+      join(alice, 1);
+      join(bob, 1);
+      join(bob, 0);
+      split(carol, 0, 1);
+      split(bob, 0, 2);
+      type(alice, 0, 2, 'B');
+      sync();
+      join(carol, 1);
+      join(carol, 0);
+      expect(bob.room.session.undo()).toBe(true);
+      sync();
+      expectLines(['abBcf>>', 'h', 'end'], carol);
+      type(bob, 1, 0, 'Z');
+      sync();
+      expectLines(['abBcf>>', 'Zh', 'end'], carol, await room.harness.joinDetached(bob, 'dave'));
     });
   });
 }

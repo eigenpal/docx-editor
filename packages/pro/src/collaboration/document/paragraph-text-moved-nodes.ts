@@ -8,8 +8,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * tab (`w:tab`, §17.3.3.32), a break (`w:br`, CT_Br, §17.3.3.1), or a picture.
  *
  * A move writes a node again and deletes its old item, which then holds nothing: a reader
- * cannot tell it from a deleted node or format marker. So the new item gets the mark a moved
- * character gets. Text typed beside the old item at the same time then shows on the same side
+ * cannot tell it from a deleted node or format marker. So the new item gets a mark that names
+ * the old one. Text typed beside the old item at the same time then shows on the same side
  * of the new one. A participant that does not read these marks shows the text right beside
  * its character.
  */
@@ -20,7 +20,7 @@ import type { FollowingText } from './paragraph-text-follow-types.ts';
 import { nodeIdentity, type Identity, type TextIdentities } from './paragraph-text-identity.ts';
 import { marksOfText, textMarksOf } from './paragraph-text-marks.ts';
 import type { ParagraphWrite } from './paragraph-text-moves.ts';
-import { firstItem } from './yjs-items.ts';
+import { firstItem, structAt } from './yjs-items.ts';
 
 /** The item each node stands in before a plan's writes delete it there, by node. */
 export function nodesTakenOut(
@@ -45,7 +45,7 @@ export function markMovedNode(doc: Y.Doc, item: Y.Item, from: string): void {
   if (!old) return;
   const marks = textMarksOf(doc);
   const identity = nodeIdentity(marks, old.client, old.clock);
-  marks.markCopy('move', item.id.client, item.id.clock, 1, identity);
+  marks.markCopy('node', item.id.client, item.id.clock, 1, identity);
 }
 
 /**
@@ -69,9 +69,11 @@ export class NodeSides {
     const origin = nodeIdentity(marksOfText(this.shownIn), id.client, id.clock);
     const places = this.placesIn(piece.source, source);
     const at = places.get(origin);
-    const own = places.get(piece.items[piece.before ? piece.items.length - 1 : 0]!);
-    if (at === undefined || own === undefined) return false;
-    return piece.before ? at > own : at < own;
+    if (at === undefined) return false;
+    const beside = typedBeside(source, piece);
+    const edge = beside === null ? undefined : places.get(beside);
+    if (edge === undefined) return false;
+    return piece.before ? at >= edge : at <= edge;
   }
 
   private placesIn(source: LogicalId, text: Y.Text): ReadonlyMap<Identity, number> {
@@ -90,6 +92,22 @@ export class NodeSides {
     }
     return places;
   }
+}
+
+/**
+ * The item that stood in front of a piece when it was typed, or after it for one placed before
+ * its anchor. What stands between the two came at the same time or later, as the copies of a
+ * join that a peer made: the text was not typed on the far side of those.
+ */
+function typedBeside(source: Y.Text, { items, before }: PlacedPiece): string | null {
+  const id = parseClientClock(items[before ? items.length - 1 : 0]!);
+  const item = id && source.doc ? structAt(source.doc, id) : null;
+  if (!id || !item) return null;
+  const { client, clock } = id;
+  if (before && clock < item.lastId.clock) return `${client}:${clock + 1}`;
+  if (!before && clock > item.id.clock) return `${client}:${clock - 1}`;
+  const beside = before ? item.rightOrigin : item.origin;
+  return beside && `${beside.client}:${beside.clock}`;
 }
 
 /** What {@link NodeSides} reads of following text. */

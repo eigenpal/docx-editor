@@ -7,7 +7,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * Marks that say what one insert of paragraph text is: a copy of moved characters, characters
  * an undo put back, or text typed after a character a peer moved. A replace mark names the
  * item that characters or embeds an undo put back directly replace, for the strike reader
- * (`paragraph-text-strikes.ts`) alone.
+ * (`paragraph-text-strikes.ts`) alone. A node mark names the item that a node a move wrote
+ * again was, for the readers of nodes (`paragraph-text-moved-nodes.ts`) alone.
  *
  * A mark belongs to one insert, so it is keyed by that insert's ID in one map for the whole
  * document. Two peers never write one key, and Yjs keeps every entry as written. Marks kept as
@@ -16,7 +17,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * same key follows at once. Either way an insert lost its mark, and its characters showed
  * twice or went missing.
  *
- * Every value is written by a peer. A key or value that does not parse is ignored.
+ * Every value is written by a peer. A key or value that does not parse is ignored, so a
+ * participant that does not know a kind of mark reads the text as if it were not there.
  */
 import * as Y from 'yjs';
 import { parseFollowAnchor, type FollowAnchor, type Origin } from './paragraph-text-moves.ts';
@@ -26,27 +28,29 @@ import { changedKeysOf, mapEntry, structAt } from './yjs-items.ts';
 export const TEXT_MARKS_KEY = 'dx:tm';
 
 /**
- * A copy of moved characters, characters an undo put back, a follow anchor, or the item an
- * undo's put-back content directly replaces.
+ * A copy of moved characters, characters an undo put back, a follow anchor, the item an
+ * undo's put-back content directly replaces, or the item a moved node was.
  */
-export type MarkKind = 'move' | 'restore' | 'follow' | 'replace';
+export type MarkKind = 'move' | 'restore' | 'follow' | 'replace' | 'node';
 
 /** The kinds of mark that name the content an insert copies. */
-type CopyKind = 'move' | 'restore' | 'replace';
+type CopyKind = Exclude<MarkKind, 'follow'>;
 
 const PREFIX: Readonly<Record<MarkKind, string>> = {
   move: 'o',
   restore: 'u',
   follow: 'f',
   replace: 'r',
+  node: 'n',
 };
 const KIND_OF: Readonly<Record<string, MarkKind>> = {
   o: 'move',
   u: 'restore',
   f: 'follow',
   r: 'replace',
+  n: 'node',
 };
-const KEY = /^([oufr])(\d{1,16}):(\d{1,16})$/;
+const KEY = /^([oufrn])(\d{1,16}):(\d{1,16})$/;
 const COPY = /^(\d{1,16}):(\d{1,16}):(\d{1,16})$/;
 const FOLLOW = /^(\d{1,16})\|(.{1,40})$/;
 
@@ -185,6 +189,7 @@ export class TextMarks implements MarkLookup {
     restore: new Map(),
     follow: new Map(),
     replace: new Map(),
+    node: new Map(),
   };
 
   private readonly byKey = new Map<string, { readonly kind: MarkKind; readonly span: Span }>();

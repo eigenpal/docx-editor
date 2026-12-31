@@ -748,6 +748,7 @@ export class TextFollow {
         open !== null &&
         (!identities.starts[position] ||
           (standsBehindLeft(identities, position) &&
+            !(live && this.staysInFront(source, identities.anchors[position])) &&
             !(open.chain && identities.anchors[position])));
       // Behind a picture it was not typed after, it goes along only without a place of its own.
       const continues: boolean = adjoins && typedRightAfter(identities, position);
@@ -911,6 +912,11 @@ export class TextFollow {
   private staysBeside(source: LogicalId, anchors: readonly FollowAnchor[] | null | undefined) {
     const shown = anchors?.find((anchor) => this.shownCopy(anchor.identity) !== null)?.identity;
     return shown !== undefined && this.shownMovedCopy(shown) === source;
+  }
+
+  /** Whether text names a character it was typed in front of, and that one shows in `source`. */
+  private staysInFront(source: LogicalId, anchors: readonly FollowAnchor[] | null | undefined) {
+    return anchors?.[0]?.before === true && this.staysBeside(source, anchors);
   }
 
   /** Anchors a run in the live paragraph `source` waits on (`chainAnchorsOf`). */

@@ -136,17 +136,15 @@ function identityIn(marks: MarkLookup, client: number, clock: number): Identity 
 }
 
 /**
- * The identity of a node, as a tab: the item it was first written as, through each move, undo,
- * and redo. A copy of a node carries the mark of a moved character (`markMovedNode`), and one
- * that an undo or redo put back names the item it replaces.
+ * The identity of a node, as a tab: the item it was first written as, through each move
+ * (`markMovedNode`), undo, and redo.
  */
 export function nodeIdentity(marks: MarkLookup, client: number, clock: number): Identity {
   for (let depth = 0; depth < MAX_MARK_CHAIN; depth += 1) {
-    const [movedClient, movedClock] = identityParts(marks, client, clock);
-    const replaced = marks.origin('replace', movedClient, movedClock);
-    client = replaced?.client ?? movedClient;
-    clock = replaced ? replaced.clock + movedClock - replaced.firstClock : movedClock;
-    if (!replaced) break;
+    const from = marks.origin('node', client, clock) ?? marks.origin('replace', client, clock);
+    if (!from) break;
+    clock = from.clock + clock - from.firstClock;
+    client = from.client;
   }
   return `${client}:${clock}`;
 }
