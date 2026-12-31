@@ -30,6 +30,8 @@ export interface DrawingGroupPictureRecord {
    * picture flips and turns: the geometry of the member. Absent for a box.
    */
   readonly clipUnit?: readonly VectorShapePoint[];
+  /** The clockwise turn of the whole group, in degrees in (0, 360). Absent for an upright group. */
+  readonly groupRotationDegrees?: number;
 }
 
 /**
@@ -104,6 +106,9 @@ export function drawingPaintFields(projection: DrawingProjection): {
             alternateContent: projection.groupPicture.alternateContent,
             ...(projection.groupPicture.memberClipUnit
               ? { clipUnit: projection.groupPicture.memberClipUnit }
+              : {}),
+            ...(projection.groupPicture.groupRotationDegrees
+              ? { groupRotationDegrees: projection.groupPicture.groupRotationDegrees }
               : {}),
           }),
         }

@@ -7,6 +7,7 @@ import type { AnchoredDrawingRecord, InlineDrawingRecord } from './drawing-layou
 import type { VectorShapeComponent } from '../store/package/drawing-shape-projection.ts';
 import type { LayoutBox } from './semantic-records.ts';
 import { groupPictureInkReach } from './drawing-group-picture-layers.ts';
+import { objectTurnDegrees } from './drawing-object-turn.ts';
 import { vectorShapeInkClip } from './vector-shape-ink.ts';
 
 type Drawing = InlineDrawingRecord | AnchoredDrawingRecord;
@@ -159,10 +160,10 @@ function squaredDistance(a: Point, b: Point, point: Point): number {
 
 /**
  * The box a turned shape covers: its unturned extent box turned about its centre, in the
- * record's coordinates. Null for a drawing that is not a turned shape.
+ * record's coordinates. Null for a drawing that is not a turned shape or group.
  */
 export function turnedShapeBounds(drawing: Drawing): LayoutBox | null {
-  const turn = drawing.vectorShape?.rotationDegrees;
+  const turn = objectTurnDegrees(drawing);
   if (!turn || !Number.isFinite(turn)) return null;
   const content = drawing.geometry.contentBounds;
   const radians = (turn * Math.PI) / 180;

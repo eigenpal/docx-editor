@@ -3,6 +3,7 @@ import type { PointerHost, SurfacePointHit } from './surface-pointer.ts';
 import type { ContentControlBoundaryRecord, SemanticLayout } from '../layout/semantic-records.ts';
 import type { AnchoredDrawingRecord } from '../layout/drawing-layout.ts';
 import { turnedInlineDrawings } from '../layout/turned-inline-drawing-hit.ts';
+import { objectTurnDegrees } from '../layout/drawing-object-turn.ts';
 import { drawingPaintsPastBox } from '../layout/vector-shape-hit.ts';
 import {
   contentControlAtPoint,
@@ -132,9 +133,7 @@ export function behindDrawingAt(
   const index = page.index;
   const turned = turnedInlineDrawings(page.fragments);
   const reachable = (drawing: AnchoredDrawingRecord) =>
-    drawing.behindDocument ||
-    !!drawing.vectorShape?.rotationDegrees ||
-    drawingPaintsPastBox(drawing);
+    drawing.behindDocument || !!objectTurnDegrees(drawing) || drawingPaintsPastBox(drawing);
   if (!page.anchoredDrawings?.some(reachable) && turned.length === 0) return null;
   const hits = pageStoryHits(onSheet);
   const options = host.measurer() ? { measurer: host.measurer()! } : {};

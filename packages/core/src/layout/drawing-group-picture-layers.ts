@@ -140,7 +140,7 @@ export function groupPictureLayoutToken(picture: GroupPictureProjection): string
     String(picture.crop.bottom),
     `${picture.frameEmu.x},${picture.frameEmu.y}`,
     `${picture.frameEmu.cx},${picture.frameEmu.cy}`,
-    `${picture.rotationDegrees ?? 0},${picture.flipH ? 'flip' : ''}`,
+    `${picture.rotationDegrees ?? 0},${picture.flipH ? 'flip' : ''},${picture.groupRotationDegrees ?? 0}`,
     picture.memberClipUnit ? pointsDigest(picture.memberClipUnit) : '',
     picture.effects ? JSON.stringify(picture.effects) : '',
     picture.embeddedRelationshipId ?? '',
