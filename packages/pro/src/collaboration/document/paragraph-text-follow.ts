@@ -923,9 +923,8 @@ export class TextFollow {
     start: number,
     behind: Placement | undefined
   ): Placement | undefined {
-    // Moved text another paragraph still holds shows there, and an original typed in another
-    // source follows by its own anchors. A copy's original does not hold it back: the copy
-    // that shows hides its original (`shown`), and a shown copy elsewhere stopped it already.
+    // Moved text another paragraph still holds shows there. A copy's original does not hold it
+    // back: the copy that shows hides its original (`shown`).
     const id = identities.ids[position];
     if (!id) {
       // A picture or another node a peer moved into the paragraph goes where typing there goes.
@@ -939,9 +938,6 @@ export class TextFollow {
     // tracks the holders of an original, so an unrelated keystroke rechecks no empty join.
     if (isCopyAt(identities, position)) {
       this.readsOtherSources.add(source);
-      const originals = this.typedSources().get(id) ?? [];
-      if (originals.some((original) => original.source !== source && this.follows(original)))
-        return undefined;
       // A character can also follow another source's typing without an anchor.
       if (holders.some((holder) => holder !== source && this.followsOutOf(holder, id)))
         return undefined;
@@ -950,6 +946,12 @@ export class TextFollow {
     for (const identity of identities.copiedAfter[start] ?? []) {
       const target = this.shownCopy(identity);
       if (target !== null && target !== source) return { identity, before: false };
+    }
+    // Without such a place, the copy gives way to an original that follows out of another source.
+    if (isCopyAt(identities, position)) {
+      const originals = this.typedSources().get(id) ?? [];
+      if (originals.some((original) => original.source !== source && this.follows(original)))
+        return undefined;
     }
     // The characters it went in after can be deleted, or show only as following text: it goes
     // with the text in front of it.

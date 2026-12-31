@@ -445,6 +445,50 @@ for (const [order, ids] of [
         expected: ['abcdef', 'jklXm'],
       },
     ];
+    // One join copies `gh` in front of `0ef`, which another paragraph then takes back.
+    const crossed: [Edit[], Edit[]][] = [
+      [
+        [
+          ['type', 1, 0, '0'],
+          ['split', 1, 1],
+        ],
+        [
+          ['join', 1],
+          ['split', 0, 6],
+        ],
+      ],
+      [[['join', 2]], []],
+    ];
+    histories.push(
+      {
+        name: 'text in its paragraph after two people split a joined paragraph',
+        rounds: [
+          ...crossed,
+          [
+            [['split', 1, 2]],
+            [
+              ['split', 1, 4],
+              ['join', 2],
+            ],
+          ],
+        ],
+        expected: ['abcd', 'gh', '0ef', 'ijkl', 'mnop'],
+      },
+      ...[0, 1].map((at) => ({
+        name: `text split off with typing at ${at} in its paragraph after a join`,
+        rounds: [
+          ...crossed,
+          [
+            [
+              ['split', 1, 3],
+              ['type', 2, at, 'Z'],
+            ],
+            [['join', 1]],
+          ],
+        ] satisfies [Edit[], Edit[]][],
+        expected: ['abcdgh0', at === 0 ? 'Zef' : 'eZf', 'ijkl', 'mnop'],
+      }))
+    );
     for (const { name, rounds, expected } of histories) {
       test(`shows ${name}`, async () => {
         const room = await start(['abcd', 'efgh', 'ijkl', 'mnop']);
@@ -452,6 +496,64 @@ for (const [order, ids] of [
         await room.expectAll(expected);
       });
     }
+
+    test('a deletion after an undo keeps the text of the next paragraph', async () => {
+      const room = await start(['abcd', 'efgh', 'ijkl', 'mnop']);
+      const { alice, bob } = room;
+      room.meanwhile(
+        [
+          ['type', 1, 0, '0'],
+          ['split', 1, 1],
+        ],
+        [
+          ['join', 1],
+          ['split', 0, 5],
+          ['split', 0, 1],
+        ]
+      );
+      const carol = await room.joinDetached(alice);
+      room.pause();
+      room.edit(carol, ['join', 2]);
+      room.edit(bob, ['undo', 0]);
+      room.edit(bob, ['join', 3]);
+      const everyone = [alice, bob, carol];
+      for (const from of everyone) for (const to of everyone) if (from !== to) send(from, to);
+      for (const peer of everyone) expect(room.read(peer)).toBe('abcdfgh|0eijkl|mnop');
+      room.edit(alice, ['delete', 0, 2, 3]);
+      for (const to of [bob, carol]) send(alice, to);
+      for (const peer of everyone) expect(room.read(peer)).toBe('abdfgh|0eijkl|mnop');
+    });
+
+    test('undo and redo of a join keep typed text beside the text it follows', async () => {
+      const room = await start(['abcd', 'efgh', 'ijkl', 'mnop']);
+      room.meanwhile(
+        [
+          ['type', 1, 0, '0'],
+          ['split', 1, 1],
+        ],
+        [
+          ['join', 1],
+          ['split', 0, 6],
+          ['split', 0, 1],
+        ]
+      );
+      room.edit(room.alice, ['join', 3]);
+      room.meanwhile(
+        [
+          ['split', 2, 3],
+          ['join', 1],
+        ],
+        [['join', 2]]
+      );
+      room.edit(room.alice, ['type', 1, 0, 'Z']);
+      await room.expectAll(['abcdgh0', 'Zef', 'ijkl', 'mnop']);
+      room.edit(room.bob, ['undo', 0]);
+      expect(room.read(room.alice)).toBe('abcd|gh0|Zef|ijkl|mnop');
+      room.edit(room.bob, ['redo', 0]);
+      for (const peer of [room.alice, room.bob]) {
+        expect(room.read(peer)).toBe('abcdgh0|Zef|ijkl|mnop');
+      }
+    });
 
     for (const synced of [true, false]) {
       const when = synced ? 'after' : 'before';
