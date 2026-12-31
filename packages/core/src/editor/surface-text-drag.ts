@@ -5,7 +5,7 @@
 // carry the browser's idea of the selection, not the model's. The pointer lane hands a press
 // on the glyphs of a text selection in the main document text to this controller. A press at
 // the selection's edge, beside the text, or on a placeholder prompt keeps its ordinary meaning.
-// A release before the pointer moves past `DRAG_THRESHOLD_PX` places the caret, as any other
+// A release before the press becomes a drag (`pointerDragStarted`) places the caret, as any other
 // press does. A longer movement shows the
 // drop caret through the shared drop preview, which also scrolls near the viewport edge, and
 // the release moves the text (`surface-text-move.ts`). The drop caret paints where the text
@@ -22,6 +22,7 @@ import {
 } from '../layout/semantic-interaction.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import type { CopyFlavours } from './clipboard-copy-payload.ts';
+import { pointerDragStarted } from './pointer-drag-threshold.ts';
 import { placeholderAtHit } from './surface-point.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { clearSurfaceDrop, previewSurfaceDrop } from './surface-drop.ts';
@@ -33,9 +34,6 @@ import {
   TEXT_DRAG_BODY_ONLY_REASON,
   TEXT_DRAG_OTHER_STORY_REASON,
 } from './surface-text-move.ts';
-
-/** How far the pointer moves before a press inside the selection becomes a drag. */
-export const DRAG_THRESHOLD_PX = 4;
 
 /** What the controller reads from the surface it belongs to. */
 export interface TextDragHost {
@@ -159,8 +157,7 @@ export function createTextDrag(host: TextDragHost) {
     const onMove = (move: PointerEvent) => {
       if (move.pointerId !== pointerId) return;
       move.preventDefault();
-      if (!dragging && Math.hypot(move.clientX - startX, move.clientY - startY) < DRAG_THRESHOLD_PX)
-        return;
+      if (!dragging && !pointerDragStarted({ x: startX, y: startY }, move)) return;
       if (!host.writable()) return cancel();
       dragging = true;
       last = { x: move.clientX, y: move.clientY };
