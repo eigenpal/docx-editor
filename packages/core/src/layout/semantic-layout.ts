@@ -2,7 +2,7 @@ import { sameBlockList, sectionPrepassInputsMatch } from './section-prepass-inpu
 import { tableTextFrame } from './framed-table-float.ts';
 import { createSharedFrameFlow } from './framed-table-flow.ts';
 import { tableOpeningPage } from './table-opening-page.ts';
-import { tryUpdateTableSession, reuseUnchangedLayout } from './table-text-session.ts';
+import { tryUpdateTableSessionSteps, reuseUnchangedLayout } from './table-text-session.ts';
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
 import { resolveBodyRefFields } from './style-separator-ref.ts';
 import { styleSeparatorToken } from './style-separator-group.ts';
@@ -183,6 +183,7 @@ import { controlsForPass } from './content-control-quiet-pass.ts';
 import {
   DEFAULT_SECTION_PROPERTIES,
   enumerateDocumentSectionsFromBlocks,
+  sectionsOfFirstBlocks,
   paragraphSectionNode,
   sectionCharacterGridPt,
   sectionLineGridPt,
@@ -317,7 +318,8 @@ function* layoutInModeSteps(
   // A prefix that cuts nothing IS the document: its page fields and footnote search are final.
   if (options.bodyBlockLimit !== undefined && blocks.length === allBlocks.length)
     options = { ...options, bodyBlockLimit: undefined };
-  const sections = enumerateDocumentSectionsFromBlocks(part, blocks).sections;
+  const allSections = enumerateDocumentSectionsFromBlocks(part, allBlocks).sections;
+  const sections = sectionsOfFirstBlocks(allSections, blocks.length);
   if (blocks.length >= 512) yield;
   const projection = documentProjectionOptions(part, options, displayMode);
   // Full-body list resolve so counters continue across sections and table cells.
@@ -335,12 +337,7 @@ function* layoutInModeSteps(
   // Share the bookmark and numbering context with sections and notes. It is null without REF.
   // NOTEREF uses the same section bounds and note properties as attachNotesToLayout.
   if (blocks.length >= 512) yield;
-  const refFields = resolveBodyRefFields(
-    part,
-    allBlocks,
-    blocks === allBlocks ? sections : enumerateDocumentSectionsFromBlocks(part, allBlocks).sections,
-    optionsWithLists
-  );
+  const refFields = resolveBodyRefFields(part, allBlocks, allSections, optionsWithLists);
   const optionsForBody = refFields === null ? optionsWithLists : { ...optionsWithLists, refFields };
   const check = checkOpeningRefs(part, revision, options, refFields, layoutSemanticDocumentSteps);
   if (check) yield* check;
@@ -484,8 +481,9 @@ function* layoutBlocksPass(
   const pageBottomReserves = options.pageBottomReserves;
   const session = options.session;
   const lineCounterStart = options.lineCounterStart ?? 0;
-  const furniturePageNumberStart =
-    options.furniturePageNumberStart ?? (options.pageIndexStart ?? 0) + 1;
+  // Physical sheet position remains separate from displayed header/footer numbering.
+  const pageIndexStart = options.pageIndexStart ?? 0;
+  const furniturePageNumberStart = options.furniturePageNumberStart ?? pageIndexStart + 1;
   const hostNumber = options.continuedPageFurniture?.pageFieldSource?.pageNumber;
   const furnitureContext =
     furnitureLayoutContext(furniture, headerDistance, footerDistance, options.titlePageIndex) +
@@ -496,8 +494,6 @@ function* layoutBlocksPass(
     geometryOnPage(geometry, (i ? undefined : hostNumber) ?? furniturePageNumberStart + i);
   const flowStartY = options.flowStartY ?? 0;
   const spaceBeforeCarry = options.spaceBeforeCarry ?? 0;
-  // Physical sheet position remains separate from displayed header/footer numbering.
-  const pageIndexStart = options.pageIndexStart ?? 0;
   const insetsFor = createPageContentInsets({
     ...(furniture ? { furniture } : {}),
     pageHeight: geometry.height,
@@ -990,8 +986,8 @@ function* layoutBlocksPass(
   if (!prepassValid && bodies.length >= 512) yield;
   const { prepared, keys, keepsNext, terminalTextTables } = prepass;
   const paragraphDocumentOrder = paragraphOrderForWrap(
-    prepass.paragraphDocumentOrder,
-    prepared,
+    options.wrapOrder ?? prepass.paragraphDocumentOrder,
+    options.wrapOrder?.blocks ?? prepared,
     contentWidth,
     styleCascade,
     displayMode,
@@ -1043,9 +1039,7 @@ function* layoutBlocksPass(
   }
   const positionedFlow = tableFloat.positionedTableFlow(positionedTables, flowKeys);
   const positionedByTable = new Map(positionedTables.map((anchor) => [anchor.table.id, anchor]));
-  const earlierLinePush = createEarlierLinePush(paragraphDocumentOrder, (page, anchorId) =>
-    paragraphDrawingWrap.tablePush(page, anchorId)
-  );
+  const earlierLinePush = createEarlierLinePush(paragraphDocumentOrder);
   let pageFragments: BlockFragmentRecord[] = [];
   let columnIndex = 0;
   let regionFragmentStart = 0;
@@ -1136,6 +1130,7 @@ function* layoutBlocksPass(
   const checkpointOwner = new FlowCheckpointOwner({
     textCarry,
     raisedPictures,
+    lineMoves: earlierLinePush.moves,
     paragraphFrames,
     positionedFlow,
     pendingFloatIds,
@@ -1396,7 +1391,7 @@ function* layoutBlocksPass(
     !furnitureHasWrap &&
     // Live zones too: a pass that finds any collects them, and the next pass is not eligible.
     !options.drawingExclusionZonesByPage?.size;
-  const tableUpdate = tryUpdateTableSession({
+  const tableUpdate = yield* tryUpdateTableSessionSteps({
     session,
     previous: prepassMemo,
     prepass,
@@ -1406,11 +1401,11 @@ function* layoutBlocksPass(
     eligible: tablePagesKept,
     flowKeys,
     canRestore: !pageBottomReserves?.size && previous === session?.previous,
-    startPageParity,
     firstChanged,
     commonSuffix,
     deps: tableDeps,
     pageBand: contentHeight,
+    pageIndexStart,
     revision,
     lineCounterStart,
   });
@@ -1432,6 +1427,7 @@ function* layoutBlocksPass(
           index: firstChanged,
           checkpoints: session.checkpoints,
           pages: previous!.pages,
+          pageIndexStart,
           width: columnWidth(),
           deps: tableDeps,
           previous: prepassMemo?.prepared[firstChanged],
@@ -1451,6 +1447,7 @@ function* layoutBlocksPass(
   const { rememberBreakKey, releasePlacedBreaks } = createParagraphBreakRetention(cache, options);
 
   const paragraphDrawingWrap = createParagraphDrawingWrap({
+    moves: earlierLinePush.moves,
     compatibilityMode: options.compatibilityMode,
     displayMode,
     revisionAuthorFilter: authorFilter,

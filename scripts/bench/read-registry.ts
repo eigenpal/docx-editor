@@ -27,13 +27,15 @@ export const reads = {
     work: 'Up to 256 names per part. Check the requested names before searching for drawings, comment anchors, bound controls, or revisions.',
     test: 'store/__tests__/validation-path-ids.test.ts',
   },
-  'store.openingRow': {
-    question: 'Which row data can opening passes read together?',
-    owner: 'store/package/opening-row.ts#openingRow',
-    inputs: 'One immutable table row',
-    lifetime: 'The row owns the answer. An edit replaces it, even if its ID stays the same.',
-    work: 'At most 4096 nodes. Nested tables, symbols and incomplete reads use the original walks.',
-    test: 'editor/__tests__/opening-row.test.ts',
+  'store.blockFacts': {
+    question: 'Which content, fonts and text does a block hold?',
+    owner: 'store/package/paragraph-content-flags.ts#knownToOmit',
+    inputs:
+      'Each paragraph, table row, table, content control, note and story as the XML reader closes it',
+    lifetime:
+      'The immutable node owns the answer. An edit replaces the nodes above it, and those have no answer: ask their children.',
+    work: 'No walk. Read the answers with knownToOmit, knownFontDeclarations and knownTextLength.',
+    test: 'store/__tests__/block-facts.test.ts',
   },
   'layout.paragraphStyleReference': {
     question: 'Which style applies to this paragraph before direct formatting?',

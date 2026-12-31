@@ -1,4 +1,8 @@
-import { DRAWING, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
+import {
+  DRAWING,
+  knownToOmit,
+  paragraphContentFlags,
+} from '../store/package/paragraph-content-flags.ts';
 import { sameResourceSubstrate } from './package-resource-substrate.ts';
 import { stylesPartOf } from '../store/package/ooxml-indexes.ts';
 import { drawingInputsUnchangedByParagraphEdit } from './drawing-paragraph-change.ts';
@@ -143,18 +147,22 @@ const drawingFreeLists = new WeakSet<readonly OoxmlNode[]>();
 
 /** No w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) or legacy
  * equivalent can wrap these blocks. For w:tbl (CT_Tbl, §17.4.37)
- * trust only a complete scan of the table, including nested cells. */
+ * trust only a complete scan of the table, including nested cells.
+ * An edit makes a new table, and its scan reads only the new row. */
 export function knownDrawingFreeBlocks(blocks: readonly OoxmlNode[]): boolean {
   if (drawingFreeLists.has(blocks)) return true;
   for (const block of blocks) {
     if (block.kind === 'paragraph' && !(paragraphContentFlags(block) & DRAWING)) continue;
+    if (knownToOmit(block, DRAWING)) continue;
     if (block.kind !== 'table') return false;
-    const facts = subtreeDrawingAtomMemos.get(block);
-    if (!facts || facts.visited > MAX_PART_SCAN_ELEMENTS || facts.atoms.size) return false;
+    const facts = subtreeDrawingAtoms(block, 1);
+    if (facts.visited > MAX_PART_SCAN_ELEMENTS || facts.atoms.size) return false;
   }
   drawingFreeLists.add(blocks);
   return true;
 }
+
+const NO_DRAWING_ATOMS: SubtreeDrawingAtoms = { atoms: EMPTY_ATOMS, visited: 1, deepest: 0 };
 
 function subtreeDrawingAtoms(node: OoxmlNode, composeDepth: number): SubtreeDrawingAtoms {
   const cached = subtreeDrawingAtomMemos.get(node);
@@ -162,8 +170,10 @@ function subtreeDrawingAtoms(node: OoxmlNode, composeDepth: number): SubtreeDraw
   let result: SubtreeDrawingAtoms;
   if (node.kind === 'drawing' || isRunLevelMcAlternateContent(node) || isLegacyVmlAtom(node)) {
     result = { atoms: new Map([[node.id, node]]), visited: 1, deepest: 0 };
-  } else if (!('children' in node) || node.children.length === 0) {
-    result = { atoms: EMPTY_ATOMS, visited: 1, deepest: 0 };
+  } else if (!('children' in node) || node.children.length === 0 || knownToOmit(node, DRAWING)) {
+    // The XML reader saw every element of a block it built, so a block without a drawing,
+    // like the whole body, counts as one element here. The bounds guard the walk below.
+    return NO_DRAWING_ATOMS;
   } else if (
     // The spine above the block level (document → body) is NARROW; composing it anyway is
     // what routes the memoization down to the per-block subtrees. Below that, only wide
@@ -205,7 +215,7 @@ function subtreeDrawingAtoms(node: OoxmlNode, composeDepth: number): SubtreeDraw
         atoms.set(current.id, current);
         continue;
       }
-      if (!('children' in current)) continue;
+      if (!('children' in current) || knownToOmit(current, DRAWING)) continue;
       for (let index = current.children.length - 1; index >= 0; index -= 1) {
         stack.push({ node: current.children[index]!, depth: frame.depth + 1 });
       }

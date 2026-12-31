@@ -40,7 +40,9 @@ import {
 import { refusalRetriesWithoutHiddenFurniture } from './furniture-drawing-exclusion.ts';
 import { createLayoutSession, replaceLayoutSession, type LayoutSession } from './layout-session.ts';
 import type { LayoutSteps } from './layout-steps.ts';
+import { needsWindows, settleZonesByWindow } from './exclusion-window-settle.ts';
 import { withoutPageStop } from './note-round-page-stop.ts';
+import { wholeWrapOrder, type WholeWrapOrder } from './paragraph-document-order.ts';
 import * as frameWrap from './paragraph-frame-exclusion.ts';
 import {
   rememberPublishedZones,
@@ -354,6 +356,8 @@ function* settleExclusionLayout(
   /** Passes left that may move zones, and the windows of such passes granted so far. */
   let movingPassesLeft = 0;
   let movingWindows = 0;
+  /** One order for every pass over a part of the blocks. */
+  let wrapOrder: WholeWrapOrder | undefined;
   /** One pass; `predicts` on the seeded pass and the reflow loop's, whose moves it checks. */
   function* layoutExclusionCandidate(
     candidateOptions: BlockLayoutOptions,
@@ -372,6 +376,7 @@ function* settleExclusionLayout(
       ...candidateOptions,
       followingAnchorTops: tops,
       raisedPictureRefusals: raisedRefusals,
+      ...(blocks === bodies ? {} : { wrapOrder: (wrapOrder ??= wholeWrapOrder(bodies)) }),
     });
     movedThisPass = tops?.moved ?? false;
     return candidate;
@@ -519,6 +524,19 @@ function* settleExclusionLayout(
     return yield* settleFresh();
   }
   let offsetSession: LayoutSession | undefined;
+  /** The last pass and the zones that it used. */
+  let laid: { session: LayoutSession | undefined; zones: typeof zonesByPage } | undefined;
+  /**
+   * The session of the next pass. Tables (w:tblpPr, CT_TblPPr, ECMA-376 Part 1 §17.4.57) and
+   * frames (w:framePr, CT_FramePr, §17.3.1.11) settle page after page, so the pass keeps the
+   * pages before the first page whose zones changed. A pass over pictures records where each
+   * picture landed, and must lay out every page.
+   */
+  const sessionForPass = (): LayoutSession | undefined => {
+    if (!options.session && hasDrawings) return undefined;
+    if (hasDrawings || !laid?.session) return createLayoutSession();
+    return sessionForZoneChange(laid.session, laid.zones, zonesByPage);
+  };
   if (previousPages) {
     zonesByPage = collectZones(previousPages, true);
     if (!resumeUnderZones(options.session, zonesByPage, provenSeed)) return yield* settleFresh();
@@ -595,6 +613,7 @@ function* settleExclusionLayout(
     // under the new offsets and confirm the resulting zones as usual.
     if (changedOffsets && options.session)
       offsetSession = sessionForZoneChange(options.session, zonesByPage, nextZones);
+    if (provenSeed) laid = { session: options.session, zones: zonesByPage };
     // A return to the seeded map is a cycle too.
     exclusionPasses.remember(zonesByPage);
     zonesByPage = new Map(nextZones);
@@ -683,8 +702,45 @@ function* settleExclusionLayout(
     zonesByPage = transition.kind === 'cycle' ? transition.zones : new Map(nextZones);
     return transition.kind;
   };
+  let windowsLeft =
+    !hasDrawings &&
+    columns.count === 1 &&
+    !options.columnBalanceTrial &&
+    options.noteRoundBlockLimit === undefined;
+  function* layoutWindow(
+    session: LayoutSession,
+    zones: ReadonlyMap<number, readonly ExclusionZone[]>,
+    blockLimit: number
+  ): LayoutSteps<BlockLayoutResult | null> {
+    const pass = yield* layoutExclusionCandidate(
+      {
+        ...options,
+        session,
+        drawingExclusionPass: 0,
+        drawingExclusionZonesByPage: zones,
+      },
+      false,
+      blockLimit < bodies.length ? bodies.slice(0, blockLimit) : bodies
+    );
+    return frameWrap.unplaceableParagraphFrameIds(pass.pages).size > 0 ? null : pass;
+  }
   for (let pass = 0; pass < exclusionPasses.maxPasses; pass += 1) {
-    const candidateSession = offsetSession ?? (options.session ? createLayoutSession() : undefined);
+    if (windowsLeft && laid?.session && needsWindows(laid.zones, zonesByPage)) {
+      windowsLeft = false;
+      const settledWindows = yield* settleZonesByWindow({
+        start: { session: laid.session, laidUnder: laid.zones, zones: zonesByPage },
+        blockCount: bodies.length,
+        settleCycles: !previousPages,
+        layout: layoutWindow,
+        collect: collectZones,
+      });
+      if (settledWindows?.cycled) return yield* publishConverged(settledWindows.laidUnder);
+      if (settledWindows) {
+        laid = { session: settledWindows.session, zones: settledWindows.laidUnder };
+        zonesByPage = settledWindows.zones;
+      } else if (previousPages) return yield* settleFresh();
+    }
+    const candidateSession = offsetSession ?? sessionForPass();
     offsetSession = undefined;
     result = yield* layoutExclusionCandidate(
       {
@@ -695,6 +751,7 @@ function* settleExclusionLayout(
       },
       true
     );
+    laid = { session: candidateSession, zones: zonesByPage };
     if (raisedRefusals.refuseDeparted(result.pages)) return yield* settleFresh();
     // A pass that moved a zone never publishes and leaves no map in the reflow's history: the
     // next pass lays out under the zones it collected, moves none, and goes on as any pass does.
@@ -743,13 +800,14 @@ function* settleExclusionLayout(
         (settling && exclusionPasses.maxPasses + stab < limits.settling));
       stab += 1
     ) {
-      const candidateSession = options.session ? createLayoutSession() : undefined;
+      const candidateSession = sessionForPass();
       result = yield* layoutExclusionCandidate({
         ...options,
         session: candidateSession,
         drawingExclusionPass: exclusionPasses.maxPasses + stab,
         drawingExclusionZonesByPage: zonesByPage,
       });
+      laid = { session: candidateSession, zones: zonesByPage };
       const fallback = yield* fallbackUnplaceableFrames(result);
       if (fallback) return fallback;
       if (raisedRefusals.refuseDeparted(result.pages)) return yield* settleFresh();

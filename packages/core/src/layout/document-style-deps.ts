@@ -5,7 +5,7 @@ import type { NumberingIndex } from './numbering-index.ts';
 import { pictureBulletPixelHeights } from './picture-bullet-pixels.ts';
 import { automaticTabIntervalFromSettings } from './paragraph-tabs.ts';
 import { compatibilityModeFromSettings } from './compatibility/compatibility-profile.ts';
-import { buildStyleCascadeTable, type StyleCascadeTable } from './style-cascade.ts';
+import type { StyleCascadeTable } from './style-cascade.ts';
 import { languageTag } from './run-proofing.ts';
 import { styleBuildScopeOf } from './style-build-scope.ts';
 
@@ -79,7 +79,8 @@ export function createDocumentStyleDependencies(
         majorSupplemental = theme.majorSupplemental;
         minorSupplemental = theme.minorSupplemental;
         typographyRoot = currentSettings;
-        styles = buildStyleCascadeTable(current, theme, currentSettings, defaultLanguage);
+        // Font discovery and list marker faces of the same view read this table too.
+        styles = styleBuildScopeOf(view).layoutStyleCascade(current, theme, defaultLanguage);
       }
       return styles;
     },

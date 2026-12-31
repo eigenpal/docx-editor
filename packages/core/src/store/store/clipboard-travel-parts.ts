@@ -29,7 +29,7 @@ import { CHART_NAMESPACE_URI } from '../package/chart-parts.ts';
 import { CHARTEX_NAMESPACE_URI, CHARTEX_RELATIONSHIP_TYPE } from '../package/chartex-parts.ts';
 import { binaryPartBytes, CHART_RELATIONSHIP_TYPE } from '../package/chart-edit/data.ts';
 import { DEFAULT_ZIP_LIMITS, readSelectedZipEntries } from '../package/zip.ts';
-import { decodeXmlBytes } from '../package/ooxml-package.ts';
+import { decodeXmlBytes } from '../package/xml-bytes.ts';
 import { readXml } from '../package/xml-reader.ts';
 import { MAX_CHART_COPY_DEPTH, MAX_CHART_COPY_PARTS } from '../package/chart-edit/duplicate.ts';
 import { CHART_CONTENT_TYPE, XLSX_CONTENT_TYPE } from '../package/chart-edit/insert.ts';

@@ -24,8 +24,10 @@ import {
   revisionItemsOf,
   TreeDocumentStore,
   usedParaIds,
+  type OoxmlNode,
   type OoxmlPart,
 } from '../index.ts';
+import { isValidParaId, paraIdOf } from '../package/para-id.ts';
 import {
   driveRandomEdits,
   loadPart,
@@ -66,6 +68,19 @@ function fixturePart(tracked: boolean): OoxmlPart {
 
 // ── The oracle ─────────────────────────────────────────────────────────────────
 
+/** Every valid paraId under `root`. `usedParaIds` starts from an earlier root, so it is no oracle. */
+function walkedParaIds(root: OoxmlNode): string[] {
+  const found = new Set<string>();
+  const visit = (node: OoxmlNode): void => {
+    if (node.kind === 'textValue') return;
+    const id = paraIdOf(node);
+    if (id !== null && isValidParaId(id)) found.add(id.toUpperCase());
+    node.children.forEach(visit);
+  };
+  visit(root);
+  return [...found].sort();
+}
+
 /** Memoized derivations over the retained part vs the same derivations over a clone. */
 function assertFreshDerivations(
   store: TreeDocumentStore,
@@ -75,7 +90,7 @@ function assertFreshDerivations(
 ): void {
   const clone = structuredClone(store.part);
   const comparisons: [string, unknown, unknown][] = [
-    ['usedParaIds', [...usedParaIds(store.part.root)].sort(), [...usedParaIds(clone.root)].sort()],
+    ['usedParaIds', [...usedParaIds(store.part.root)].sort(), walkedParaIds(clone.root)],
     [
       'deepParagraphOrderOfPart',
       [...deepParagraphOrderOfPart(store.part).entries()],

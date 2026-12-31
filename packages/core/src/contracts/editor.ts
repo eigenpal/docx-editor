@@ -1479,9 +1479,9 @@ export interface EditorSnapshot {
    * mounts behind one painted frame so a loading screen can show instead of a frozen page,
    * with the previous document (if any) still on screen. Show an overlay while it holds,
    * but gate only chrome on it, never the mount point, which must stay mounted for the open
-   * to complete ({@link EditorSnapshot.isLoading} is the gate-safe flag). It turns false
-   * when the first pages paint; they take input while the rest lay out. Optional and
-   * additive: absent means the implementation has not derived it, read as `false`.
+   * to complete ({@link EditorSnapshot.isLoading} is the gate-safe flag). Meanwhile, a very
+   * long document can show a read-only first page, which an opaque overlay covers. It turns
+   * false when the first pages take input. Optional and additive: absent reads as `false`.
    */
   readonly isOpening?: boolean;
   readonly parseError: string | null;

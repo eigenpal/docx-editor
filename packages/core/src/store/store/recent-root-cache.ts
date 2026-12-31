@@ -19,6 +19,8 @@
 interface RecentRootCache<V> {
   get(root: object): V | undefined;
   set(root: object, value: V): void;
+  /** The most recently used root that still has a value and that `matches` accepts. */
+  latest(matches: (root: object) => boolean): { root: object; value: V } | undefined;
 }
 
 /**
@@ -67,6 +69,15 @@ export function createRecentRootCache<V>(limit: number): RecentRootCache<V> {
         }
       } else touch(root);
       values.set(root, value);
+    },
+    latest(matches) {
+      for (let index = recent.length - 1; index >= 0; index -= 1) {
+        const root = recent[index]!.deref();
+        if (root === undefined || !matches(root)) continue;
+        const value = values.get(root);
+        if (value !== undefined) return { root, value };
+      }
+      return undefined;
     },
   };
 }

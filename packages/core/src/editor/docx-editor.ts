@@ -17,7 +17,6 @@ import { moduleOptions, type PaginatedSurfaceRuntimeOptions } from './surface-ru
 import { endEditorPreview, registerEditorPreviewHost } from './editor-preview.ts';
 import { registerRefreshHost, type RefreshHost } from './document-refresh-host.ts';
 import { reviewChangesLocked } from './command-protection.ts';
-import { reviewPosition } from '../layout/review-support.ts';
 import { createPlacementKeeper, createReviewRanker } from './review-ranking.ts';
 import {
   browserFallbackMeasurer,
@@ -56,7 +55,8 @@ import { createTextHighlights } from './text-highlights.ts';
 import { layoutReadingOrder, navigateHighlight } from './highlight-navigation.ts';
 import { createReviewItemsAt } from './review-items-at.ts';
 import { createParagraphTextReads } from './paragraph-text-read.ts';
-import { createReviewQueuePlacer } from './review-placement-cache.ts';
+import { createReviewQueuePlacer, reviewItemActivatableUnder } from './review-placement-cache.ts';
+import { createEarlyFirstPage } from './early-first-page.ts';
 import {
   findReviewPlacement,
   keyUnderQuery,
@@ -126,11 +126,7 @@ import {
   fontRequestKey,
   type TextMeasurer,
 } from '@docx-editor.dev/core/layout';
-import {
-  createAnchorIndex,
-  selectionReviewAnchor,
-  warmAnchorsWhenIdle,
-} from './docx-editor-anchors.ts';
+import { createAnchorIndex, warmAnchorsWhenIdle } from './docx-editor-anchors.ts';
 import type { PendingTextFormInput } from './surface-text-form-fields.ts';
 import { registerFinalLayout, saveEditorDocument } from './docx-editor-save.ts';
 import {
@@ -184,7 +180,7 @@ import {
   tableContextOf,
   selectedTableOf,
 } from './docx-editor-derive.ts';
-import { commentTargetRangeOf } from './docx-editor-comment-resolution.ts';
+import { commentPlacementOf, commentTargetRangeOf } from './docx-editor-comment-resolution.ts';
 import { createReviewWrites, type ReviewWriteDeps } from './docx-editor-review-writes.ts';
 import { createDocumentReviewCommands } from './docx-editor-document-review.ts';
 import { registerEditorAutomation } from './editor-automation-registry.ts';
@@ -273,6 +269,7 @@ import {
   refusalOfEditingMode,
   resolveHostEditingMode,
   SUGGESTING_AUTHOR_REASON,
+  surfaceModeOptions,
 } from './opening-editing-mode.ts';
 import { createRevisionStyleState, EMPTY_AUTHOR_SLOTS } from './revision-style-state.ts';
 import { normalizeEditorAuthor } from './docx-editor-author.ts';
@@ -360,7 +357,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   const preparedSessions = preparedOpen.createPreparedOpens(modules, openOptions);
   /** Defers a big document's open behind a painted frame; see `docx-editor-open-scheduler.ts`. */
   const openScheduler = createOpenScheduler({
-    mount: (bytes) => mountBytes(bytes),
+    mount: (bytes) => earlyPage.replaceWith(() => mountBytes(bytes)),
     // Fonts resolved before the mount are laid out once, by the mount; see `preparedOpenHook`.
     prepare: preparedSessions.preparedOpenHook(
       (bytes, session) => {
@@ -369,7 +366,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         openingFonts.begin(session);
         return () => preparedFontSession === session;
       },
-      () => liveFonts.schedule(true)
+      // The early page can have asked for the same fonts already: the mount waits for those too.
+      () => liveFonts.schedule(true) ?? (fontsResolving ? liveFonts.settled() : undefined),
+      (bytes) =>
+        surface || modules.collaboration || refreshHost?.source || deferredRefreshBytes === bytes
+          ? null
+          : earlyPage.show
     ),
     scheduled: () => {
       bump();
@@ -435,7 +437,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   const unsupported = createUnsupportedElementState(config.unsupportedElementRules, () => surface);
   // Host chrome registered before attach, re-applied to every rebuilt surface (see mount).
   let remoteCaretLabelHost: RemoteCaretLabelHost | null = null;
-  const openingIndicator = preparedOpen.openingIndicatorChrome(() => surface);
+  const openingIndicator = preparedOpen.openingIndicatorChrome(
+    () => surface ?? earlyPage.surface()
+  );
   const openFailure = createDocumentOpenFailureState(() => {
     bump();
     emitSelectionChange();
@@ -708,6 +712,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   let endPreview = (): void => {};
   function teardownSurface(): void {
     endPreview();
+    earlyPage.end();
     reviewDialogs.destroyDialogs();
     unsubscribeSession?.();
     unsubscribeSession = null;
@@ -722,7 +727,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   // container — and a lane handed either directly would go on rescaling the previous one.
   const zoomLane = createZoomLane(config, {
     container: () => container,
-    surface: () => surface,
+    surface: () => surface ?? earlyPage.surface(),
     bump,
     emitSelectionChange,
     reviewPaneScrolls: () => reviewPane.current().overflow === 'scroll',
@@ -803,6 +808,23 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     };
   }
 
+  const openingModeOptions = () =>
+    surfaceModeOptions(editingMode, reviewEnabled ? reviewDisplayMode : null);
+  const earlyPage = createEarlyFirstPage({
+    container: () => container,
+    surfaceOptions: () => ({
+      ...displaySurfaceOptions(),
+      ...openingModeOptions(),
+      ...moduleOptions({ ...modules, proofing: null }),
+      reviewAuthorSlots: createStableReviewAuthorSlots(),
+    }),
+    shown(page) {
+      diagnostics.pagePainted(page);
+      openingIndicator.adopt(page);
+      zoomLane.attach();
+    },
+  });
+
   function mountBytesNow(
     bytes: Uint8Array,
     initialSelection?: SemanticSelection,
@@ -831,13 +853,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       ...views.surfaceOptions(),
       initialSelection,
       initialTextFormInput,
-      editingMode:
-        editingMode === 'suggesting' ? 'suggest' : editingMode === 'viewing' ? 'view' : 'edit',
-      // The free engine renders the FINAL-STATE projection ("No Markup"):
-      // insertions applied, deletions hidden, lossless on save. Markup rendering is a
-      // review-module display mode; with one registered the surface keeps the layout
-      // default (`all-markup`), which is what the review rail annotates.
-      revisionDisplayMode: reviewEnabled ? reviewDisplayMode : 'proposed',
+      ...openingModeOptions(),
       ...diagnostics.surfaceHooks(suggesting, () => surface),
       onInputRefusal: (reason) => notices.report(reason),
       tocRefresh: tocTab.options,
@@ -1023,6 +1039,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     // so its remaining opening slices clear the preview and restore pointer input.
     if (!immediate) {
       openScheduler.cancel();
+      earlyPage.end();
       openingRefreshBytes = null;
     }
     // Keep the live font resources intact until a deferred refresh actually mounts.
@@ -1358,7 +1375,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // If the opening request outlasted the mount, wait for a typing pause
       // before registering its faces. A toolbar pick is a separate request.
       const opened = surface;
-      if (preparing && opened?.session === mounted.session && current()) {
+      if (preparing && opened && mountedSeq === seq && current()) {
         await whenEditsPause(() => localEditAt(opened));
         if (supersededNow()) return;
       }
@@ -1615,18 +1632,11 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
   // The surface derives the active card from its caret and explicit selection pin.
   // Sharing that answer keeps card state and painted highlights consistent.
-  /** Shared by the placement flag and activation: an addressable, non-excluded range with a card. */
-  function reviewItemActivatable(item: ReviewItem): boolean {
-    if (firstReviewRange(item) === null || (item.kind === 'custom' && !item.carded)) return false;
-    return !(
-      item.kind === 'revision' &&
-      reviewActivationExclusions !== null &&
-      reviewActivationExclusions.includes(item.revisionKind) &&
-      (item.revisionKind !== 'format' ||
-        reviewActivationFormattingKinds === undefined ||
-        reviewActivationFormattingKinds.includes(item.formattingKind ?? ''))
-    );
-  }
+  const reviewItemActivatable = (item: ReviewItem): boolean =>
+    reviewItemActivatableUnder(item, {
+      exclusions: reviewActivationExclusions,
+      formattingKinds: reviewActivationFormattingKinds,
+    });
   const anchorIndexOf = createAnchorIndex((id) => textboxHostParagraphOf(surface, id));
 
   // Which header, footer, or notes part a card lives in, from the part name its range carries.
@@ -1645,19 +1655,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   }
 
   /** Where a comment on the current selection would sit. */
-  function selectionPlacement(): { readonly anchorY: number; readonly pageIndex: number } | null {
-    // Opening a card can keep a range around its caret. Suppress the
-    // comment button until the reader changes that selection. Replies
-    // still use commentTargetRange, including in headers and notes.
-    if (surface && surface.activatedReviewKey() !== null) return null;
-    const range = commentTargetRange();
-    const layout = range ? reviewLayout() : null;
-    if (!range || !layout) return null;
-    const anchor = selectionReviewAnchor(layout, range.from.paragraphId, anchorIndexOf);
-    if (!anchor) return null;
-    const point = reviewPosition(anchor, range.from.paragraphId, range.from.offset);
-    return { pageIndex: point.pageIndex, anchorY: point.y };
-  }
+  const selectionPlacement = () =>
+    commentPlacementOf(surface, commentTargetRange, reviewLayout, anchorIndexOf);
 
   /** Which item is open, as the SURFACE reports it — it also paints the band. */
   function activeReviewKeyNow(): string | null {
@@ -2573,6 +2572,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       deferredRefreshBytes = null;
       openingRefreshBytes = null;
       openScheduler.cancel();
+      earlyPage.end();
     },
   });
   diagnostics.attach(editor, suggesting);

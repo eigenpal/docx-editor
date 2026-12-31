@@ -105,7 +105,9 @@ test('nested stories, alternate content, and unknown wrappers leave the full sca
 
 test('the scan budget cannot turn a late marker into a negative result', () => {
   const long = paragraph('<w:r/>'.repeat(4096) + '<w:fldSimple w:instr="PAGE"/>');
-  expect(paragraphContentFlags(long)).toBe(ALL_SCANS);
+  // The reader saw every element. A paragraph from another source is scanned to the limit.
+  expect(paragraphContentFlags(long)).toBe(FIELD);
+  expect(paragraphContentFlags(structuredClone(long))).toBe(ALL_SCANS);
 });
 
 test('a nested revision or move keeps the corresponding review scan', () => {
