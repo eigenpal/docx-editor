@@ -1168,7 +1168,7 @@
       "invalidPosition": "Entrez des valeurs de position horizontale et verticale valides."
     },
     "hyperlink": "Lien hypertexte",
-    "nonPictureHint": "Le rognage et la réinitialisation à la taille d'origine ne sont disponibles que pour les images.",
+    "nonPictureHint": "Le rognage et la réinitialisation à la taille d'origine ne sont pas disponibles pour cet objet.",
     "resetNaturalSize": "Rétablir la taille d'origine",
     "units": {
       "points": "pt"
@@ -1254,6 +1254,8 @@
     "chartDrawing": "Ceci est un graphique. Vous pouvez le supprimer, mais pas le modifier comme une image.",
     "chartFrame": "Ceci est un graphique. Vous pouvez modifier sa taille, sa position, l’habillage et le texte de remplacement.",
     "diagramFrame": "Ceci est un diagramme. Vous pouvez modifier sa taille, sa position, l’habillage et le texte de remplacement.",
+    "pictureContent": "Cette image remplace un autre contenu. Vous pouvez modifier sa taille, sa position, l’habillage et le texte de remplacement.",
+    "pictureTransform": "Impossible de faire pivoter ou de retourner cette image",
     "diagramRescale": "Impossible de redimensionner ce diagramme. Son dessin enregistré est partagé avec un autre diagramme ou ne peut pas être mis à cette taille.",
     "chartClipboard": "Un graphique ne peut être copié, coupé ou collé que seul, pas avec d’autres contenus.",
     "chartClipboardStale": "Le graphique copié n’est plus disponible. Copiez à nouveau le graphique.",

@@ -1059,6 +1059,15 @@ export function anchorHidesDrawing(anchor: OoxmlElement, compatibilityMode: bool
   return extent !== null && (extent.cx <= 0 || extent.cy <= 0);
 }
 
+/** A child of a picture element, typed or generic. */
+const pictureChild = (
+  parent: OoxmlElement | null,
+  typedKind: string,
+  localName: string,
+  namespaceUri = DRAWINGML_MAIN_NAMESPACE_URI
+): OoxmlElement | null =>
+  parent && findDirectChild(parent.children, { typedKind, namespaceUri, localName });
+
 function projectPicture(
   anchor: OoxmlElement,
   state: WalkState,
@@ -1164,10 +1173,11 @@ function projectPicture(
       })
     : EMPTY_CROP;
   const fillMode = pictureUsesTileFillDirect(picture) ? 'tile' : 'stretch';
-  const shapeProps = findDirectKind(picture.children, 'pictureShapeProperties');
-  const xfrm = shapeProps ? findDirectKind(shapeProps.children, 'pictureTransform') : null;
-  const offNode = xfrm ? findDirectKind(xfrm.children, 'pictureTransformOffset') : null;
-  const extNode = xfrm ? findDirectKind(xfrm.children, 'pictureTransformExtent') : null;
+  // A picture in `mc:AlternateContent` keeps its elements generic.
+  const shapeProps = pictureChild(picture, 'pictureShapeProperties', 'spPr', PIC_NAMESPACE_URI);
+  const xfrm = pictureChild(shapeProps, 'pictureTransform', 'xfrm');
+  const offNode = pictureChild(xfrm, 'pictureTransformOffset', 'off');
+  const extNode = pictureChild(xfrm, 'pictureTransformExtent', 'ext');
   const rotRaw = xfrm ? schemaAttributeValue(xfrm.attributes, 'rot') : undefined;
   const rotEmu = rotRaw !== undefined ? parseEmu(rotRaw, false) : null;
   const transform: DrawingTransform = Object.freeze({
@@ -1188,7 +1198,7 @@ function projectPicture(
       cy: extNode ? (parseEmu(schemaAttributeValue(extNode.attributes, 'cy')) ?? 0) : 0,
     }),
   });
-  const preset = shapeProps ? findDirectKind(shapeProps.children, 'picturePresetGeometry') : null;
+  const preset = pictureChild(shapeProps, 'picturePresetGeometry', 'prstGeom');
   const presetGeometry = preset ? (schemaAttributeValue(preset.attributes, 'prst') ?? null) : null;
   const effects = blip ? readBlipEffects(blip) : EMPTY_EFFECTS;
   return {

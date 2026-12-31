@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A replacement, crop, turn, or flip of a picture in mc:AlternateContent, and a turn or flip of a picture without a:xfrm, reported success and wrote nothing.",
+  "after": "The edit writes the picture that the page shows, or the editor refuses it before it writes. Participants receive the edit as ordinary changes to the drawing markup.",
+  "reason": "The edits use the existing drawing operations and the existing node and attribute records. No shared field, operation, snapshot, or protocol message changes, and an older participant applies the same records.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-picture-content-edit.test.ts"
+  ],
+  "changeset": "picture-edits-take-effect",
+  "migration": null
+}

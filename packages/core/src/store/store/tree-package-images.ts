@@ -1,5 +1,8 @@
 import { DIAGRAM_RESCALE_REFUSAL, stageDiagramRescale } from './tree-op-diagram-drawing.ts';
-import { drawingAtomProjection } from '../package/drawing-atom-projection.ts';
+import {
+  drawingAtomProjection,
+  projectPackageDrawing,
+} from '../package/drawing-atom-projection.ts';
 // Package-wide image intents: insert, replace, delete, external embed (task 12).
 //
 // Each intent runs as one story transaction promoted to a package undo unit so media bytes,
@@ -19,13 +22,7 @@ import {
 } from '../package/canonical-primitive-capture.ts';
 import { carryIndexToHistoryRoot, findNode, replaceNode } from '../package/ooxml-edit.ts';
 import { withPart } from '../package/ooxml-package.ts';
-import {
-  projectDrawing,
-  DEFAULT_DRAWING_PROJECTION_LIMITS,
-  DEFAULT_SUPPORTED_MC_REQUIRES,
-  createDrawingRelationshipResolver,
-  isRunLevelMcAlternateContent,
-} from '../package/drawing-projection.ts';
+import { isRunLevelMcAlternateContent } from '../package/drawing-projection.ts';
 import {
   buildInlinePictureDrawing,
   cleanupOrphanImageMedia,
@@ -136,13 +133,9 @@ function drawingProjection(
   const targetPart = pkg.parts.get(ownerPartName);
   if (!targetPart) return null;
   const drawing = findNode(targetPart, drawingNodeId);
-  if (!drawing || drawing.kind !== 'drawing') return null;
-  return projectDrawing(drawing as OoxmlDrawingNode, {
-    ownerPartName,
-    supportedMcRequires: DEFAULT_SUPPORTED_MC_REQUIRES,
-    limits: DEFAULT_DRAWING_PROJECTION_LIMITS,
-    resolveRelationship: createDrawingRelationshipResolver(pkg, ownerPartName),
-  });
+  if (!drawing || drawing.kind !== 'drawing')
+    return drawingAtomProjection(targetPart, drawingNodeId, pkg);
+  return projectPackageDrawing(pkg, targetPart, drawing);
 }
 
 function resolveEmbedMediaPart(
@@ -560,10 +553,7 @@ export function deleteImage(
 
   const ownerPartName = resolved.story.partName;
   const pkg = store.currentPackage();
-  const part = pkg.parts.get(ownerPartName);
-  const projection =
-    drawingProjection(pkg, ownerPartName, drawingNodeId) ??
-    (part ? drawingAtomProjection(part, drawingNodeId, pkg) : null);
+  const projection = drawingProjection(pkg, ownerPartName, drawingNodeId);
   if (!projection) return { ok: false, reason: 'unknown-drawing' };
   const embedRel = projection.picture?.embeddedRelationshipId ?? null;
   const linkRel = projection.picture?.linkedRelationshipId ?? null;

@@ -16,6 +16,7 @@ import {
   positionInputFromPropertiesCommand,
   validateDrawingPositionInput,
 } from '@docx-editor.dev/core/editor';
+import { localizeDisabledReason } from '@docx-editor.dev/i18n';
 import { useTranslation } from '../../i18n';
 import { useDocxEditor } from '../context';
 import { useChromeDark } from '../color-mode-context';
@@ -24,6 +25,7 @@ import { chromeControlForSlot, chromeIcon, guardToolbarMousedown } from '../tool
 import { Slot } from '../toolbar/Slot';
 import { PanelRowContent, triggerClassName, usePanelRow } from '../toolbar/panel-row';
 import { emuToPoints, pointsToEmu } from './normalizeImageFile';
+import { imageDialogLimits } from './imageDialogLimits';
 
 const selectImage = (snapshot: EditorSnapshot) => snapshot.image;
 
@@ -254,6 +256,7 @@ export function DocxEditorImagePropertiesDialog({
   const target = targetRef.current;
   const pictureOnlyDisabled = target?.canCrop === false;
   const resizeDisabled = target?.canResize === false;
+  const { contentReason, canResetSize } = imageDialogLimits(editor, target);
   const aspectLockDisabled = target?.locks.changeAspect === true;
   const positionEditable = target?.kind === 'anchored' && target.canMove === true;
   const positionUnavailable = target?.kind === 'inline';
@@ -588,7 +591,7 @@ export function DocxEditorImagePropertiesDialog({
             <button
               type="button"
               className="docx-dialog__link-button"
-              disabled={pictureOnlyDisabled || !target?.intrinsic}
+              disabled={!canResetSize}
               onClick={resetNatural}
             >
               {t('imageProperties.resetNaturalSize')}
@@ -845,7 +848,9 @@ export function DocxEditorImagePropertiesDialog({
               />
             </div>
             {pictureOnlyDisabled ? (
-              <p className="docx-dialog__hint">{t('imageProperties.nonPictureHint')}</p>
+              <p className="docx-dialog__hint">
+                {localizeDisabledReason(contentReason, t) ?? t('imageProperties.nonPictureHint')}
+              </p>
             ) : null}
           </section>
         </div>

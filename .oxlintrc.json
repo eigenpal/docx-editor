@@ -465,10 +465,13 @@
       }
     },
     {
-      "files": [
-        "packages/core/src/store/store/tree-op-drawings.ts",
-        "packages/core/src/store/store/tree-op-table-cell-properties.ts"
-      ],
+      "files": ["packages/core/src/store/store/tree-op-drawings.ts"],
+      "rules": {
+        "max-lines": ["error", { "max": 1500, "skipBlankLines": false, "skipComments": false }]
+      }
+    },
+    {
+      "files": ["packages/core/src/store/store/tree-op-table-cell-properties.ts"],
       "rules": {
         "max-lines": ["error", { "max": 1650, "skipBlankLines": false, "skipComments": false }]
       }

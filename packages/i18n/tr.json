@@ -1168,7 +1168,7 @@
       "invalidPosition": "Geçerli yatay ve dikey konum değerleri girin."
     },
     "hyperlink": "Köprü",
-    "nonPictureHint": "Kırpma ve doğal boyuta sıfırlama yalnızca resimler için kullanılabilir.",
+    "nonPictureHint": "Kırpma ve doğal boyuta sıfırlama bu nesne için kullanılamaz.",
     "resetNaturalSize": "Doğal boyuta sıfırla",
     "units": {
       "points": "nk"
@@ -1254,6 +1254,8 @@
     "chartDrawing": "Bu bir grafik. Silebilirsiniz ancak resim olarak düzenleyemezsiniz.",
     "chartFrame": "Bu bir grafik. Boyutunu, konumunu, metin kaydırmasını ve alternatif metnini değiştirebilirsiniz.",
     "diagramFrame": "Bu bir diyagram. Boyutunu, konumunu, metin kaydırmasını ve alternatif metnini değiştirebilirsiniz.",
+    "pictureContent": "Bu resim başka bir içeriğin yerine geçiyor. Boyutunu, konumunu, metin kaydırmasını ve alternatif metnini değiştirebilirsiniz.",
+    "pictureTransform": "Bu resim döndürülemez veya çevrilemez",
     "diagramRescale": "Bu diyagram yeniden boyutlandırılamaz. Kaydedilmiş çizimi başka bir diyagramla paylaşılıyor veya bu boyuta ölçeklenemiyor.",
     "chartClipboard": "Bir grafik yalnızca tek başına kopyalanabilir, kesilebilir veya yapıştırılabilir; başka içerikle birlikte olamaz.",
     "chartClipboardStale": "Kopyalanan grafik artık kullanılamıyor. Grafiği yeniden kopyalayın.",

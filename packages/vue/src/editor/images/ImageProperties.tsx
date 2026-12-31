@@ -17,6 +17,7 @@ import {
   isHTMLElementNode,
   hostDocumentOf,
 } from '@docx-editor.dev/core/editor';
+import { localizeDisabledReason } from '@docx-editor.dev/i18n';
 import { useTranslation } from '../../i18n';
 import { useChromeDark } from '../color-mode-context';
 import { useStableDocxId } from '../../lib/stable-id';
@@ -26,6 +27,7 @@ import { chromeControlForSlot, chromeIcon, guardToolbarMousedown } from '../tool
 import { Slot } from '../toolbar/Slot';
 import { panelRowContent, triggerClassName, usePanelRow } from '../toolbar/panel-row';
 import { emuToPoints, pointsToEmu } from './normalizeImageFile';
+import { imageDialogLimits } from './imageDialogLimits';
 
 const selectImage = (snapshot: EditorSnapshot) => snapshot.image;
 
@@ -548,6 +550,7 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
       const target = targetRef.value;
       const pictureOnlyDisabled = target?.canCrop === false;
       const resizeDisabled = target?.canResize === false;
+      const { contentReason, canResetSize } = imageDialogLimits(editorRef.value, target);
       const aspectLockDisabled = target?.locks.changeAspect === true;
       const positionEditable = target?.kind === 'anchored' && target.canMove === true;
       const positionUnavailable = target?.kind === 'inline';
@@ -627,7 +630,7 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
                 <button
                   type="button"
                   class="docx-dialog__link-button"
-                  disabled={pictureOnlyDisabled || !target?.intrinsic}
+                  disabled={!canResetSize}
                   onClick={resetNatural}
                 >
                   {t('imageProperties.resetNaturalSize')}
@@ -864,7 +867,10 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
                   />
                 </div>
                 {pictureOnlyDisabled ? (
-                  <p class="docx-dialog__hint">{t('imageProperties.nonPictureHint')}</p>
+                  <p class="docx-dialog__hint">
+                    {localizeDisabledReason(contentReason, t) ??
+                      t('imageProperties.nonPictureHint')}
+                  </p>
                 ) : null}
               </section>
             </div>
