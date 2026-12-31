@@ -223,12 +223,11 @@ test('two images for one picture at the same time leave one image, and both side
   flush();
   peers.resume();
   const pkg = converged();
-  const [choice, fallback] = serializeOoxmlPart(pkg.parts.get('/word/document.xml')!).split(
-    '<mc:Fallback>'
-  );
-  expect(choice!.match(/r:embed="/g)).toHaveLength(1);
-  expect(choice).not.toContain('r:embed="rId1"');
-  expect(fallback).toContain('r:embed="rId1"');
+  // Both copies of the picture (ECMA-376 Part 3, 7.6 and 7.7) name the image that stays.
+  const images = serializeOoxmlPart(pkg.parts.get('/word/document.xml')!).match(/r:embed="\w+"/g)!;
+  expect(images).toHaveLength(2);
+  expect(images[0]).not.toBe('r:embed="rId1"');
+  expect(images[1]).toBe(images[0]);
 });
 
 test('a turn while another participant deletes the picture converges', async () => {

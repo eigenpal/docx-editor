@@ -77,7 +77,7 @@ import {
   cropPermilleFromCropPercent,
   validateImageCropPercent,
 } from '../store/package/image-crop-units.ts';
-import { sanitizeHref } from '../store/package/sinks.ts';
+import { authorableHyperlinkTarget } from '../store/package/hyperlink-part.ts';
 import type { SupportedImageMime } from '../store/package/image-resources.ts';
 import {
   validateDrawingPositionInput,
@@ -567,6 +567,13 @@ export function insertImageDryRunRefusal(
   return dry === null ? null : gates.insertRefusal(dry);
 }
 
+/** A picture links to an external address only, never to a bookmark. */
+const PICTURE_LINK_REFUSAL: ExecResult = {
+  ok: false,
+  code: 'invalidArgs',
+  reason: 'the picture link is not an absolute address with an allowed scheme',
+};
+
 export function gateImageCommand(
   command: EditorCommand,
   surface: PaginatedSurface | null
@@ -598,6 +605,9 @@ export function gateImageCommand(
     }
     if (command.widthPoints <= 0 || command.heightPoints <= 0) {
       return { ok: false, code: 'invalidArgs', reason: 'insertImage dimensions must be positive' };
+    }
+    if (command.hyperlink && authorableHyperlinkTarget(command.hyperlink) === null) {
+      return PICTURE_LINK_REFUSAL;
     }
     return insertImageDryRunRefusal(surface, command);
   }
@@ -698,10 +708,8 @@ export function gateImageCommand(
       const frame = frameChangeOf(surface, command, image);
       if ('ok' in frame) return frame;
       if (command.hyperlink !== undefined && command.hyperlink !== null) {
-        const href = sanitizeHref(command.hyperlink);
-        if (!href.ok) {
-          return { ok: false, code: 'invalidArgs', reason: 'unsafe hyperlink URL' };
-        }
+        // The check of the write itself, so `can` and `exec` agree.
+        if (authorableHyperlinkTarget(command.hyperlink) === null) return PICTURE_LINK_REFUSAL;
       }
       if (command.wrap !== undefined && !image.canChangeWrap) {
         return { ok: false, code: 'locked', reason: 'wrap cannot be changed on this drawing' };
