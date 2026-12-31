@@ -11,7 +11,16 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
 import { reviewModule } from '../../review/review-module.ts';
 import { zipDocument } from './document-peer-support.ts';
-import { closePeers, converged, para, peer, run, sync, type Peer } from './document-field-peers.ts';
+import {
+  closePeers,
+  converged,
+  para,
+  peer,
+  plainText,
+  run,
+  sync,
+  type Peer,
+} from './document-field-peers.ts';
 afterEach(closePeers);
 
 const DROPDOWN = `<w:dropDownList>${['Ann', 'Bea', 'Cat', 'Dan'].map((name) => `<w:listItem w:displayText="${name}" w:value="${name}"/>`).join('')}</w:dropDownList>`;
@@ -61,7 +70,7 @@ function remove(person: Peer, from: number, to: number): void {
   });
   surface.deleteBackward();
 }
-const textOf = (xml: string): string => xml.replace(/<[^>]*>/g, '').replace(/end$/, '');
+const textOf = (xml: string): string => plainText(xml).replace(/end$/, '');
 async function people(bytes: Uint8Array, clients: readonly number[]): Promise<Peer[]> {
   const list: Peer[] = [];
   for (const [index, client] of clients.entries())

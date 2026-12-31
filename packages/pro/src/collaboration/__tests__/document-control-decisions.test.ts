@@ -19,6 +19,7 @@ import {
   converged,
   para,
   peer,
+  plainText,
   run,
   savedXml,
   stored,
@@ -95,11 +96,12 @@ async function reads(a: Peer, b: Peer): Promise<{ text: string; value: string | 
   const xml = await converged(a, b);
   expect(xml.match(/<w:sdt>/g)).toHaveLength(1);
   expect(xml.match(/<w:id w:val="77"\/>/g)).toHaveLength(1);
-  const text = xml
-    .replace(/<w:del [^>]*>/g, '{-')
-    .replace(/<w:ins [^>]*>/g, '{+')
-    .replace(/<\/w:(?:del|ins)>/g, '}')
-    .replace(/<[^>]*>/g, '')
+  const text = plainText(
+    xml
+      .replace(/<w:del [^>]*>/g, '{-')
+      .replace(/<w:ins [^>]*>/g, '{+')
+      .replace(/<\/w:(?:del|ins)>/g, '}')
+  )
     .replace(/end$/, '')
     .replace(/^A | Z$/g, '');
   const value = /(?:w:lastValue|w:fullDate|<w14:checked w14:val)="([^"]*)"/.exec(xml);
