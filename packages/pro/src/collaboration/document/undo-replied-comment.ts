@@ -57,11 +57,15 @@ import {
   nodeRecordUndone,
   parseAttributeMapKey,
   unpackAttributeValue,
+  type ElementRecord,
 } from './schema.ts';
 import { threadEntryKey } from './singleton-children.ts';
 import { firstItem, holderItem, itemsIn, mapEntry } from './yjs-items.ts';
 
 const W14_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2010/wordml';
+
+/** The parts that list what several participants add: comments, notes, and styles. */
+const SHARED_ROOTS = new Set(['comments', 'footnotes', 'endnotes', 'styles']);
 
 type Step = { readonly insertions?: unknown; readonly deletions?: unknown } | undefined;
 
@@ -200,6 +204,24 @@ export function hasReplyOfOthers(
   return false;
 }
 
+/** Whether a record is a style definition (`w:style`, `CT_Style`, 17.7.4.17). */
+export function isStyle(record: ElementRecord): boolean {
+  return record.localName === 'style' && record.namespaceUri === WML_NAMESPACE_URI;
+}
+
+/**
+ * Whether a record is a note that draws the line above the notes (`w:footnote` with a `w:type`
+ * of `ST_FtnEdn`, 17.18.33, other than `normal`). The first note of a document creates them, and
+ * every other note needs them, so they stay in a notes part that an undo keeps.
+ */
+export function isNoteSeparator(record: ElementRecord): boolean {
+  if (record.localName !== 'footnote' && record.localName !== 'endnote') return false;
+  const type = record.attributes.find(
+    (entry) => entry.namespaceUri === WML_NAMESPACE_URI && entry.localName === 'type'
+  );
+  return !!type && type.value !== 'normal';
+}
+
 /** The items that `step` inserted. */
 function* insertedBy(doc: Y.Doc, step: Step): Generator<Y.Item> {
   for (const { item } of itemsIn(doc, step?.insertions)) {
@@ -220,10 +242,12 @@ function relsPartNameOf(ownerPart: string): string {
  * A part counts when the step wrote its entry in the part directory and one of these is true:
  *
  * - Its root lists a live child in an entry that the step did not write.
- * - It is the comments part or the part for thread entries. A participant who has not received
- *   the undo can write a reply into it at the same time, and a later redo of a reply lists the
- *   reply in it again. Without the part, that reply would show in no part. A comment part
- *   with no members is valid, and a save can leave it out.
+ * - It is the comments part, the part for thread entries, a notes part (`w:footnotes`,
+ *   `CT_Footnotes`, 17.11.15, and `w:endnotes`, `CT_Endnotes`, 17.11.8), or the styles part
+ *   (`w:styles`, `CT_Styles`, 17.7.4.18). A participant who has not received the undo can write
+ *   a reply, a note, or a style into it at the same time, and a later redo of a reply lists the
+ *   reply in it again. Without the part, that member would show in no part. A part with no
+ *   members is valid.
  *
  * The undo then keeps the part's directory entry, its content type override, each relationship
  * of the step that targets it, the relationships part of that relationship's owner, and the
@@ -262,8 +286,10 @@ export function undoKeepsSharedParts(
     const rootId = schema.parts.get(item.parentSub)?.get('rootId');
     const root = typeof rootId === 'string' ? registry.record(rootId as LogicalId) : null;
     if (!root || !isElementRecord(root)) continue;
-    const commentPart = root.kind === 'comments' || root.localName === 'commentsEx';
-    if (commentPart || holdsOthers(rootId as string)) kept.add(item.parentSub);
+    const shared =
+      root.localName === 'commentsEx' ||
+      (root.namespaceUri === WML_NAMESPACE_URI && SHARED_ROOTS.has(root.localName));
+    if (shared || holdsOthers(rootId as string)) kept.add(item.parentSub);
   }
   if (kept.size === 0) return null;
   const keptRelationships = new Set<string>();
@@ -306,8 +332,8 @@ export function undoKeepsSharedParts(
 }
 
 /**
- * The items of a step that its undo keeps because they are the content of a comment that the
- * step created, or null when the step created no comment.
+ * The items of a step that its undo keeps because they are the content of a comment, a style, or
+ * a note separator that the step created, or null when the step created none.
  *
  * An undo of a new comment (`w:comment`, `CT_Comment`, ECMA-376 Part 1, 17.13.4.2) takes the
  * comment out of the comments part and takes its markers out of the story. Another participant
@@ -316,6 +342,8 @@ export function undoKeepsSharedParts(
  * what the record holds. So the undo leaves the block-level content of the comment in place:
  * each record below the comment keeps its child listing and its text. Every replica then shows
  * the comment either whole or not at all.
+ *
+ * A style (`undone-resources.ts`) and the separators of a notes part can come back the same way.
  *
  * `created` holds the logical IDs of the records that the step created. `alone` says that the
  * step holds one new comment and nothing else. A paragraph of the step that no record lists now
@@ -337,7 +365,8 @@ export function undoKeepsCommentContent(
   };
   for (const id of created) {
     const record = registry.record(id as LogicalId);
-    if (record && isElementRecord(record) && record.kind === 'comment') visit(id);
+    if (!record || !isElementRecord(record)) continue;
+    if (record.kind === 'comment' || isStyle(record) || isNoteSeparator(record)) visit(id);
   }
   if (kept.size === 0) return null;
   if (alone) {

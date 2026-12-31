@@ -14,8 +14,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 import {
   buildRelationshipSet,
+  partNameKey,
   resolveRelationship,
   type OoxmlExternalTarget,
+  type OoxmlPackage,
+  type OoxmlPart,
   type RelationshipRecord,
 } from '@docx-editor.dev/core/store';
 import type { EncodedRelationship } from './schema.ts';
@@ -25,6 +28,7 @@ import { relationshipsByOwner } from './materialize-rels.ts';
 import { mergeCustomXmlRelationships } from './materialize-custom-xml.ts';
 import { countBlobBytes } from './materialize-freeze.ts';
 import { removedOwners } from './removed-part-relationships.ts';
+import { unusedRelationships, unusedTargets } from './undone-resources.ts';
 
 /** The validated relationship projection a package embeds. `null` means a duplicate id. */
 export interface RelationshipAssembly {
@@ -50,15 +54,27 @@ export class PackageProjectionCache {
   private removed: {
     readonly records: readonly EncodedRelationship[];
     readonly owners: readonly string[];
+    /** Whether an undo took out any of the records (`undone-resources.ts`). */
+    readonly undone: boolean;
   } | null = null;
   private visible: {
     readonly records: readonly EncodedRelationship[];
     readonly hidden: string;
     readonly value: readonly EncodedRelationship[];
+    /** The part-name keys of the files that only hidden, undone relationships target. */
+    readonly unused: ReadonlySet<string>;
+    /** Those relationships, which new IDs and part names avoid. */
+    readonly kept: Pick<OoxmlPackage, 'hiddenRelationships'>;
   } | null = null;
   private defaults: ReadonlyMap<string, string> | null = null;
   private overrides: ReadonlyMap<string, string> | null = null;
   private partBytes: Map<string, Uint8Array> | null = null;
+  /** The files the package shows, for the full set and the unused files they leave out. */
+  private shownBytes: {
+    readonly all: Map<string, Uint8Array>;
+    readonly unused: ReadonlySet<string>;
+    readonly value: Map<string, Uint8Array>;
+  } | null = null;
   /** Media payload per storage key, with the digest it was read for. Survives invalidation. */
   private readonly blobBytes = new Map<string, { digest: string; bytes: Uint8Array }>();
 
@@ -75,6 +91,7 @@ export class PackageProjectionCache {
     this.defaults = null;
     this.overrides = null;
     this.partBytes = null;
+    this.shownBytes = null;
   }
 
   /** The replicated relationships with the customXml repair folded in, decoded at most once. */
@@ -100,33 +117,50 @@ export class PackageProjectionCache {
    * unless `parts`, the parts this pass built, still holds a part under that name. A write to
    * the parts map invalidates this, as it can remove or restore an owner. The result keeps
    * its identity while nothing it hides changes, so the projections keyed on it stay cached.
+   * It also leaves out the relationships that an undo took out and nothing in `parts` names.
    */
   shown(
     custom: readonly EncodedRelationship[],
-    parts: ReadonlyMap<string, unknown>
+    parts: ReadonlyMap<string, OoxmlPart>
   ): readonly EncodedRelationship[] {
     const records = this.projected(custom);
     if (this.removed?.records !== records) {
-      this.removed = { records, owners: removedOwners(this.registry.schema, records) };
+      const owners = removedOwners(this.registry.schema, records);
+      this.removed = { records, owners, undone: records.some((record) => record.undone) };
     }
-    if (this.removed.owners.length === 0) return records;
+    if (this.removed.owners.length === 0 && !this.removed.undone) return records;
     const hidden = this.removed.owners.filter((owner) => !parts.has(owner));
-    const key = hidden.join('\n');
+    const unused = unusedRelationships(records, parts);
+    const key = [...hidden, ...[...unused].map((r) => `${r.ownerPart}\t${r.id}`)].join('\n');
     if (this.visible?.records !== records || this.visible.hidden !== key) {
       const drop = new Set(hidden);
       this.visible = {
         records,
         hidden: key,
-        value: drop.size === 0 ? records : records.filter((record) => !drop.has(record.ownerPart)),
+        value:
+          key === ''
+            ? records
+            : records.filter((record) => !drop.has(record.ownerPart) && !unused.has(record)),
+        unused: unusedTargets(records, unused),
+        kept: unused.size === 0 ? {} : { hiddenRelationships: [...unused] },
       };
     }
     return this.visible.value;
   }
 
+  /**
+   * The relationships that `shown` found unused, as a package names them. A new picture must not
+   * take the ID or the file name of one: the undo of that picture, or the redo of the hidden
+   * one, would then show the wrong file.
+   */
+  hidden(): Pick<OoxmlPackage, 'hiddenRelationships'> {
+    return this.removed?.undone ? (this.visible?.kept ?? {}) : {};
+  }
+
   /** The records by owner; with `parts`, only the records the package shows (`shown`). */
   groupedByOwner(
     custom: readonly EncodedRelationship[],
-    parts?: ReadonlyMap<string, unknown>
+    parts?: ReadonlyMap<string, OoxmlPart>
   ): Map<string, EncodedRelationship[]> {
     const records = parts ? this.shown(custom, parts) : this.projected(custom);
     if (!this.grouped || this.grouped.records !== records) {
@@ -137,7 +171,7 @@ export class PackageProjectionCache {
 
   relationshipAssembly(
     custom: readonly EncodedRelationship[],
-    parts: ReadonlyMap<string, unknown>
+    parts: ReadonlyMap<string, OoxmlPart>
   ): RelationshipAssembly | null {
     const records = this.shown(custom, parts);
     if (!this.assembly || this.assembly.records !== records) {
@@ -150,8 +184,26 @@ export class PackageProjectionCache {
     return (this.defaults ??= this.registry.contentTypeDefaults());
   }
 
+  /** The declared content types, without those of files that `shown` found unused. */
   contentTypeOverrides(): ReadonlyMap<string, string> {
-    return (this.overrides ??= this.registry.contentTypeOverrides());
+    const overrides = (this.overrides ??= this.registry.contentTypeOverrides());
+    const unused = this.visible?.unused;
+    if (!unused || unused.size === 0) return overrides;
+    return new Map([...overrides].filter(([name]) => !unused.has(partNameKey(name))));
+  }
+
+  /** The files of {@link resolvePartBytes} that the package shows, or null for a missing one. */
+  shownPartBytes(blobs: BlobBytesStore): Map<string, Uint8Array> | null {
+    const all = this.resolvePartBytes(blobs);
+    const unused = this.visible?.unused;
+    if (!all || !unused || unused.size === 0) return all;
+    if (this.shownBytes?.all !== all || this.shownBytes.unused !== unused) {
+      // A storage key can leave out the first slash of the part name.
+      const keyOf = (name: string) => partNameKey(name.startsWith('/') ? name : `/${name}`);
+      const value = new Map([...all].filter(([name]) => !unused.has(keyOf(name))));
+      this.shownBytes = { all, unused, value };
+    }
+    return this.shownBytes.value;
   }
 
   /**

@@ -728,9 +728,11 @@ function relationshipIdAttribute(node: OoxmlNode): string | undefined {
   )?.value;
 }
 
-/** Every `Id` on an owner's `.rels` tree, including external relationships. */
+/** Every `Id` on an owner's `.rels` tree, including external and hidden relationships. */
 export function relationshipIdsForOwner(pkg: OoxmlPackage, ownerPart: string): ReadonlySet<string> {
   const used = new Set(relationshipsOf(pkg, ownerPart).map((record) => record.id));
+  for (const record of pkg.hiddenRelationships ?? [])
+    if (record.ownerPart === ownerPart) used.add(record.id);
   const relsPart = pkg.parts.get(relsPartNameFor(ownerPart));
   if (relsPart) {
     const walk = (node: OoxmlNode): void => {

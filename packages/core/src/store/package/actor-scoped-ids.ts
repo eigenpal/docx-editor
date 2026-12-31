@@ -211,7 +211,7 @@ export function relationshipIdFromNumber(value: number): string {
 export function freePackageRelationshipId(pkg: OoxmlPackage, actorId?: string): string {
   const used = new Set<string>();
   let max = 0;
-  for (const records of pkg.relationships.values()) {
+  for (const records of [...pkg.relationships.values(), pkg.hiddenRelationships ?? []]) {
     for (const record of records) {
       used.add(record.id);
       const value = relationshipNumberOf(record.id);

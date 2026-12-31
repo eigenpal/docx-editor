@@ -26,16 +26,32 @@ import {
 import { hasQueuedTyping, separateQueuedTyping } from './queued-text-history.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
-import { recordRestoredOutsideStrikes } from './paragraph-text-restored-strikes.ts';
+import { FIRST_STATE, recordRestoredOutsideStrikes } from './paragraph-text-restored-strikes.ts';
 import { relistSplitEntries } from './split-points.ts';
 import {
   commentStepOf,
+  isNoteSeparator,
+  isStyle,
   undoKeepsCommentContent,
   undoKeepsSharedParts,
   type StepClocks,
 } from './undo-replied-comment.ts';
 import { stepRemovesOthersHeaderEdits } from './undo-created-parts.ts';
-import { isElementRecord, isNodeMap, NODE_UNDONE_FIELD, readNodeShell } from './schema.ts';
+import {
+  isElementRecord,
+  isNodeMap,
+  NODE_UNDONE_FIELD,
+  readNodeShell,
+  type ElementRecord,
+} from './schema.ts';
+import {
+  markPicturesUndone,
+  picturesOfStep,
+  restorePictures,
+  stylesNamedBefore,
+  undoKeepsPictures,
+  type KeptPictures,
+} from './undo-shared-resources.ts';
 import { textDeletionsOf, type DeletedRun } from './paragraph-text-deletions.ts';
 import {
   columnsOfStep,
@@ -90,9 +106,16 @@ import {
 /**
  * The part members a part always lists. Numbering definitions are not among them: concurrent
  * list edits leave them loose by design, and the repair is how they show. A comment's thread
- * record (`w15:commentEx`) is one: an undo that removes it must not see it adopted back.
+ * record (`w15:commentEx`) is one: an undo that removes it must not see it adopted back. A
+ * style is one too: its mark lets it show while content names it (`undone-resources.ts`). The
+ * separators of a notes part are not: the other notes in the part need them.
  */
 const LISTED_MEMBERS = new Set(['comment', 'commentEx', 'footnote', 'endnote']);
+
+function isListedMember(record: ElementRecord): boolean {
+  if (LISTED_MEMBERS.has(record.localName)) return !isNoteSeparator(record);
+  return isStyle(record);
+}
 
 /** An item either rule keeps, or null when neither keeps any. */
 function eitherKeeps(
@@ -103,6 +126,10 @@ function eitherKeeps(
   return (item) => first(item) || second(item);
 }
 
+/** The meta key under which a history step keeps the pictures its undo left in shared state. */
+const PICTURES = 'docx-kept-pictures';
+/** The styles that a history step removes on undo with no mark (`stylesNamedBefore`). */
+const UNMARKED = 'docx-unmarked-styles';
 /** The meta key under which a history step keeps the records its undo marked. */
 const MARKED = 'docx-undone-records';
 
@@ -130,7 +157,7 @@ export function markUndoneRecords(
             !registry.isTombstoned(id) &&
             !!record &&
             isElementRecord(record) &&
-            LISTED_MEMBERS.has(record.localName)
+            isListedMember(record)
           );
         })
       : [];
@@ -416,7 +443,7 @@ export function stepHistory(
   for (const id of created) {
     const record = registry.record(id as LogicalId);
     if (!record || !isElementRecord(record)) continue;
-    if (LISTED_MEMBERS.has(record.localName)) members.add(id as LogicalId);
+    if (isListedMember(record)) members.add(id as LogicalId);
     // Retain only moved cells and the rows or tables the group can restore.
     if (
       moves &&
@@ -447,6 +474,13 @@ export function stepHistory(
     direction === 'undo'
       ? copiesOf(registry, popped, commentContent)
       : (runsOf<DeletedRun>(popped, COPY_RUNS) ?? []);
+  // A later undo of the step finds the styles it created in `popped` no more.
+  const unmarked =
+    (popped?.meta.get(UNMARKED) as ReadonlySet<string> | undefined) ??
+    stylesNamedBefore(registry, created, popped?.meta.get(FIRST_STATE));
+  const pictures =
+    (popped?.meta.get(PICTURES) as KeptPictures | undefined) ??
+    (direction === 'undo' ? picturesOfStep(registry, popped as YjsStep | undefined) : null);
   const before = opposite.length;
   // The nodes the step's own deletion writes name: the redo deletes them again, whatever a
   // peer wrote over those writes meanwhile (`tombstone-guard.ts`).
@@ -519,7 +553,7 @@ export function stepHistory(
               undoKeepsCarried(registry, popped),
               eitherKeeps(
                 undoKeepsSharedParts(registry, popped as YjsStep | undefined),
-                commentContent
+                eitherKeeps(commentContent, undoKeepsPictures(registry, pictures))
               )
             )
           )
@@ -576,6 +610,11 @@ export function stepHistory(
       pushed.meta.set(REMOVED_COLUMN_COPIES, removedCells);
     }
     if (columns.crossed.length > 0) pushed?.meta.set(CROSSED_COLUMNS, columns.crossed);
+    if (pictures && reverted === popped) {
+      if (direction === 'undo') markPicturesUndone(registry, pictures);
+      else restorePictures(registry, pictures);
+      pushed?.meta.set(PICTURES, pictures);
+    }
     if (direction === 'undo') holdNodes(registry, history, reverted, nodes);
     else returnNodes(registry, history, nodes);
     removeStaleProposals(registry, stale);
@@ -635,6 +674,7 @@ export function stepHistory(
     if (moves) pushed.meta.set(MOVED_CELLS, moves);
   }
   if (popped && pushed) {
+    pushed.meta.set(UNMARKED, unmarked);
     // A no-op must never skip over the check on the following redo step.
     const stories = carryRemovedStories(popped, pushed, created);
     if (carryOmissions(popped, pushed, created) || stories) markGroupStep(pushed);
@@ -657,7 +697,7 @@ export function stepHistory(
     registry,
     direction,
     direction === 'redo' ? popped : pushed,
-    [...registry.takeUnlisted(), ...unlistedMembers],
+    [...registry.takeUnlisted(), ...unlistedMembers].filter((id) => !unmarked.has(id)),
     repair
   );
   // The next edit is a step of its own. Yjs merges an edit made within its capture window into

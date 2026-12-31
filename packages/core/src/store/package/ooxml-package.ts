@@ -3,9 +3,7 @@
 // Composes the already-hardened package primitives — `readZip` (entry/size/ratio limits and
 // OPC name normalization), `normalizePartName` / `resolveInternalTarget` /
 // `validateExternalTarget`, `buildTolerantContentTypeIndex`, and `buildRelationshipSet` — into ONE
-// loader that produces `OoxmlPart` trees. It replaces nothing yet: `parseDocx` still builds
-// the `PackageModel`, and this is the path that becomes authoritative as sections 5 and 6
-// move the store and binding onto the tree (task 6.7 then deletes the byte-range model).
+// loader that produces `OoxmlPart` trees.
 //
 // Trust boundary rules enforced here, all of them fail-closed:
 //   - every part name and every INTERNAL relationship target is re-normalized, so a
@@ -236,6 +234,8 @@ export interface OoxmlPackage {
    * each part under its stored name again. Absent when every name matched.
    */
   readonly storedPartNames?: ReadonlyMap<string, string>;
+  /** Relationships that shared state holds and the document does not show. New ones avoid them. */
+  readonly hiddenRelationships?: readonly RelationshipRecord[];
 }
 
 /** An XML part the document opened without, kept as its stored bytes. */
