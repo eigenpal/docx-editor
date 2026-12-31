@@ -161,6 +161,31 @@ describe.each(cases)('two participants edit %s at once, %s', (drawing, order) =>
     if (!saved.ok) throw new Error('the saved document did not open');
   });
 
+  // A turn can also create `wp:effectExtent` (`CT_EffectExtent`, §20.4.2.6) in `wp:inline`.
+  test('two turns that keep their room leave one room, and undo removes it', async () => {
+    const room = (peer: Peer, action: 'rotateCW' | 'rotateCCW') =>
+      harness.apply(peer, [
+        { op: 'transformDrawing', drawingNodeId: drawingId(peer), action, turnRoom: 'effect' },
+      ]);
+    const { alice, bob } = await race(
+      drawing,
+      (peer) => room(peer, 'rotateCW'),
+      (peer) => room(peer, 'rotateCCW')
+    );
+    // The frame is 30 by 90 pt, so a quarter turn reaches 30 pt past the left and the right.
+    const effect = '<wp:effectExtent b="0" l="381000" r="381000" t="0"/>';
+    const shown = drawing === 'a floating picture' ? [] : [effect];
+    const effects = () => xmlOf(alice).match(/<wp:effectExtent [^>]*>/g) ?? [];
+    expect(effects()).toEqual(shown);
+    // The next turn of either participant takes the room away again.
+    room(bob, 'rotateCW');
+    expectHealthy(alice, bob);
+    expect(effects().join()).not.toContain('381000');
+    for (const peer of [bob, alice, bob]) peer.room.session.undo();
+    expectHealthy(alice, bob);
+    expect(effects()).toEqual([]);
+  });
+
   test('undo of the shown crop shows the other one, and redo returns one', async () => {
     const { alice, bob } = await race(
       drawing,

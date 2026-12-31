@@ -23,6 +23,7 @@ import {
   withPictureExtent,
   withPictureResource,
   withPictureTransform,
+  withTurnRoom,
   withTurnedEffectExtent,
   type PictureContentOp,
 } from './drawing-picture-edit.ts';
@@ -1356,7 +1357,8 @@ export function applyDrawingOp(
             withPictureExtent(part, framed, cx, cy),
             ctx.projection.picture?.transform.rotationDegrees ?? 0,
             ctx.projection.extentEmu,
-            op.extentEmu
+            op.extentEmu,
+            op.turnRoom === 'effect' && ctx.projection.kind === 'inline'
           );
       const updatedAnchor = op.textFit === 'release' ? releaseTextFit(resized, nextId) : resized;
       const alternate = shape ? alternateContentOf(part, ctx.drawing) : null;
@@ -1415,14 +1417,19 @@ export function applyDrawingOp(
       if (typeof ctx === 'string') return { ok: false, reason: ctx };
       const picture = ctx.projection.picture;
       if (!picture) return { ok: false, reason: 'not-a-drawing' };
-      const updatedAnchor = withPictureTransform(
+      const { extentEmu, kind } = ctx.projection;
+      const turned = withPictureTransform(
         part,
         ctx.anchor,
         picture.transform,
-        ctx.projection.extentEmu,
+        extentEmu,
         op.action,
         nextId
       );
+      const updatedAnchor =
+        op.turnRoom === 'effect' && kind === 'inline'
+          ? withTurnRoom(turned, extentEmu, picture.transform.rotationDegrees, op.action, nextId)
+          : turned;
       return replaceDrawingAnchor(part, ctx.drawing, updatedAnchor, op, options);
     }
     case 'setShapeFormat':

@@ -10,6 +10,7 @@ import type { StoryScope } from '@docx-editor.dev/core/store';
 import type { ImageDecodePort, SupportedImageMime } from '../store/package/image-resources.ts';
 import { carryIndexToHistoryRoot } from '../store/package/ooxml-edit.ts';
 import { paragraphIndexIn } from '../layout/document-order.ts';
+import { turnedDrawingsApply } from '../layout/inline-drawing-source.ts';
 import { storyParagraphOrder } from './surface-scope.ts';
 import {
   plainRangeAcceptsPicture,
@@ -194,6 +195,18 @@ export function createImageOps(deps: {
         objectFrameLocks(deps.session, deps.editingMode(), op.drawingNodeId)?.resize
     );
   }
+  /**
+   * `ops` that keep the room of a turned inline picture in its `wp:effectExtent` (CT_EffectExtent,
+   * ECMA-376 Part 1, 20.4.2.6), in a document whose compatibility mode gives the picture only its
+   * extent on the line. Without that room the line would cut the picture.
+   */
+  function withTurnRoom(ops: readonly DrawingTreeDocOp[]): readonly DrawingTreeDocOp[] {
+    const turns = ops.some((op) => op.op === 'transformDrawing' || op.op === 'resizeDrawing');
+    if (!turns || turnedDrawingsApply(deps.session.currentPackage())) return ops;
+    return ops.map((op) =>
+      op.op === 'transformDrawing' || op.op === 'resizeDrawing' ? { ...op, turnRoom: 'effect' } : op
+    );
+  }
   function refuseViewing(): TreeApplyResult {
     return {
       committed: false,
@@ -209,7 +222,8 @@ export function createImageOps(deps: {
       historyGroup: deps.historyGroup ?? (() => undefined),
       inFieldScope: deps.inFieldScope ?? ((run) => run()),
     }),
-    applyDrawingOps(ops) {
+    applyDrawingOps(requested) {
+      const ops = withTurnRoom(requested);
       if (deps.editingMode() === 'view') return refuseViewing();
       if (refusesObjectResize(ops))
         return { committed: false, rejected: true, opCount: 0, reason: 'drawing-locked' };
@@ -256,7 +270,10 @@ export function createImageOps(deps: {
       // Direct in suggesting too, for the same reason as `applyDrawingOps`.
       let result: ImageIntentResult = { ok: false, reason: 'invalidArgs' };
       deps.commit(() => {
-        result = deps.session.applyImageProperties(deps.storyScope(), input);
+        result = deps.session.applyImageProperties(deps.storyScope(), {
+          ...input,
+          ops: withTurnRoom(input.ops),
+        });
         return {
           committed: result.ok,
           rejected: !result.ok,

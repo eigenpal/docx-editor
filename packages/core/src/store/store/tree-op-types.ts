@@ -1121,6 +1121,8 @@ export type TreeDocOp =
        * `a:noAutofit`, so the box keeps the height given. Absent keeps the fit.
        */
       readonly textFit?: 'release';
+      /** As on `transformDrawing`. */
+      readonly turnRoom?: 'effect';
     }
   | { readonly op: 'cropDrawing'; readonly drawingNodeId: string; readonly crop: SourceCrop }
   | {
@@ -1150,6 +1152,11 @@ export type TreeDocOp =
       readonly op: 'transformDrawing';
       readonly drawingNodeId: string;
       readonly action: 'rotateCW' | 'rotateCCW' | 'flipH' | 'flipV';
+      /**
+       * `effect` keeps the room of a turned inline picture in `wp:effectExtent` (20.4.2.6), for
+       * a compatibility mode that gives the picture only its extent on the line.
+       */
+      readonly turnRoom?: 'effect';
     }
   | {
       /**

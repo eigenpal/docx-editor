@@ -217,7 +217,7 @@ function subtreeDrawingAtoms(node: OoxmlNode, composeDepth: number): SubtreeDraw
 }
 
 /** Whether the package's compatibility mode lays quarter-turned drawings out by their turned box. */
-function turnedDrawingsApply(pkg: OoxmlPackage): boolean {
+export function turnedDrawingsApply(pkg: OoxmlPackage): boolean {
   const settings = settingsPartOf(pkg);
   return compatibilityProfileFromSettings(settings?.root ?? null).has(
     'quarterTurnedDrawingsLayOutTurned'

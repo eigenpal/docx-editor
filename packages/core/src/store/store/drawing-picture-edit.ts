@@ -43,6 +43,7 @@ import { rebuildToAnchor } from './shape-resize.ts';
 export type PictureContentOp = 'replaceDrawingResource' | 'cropDrawing' | 'transformDrawing';
 
 type Extent = Readonly<{ cx: number; cy: number }>;
+type PictureTurn = 'rotateCW' | 'rotateCCW' | 'flipH' | 'flipV';
 
 /** The wrap elements that can hold a `wp:effectExtent` (20.4.2.17 and 20.4.2.20). */
 const WRAPS_WITH_EFFECT = new Set(['wrapSquare', 'wrapTopAndBottom']);
@@ -297,49 +298,128 @@ function holdsOverhang(
   );
 }
 
-/**
- * `anchor` with the room for its turned picture after the frame goes from `from` to `to`.
- * `wp:effectExtent` (CT_EffectExtent, 20.4.2.6) holds the room that the picture takes past its
- * `wp:extent`, and a turned picture can count its corners there. Only sides that do so change,
- * and the rest of each side stays as it is. The wrap element of a floating picture can hold a
- * copy, which changes in the same way.
- */
-export function withTurnedEffectExtent(
-  anchor: OoxmlElement,
-  rotationDegrees: number,
-  from: Extent,
-  to: Extent
-): OoxmlElement {
-  const before = turnOverhang(from, rotationDegrees);
-  const after = turnOverhang(to, rotationDegrees);
-  const x = after.x - before.x;
-  const y = after.y - before.y;
-  if (Math.round(x) === 0 && Math.round(y) === 0) return anchor;
+/** The sides of a `wp:effectExtent` with `x` more at the left and right, `y` at the top and bottom. */
+function withMoreEffect(
+  attributes: readonly OoxmlAttribute[],
+  x: number,
+  y: number
+): readonly OoxmlAttribute[] {
   const sides = [
     ['l', x],
     ['t', y],
     ['r', x],
     ['b', y],
   ] as const;
+  let next = attributes;
+  for (const [name, change] of sides) {
+    const text = schemaAttributeValue(next, name);
+    const side = Number(text);
+    if (!text || !Number.isFinite(side)) continue;
+    // An application rounds the sides, so a side without overhang ends at 0, not below it.
+    const value = change < 0 ? Math.max(Math.min(side, 0), side + change) : side + change;
+    next = setSchemaAttribute(next, name, String(Math.round(value)));
+  }
+  return next;
+}
+
+/**
+ * `anchor` with the room for its turned picture after the frame goes from `from` to `to`.
+ * `wp:effectExtent` (CT_EffectExtent, 20.4.2.6) holds the room that the picture takes past its
+ * `wp:extent`, and a turned picture can count its corners there. Only sides that do so change,
+ * and the rest of each side stays as it is. The wrap element of a floating picture can hold a
+ * copy, which changes in the same way. A frame without overhang, such as a square with a quarter
+ * turn, does not tell whether its sides count the turn. They do with `countsTurn`.
+ */
+export function withTurnedEffectExtent(
+  anchor: OoxmlElement,
+  rotationDegrees: number,
+  from: Extent,
+  to: Extent,
+  countsTurn = false
+): OoxmlElement {
+  const before = turnOverhang(from, rotationDegrees);
+  const after = turnOverhang(to, rotationDegrees);
+  const x = after.x - before.x;
+  const y = after.y - before.y;
+  if (Math.round(x) === 0 && Math.round(y) === 0) return anchor;
+  const untold = countsTurn && Math.round(before.x + before.y) === 0;
   const follow = (node: OoxmlNode): OoxmlNode => {
     if (!isElement(node) || node.namespaceUri !== WP_NAMESPACE_URI) return node;
     if (WRAPS_WITH_EFFECT.has(node.localName))
       return { ...node, children: node.children.map(follow) } as OoxmlElement;
-    if (node.localName !== 'effectExtent' || !holdsOverhang(node.attributes, before)) return node;
-    let attributes = node.attributes;
-    for (const [name, change] of sides) {
-      const text = schemaAttributeValue(attributes, name);
-      const side = Number(text);
-      if (!text || !Number.isFinite(side)) continue;
-      // An application rounds the sides, so a side without overhang ends at 0, not below it.
-      const next = Math.round(
-        change < 0 ? Math.max(Math.min(side, 0), side + change) : side + change
-      );
-      attributes = setSchemaAttribute(attributes, name, String(next));
-    }
-    return { ...node, attributes } as OoxmlElement;
+    if (node.localName !== 'effectExtent') return node;
+    if (!untold && !holdsOverhang(node.attributes, before)) return node;
+    return { ...node, attributes: withMoreEffect(node.attributes, x, y) } as OoxmlElement;
   };
   return { ...anchor, children: anchor.children.map(follow) } as OoxmlElement;
+}
+
+/** The turn of a picture in degrees after `action`, from a turn of `degrees`. */
+function degreesAfter(degrees: number, action: PictureTurn): number {
+  return (degrees + (action === 'rotateCW' ? 90 : action === 'rotateCCW' ? 270 : 0)) % 360;
+}
+
+/**
+ * The inline `anchor` whose `wp:effectExtent` holds the room of its picture after `action` turns
+ * it from `degrees`: the overhang of the old turn goes, if the sides count it, and that of the
+ * new turn comes. The rest of each side stays. An anchor without the element gets one after its
+ * `wp:extent` (CT_Inline, 20.4.2.8), with sides of 0 for a square, so that a resize finds it.
+ */
+export function withTurnRoom(
+  anchor: OoxmlElement,
+  extentEmu: Extent,
+  degrees: number,
+  action: PictureTurn,
+  nextId: () => string
+): OoxmlElement {
+  const next = degreesAfter(degrees, action);
+  if (next === degrees) return anchor;
+  const before = turnOverhang(extentEmu, degrees);
+  const after = turnOverhang(extentEmu, next);
+  const wp = { namespaceUri: WP_NAMESPACE_URI };
+  const effect = findDirectChild(anchor.children, {
+    ...wp,
+    typedKind: 'drawingEffectExtent',
+    localName: 'effectExtent',
+  });
+  if (effect) {
+    const counted = holdsOverhang(effect.attributes, before);
+    const attributes = withMoreEffect(
+      counted ? withMoreEffect(effect.attributes, -before.x, -before.y) : effect.attributes,
+      after.x,
+      after.y
+    );
+    return {
+      ...anchor,
+      children: anchor.children.map((child) =>
+        child.id === effect.id ? ({ ...effect, attributes } as OoxmlElement) : child
+      ),
+    } as OoxmlElement;
+  }
+  const extent = findDirectChild(anchor.children, {
+    ...wp,
+    typedKind: 'drawingExtent',
+    localName: 'extent',
+  });
+  if (!extent || next % 180 === 0) return anchor;
+  const created = {
+    ...extent,
+    id: nextId(),
+    kind: extent.kind === 'generic' ? 'generic' : 'drawingEffectExtent',
+    localName: 'effectExtent',
+    attributes: withMoreEffect(
+      ['l', 't', 'r', 'b'].map((side) => attr(side, '0')),
+      after.x,
+      after.y
+    ),
+    children: [],
+  } as unknown as OoxmlElement;
+  return {
+    ...anchor,
+    children: anchor.children.flatMap((child) =>
+      child.id === extent.id ? [child, created] : [child]
+    ),
+  } as OoxmlElement;
 }
 
 /**
@@ -351,13 +431,12 @@ export function withPictureTransform(
   anchor: OoxmlElement,
   current: DrawingTransform,
   extentEmu: Readonly<{ cx: number; cy: number }>,
-  action: 'rotateCW' | 'rotateCCW' | 'flipH' | 'flipV',
+  action: PictureTurn,
   nextId: () => string
 ): OoxmlElement {
   const spPr = editTarget(part, anchor, 'transformDrawing');
   if (!spPr) return anchor;
-  const quarterTurns = action === 'rotateCW' ? 90 : action === 'rotateCCW' ? 270 : 0;
-  const rotation = Math.round(((current.rotationDegrees + quarterTurns) % 360) * 60_000);
+  const rotation = Math.round(degreesAfter(current.rotationDegrees, action) * 60_000);
   const flipH = current.flipHorizontal !== (action === 'flipH');
   const flipV = current.flipVertical !== (action === 'flipV');
   const turned = (attributes: readonly OoxmlAttribute[]) =>

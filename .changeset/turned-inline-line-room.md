@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-An inline picture, shape, text box, or group that is turned about a quarter turn keeps the line height of its unturned size in documents with compatibility mode 12 or without a compatibility mode. A turned inline picture that is taller than its line is cut at the line in body, header, footer, and note text, and at the top of the content in a table cell or a text box.
+An inline picture, shape, text box, or group that is turned about a quarter turn keeps the line height of its unturned size in documents with compatibility mode 12 or without a compatibility mode. A turned inline picture that is taller than its line is cut at the line in body, header, footer, and note text, and at the top of the content in a table cell or a text box, so a turn in the editor saves the line room of the picture in these documents.
