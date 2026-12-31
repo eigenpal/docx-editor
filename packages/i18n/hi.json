@@ -771,7 +771,10 @@
     },
     "pendingResource": "छवि लोड हो रही है",
     "resourceLimit": "छवि आकार सीमा से अधिक है",
-    "unsupportedFormat": "असमर्थित छवि स्वरूप ({format})"
+    "unsupportedFormat": "असमर्थित छवि स्वरूप ({format})",
+    "inkAnnotation": null,
+    "omittedContent": null,
+    "omittedXml": null
   },
   "imageOverlay": {
     "handle": {

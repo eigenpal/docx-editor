@@ -2483,6 +2483,9 @@ export interface LineSegment {
 export function lineSegments(line: LineRecord): readonly LineSegment[];
 
 // @public
+export function lineSegmentsForExport(line: LineRecord): readonly LineSegment[];
+
+// @public
 export function linesOf(layout: SemanticLayout): LineRecord[];
 
 // @public

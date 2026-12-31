@@ -827,7 +827,10 @@
     },
     "pendingResource": "Memuat gambar",
     "resourceLimit": "Gambar melebihi batas ukuran",
-    "unsupportedFormat": "Format gambar tidak didukung ({format})"
+    "unsupportedFormat": "Format gambar tidak didukung ({format})",
+    "inkAnnotation": null,
+    "omittedContent": null,
+    "omittedXml": null
   },
   "imageOverlay": {
     "handle": {

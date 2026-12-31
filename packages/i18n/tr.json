@@ -771,7 +771,10 @@
     },
     "pendingResource": "Görüntü yükleniyor",
     "resourceLimit": "Görüntü boyut sınırlarını aşıyor",
-    "unsupportedFormat": "Desteklenmeyen görüntü biçimi ({format})"
+    "unsupportedFormat": "Desteklenmeyen görüntü biçimi ({format})",
+    "inkAnnotation": null,
+    "omittedContent": null,
+    "omittedXml": null
   },
   "ruler": {
     "horizontal": "Yatay cetvel",

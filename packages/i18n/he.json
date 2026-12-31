@@ -769,7 +769,10 @@
     },
     "pendingResource": "טוען תמונה",
     "resourceLimit": "התמונה חורגת ממגבלות הגודל",
-    "unsupportedFormat": "תבנית תמונה לא נתמכת ({format})"
+    "unsupportedFormat": "תבנית תמונה לא נתמכת ({format})",
+    "inkAnnotation": null,
+    "omittedContent": null,
+    "omittedXml": null
   },
   "ruler": {
     "horizontal": "סרגל אופקי",

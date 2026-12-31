@@ -1283,7 +1283,10 @@
     "contentMismatch": "محتوى الصورة لا يطابق نوعها",
     "decodeFailed": "تعذر فك ترميز الصورة",
     "resourceLimit": "تتجاوز الصورة حدود الحجم",
-    "pendingResource": "جارٍ تحميل الصورة"
+    "pendingResource": "جارٍ تحميل الصورة",
+    "inkAnnotation": null,
+    "omittedContent": null,
+    "omittedXml": null
   },
   "imageOverlay": {
     "selection": "الصورة المحددة",

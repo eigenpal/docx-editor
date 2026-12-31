@@ -117,6 +117,8 @@ Each `PdfDiagnostic` has `code`, `message`, and `severity`. Page diagnostics add
 | `metafile-image`, `metafile-text` | `unsupported` | An image or text inside an EMF or WMF picture failed and is left out. |
 | `metafile-font` | `information` | An EMF or WMF picture names an unused font and uses the default font. |
 | `image-effects` | `unsupported` | A color mode, brightness, or contrast change does not render. |
+| `embedded-content-preview` | `approximation` | The converter displays a read-only text preview of an embedded document. |
+| `embedded-content-omitted` | `unsupported` | A placeholder marks embedded content that the converter cannot display. |
 | `equation-fallback` | `unsupported` | An equation uses fallback text. |
 | `image-clip` | `unsupported` | Image clipping uses a Core fallback. |
 | `core-hyphenation-patterns-unavailable` | `approximation` | The converter could not load the requested patterns in time. It skips automatic hyphenation for the affected languages. |

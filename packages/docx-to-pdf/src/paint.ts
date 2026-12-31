@@ -649,6 +649,20 @@ async function paintPages(
         const visit = group[index]!,
           out = outFor(visit);
         if (index === 0) lineOut = out;
+        const imported = visit.span.unsupported;
+        if (imported?.notice)
+          work.report(
+            'embedded-content-omitted',
+            'A placeholder replaces unsupported embedded content.',
+            record.index
+          );
+        else if (imported?.preview)
+          work.report(
+            'embedded-content-preview',
+            'An embedded document uses a read-only text preview.',
+            record.index,
+            'approximation'
+          );
         const marker = visit.paragraph.marker;
         if (marker && !markers.has(visit.paragraph)) {
           markers.add(visit.paragraph);

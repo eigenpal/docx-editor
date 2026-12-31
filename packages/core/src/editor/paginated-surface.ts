@@ -1640,6 +1640,7 @@ export function mountPaginatedSurface(
     drawingBundle.sync(session);
     const view = unsupportedProjection.view(session);
     return yield* layoutDocumentViewSteps({
+      screen: !context || context.live,
       view: context?.body ? { ...view, part: () => context.body! } : view,
       revision,
       measurer,

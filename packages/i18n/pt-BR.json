@@ -768,7 +768,10 @@
     },
     "pendingResource": "Carregando imagem",
     "resourceLimit": "A imagem excede os limites de tamanho",
-    "unsupportedFormat": "Formato de imagem sem suporte ({format})"
+    "unsupportedFormat": "Formato de imagem sem suporte ({format})",
+    "inkAnnotation": null,
+    "omittedContent": null,
+    "omittedXml": null
   },
   "ruler": {
     "horizontal": "Régua horizontal",

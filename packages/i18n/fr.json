@@ -771,7 +771,10 @@
     },
     "pendingResource": "Chargement de l'image",
     "resourceLimit": "L'image dépasse les limites de taille",
-    "unsupportedFormat": "Format d'image non pris en charge ({format})"
+    "unsupportedFormat": "Format d'image non pris en charge ({format})",
+    "inkAnnotation": null,
+    "omittedContent": null,
+    "omittedXml": null
   },
   "imageOverlay": {
     "handle": {
