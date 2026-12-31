@@ -1388,7 +1388,7 @@
     "drawingPasteFailed": "Bu çizim buraya yapıştırılamaz. Başka bir konum seçip yeniden yapıştırın.",
     "mergedColumnSuggesting": "Birleştirilmiş bir hücrenin içinde sütun eklemek veya silmek için öneri modunu kapatın. Bu değişiklik önerilemez.",
     "tableDeleteWrapped": "Bu tabloyu silmek için öneri modunu kapatın. İçerik denetimi içindeki satırları silme işlemi önerilemez.",
-    "trackedSimpleField": null
+    "trackedSimpleField": "Önerilen bir değişiklik bu alanı kaldıramaz, çünkü alanın sonucu düz metinden fazlasını içerir. Değiştirmek için düzenleme moduna geçin."
   },
   "equationPopup": {
     "apply": "Uygula",

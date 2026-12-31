@@ -1388,7 +1388,7 @@
     "drawingPasteFailed": "Impossible de coller ce dessin ici. Choisissez un autre emplacement et collez-le à nouveau.",
     "mergedColumnSuggesting": "Désactivez le mode suggestion pour insérer ou supprimer une colonne à l’intérieur d’une cellule fusionnée. Cette modification ne peut pas être suggérée.",
     "tableDeleteWrapped": "Désactivez le mode suggestion pour supprimer ce tableau. La suppression de lignes dans un contrôle de contenu ne peut pas être suggérée.",
-    "trackedSimpleField": null
+    "trackedSimpleField": "Une modification suggérée ne peut pas retirer ce champ, car son résultat contient plus que du texte brut. Passez en mode Édition pour le modifier."
   },
   "equationPopup": {
     "apply": "Appliquer",

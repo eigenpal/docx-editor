@@ -213,7 +213,7 @@
     "drawingPasteFailed": "No puedes pegar este dibujo aquí. Elige otra posición y vuelve a pegarlo.",
     "mergedColumnSuggesting": "Desactiva las sugerencias para insertar o eliminar una columna dentro de una celda combinada. Este cambio no se puede sugerir.",
     "tableDeleteWrapped": "Desactiva las sugerencias para eliminar esta tabla. No se puede sugerir eliminar filas que están dentro de un control de contenido.",
-    "trackedSimpleField": null
+    "trackedSimpleField": "Un cambio sugerido no puede quitar este campo, porque su resultado contiene más que texto sin formato. Cambie a edición para modificarlo."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

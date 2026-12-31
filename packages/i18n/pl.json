@@ -1388,7 +1388,7 @@
     "drawingPasteFailed": "Nie można tu wkleić tego rysunku. Wybierz inne miejsce i wklej go ponownie.",
     "mergedColumnSuggesting": "Wyłącz tryb sugestii, aby wstawić lub usunąć kolumnę wewnątrz scalonej komórki. Tej zmiany nie można zasugerować.",
     "tableDeleteWrapped": "Wyłącz tryb sugestii, aby usunąć tę tabelę. Usunięcia wierszy wewnątrz kontrolki zawartości nie można zasugerować.",
-    "trackedSimpleField": null
+    "trackedSimpleField": "Sugerowana zmiana nie może usunąć tego pola, ponieważ jego wynik zawiera więcej niż zwykły tekst. Przełącz na edytowanie, aby je zmienić."
   },
   "equationPopup": {
     "apply": "Zastosuj",

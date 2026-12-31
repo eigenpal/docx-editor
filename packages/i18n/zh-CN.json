@@ -1388,7 +1388,7 @@
     "drawingPasteFailed": "无法在此处粘贴此绘图。请选择其他位置，然后重新粘贴。",
     "mergedColumnSuggesting": "请关闭建议模式以在合并单元格内插入或删除列。此更改无法作为建议。",
     "tableDeleteWrapped": "请关闭建议模式以删除此表格。删除内容控件中的行无法作为建议。",
-    "trackedSimpleField": null
+    "trackedSimpleField": "此域的结果包含纯文本以外的内容，因此建议的更改无法移除它。请切换到编辑模式进行更改。"
   },
   "equationPopup": {
     "apply": "应用",

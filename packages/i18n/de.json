@@ -1388,7 +1388,7 @@
     "drawingPasteFailed": "Diese Zeichnung kann hier nicht eingefügt werden. Wählen Sie eine andere Stelle und fügen Sie die Zeichnung erneut ein.",
     "mergedColumnSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um eine Spalte innerhalb einer verbundenen Zelle einzufügen oder zu löschen. Diese Änderung lässt sich nicht vorschlagen.",
     "tableDeleteWrapped": "Deaktivieren Sie den Vorschlagsmodus, um diese Tabelle zu löschen. Das Löschen von Zeilen in einem Inhaltssteuerelement lässt sich nicht vorschlagen.",
-    "trackedSimpleField": null
+    "trackedSimpleField": "Eine vorgeschlagene Änderung kann dieses Feld nicht entfernen, da sein Ergebnis mehr als reinen Text enthält. Wechseln Sie zum Bearbeiten, um es zu ändern."
   },
   "equationPopup": {
     "apply": "Übernehmen",
