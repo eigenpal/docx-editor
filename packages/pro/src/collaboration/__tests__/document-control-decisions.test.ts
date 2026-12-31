@@ -159,6 +159,38 @@ for (const order of ORDERS) {
   });
 }
 
+for (const order of ORDERS)
+  test(`a comment on one of two values leaves no empty control, clients ${order.join(' and ')}`, async () => {
+    // The end mark (`w:commentRangeEnd`, §17.13.4.3) stands between the two values.
+    for (const value of ['Bea', 'Cat', 'Dan']) {
+      const { a, b } = await two(PLACES['in a line'](DROPDOWN, 'Ann'), order);
+      const choose = (person: Peer, name: string): void => {
+        const surface = person.editor.surface!;
+        expect(
+          surface.contentControls.setValue(surface.layout().contentControls![0]!.id, name)
+        ).toBe(true);
+      };
+      split(a);
+      choose(a, 'Bea');
+      choose(b, 'Cat');
+      exchange(a, b);
+      expect((await reads(a, b)).text).toContain('CatBea');
+      const [commenter, setter] = order[0] < order[1] ? [b, a] : [a, b];
+      const surface = commenter.editor.surface!;
+      const paragraphId = surface.session.paragraphIds()[1]!;
+      surface.setSelection({
+        anchor: { paragraphId, offset: 1 },
+        head: { paragraphId, offset: 4 },
+      });
+      expect(commenter.editor.addComment('Check this').ok).toBe(true);
+      choose(setter, value);
+      exchange(a, b);
+      expect((await reads(a, b)).text).toBe(value);
+      expect(await savedXml(a)).toContain('<w:commentRangeEnd');
+      closePeers();
+    }
+  });
+
 for (const order of ORDERS) {
   describe(`a comment on a control, clients ${order.join(' and ')}`, () => {
     // `w:commentRangeStart` (§17.13.4.4) splits the content that the new value replaces.

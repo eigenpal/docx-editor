@@ -193,6 +193,30 @@ function sameRevision(stored: string, wanted: string): boolean {
 }
 
 /**
+ * `tokens`, with neighbors that have equal attributes holding one attributes object, as a decoded
+ * paragraph does. Readers of tokens take the characters that share one object as one stretch.
+ */
+function shareAttributes(tokens: readonly Token[]): Token[] {
+  const shared: Token[] = [];
+  let last: { readonly attributes: Token['attributes']; signature: string | null } | null = null;
+  for (const token of tokens) {
+    const { attributes } = token;
+    if (last && last.attributes !== attributes) {
+      const signature = attributeSignature(attributes);
+      last.signature ??= attributeSignature(last.attributes);
+      if (signature === last.signature) {
+        shared.push({ ...token, attributes: last.attributes });
+        continue;
+      }
+      last = { attributes, signature };
+    }
+    last ??= { attributes, signature: null };
+    shared.push(token);
+  }
+  return shared;
+}
+
+/**
  * The `after` tokens, with each kept character whose wrapper list changed only by the reader's
  * move taking its stored wrapper list. Answers `shownAfter` itself when none does.
  */
@@ -248,5 +272,6 @@ export function keepStoredWrappers(
     }
     kept[step.after] = { ...now, attributes };
   }
-  return kept ?? after;
+  const written = kept ?? after;
+  return written === shownAfter ? shownAfter : shareAttributes(written);
 }

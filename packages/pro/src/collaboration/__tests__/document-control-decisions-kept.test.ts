@@ -15,6 +15,8 @@ import { closePeers, converged, para, peer, run, sync, type Peer } from './docum
 afterEach(closePeers);
 
 const DROPDOWN = `<w:dropDownList>${['Ann', 'Bea', 'Cat', 'Dan'].map((name) => `<w:listItem w:displayText="${name}" w:value="${name}"/>`).join('')}</w:dropDownList>`;
+const DATE =
+  '<w:date w:fullDate="2026-05-01T00:00:00Z"><w:dateFormat w:val="yyyy-MM-dd"/></w:date>';
 const build = (content: string, type = DROPDOWN): Uint8Array =>
   zipDocument(
     para(
@@ -167,5 +169,44 @@ for (const clients of ORDERS) {
       expect(['A Bea Z', 'A Ann Z']).toContain(textOf(xml));
       expect(xml).toMatch(/<w:sdt>.*(?:Bea|Ann).*<\/w:sdt>/s);
     });
+
+    test.each([
+      ['a dropdown', DROPDOWN, ['Ann', 'Bea', 'Cat', 'Dan']],
+      [
+        'a combo box',
+        DROPDOWN.replaceAll('dropDownList', 'comboBox'),
+        ['Ann', 'Bea', 'Cat', 'Dan'],
+      ],
+      ['a date', DATE, ['2026-05-01', '2026-06-02', '2026-07-03', '2026-08-04']],
+    ])(
+      '%s with two accepted values keeps one when two people set it',
+      async (_name, type, values) => {
+        const [old, first, second, third] = values as [string, string, string, string];
+        for (const picks of [
+          [first, second],
+          [second, first],
+          [first, first],
+          [third, first],
+          [second, second],
+        ] as const) {
+          const [a, b, c] = (await people(build(run(old), type), clients)) as [Peer, Peer, Peer];
+          suggest(a, first);
+          suggest(b, second);
+          exchange(a, b, c);
+          all(a, 'acceptAllRevisions');
+          exchange(a, b, c);
+          expect(textOf(await converged(a, b))).toContain(first);
+          for (const person of [b, c]) mode(person, 'editing');
+          set(b, picks[0]);
+          set(c, picks[1]);
+          exchange(a, b, c);
+          const xml = await converged(b, c);
+          expect(picks.map((pick) => `A ${pick} Z`)).toContain(textOf(xml));
+          expect(xml.match(/<w:sdt>/g)).toHaveLength(1);
+          await converged(a, b);
+          closePeers();
+        }
+      }
+    );
   });
 }

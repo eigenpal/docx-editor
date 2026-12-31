@@ -21,6 +21,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * The rule reads shared state only, so every replica takes the same copy. A local edit does not
  * write it to the characters that hold another one (`keepStoredWrappers`), so an undo of one
  * suggestion leaves the other one with its own properties.
+ *
+ * A comment around one of two values can keep a mark inside the control and a mark in front of
+ * it. When somebody then replaces both values, the inner mark stands apart from the new value,
+ * as a second control that holds no content. Such marks show outside the control.
  */
 import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
 import type { ElementShell, LinearAttributes, LinearItem } from './paragraph-linear.ts';
@@ -133,8 +137,77 @@ export function dividedControls<Item>(
   return found;
 }
 
+// The marks of comments (§17.13.4.3 to §17.13.4.5) and bookmarks (§17.13.6.1, §17.13.6.2).
+const MARKS: ReadonlySet<string> = new Set([
+  'commentRangeStart',
+  'commentRangeEnd',
+  'commentReference',
+  'bookmarkStart',
+  'bookmarkEnd',
+]);
+const isMark = (item: LinearItem): boolean =>
+  item.kind === 'embed' &&
+  item.node.kind !== 'textValue' &&
+  item.node.namespaceUri === WML_NAMESPACE_URI &&
+  MARKS.has(item.node.localName);
+
+/** One stretch of characters that stand together in a control. */
+interface Span {
+  readonly id: string;
+  readonly start: number;
+  end: number;
+  marksOnly: boolean;
+}
+
+/** `items`, with marks that stand apart from the content of their control outside of it. */
+function releaseMarks(items: readonly LinearItem[]): readonly LinearItem[] {
+  const spans: Span[] = [];
+  const open = new Map<string, Span>();
+  const holding = new Set<string>();
+  items.forEach((item, at) => {
+    const { wrap } = item.attributes;
+    if (wrap.length === 0 && open.size === 0) return;
+    for (const id of [...open.keys()]) if (controlAt(wrap, id) < 0) open.delete(id);
+    const mark = isMark(item);
+    for (const shell of wrap) {
+      if (!isWml(shell, 'sdt')) continue;
+      let span = open.get(shell.id);
+      if (!span) {
+        span = { id: shell.id, start: at, end: at, marksOnly: true };
+        open.set(shell.id, span);
+        spans.push(span);
+      }
+      span.end = at + 1;
+      span.marksOnly &&= mark;
+      if (!mark) holding.add(shell.id);
+    }
+  });
+  const apart = spans.filter(({ id, marksOnly }) => marksOnly && holding.has(id));
+  if (apart.length === 0) return items;
+  const next = items.slice();
+  for (const { id, start, end } of apart)
+    for (let at = start; at < end; at += 1) {
+      const item = next[at]!;
+      next[at] = { ...item, attributes: withoutControl(item.attributes, id) } as LinearItem;
+    }
+  return next;
+}
+
+function withoutControl(attributes: LinearAttributes, id: string): LinearAttributes {
+  const index = controlAt(attributes.wrap, id);
+  const count = contentAt(attributes, index + 1) ? 2 : 1;
+  const outside = (_: unknown, at: number): boolean => at < index || at >= index + count;
+  const { wrapSignatures } = attributes;
+  return Object.freeze({
+    ...attributes,
+    wrap: Object.freeze(attributes.wrap.filter(outside)),
+    ...(wrapSignatures && { wrapSignatures: Object.freeze(wrapSignatures.filter(outside)) }),
+  });
+}
+
 /** The items with one copy of the properties per control. Answers `items` itself when they agree. */
-export function agreeControlProperties(items: readonly LinearItem[]): readonly LinearItem[] {
+export function agreeControlProperties(shown: readonly LinearItem[]): readonly LinearItem[] {
+  const items = releaseMarks(shown);
   const divided = dividedControls(items, ({ attributes }) => attributes, isValue);
   if (divided.length === 0) return items;
   const next = items.slice();
