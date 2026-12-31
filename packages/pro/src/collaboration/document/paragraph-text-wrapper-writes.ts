@@ -95,6 +95,35 @@ function entryData(entry: Record<string, unknown>): string {
   return JSON.stringify(wrapper);
 }
 
+/** The ID of the `w:t` that holds a character. */
+function textIdOf({ attributes }: Token): unknown {
+  const text = parseJson(attributes.t ?? 'null');
+  return isRecord(text) ? text.i : undefined;
+}
+
+/**
+ * The new `w:t` (CT_Text, §17.3.3.31) that hold characters of several old ones: a value that
+ * somebody sets over two values. Its characters take the properties that come with it.
+ */
+function composedTexts(
+  before: readonly Token[],
+  after: readonly Token[],
+  steps: readonly Step[]
+): ReadonlySet<unknown> {
+  const known = new Set(before.map(textIdOf));
+  const sources = new Map<unknown, unknown>();
+  const composed = new Set<unknown>();
+  for (const step of steps) {
+    if (step.op !== 'eq') continue;
+    const text = textIdOf(after[step.after]!);
+    if (text === undefined || known.has(text)) continue;
+    const source = textIdOf(before[step.before]!);
+    if (!sources.has(text)) sources.set(text, source);
+    else if (sources.get(text) !== source) composed.add(text);
+  }
+  return composed;
+}
+
 /**
  * The `after` tokens, with each kept character that shows another character's copy of a
  * control's properties holding its own copy. Answers `after` itself when none does.
@@ -116,9 +145,11 @@ function keepStoredCopies(
       typeof insert === 'string' || ('n' in insert && isSymbol(registry, asLogicalId(insert.n)))
   );
   if (divided.length === 0) return after;
+  const composed = composedTexts(before, after, steps);
   let kept: Token[] | null = null;
   for (const step of steps) {
     if (step.op !== 'eq') continue;
+    if (composed.has(textIdOf(after[step.after]!))) continue;
     const was = before[step.before]!.attributes[KEY_WRAP];
     const now = after[step.after]!;
     const wanted = now.attributes[KEY_WRAP];
