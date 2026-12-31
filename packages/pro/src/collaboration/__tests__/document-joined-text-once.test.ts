@@ -487,7 +487,22 @@ for (const [order, ids] of [
           ],
         ] satisfies [Edit[], Edit[]][],
         expected: ['abcdgh0', at === 0 ? 'Zef' : 'eZf', 'ijkl', 'mnop'],
-      }))
+      })),
+      ...[3, 4].map((at) => ({
+        name: `two splits at 1 and ${at} of a joined paragraph in order`,
+        rounds: [...crossed, [[['split', 1, 1]], [['split', 1, at]]]] satisfies [Edit[], Edit[]][],
+        expected: ['abcd', 'g', ...(at === 3 ? ['h0', 'ef'] : ['h0e', 'f']), 'ijkl', 'mnop'],
+      })),
+      {
+        name: 'the paragraphs of before a join after its undo',
+        rounds: [...crossed, [[['undo', 0]], []]],
+        expected: ['abcd', 'gh', '0ef', 'ijkl', 'mnop'],
+      },
+      {
+        name: 'the paragraphs of before a join after its undo beside a split',
+        rounds: [crossed[0]!, [[['split', 2, 1]], [['join', 2]]], [[], [['undo', 0]]]],
+        expected: ['abcd', 'gh', '0', 'ef', 'ijkl', 'mnop'],
+      }
     );
     for (const { name, rounds, expected } of histories) {
       test(`shows ${name}`, async () => {
