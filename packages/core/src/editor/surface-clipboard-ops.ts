@@ -103,8 +103,13 @@ export interface SurfaceClipboardDeps {
   textFormFieldId?(): string | null;
   /** The control that owns text inserted at the caret, as `type()` names it. */
   insertOwner?(): string | undefined;
-  typingSelectionPlan?(options?: { readonly everyCell?: boolean }): RangeDeletionPlan & {
+  typingSelectionPlan?(options?: {
+    readonly everyCell?: boolean;
+    readonly text?: boolean;
+  }): RangeDeletionPlan & {
     readonly outsidePromptId?: string;
+    readonly textOwnerId?: string;
+    readonly landsAt?: number;
     readonly cellLandings?: readonly CellLanding[];
   };
   retainPromptBoundary?(controlId?: string): void;
@@ -342,23 +347,25 @@ export function createSurfaceClipboardOps(
     // the caret's paragraph with a single insert, and one `splitParagraphMany` cuts that
     // paragraph at every newline offset in a single pass — one rebuild of the body's child
     // sequence, however many paragraphs the clipboard carried.
-    const plan: RangeDeletionPlan & { readonly outsidePromptId?: string } =
-      deps.typingSelectionPlan?.(typed ? undefined : { everyCell: true }) ??
+    const oneLine = lines.length === 1 && lines[0]!.length > 0;
+    const plan: ReturnType<NonNullable<SurfaceClipboardDeps['typingSelectionPlan']>> =
+      deps.typingSelectionPlan?.({ everyCell: !typed, text: oneLine }) ??
       deps.deleteSelectionPlan();
     // WHERE THE REPLACEMENT GOES, the same question `type()` answers: in suggesting mode a
     // deletion keeps the characters it strikes, so the replacement belongs AFTER them.
     // Pasting at the range start put the new text in front of the struck words and left
     // the caret inside it, so the next keystroke landed mid-word.
     const target = plan.replaceAt ?? plan.collapseTo;
+    const landsAt = plan.landsAt ?? target.offset;
     const joined = lines.join('');
     const ops: TreeDocOp[] = [...plan.ops];
     // The caret's own control owns a one-line paste, as it owns a keystroke: at a text
     // control's trailing edge the store's default lands the text beside the control. A
     // multi-line paste stays beside it: the paragraph split would cut the control in two.
-    const inside =
-      joined.length > 0 && !plan.outsidePromptId && plan.ops.length === 0 && lines.length === 1
-        ? deps.insertOwner?.()
-        : undefined;
+    const atCaret = !plan.outsidePromptId && plan.ops.length === 0;
+    const inside = oneLine
+      ? (plan.textOwnerId ?? (atCaret ? deps.insertOwner?.() : undefined))
+      : undefined;
     const insertion: TreeDocOp = {
       op: 'insertText',
       paragraphId: target.paragraphId,
@@ -379,7 +386,7 @@ export function createSurfaceClipboardOps(
     // Over a selection, it takes the first replaced character's run properties instead.
     const pendingOps = deps.consumePendingFormatOps(
       target.paragraphId,
-      target.offset,
+      landsAt,
       joined.length,
       undefined,
       replacement ??
@@ -388,8 +395,7 @@ export function createSurfaceClipboardOps(
     // Typed text with right-to-left letters writes `w:rtl` over the pre-split offsets too.
     const formatOps =
       typed && joined.length > 0
-        ? (typedDirectionOps?.(target, target.offset + joined.length, joined, pendingOps) ??
-          pendingOps)
+        ? (typedDirectionOps?.(target, landsAt + joined.length, joined, pendingOps) ?? pendingOps)
         : pendingOps;
     if (replacement) ops.push(...formatOps);
     else if (joined.length > 0) ops.push(insertion, ...formatOps);
@@ -427,7 +433,7 @@ export function createSurfaceClipboardOps(
       boundaries.length === 0
         ? deps.caretMark({
             paragraphId: target.paragraphId,
-            offset: target.offset + lastLine.length,
+            offset: landsAt + lastLine.length,
           })
         : undefined;
     const withoutFormat = ops.filter((op) => !formatOps.includes(op));
@@ -438,7 +444,7 @@ export function createSurfaceClipboardOps(
         if (!before) {
           return collapsedAt({
             paragraphId: target.paragraphId,
-            offset: target.offset + lastLine.length,
+            offset: landsAt + lastLine.length,
           });
         }
         // The caret lands at the end of the pasted text: in the LAST minted paragraph, right

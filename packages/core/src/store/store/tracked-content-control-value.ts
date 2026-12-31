@@ -22,7 +22,12 @@ import type {
   OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import { contentControlPropertiesOf as readControl } from '../package/content-control-nodes.ts';
-import { decodeCheckboxGlyph, isInlineControl, isWml } from './content-control-checkbox.ts';
+import {
+  decodeCheckboxGlyph,
+  isInlineControl,
+  isWml,
+  withoutPlaceholderStyle,
+} from './content-control-checkbox.ts';
 import { resolveRevisions } from './tree-op-revisions.ts';
 import {
   applySetContentControlValue as applyStructuredValue,
@@ -31,6 +36,7 @@ import {
 } from './tree-op-content-controls.ts';
 import { soleParagraphOf } from './content-control-value-content.ts';
 import { contentControlContentOf, contentControlPropertiesOf, fromEdit } from './tree-op-nodes.ts';
+import { namedPlaceholderControl } from './named-placeholder-control.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { paragraphLength, paragraphOffsetIndex } from './tree-op-segments.ts';
 import { isCommentAnchorRun, markerKey } from './retained-range-markers.ts';
@@ -196,21 +202,35 @@ function withdrawnProposal(
  * The control without `w:showingPlcHdr` (ECMA-376 Part 1, 17.5.2.39). A deletion over a control
  * that shows its prompt strikes the control whole, and the new value would then sit inside the
  * deletion that removes it. The proposal gives the control a value, so its prompt is struck as
- * content is: from inside.
+ * content is: from inside. A control around it that holds nothing else shows the same prompt, so
+ * it has a value now too.
  */
 function withoutPromptFlag(
   part: OoxmlPart,
   control: OoxmlNode,
   options: EditOptions | undefined
 ): OoxmlPart | null {
-  const properties = contentControlPropertiesOf(control);
-  if (!properties || !readControl(control).showingPlaceholder) return part;
-  const kept = properties.children.filter(
-    (child) => child.kind === 'textValue' || child.localName !== 'showingPlcHdr'
-  );
-  const cleared = replaceChildren(part, properties.id, kept, options);
-  return cleared.ok ? cleared.part : null;
+  const site = contentSite(part, control);
+  let current = part;
+  for (let node: OoxmlNode | null = control; node; node = parentNodeOf(part, node.id)) {
+    if (node.kind !== 'contentControl') continue;
+    const own = node === control ? site : contentSite(part, node);
+    // A control around this one holds more, and so does each control around that one.
+    if (!sameSite(own, site)) break;
+    const properties = contentControlPropertiesOf(node);
+    if (!properties || !readControl(node).showingPlaceholder) continue;
+    const kept = properties.children.filter(
+      (child) => child.kind === 'textValue' || child.localName !== 'showingPlcHdr'
+    );
+    const cleared = replaceChildren(current, properties.id, kept, options);
+    if (!cleared.ok) return null;
+    current = cleared.part;
+  }
+  return current;
 }
+
+const sameSite = (a: ReturnType<typeof contentSite>, b: ReturnType<typeof contentSite>): boolean =>
+  a?.paragraphId === b?.paragraphId && a?.start === b?.start && a?.end === b?.end;
 
 /** Whether the node holds no content: properties, or a proofing mark (`w:proofErr`, 17.13.8.1). */
 const isContentless = (node: OoxmlNode): boolean =>
@@ -408,6 +428,67 @@ function applyTrackedValue(
   );
 }
 
+/**
+ * Whether the content is a prompt and nothing else. A control can keep `w:showingPlcHdr` beside
+ * a pending change: struck text (`w:del`, ECMA-376 Part 1, 17.5.2.39 and 17.13.5.14), or an
+ * insertion next to other text. That content is not only a prompt, and a direct write over it
+ * would drop the pending text.
+ */
+function isWholePrompt(container: OoxmlElement): boolean {
+  let inserted = false;
+  let plain = false;
+  const walk = (node: OoxmlNode, inInsertion: boolean, depth: number): boolean => {
+    if (node.kind === 'textValue') return true;
+    if (node.kind === 'revisionDelete' || node.kind === 'revisionMoveFrom' || depth > 64)
+      return false;
+    if (node.kind === 'run') {
+      if (inInsertion) inserted = true;
+      else plain = true;
+      return true;
+    }
+    const within = inInsertion || node.kind === 'revisionInsert' || node.kind === 'revisionMoveTo';
+    return node.children.every((child) => walk(child, within, depth + 1));
+  };
+  return container.children.every((child) => walk(child, false, 0)) && !(inserted && plain);
+}
+
+/**
+ * The prompt of `controlId` in `paragraphId`, which text typed in suggesting mode strikes and
+ * then follows. Null when the control shows no prompt there, removes itself once written
+ * (`w:temporary`, ECMA-376 Part 1, 17.5.2.43), or has no single run sequence that can hold the
+ * pair.
+ */
+export function trackedPromptSpan(
+  part: OoxmlPart,
+  paragraphId: string,
+  controlId: string
+): { readonly start: number; readonly end: number } | null {
+  const prompt = namedPlaceholderControl(part, paragraphId, controlId);
+  if (!prompt || readControl(prompt.control).temporary) return null;
+  const site = contentSite(part, prompt.control);
+  if (site?.paragraphId !== paragraphId || !isWholePrompt(site.container)) return null;
+  return { start: site.start, end: site.end };
+}
+
+/**
+ * Tracked text typed into the control that `op.inside` names while it shows its prompt
+ * (`w:showingPlcHdr`, ECMA-376 Part 1, 17.5.2.39). The text is the control's new value, so it is
+ * proposed as one: `typed` writes it directly, and the prompt is struck inside the control.
+ * Null for any other insertion.
+ */
+export function trackedTextOverPrompt(
+  part: OoxmlPart,
+  op: Extract<TreeDocOp, { op: 'insertText' }>,
+  options: EditOptions | undefined,
+  typed: (target: OoxmlPart, op: TreeDocOp, options?: EditOptions) => TreeOpResult
+): TreeOpResult | null {
+  const { revision, ...direct } = op;
+  if (!revision || op.inside === undefined) return null;
+  if (!trackedPromptSpan(part, op.paragraphId, op.inside)) return null;
+  const write = (target: OoxmlPart) => typed(target, direct, options);
+  return applyTrackedValue(part, op.inside, revision, write, options);
+}
+
 /** The first or last run under `nodes`, looking through wrappers, for the face text takes. */
 function edgeRun(nodes: readonly OoxmlNode[], last: boolean): OoxmlNode | null {
   for (const node of last ? [...nodes].reverse() : nodes) {
@@ -443,12 +524,15 @@ export function trackedTextAtControlEdge(
   if (!atEnd && op.offset !== site.start) return null;
   const children = site.container.children;
   const mint = createNodeIdAllocator(part);
-  const face = edgeRun(children, atEnd);
-  const properties = face ? insertedRunProperties(mint, face)[0] : undefined;
-  const run = textRun(mint, op.text, properties);
   const neighbour = atEnd
     ? children[children.length - 1]
     : children.find((child) => child.kind !== 'paragraphProperties');
+  const face = edgeRun(children, atEnd);
+  const copied = face ? insertedRunProperties(mint, face)[0] : undefined;
+  // Beside a struck prompt the text is a value: it does not take the prompt's character style.
+  const properties =
+    copied && neighbour?.kind === 'revisionDelete' ? withoutPlaceholderStyle(copied) : copied;
+  const run = textRun(mint, op.text, properties);
   // Typing on at the edge of your own insertion from a moment ago extends it.
   const extend =
     isElement(neighbour) &&

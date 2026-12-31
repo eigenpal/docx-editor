@@ -45,7 +45,6 @@ import {
 import { cellSelectionGrid, directParagraphsInCells } from '../layout/semantic-cell-selection.ts';
 import { cellRectangleClearOps, firstCellOf, type CellLanding } from './cell-rectangle-clear.ts';
 export type { CellLanding } from './cell-rectangle-clear.ts';
-import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { retractedLengthOf, retractedRangesOf } from '../store/store/tree-op-retraction.ts';
 import { trackedReplacementLanding } from './surface-tracked-ops.ts';
 import { retractsOwnParagraphMark } from '../store/store/tree-op-tracked-marks.ts';
@@ -56,6 +55,8 @@ import { enclosedBookmarkDeletionsByIndex } from '../store/store/tree-op-bookmar
 import { fieldCodeInsertLanding, type RevisionView } from './hidden-mark-joins.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
+import { pendingValueOwner, trackedPromptPlan } from './content-control-prompt-landing.ts';
+import { rangeHoldsInlineDrawing } from './selected-drawing-record.ts';
 import { removedBlockIds } from './range-block-removal.ts';
 import {
   orderedRangeOf,
@@ -109,6 +110,8 @@ export interface SurfaceRangeEditDeps {
   /** For an untracked plan: plain w:p text past the opening prefix, or null to lay out. */
   storeRangeTexts?(): ReadonlyMap<string, string> | null;
   wholeReplacement?(): RangeDeletionPlan | null;
+  /** The control that owns text typed at the selection, as `insertOwnerOf` names it. */
+  insertOwner?(): string | undefined;
   /** The author a tracked edit is attributed to, or undefined when the edit lands direct. */
   trackedAuthorOrNone(): string | undefined;
   /** `w:next` lane: whether an offset sits at the end of a paragraph's MODEL text. */
@@ -159,6 +162,8 @@ export interface SurfaceRangeEditOps {
   typingSelectionPlan(options?: {
     /** Clear every selected cell, not only the first one, and name where a paste fills each. */
     readonly everyCell?: boolean;
+    /** The replacement is one line of text, which a suggestion can put in a prompt's control. */
+    readonly text?: boolean;
   }): TypingSelectionPlan;
   retainPromptBoundary(controlId?: string): void;
   clearPromptBoundary(): void;
@@ -175,6 +180,10 @@ export interface SurfaceRangeEditOps {
 /** {@link SurfaceRangeEditOps.typingSelectionPlan}'s answer. */
 export type TypingSelectionPlan = RangeDeletionPlan & {
   readonly outsidePromptId?: string;
+  /** The control the text belongs in, in suggesting mode (`content-control-prompt-landing.ts`). */
+  readonly textOwnerId?: string;
+  /** Where that text starts after the edit, when the strike moves it from `collapseTo`. */
+  readonly landsAt?: number;
   readonly composesAsTyping?: true;
   /**
    * With `everyCell` over a cell rectangle: every selected cell, its place in the rectangle,
@@ -517,7 +526,17 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     );
   }
 
-  function typingSelectionPlan(options?: { readonly everyCell?: boolean }): TypingSelectionPlan {
+  function typingSelectionPlan(options?: {
+    readonly everyCell?: boolean;
+    readonly text?: boolean;
+  }): TypingSelectionPlan {
+    const author = options?.text ? deps.trackedAuthorOrNone() : undefined;
+    if (author && !planCells() && !typingOutsidePrompt()) {
+      const plan = trackedPromptPlan(planSelection(), session, author, deps.insertOwner);
+      if (plan) return plan;
+    }
+    const textOwnerId =
+      author && !planCells() && pendingValueOwner(planSelection(), session, author);
     // Typing and paste replace a `contentLocked` control whose whole content the selection
     // holds (`locked-control-replacement.ts`); other insertions keep the lock's refusal.
     const outer = replacingText;
@@ -531,32 +550,18 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     const rectangle = options?.everyCell ? planCells() : null;
     // Read NOW, from the layout before the ops apply: the landings name pre-edit offsets.
     if (rectangle) Object.assign(plan, { cellLandings: cellLandingsOf(rectangle) });
+    if (textOwnerId) Object.assign(plan, { textOwnerId, composesAsTyping: true });
     const { anchor, head } = deps.selection();
     const collapsed = anchor.paragraphId === head.paragraphId && anchor.offset === head.offset;
     const landed = collapsed && !planCells() && insertLanding(head) !== null;
     // Assigned, not spread: a spread would read the plan's lazy `replaceAt` getter.
-    if (plan.outsidePromptId !== undefined || landed || (!collapsed && rangeHoldsInlineDrawing()))
+    if (
+      plan.outsidePromptId !== undefined ||
+      landed ||
+      (!collapsed && rangeHoldsInlineDrawing(deps.layout(), deps.selection()))
+    )
       Object.assign(plan, { composesAsTyping: true });
     return plan;
-  }
-
-  /**
-   * Whether the selection, in one paragraph, holds an inline drawing (`wp:inline`, ECMA-376
-   * Part 1 §20.4.2.8). The browser composes over such a range without removing the drawing's
-   * painted element, so the readback cannot see the drawing go: the composition commits through
-   * typing instead, which replaces the whole range.
-   */
-  function rangeHoldsInlineDrawing(): boolean {
-    const { anchor, head } = deps.selection();
-    if (anchor.paragraphId !== head.paragraphId) return false;
-    const from = Math.min(anchor.offset, head.offset);
-    const to = Math.max(anchor.offset, head.offset);
-    return paragraphLinesFor(deps.layout(), head.paragraphId).some(({ line }) =>
-      (line.drawings ?? []).some(
-        (drawing) =>
-          drawing.paragraphId === head.paragraphId && drawing.start >= from && drawing.start < to
-      )
-    );
   }
 
   function promptTypingPlan(

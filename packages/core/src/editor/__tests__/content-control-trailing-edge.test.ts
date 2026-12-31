@@ -214,7 +214,10 @@ function compose(
   const at = offset - Number(span.dataset.start);
   const painted = span.textContent ?? '';
   span.textContent = painted.slice(0, at) + text + painted.slice(at);
-  pages.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: text }));
+  // The DOM shim drops `data` from the event options, which every browser sets.
+  const end = new CompositionEvent('compositionend', { bubbles: true });
+  Object.defineProperty(end, 'data', { value: text });
+  pages.dispatchEvent(end);
 }
 
 test('text composed at the trailing edge lands inside the control', () => {

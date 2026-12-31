@@ -7,12 +7,15 @@
 // made stale — which had left it past the paragraph's new end, with every later keystroke
 // landing in the wrong place.
 
-import type { OoxmlPart, TreeDocOp } from '@docx-editor.dev/core/store';
-import type { ContentControlBoundaryRecord, SemanticLayout } from '../layout/semantic-records.ts';
-import type { SemanticSelection } from '../layout/semantic-interaction.ts';
+import { findNode, type OoxmlPart, type TreeDocOp } from '@docx-editor.dev/core/store';
+import type { ContentControlBoundaryRecord } from '../layout/semantic-records.ts';
+import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
 import { placeholderControlForInsertion } from '../store/store/tree-op-content-controls.ts';
 import { namedPlaceholderControl } from '../store/store/named-placeholder-control.ts';
 import { isStruckControl } from '../store/store/struck-control-owner.ts';
+import { trackedPromptSpan } from '../store/store/tracked-content-control-value.ts';
+import { retractedLengthOf, struckLengthOf } from '../store/store/tree-op-retraction.ts';
+import { contentControlRecordsInPart } from '../layout/content-control-boundary-layout.ts';
 import { partOfNodeId } from './surface-scope.ts';
 
 /**
@@ -84,6 +87,15 @@ export function typedInsertText(
 }
 
 /**
+ * The controls in `paragraphId` that show a prompt, innermost first. They come from the
+ * paragraph's own part, because the layout has no records for footnotes and endnotes.
+ */
+const promptRecordsAt = (part: OoxmlPart, paragraphId: string) =>
+  contentControlRecordsInPart(part, new Set([paragraphId]))
+    .filter((record) => record.placeholder)
+    .sort((a, b) => b.nestingDepth - a.nestingDepth);
+
+/**
  * Where typing goes when the selection is exactly one inline prompt (`w:showingPlcHdr`,
  * ECMA-376 Part 1, §17.5.2.39), as the arrow keys and a click select it. The insert names
  * that control and replaces its prompt, with no deletion first. Adjacent prompts share their
@@ -91,7 +103,6 @@ export function typedInsertText(
  * other selection, in suggesting mode (`tracked`), and for a control that typing cannot enter.
  */
 export function selectedPromptTyping(
-  layout: SemanticLayout,
   selection: SemanticSelection,
   session: Parameters<typeof partOfNodeId>[0],
   tracked: boolean
@@ -101,15 +112,132 @@ export function selectedPromptTyping(
     return null;
   const from = Math.min(anchor.offset, head.offset);
   const to = Math.max(anchor.offset, head.offset);
-  const control = (layout.contentControls ?? []).find(
+  const part = partOfNodeId(session, head.paragraphId);
+  const control = (part ? promptRecordsAt(part, head.paragraphId) : []).find(
     (record) =>
-      record.placeholder &&
       record.range?.paragraphId === head.paragraphId &&
       record.range.start === from &&
       record.range.end === to
   );
   const inside = control ? insertOwnerOf(control, session) : undefined;
   return inside ? { target: { paragraphId: head.paragraphId, offset: from }, inside } : null;
+}
+
+/**
+ * Typing in suggesting mode when the selection is in the prompt of a control: at an edge, in
+ * the middle, over a part, or over all of it. As in editing mode the text replaces the whole
+ * prompt, but the store strikes the prompt and keeps it, so the text goes after it. Null when
+ * the selection reaches outside the prompt, or the control cannot hold the proposal.
+ *
+ * A range names its own prompt, the innermost one that holds it. Adjacent prompts share an edge,
+ * so the control at the caret (`caretOwner`) can be the one after it.
+ */
+export function trackedPromptPlan(
+  selection: SemanticSelection,
+  session: Parameters<typeof partOfNodeId>[0],
+  author: string,
+  caretOwner: (() => string | undefined) | undefined
+): {
+  readonly ops: readonly TreeDocOp[];
+  readonly collapseTo: { readonly paragraphId: string; readonly offset: number };
+  readonly textOwnerId: string;
+  readonly landsAt: number;
+  readonly composesAsTyping: true;
+} | null {
+  const { anchor, head } = selection;
+  const { paragraphId } = head;
+  if (anchor.paragraphId !== paragraphId) return null;
+  const part = partOfNodeId(session, paragraphId);
+  const paragraph = part && findNode(part, paragraphId);
+  if (!part || paragraph?.kind !== 'paragraph') return null;
+  const from = Math.min(anchor.offset, head.offset);
+  const to = Math.max(anchor.offset, head.offset);
+  /** The prompt of `controlId`, when it holds the whole selection. */
+  const holding = (controlId: string) => {
+    const span = trackedPromptSpan(part, paragraphId, controlId);
+    return span && span.start <= from && span.end >= to ? span : null;
+  };
+  const controlId =
+    from < to
+      ? insertOwnerOf(
+          promptRecordsAt(part, paragraphId).find(({ id }) => holding(id)) ?? null,
+          session
+        )
+      : caretOwner?.();
+  const span = controlId === undefined ? null : holding(controlId);
+  if (controlId === undefined || !span) return null;
+  // The strike removes a prompt that is the author's own pending text, so what follows moves.
+  const landsAt = span.end - retractedLengthOf(paragraph, span.start, span.end, author);
+  const collapseTo = { paragraphId, offset: span.end };
+  return { ops: [], collapseTo, textOwnerId: controlId, landsAt, composesAsTyping: true };
+}
+
+/**
+ * The innermost control that takes typed text and whose value the range ends: text that replaces
+ * the range is part of that value (`w:sdtContent`, ECMA-376 Part 1, 17.5.2.36).
+ */
+export function valueOwnerOf(
+  { anchor, head }: SemanticSelection,
+  session: Parameters<typeof partOfNodeId>[0]
+): string | undefined {
+  const { paragraphId } = head;
+  if (anchor.paragraphId !== paragraphId || anchor.offset === head.offset) return undefined;
+  const from = Math.min(anchor.offset, head.offset);
+  const to = Math.max(anchor.offset, head.offset);
+  const part = partOfNodeId(session, paragraphId);
+  const records = part ? contentControlRecordsInPart(part, new Set([paragraphId])) : [];
+  const control = records
+    .filter(({ range }) => range?.paragraphId === paragraphId && range.end === to)
+    .filter(({ range }) => range!.start <= from)
+    .sort((a, b) => b.nestingDepth - a.nestingDepth)[0];
+  return insertOwnerOf(control ?? null, session);
+}
+
+/**
+ * {@link valueOwnerOf} when the deletion strikes nothing new: the selected text is the author's
+ * own pending text, which goes, or it is struck already. No new struck text then holds the
+ * insertion in the control, so the insertion must name the control.
+ */
+export function pendingValueOwner(
+  selection: SemanticSelection,
+  session: Parameters<typeof partOfNodeId>[0],
+  author: string
+): string | undefined {
+  const { anchor, head } = selection;
+  const part = partOfNodeId(session, head.paragraphId);
+  const paragraph = part && findNode(part, head.paragraphId);
+  if (anchor.paragraphId !== head.paragraphId || paragraph?.kind !== 'paragraph') return undefined;
+  const from = Math.min(anchor.offset, head.offset);
+  const to = Math.max(anchor.offset, head.offset);
+  const kept =
+    to -
+    from -
+    retractedLengthOf(paragraph, from, to, author) -
+    struckLengthOf(paragraph, from, to);
+  return kept === 0 ? valueOwnerOf(selection, session) : undefined;
+}
+
+/**
+ * {@link insertOwnerOf} for the control at the caret. In suggesting mode (`author`), a caret at
+ * the start of a prompt can also end the author's own pending text (`w:ins`, ECMA-376 Part 1,
+ * 17.13.5.18). The next letter then continues that text, and the prompt stays.
+ */
+export function typedTextOwner(
+  control: ContentControlBoundaryRecord | null,
+  { paragraphId, offset }: SemanticPosition,
+  session: Parameters<typeof partOfNodeId>[0],
+  author: string | undefined
+): string | undefined {
+  const owner = insertOwnerOf(control, session);
+  if (!owner || !author || offset === 0) return owner;
+  const part = partOfNodeId(session, paragraphId);
+  const paragraph = part && findNode(part, paragraphId);
+  if (!part || paragraph?.kind !== 'paragraph') return owner;
+  if (retractedLengthOf(paragraph, offset - 1, offset, author) === 0) return owner;
+  const startsHere = promptRecordsAt(part, paragraphId).some(
+    ({ id, range }) => id === owner && range?.start === offset
+  );
+  return startsHere ? undefined : owner;
 }
 
 /** Where typed text goes: the ops that clear the way, the insertion point, and its owner. */
@@ -119,6 +247,7 @@ export function typingDestination(
     readonly replaceAt?: { readonly paragraphId: string; readonly offset: number };
     readonly collapseTo: { readonly paragraphId: string; readonly offset: number };
     readonly outsidePromptId?: string;
+    readonly textOwnerId?: string;
   },
   prompt: ReturnType<typeof selectedPromptTyping>,
   caretOwner: () => string | undefined
@@ -135,6 +264,7 @@ export function typingDestination(
   const target = plan.replaceAt ?? plan.collapseTo;
   // The caret's own control OWNS the insert: at a control's trailing edge the store's
   // default lands beside it (right for a link), but typing stays inside a control.
-  const inside = !plan.outsidePromptId && plan.ops.length === 0 ? caretOwner() : undefined;
+  const inside =
+    plan.textOwnerId ?? (!plan.outsidePromptId && plan.ops.length === 0 ? caretOwner() : undefined);
   return { ops: plan.ops, target, inside };
 }
