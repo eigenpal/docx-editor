@@ -4500,9 +4500,8 @@ export function mountPaginatedSurface(
   let destroyed = false;
   const surface: ScaleMutableSurface & RevisionFilterRead = {
     session,
-    // The internal gated write — see the `ScaleMutableSurface` note. Through `applyOps`, as the
-    // control's own menu writes: suggesting mode proposes the value (`w:ins`, CT_RunTrackChange,
-    // ECMA-376 Part 1 §17.13.5.18). No selection check, because the command names its target.
+    // The internal gated write, as the control's own menu writes: suggesting mode proposes the
+    // value (`w:ins`, ECMA-376 Part 1 §17.13.5.18). The command names its target, not a selection.
     applyGatedTreeOps: (ops, before, after, scope) =>
       applyOps(ops, before, after, scope ?? storyScope(), false),
     publishRefusal,
