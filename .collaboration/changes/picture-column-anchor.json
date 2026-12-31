@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A move of a floating drawing chose its new anchor paragraph by height only, so on a page with several text columns the drawing could take an anchor in another column and appear there for every participant.",
+  "after": "The move chooses the paragraph in the column where the drawing lands and measures the horizontal offset from that column. The drawing stays where the participant put it.",
+  "reason": "The move still syncs as one ordinary delete and insert of the drawing. Shared data, operation fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-drawing-reanchor-columns.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-drawing-reanchor.test.ts",
+    "packages/core/src/editor/__tests__/drawing-reanchor-columns.test.ts",
+    "packages/core/src/editor/__tests__/drawing-reanchor.test.ts"
+  ],
+  "changeset": "picture-column-anchor",
+  "migration": null
+}
