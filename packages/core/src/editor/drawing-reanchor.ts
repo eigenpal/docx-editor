@@ -190,9 +190,9 @@ function landingParagraph(
 /**
  * The ops that move a floating body drawing to the paragraph under its new top, with
  * `position` adjusted to the new paragraph. Null keeps the anchor: an unchanged position, a
- * locked anchor, a line-relative or character-relative frame, a drawing in a table or another story, a target
- * that starts on another page, the same paragraph, or a later paragraph whose position
- * can change when the drawing stops wrapping the text above it.
+ * locked anchor, a line-relative or character-relative frame, a drawing in a table or
+ * another story, a target that starts on another page, the same paragraph, or a later
+ * paragraph whose position can change when the drawing stops wrapping the text above it.
  */
 export function planDrawingReanchor(
   surface: PaginatedSurface,
