@@ -143,7 +143,6 @@ import { createContentControlPictureWidget } from './content-control-picture-wid
 import {
   typedTextOwner,
   typedInsertText,
-  selectedPromptTyping,
   typingDestination,
 } from './content-control-prompt-landing.ts';
 import { createContentControlHover } from './content-control-hover.ts';
@@ -4455,8 +4454,7 @@ export function mountPaginatedSurface(
     // its start, so inserting at the head (maybe the far end) puts the text where the removed
     // characters used to be rather than where the user was typing.
     const plan = typingSelectionPlan({ text: true });
-    const prompt = selectedPromptTyping(selection, session, !!trackedAuthorOrNone());
-    const { ops, target, inside } = typingDestination(plan, prompt, insertOwner);
+    const { ops, target, inside } = typingDestination(plan, insertOwner);
     const insertion = typedInsertText(target, text, inside);
     // Text that replaces a range goes into the first replaced character's run.
     const insertOps = orderReplacement(target.paragraphId, [

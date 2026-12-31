@@ -115,6 +115,25 @@ describe('adjacent one-character prompts', () => {
     }
   });
 
+  test('pasting plain text over the second prompt fills only that control', () => {
+    const { editor } = mount();
+    const surface = editor.surface!;
+    const paragraphId = surface.session.paragraphIds()[0]!;
+    surface.setSelection({
+      anchor: { paragraphId, offset: 6 },
+      head: { paragraphId, offset: 7 },
+    });
+    surface.pasteRich('Bob', null);
+    const part = surface.session.currentPackage().parts.get('/word/document.xml')!;
+    expect(controls(serializeOoxmlPart(part))).toEqual([
+      'D1:prompt',
+      'D2:Bob',
+      'D3:prompt',
+      'D4:prompt',
+    ]);
+    expect(surface.state().selection.head.offset).toBe(9);
+  });
+
   test('an insert that names its control replaces only that prompt', () => {
     const loaded = readOoxmlPackage(docx());
     if (!loaded.ok) throw new Error(loaded.reason);

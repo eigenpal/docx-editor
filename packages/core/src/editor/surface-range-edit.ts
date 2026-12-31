@@ -55,7 +55,7 @@ import { enclosedBookmarkDeletionsByIndex } from '../store/store/tree-op-bookmar
 import { fieldCodeInsertLanding, type RevisionView } from './hidden-mark-joins.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
-import { pendingValueOwner, trackedPromptPlan } from './content-control-prompt-landing.ts';
+import { pendingValueOwner, promptTextPlan } from './content-control-prompt-landing.ts';
 import { rangeHoldsInlineDrawing } from './selected-drawing-record.ts';
 import { removedBlockIds } from './range-block-removal.ts';
 import {
@@ -180,7 +180,7 @@ export interface SurfaceRangeEditOps {
 /** {@link SurfaceRangeEditOps.typingSelectionPlan}'s answer. */
 export type TypingSelectionPlan = RangeDeletionPlan & {
   readonly outsidePromptId?: string;
-  /** The control the text belongs in, in suggesting mode (`content-control-prompt-landing.ts`). */
+  /** The control the text belongs in (`content-control-prompt-landing.ts`). */
   readonly textOwnerId?: string;
   /** Where that text starts after the edit, when the strike moves it from `collapseTo`. */
   readonly landsAt?: number;
@@ -531,8 +531,8 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     readonly text?: boolean;
   }): TypingSelectionPlan {
     const author = options?.text ? deps.trackedAuthorOrNone() : undefined;
-    if (author && !planCells() && !typingOutsidePrompt()) {
-      const plan = trackedPromptPlan(planSelection(), session, author, deps.insertOwner);
+    if (options?.text && !planCells() && !typingOutsidePrompt()) {
+      const plan = promptTextPlan(planSelection(), session, author, deps.insertOwner);
       if (plan) return plan;
     }
     const textOwnerId =

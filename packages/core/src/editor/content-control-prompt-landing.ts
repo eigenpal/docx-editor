@@ -95,21 +95,31 @@ const promptRecordsAt = (part: OoxmlPart, paragraphId: string) =>
     .filter((record) => record.placeholder)
     .sort((a, b) => b.nestingDepth - a.nestingDepth);
 
+/** A keystroke and a one-line paste must replace the same prompt. */
+export function promptTextPlan(
+  selection: SemanticSelection,
+  session: Parameters<typeof partOfNodeId>[0],
+  author: string | undefined,
+  caretOwner: (() => string | undefined) | undefined
+) {
+  return author
+    ? trackedPromptPlan(selection, session, author, caretOwner)
+    : selectedPromptPlan(selection, session);
+}
+
 /**
- * Where typing goes when the selection is exactly one inline prompt (`w:showingPlcHdr`,
+ * Where text goes when the selection is exactly one inline prompt (`w:showingPlcHdr`,
  * ECMA-376 Part 1, §17.5.2.39), as the arrow keys and a click select it. The insert names
  * that control and replaces its prompt, with no deletion first. Adjacent prompts share their
  * edges, so after a deletion the offset alone would name the prompt before it. Null for any
- * other selection, in suggesting mode (`tracked`), and for a control that typing cannot enter.
+ * other selection and for a control that typing cannot enter.
  */
-export function selectedPromptTyping(
+function selectedPromptPlan(
   selection: SemanticSelection,
-  session: Parameters<typeof partOfNodeId>[0],
-  tracked: boolean
-): { readonly target: { paragraphId: string; offset: number }; readonly inside: string } | null {
+  session: Parameters<typeof partOfNodeId>[0]
+) {
   const { anchor, head } = selection;
-  if (tracked || anchor.paragraphId !== head.paragraphId || anchor.offset === head.offset)
-    return null;
+  if (anchor.paragraphId !== head.paragraphId || anchor.offset === head.offset) return null;
   const from = Math.min(anchor.offset, head.offset);
   const to = Math.max(anchor.offset, head.offset);
   const part = partOfNodeId(session, head.paragraphId);
@@ -119,8 +129,9 @@ export function selectedPromptTyping(
       record.range.start === from &&
       record.range.end === to
   );
-  const inside = control ? insertOwnerOf(control, session) : undefined;
-  return inside ? { target: { paragraphId: head.paragraphId, offset: from }, inside } : null;
+  const textOwnerId = control ? insertOwnerOf(control, session) : undefined;
+  if (!textOwnerId) return null;
+  return { ops: [], collapseTo: { paragraphId: head.paragraphId, offset: from }, textOwnerId };
 }
 
 /**
@@ -132,7 +143,7 @@ export function selectedPromptTyping(
  * A range names its own prompt, the innermost one that holds it. Adjacent prompts share an edge,
  * so the control at the caret (`caretOwner`) can be the one after it.
  */
-export function trackedPromptPlan(
+function trackedPromptPlan(
   selection: SemanticSelection,
   session: Parameters<typeof partOfNodeId>[0],
   author: string,
@@ -249,14 +260,12 @@ export function typingDestination(
     readonly outsidePromptId?: string;
     readonly textOwnerId?: string;
   },
-  prompt: ReturnType<typeof selectedPromptTyping>,
   caretOwner: () => string | undefined
 ): {
   readonly ops: readonly TreeDocOp[];
   readonly target: { readonly paragraphId: string; readonly offset: number };
   readonly inside: string | undefined;
 } {
-  if (prompt) return { ops: [], target: prompt.target, inside: prompt.inside };
   // In SUGGESTING the deletion keeps the characters it strikes, so the replacement goes
   // after them — only then are the two halves adjacent, which is what lets the pane
   // fold them into one `Replaced "x" with "y"` card. The plan's `replaceAt` owns that
