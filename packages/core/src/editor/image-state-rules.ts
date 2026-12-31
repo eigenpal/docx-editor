@@ -91,6 +91,22 @@ export function pictureContentFixed(
   return fixed;
 }
 
+/**
+ * Whether `drawingNodeId` names a picture whose image the store can replace. A picture with a
+ * resize lock counts: the replacement then refuses with the lock as its reason.
+ */
+export function pictureReplaceable(
+  session: PaginatedSurface['session'],
+  drawingNodeId: string
+): boolean {
+  const refusal = validateDrawingOp(partOfNodeId(session, drawingNodeId) ?? session.part(), {
+    op: 'replaceDrawingResource',
+    drawingNodeId,
+    relationshipId: 'rId1',
+  });
+  return refusal === null || refusal === 'drawing-locked';
+}
+
 /** The op with which `command` changes the picture itself, or null when it changes the frame. */
 function pictureContentOpOf(command: EditorCommand): PictureContentOp | null {
   if (command.type === 'replaceImage') return 'replaceDrawingResource';

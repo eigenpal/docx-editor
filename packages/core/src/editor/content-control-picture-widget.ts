@@ -35,6 +35,8 @@ export interface ContentControlPictureHost {
   readonly layer: HTMLElement;
   find(controlId: string): OoxmlElement | null;
   layout(): SemanticLayout;
+  /** Whether the store has an image to replace in this drawing, although a lock can refuse it. */
+  replaceable(drawingNodeId: string): boolean;
   allowed(controlId: string): boolean;
   translate(key: TranslationKey): string;
   selectDrawing(drawingNodeId: string, paragraphId: string): boolean;
@@ -50,15 +52,20 @@ export interface ContentControlPictureHost {
 }
 
 /**
- * The drawing atom inside a picture control's content (`w:picture`, ECMA-376 Part 1, 17.5.2.24),
- * if it holds one. A picture in a run-level `mc:AlternateContent` (Part 3, 7.5) has the id of
- * the wrapper: selection, layout, and the image commands address it by that id.
+ * The first drawing in a picture control's content (`w:picture`, ECMA-376 Part 1, 17.5.2.24)
+ * that `replaceable` accepts, so a shape or a symbol beside the picture does not hide it. A
+ * picture in a run-level `mc:AlternateContent` (Part 3, 7.5) has the id of the wrapper:
+ * selection, layout, and the image commands address it by that id.
  */
-export function contentControlDrawingId(control: OoxmlNode | null): string | undefined {
+export function contentControlDrawingId(
+  control: OoxmlNode | null,
+  replaceable: (drawingNodeId: string) => boolean
+): string | undefined {
   if (!control || control.kind === 'textValue') return undefined;
   const visit = (node: OoxmlNode, depth: number, inRun: boolean): string | undefined => {
     if (node.kind === 'textValue' || depth > MAX_CONTENT_DEPTH) return undefined;
-    if (node.kind === 'drawing' || (inRun && isRunLevelMcAlternateContent(node))) return node.id;
+    if (node.kind === 'drawing' || (inRun && isRunLevelMcAlternateContent(node)))
+      return replaceable(node.id) ? node.id : undefined;
     if (node.localName === 'sdtPr') return undefined;
     for (const child of node.children) {
       const found = visit(child, depth + 1, node.kind === 'run');
@@ -95,7 +102,7 @@ export function createContentControlPictureWidget(host: ContentControlPictureHos
   };
 
   const drawingOf = (controlId: string): string | undefined =>
-    contentControlDrawingId(host.find(controlId));
+    contentControlDrawingId(host.find(controlId), host.replaceable);
 
   const replace = async (
     controlId: string,

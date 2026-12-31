@@ -138,6 +138,7 @@ import {
   contentControlWidgetValue,
   controlsInTabOrder,
 } from './content-control-widget-session.ts';
+import { pictureReplaceable } from './image-state-rules.ts';
 import { createContentControlPictureWidget } from './content-control-picture-widget.ts';
 import {
   insertOwnerOf,
@@ -2478,6 +2479,7 @@ export function mountPaginatedSurface(
     layer: pagesLayer,
     find: findControl,
     layout: editingLayout,
+    replaceable: (drawingNodeId) => pictureReplaceable(session, drawingNodeId),
     selectDrawing: (drawingNodeId, paragraphId) =>
       surface.selectDrawing(drawingNodeId, paragraphId),
     allowed: (id) => !contentControlsOps.disabledReason(id, 'edit'),

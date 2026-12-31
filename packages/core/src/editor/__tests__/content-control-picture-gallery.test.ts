@@ -96,6 +96,38 @@ const ALTERNATE_PICTURE_SDT = PICTURE_SDT.replace(
     `${drawing}</mc:Choice><mc:Fallback>${drawing}</mc:Fallback></mc:AlternateContent>`
 );
 
+const MC =
+  'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
+  'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" ' +
+  'xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex" ' +
+  'xmlns:v="urn:schemas-microsoft-com:vml" ' +
+  'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+const VML_FALLBACK =
+  '<mc:Fallback><w:pict><v:rect style="width:36pt;height:36pt" fillcolor="#4472c4"/></w:pict></mc:Fallback>';
+const SHAPE_ALTERNATE =
+  `<mc:AlternateContent ${MC}><mc:Choice Requires="wps"><w:drawing>` +
+  '<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="457200" cy="457200"/>' +
+  '<wp:docPr id="8" name="shape"/>' +
+  '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+  '<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">' +
+  '<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="457200" cy="457200"/></a:xfrm>' +
+  '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:bodyPr/></wps:wsp>' +
+  `</a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice>${VML_FALLBACK}</mc:AlternateContent>`;
+const EMOJI_ALTERNATE =
+  `<mc:AlternateContent ${MC}><mc:Choice Requires="w16se"><w16se:symEx w16se:font="Segoe UI Emoji" w16se:char="1F60A"/></mc:Choice>` +
+  '<mc:Fallback><w:t>\u{1F60A}</w:t></mc:Fallback></mc:AlternateContent>';
+/** A page that shows the VML image of the fallback, because no reader knows the choice. */
+const VML_PICTURE_ALTERNATE =
+  `<mc:AlternateContent ${MC} xmlns:x="urn:example:unknown"><mc:Choice Requires="x"><x:y/></mc:Choice>` +
+  '<mc:Fallback><w:pict><v:shape style="width:36pt;height:36pt"><v:imagedata r:id="rIdImg"/></v:shape></w:pict></mc:Fallback></mc:AlternateContent>';
+
+/** `content` in its own run, before the run that holds the picture. */
+const before = (sdt: string, content: string) =>
+  sdt.replace('<w:sdtContent>', `<w:sdtContent><w:r>${content}</w:r>`);
+/** `content` in the run of the picture, before it. */
+const beside = (sdt: string, content: string) =>
+  sdt.replace('<w:sdtContent><w:r>', `<w:sdtContent><w:r>${content}`);
+
 function docPart(name: string, gallery: string, body: string): string {
   return (
     `<w:docPart><w:docPartPr><w:name w:val="${name}"/><w:category><w:name w:val="General"/>` +
@@ -235,6 +267,60 @@ describe('picture content controls', () => {
     expect(serializeOoxmlPart(surface.session.part())).toContain('cx="457200"');
     surface.undo();
     expect(embeds()).toEqual(before);
+  });
+
+  for (const [name, body] of Object.entries({
+    'a shape in an earlier run': before(PICTURE_SDT, SHAPE_ALTERNATE),
+    'a shape in the same run': beside(PICTURE_SDT, SHAPE_ALTERNATE),
+    'a shape without alternate content': before(
+      PICTURE_SDT,
+      /<w:drawing>.*<\/w:drawing>/
+        .exec(SHAPE_ALTERNATE)![0]
+        .replace('<w:drawing>', `<w:drawing ${MC}>`)
+    ),
+    'an emoji': before(PICTURE_SDT, EMOJI_ALTERNATE),
+    'an emoji, for a picture in alternate content': before(ALTERNATE_PICTURE_SDT, EMOJI_ALTERNATE),
+  })) {
+    test(`replaces the picture that comes after ${name}`, async () => {
+      const sessions: ContentControlWidgetSession[] = [];
+      const { surface, container } = await mount(pictureDocx(body), (session) => {
+        sessions.push(session);
+        return true;
+      });
+      const first = embedOf(surface);
+      press(container.querySelector('[data-docx-cc-widget="picture"]')!);
+      expect(await sessions[0]!.replaceImage!(PNG_OTHER)).toBe(true);
+      expect(surface.state().lastRejection ?? null).toBeNull();
+      expect(embedOf(surface)).not.toBe(first);
+    });
+  }
+
+  for (const [name, content] of Object.entries({
+    'only a shape': SHAPE_ALTERNATE,
+    'a picture that only the legacy fallback shows': VML_PICTURE_ALTERNATE,
+  })) {
+    test(`refuses at the press when the control holds ${name}`, async () => {
+      const body = PICTURE_SDT.replace(/<w:drawing>.*<\/w:drawing>/, () => content);
+      const { surface, container } = await mount(pictureDocx(body));
+      press(container.querySelector('[data-docx-cc-widget="picture"]')!);
+      expect(container.querySelector('.docx-content-control-picture-picker')).toBeNull();
+      expect(surface.state().lastRejection).toBe('no-picture');
+    });
+  }
+
+  test('a locked picture keeps the lock as the reason', async () => {
+    const body = ALTERNATE_PICTURE_SDT.replaceAll(
+      /(<wp:docPr [^>]*\/>)/g,
+      '$1<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noResize="1"/></wp:cNvGraphicFramePr>'
+    );
+    const sessions: ContentControlWidgetSession[] = [];
+    const { surface, container } = await mount(pictureDocx(body), (session) => {
+      sessions.push(session);
+      return true;
+    });
+    press(container.querySelector('[data-docx-cc-widget="picture"]')!);
+    expect(await sessions[0]!.replaceImage!(PNG_OTHER)).toBe(false);
+    expect(surface.state().lastRejection).toBe('drawing-locked');
   });
 
   test('without a host renderer, a picture in alternate content opens the file picker', async () => {
