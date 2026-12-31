@@ -90,6 +90,7 @@ export function planFieldInsert(
   const placement = planInlineInsertPlacement(
     'field',
     operation.location,
+    operation.span,
     range,
     story,
     claim,

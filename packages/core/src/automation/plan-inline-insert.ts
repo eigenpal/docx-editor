@@ -14,6 +14,8 @@ import type { RevisionAttributionInput } from '../store/store/tree-op-types.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
 import { revisionDateNow } from './revision-date.ts';
 import type { PlannedOperation } from './plan.ts';
+import { fieldObjectRefusal } from './field-object-refusal.ts';
+import type { AutomationSpanRef } from './operations.ts';
 import type { AutomationErrorCode } from './protocol.ts';
 import type { AutomationStoryReads } from './reads.ts';
 import type { ResolvedRange } from './spans.ts';
@@ -68,6 +70,7 @@ function touchesProtectedContent(
 export function planInlineInsertPlacement(
   what: string,
   location: string,
+  span: AutomationSpanRef,
   range: ResolvedRange,
   story: AutomationStoryReads,
   claim: (story: AutomationStoryReads, paragraphId: string) => PlannedOperation | null,
@@ -92,6 +95,10 @@ export function planInlineInsertPlacement(
   const to = struck ? end.offset : point.offset;
   if (touchesProtectedContent(story, paragraphId, from, to))
     return refused('unsupported-content', `${what} insertion touches protected content`, 'locked');
+  if (struck) {
+    const hidden = fieldObjectRefusal(story, span, range, trackingAuthor?.trim() ?? null);
+    if (hidden) return hidden;
+  }
   const claimed = (): Extract<PlannedOperation, { ok: false }> | null => {
     const conflict = claim(story, paragraphId);
     return conflict && !conflict.ok ? conflict : null;
