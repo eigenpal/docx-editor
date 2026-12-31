@@ -49,7 +49,7 @@ import {
   encodeAttributes,
   type InlineAttributes,
 } from './paragraph-text.ts';
-import { fieldReplacements } from './paragraph-text-fields.ts';
+import { replaceValues } from './control-value-writes.ts';
 import { recordSplitPoints } from './split-points.ts';
 import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
 import {
@@ -911,15 +911,7 @@ export function applyInlinePlan(
   const holderOf = (token: Token, paragraph: number): string =>
     decodeAttributes(token.attributes, registry.limits, writes[paragraph]!.id).text?.id ?? '';
   const scopeOf = (paragraph: number): string => storyRootOf(registry, writes[paragraph]!.id);
-  const discarded: { paragraph: number; index: number }[] = [];
-  if (!cuts.length && !pastedCut) {
-    writes.forEach((write, paragraph) => {
-      const field = fieldReplacements(registry, write);
-      if (!field) return;
-      writes[paragraph] = { ...write, steps: field.steps };
-      for (const index of field.discarded) discarded.push({ paragraph, index });
-    });
-  }
+  const discarded = cuts.length || pastedCut ? [] : replaceValues(registry, writes);
   const split = diffSplits(registry, writes, cuts, (index, steps) => {
     writes[index] = { ...writes[index]!, steps };
   });

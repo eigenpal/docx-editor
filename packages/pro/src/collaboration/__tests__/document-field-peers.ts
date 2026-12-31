@@ -43,9 +43,11 @@ export async function peer(
   name: string,
   host?: { ydoc: Y.Doc },
   bytes: Uint8Array = fixture,
-  fieldDate?: Date
+  fieldDate?: Date,
+  clientId?: number
 ) {
   const ydoc = new Y.Doc();
+  if (clientId !== undefined) ydoc.clientID = clientId;
   const awareness = new Awareness(ydoc);
   if (host) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(host.ydoc));
   const room = await createDocumentCollaboration({

@@ -1,0 +1,176 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+/**
+ * The values of content controls (`w:sdt`, ECMA-376 Part 1 §17.5.2.29 to §17.5.2.32) in a
+ * paragraph's shared text.
+ *
+ * A control in run content (`CT_SdtContentRun`, §17.5.2.36) is a wrapper on each character of
+ * its value, so every copy of the value carries its own `w:sdtPr`. A control around the paragraph
+ * (`CT_SdtContentBlock`, §17.5.2.34) has one `w:sdtPr` on a shared node for all copies.
+ */
+import { WML_NAMESPACE_URI, type OoxmlNode, type OoxmlTextNode } from '@docx-editor.dev/core/store';
+import type * as Y from 'yjs';
+import { asLogicalId, type LogicalId } from './identity.ts';
+import { decodeAttributes } from './paragraph-text.ts';
+import type { Token } from './paragraph-text-diff.ts';
+import type { DocumentRegistry } from './registry.ts';
+import { attributeMapKey, isElementRecord, isNodeMap, namespaceIdOf } from './schema.ts';
+import { mapEntry } from './yjs-items.ts';
+
+/** One stretch of a control's content that one `w:t` or one embedded node holds. */
+export interface ControlText {
+  readonly control: string;
+  /** The ID of the `w:t`, or of the embedded node, such as the `w:sym` of a checkbox. */
+  readonly text: string;
+  readonly start: number;
+  readonly end: number;
+  /** Text with no characters: what clearing a control without placeholder text leaves. */
+  readonly empty: boolean;
+  readonly properties: ControlProperties;
+}
+
+export interface ControlProperties {
+  /** The content is one choice: a dropdown item, a combo box entry, a date, a checkbox state. */
+  readonly choice: boolean;
+  /** `w:dataBinding` (§17.5.2.6): other controls can repeat the value. */
+  readonly bound: boolean;
+  /** Whether the copy `client` wrote is placeholder text (`w:showingPlcHdr`, §17.5.2.39). */
+  readonly prompt: (client: number) => boolean;
+  /** For a control around the paragraph: the nodes in its `w:sdtPr`. */
+  readonly shared?: SharedProperties;
+}
+
+export interface SharedProperties {
+  readonly prompts: readonly LogicalId[];
+  /** The keys of the attributes that repeat the value (`control-value-attributes.ts`). */
+  readonly valueKeys: readonly string[];
+}
+
+// §17.5.2.15, §17.5.2.5, §17.5.2.7, and the `w14:checkbox` extension. A picture, a group and
+// text hold content that two people can both add to, so they are not here.
+const CHOICES: ReadonlySet<string> = new Set(['dropDownList', 'comboBox', 'date', 'checkbox']);
+/** The attribute of each element that repeats the value of its control. */
+const VALUE_ATTRIBUTES: ReadonlyMap<string, string> = new Map([
+  ['dropDownList', 'lastValue'],
+  ['comboBox', 'lastValue'],
+  ['date', 'fullDate'],
+  ['checked', 'val'],
+]);
+
+type Element = Exclude<OoxmlNode, OoxmlTextNode>;
+const isElement = (node: OoxmlNode): node is Element => node.kind !== 'textValue';
+const elementsOf = (nodes: readonly OoxmlNode[] = []): Element[] => nodes.filter(isElement);
+const isWmlName = (node: Element, name: string): boolean =>
+  node.namespaceUri === WML_NAMESPACE_URI && node.localName === name;
+
+const inlineProperties = new WeakMap<object, ControlProperties>();
+
+function propertiesOfShell(shell: object & { children?: readonly OoxmlNode[] }): ControlProperties {
+  let read = inlineProperties.get(shell);
+  if (read) return read;
+  const sdtPr = elementsOf(shell.children).find((child) => isWmlName(child, 'sdtPr'));
+  const children = elementsOf(sdtPr?.children);
+  const prompt = children.some((child) => isWmlName(child, 'showingPlcHdr'));
+  read = {
+    choice: children.some((child) => CHOICES.has(child.localName)),
+    bound: children.some((child) => isWmlName(child, 'dataBinding')),
+    prompt: () => prompt,
+  };
+  inlineProperties.set(shell, read);
+  return read;
+}
+
+/** The control whose content the paragraph is, also through the table cell that holds it. */
+function controlAround(
+  registry: DocumentRegistry,
+  paragraph: LogicalId
+): { readonly id: LogicalId; readonly properties: ControlProperties } | null {
+  let content = registry.parentOf(paragraph);
+  if (content && registry.kindOf(content) === 'tableCell') content = registry.parentOf(content);
+  if (!content || registry.kindOf(content) !== 'contentControlContent') return null;
+  const id = registry.parentOf(content);
+  const control = id && registry.record(id);
+  if (!id || !control || !isElementRecord(control)) return null;
+  const prompts: LogicalId[] = [];
+  const valueKeys: string[] = [];
+  let choice = false;
+  let bound = false;
+  for (const sdtPr of control.childIds) {
+    if (registry.kindOf(sdtPr) !== 'contentControlProperties') continue;
+    const properties = registry.record(sdtPr);
+    if (!properties || !isElementRecord(properties)) continue;
+    for (const childId of properties.childIds) {
+      const child = registry.record(childId);
+      if (!child || !isElementRecord(child) || registry.isTombstoned(childId)) continue;
+      if (child.localName === 'showingPlcHdr') prompts.push(childId);
+      if (child.localName === 'dataBinding') bound = true;
+      if (!CHOICES.has(child.localName)) continue;
+      choice = true;
+      for (const id of [childId, ...child.childIds]) {
+        const holder = registry.record(id);
+        if (!holder || !isElementRecord(holder)) continue;
+        const name = VALUE_ATTRIBUTES.get(holder.localName);
+        if (name) valueKeys.push(attributeMapKey(id, namespaceIdOf(holder.namespaceUri), name));
+      }
+    }
+  }
+  return {
+    id,
+    properties: {
+      choice,
+      bound,
+      prompt: (client) =>
+        prompts.some((flag) => mapEntry(registry.schema.nodes, flag)?.id.client === client),
+      shared: { prompts, valueKeys },
+    },
+  };
+}
+
+/** The pieces of content control values in a paragraph's tokens, in text order. */
+export function controlTexts(
+  registry: DocumentRegistry,
+  paragraph: LogicalId,
+  tokens: readonly Token[]
+): ControlText[] {
+  const around = controlAround(registry, paragraph);
+  const found: ControlText[] = [];
+  for (let at = 0; at < tokens.length;) {
+    const start = at;
+    const { insert, attributes } = tokens[at++]!;
+    if (typeof insert === 'string') {
+      while (
+        at < tokens.length &&
+        tokens[at]!.attributes === attributes &&
+        typeof tokens[at]!.insert === 'string'
+      )
+        at += 1;
+    }
+    if (!around && !attributes.w?.includes('"sdt"')) continue;
+    const { wrap, run, text } = decodeAttributes(attributes, registry.limits, paragraph);
+    const shell = wrap.filter((entry) => isWmlName(entry, 'sdt')).pop();
+    const embedded = typeof insert !== 'string' && 'n' in insert;
+    const id = embedded ? insert.n : (text?.id ?? run?.id);
+    if (!id || (!shell && !around)) continue;
+    found.push({
+      control: shell?.id ?? around!.id,
+      text: id,
+      start,
+      end: at,
+      empty: typeof insert !== 'string' && !embedded,
+      properties: shell ? propertiesOfShell(shell) : around!.properties,
+    });
+  }
+  return found;
+}
+
+/** The paragraph whose inline text `type` is, or null. */
+export function paragraphOfText(registry: DocumentRegistry, type: Y.Text): LogicalId | null {
+  const record = type._item?.parent as unknown;
+  const id = isNodeMap(record) ? record._item?.parentSub : null;
+  if (!id) return null;
+  const paragraph = asLogicalId(id);
+  return registry.inline.textOf(paragraph) === type ? paragraph : null;
+}

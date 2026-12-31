@@ -381,6 +381,29 @@ export function itemIdOf<Event>(type: Y.AbstractType<Event>): ItemId | null {
   return type._item?.id ?? null;
 }
 
+/** The most writes of one map key that a search passes. */
+const MAX_WRITES = 64;
+
+/** The writes of `key` that this replica knows, the one that counts first. Also deleted ones. */
+export function* writesOf(map: object, key: string): Generator<Y.Item> {
+  let item: Y.Item | null = (map as Y.Map<unknown>)._map.get(key) ?? null;
+  for (let steps = 0; item && steps < MAX_WRITES; steps += 1, item = item.left) yield item;
+}
+
+/** The value `key` had before `transaction`; undefined when it had none. */
+export function valueBefore(transaction: Y.Transaction, map: object, key: string): unknown {
+  for (const item of writesOf(map, key)) {
+    const { client, clock } = item.id;
+    if (clock >= (transaction.beforeState.get(client) ?? 0)) continue;
+    const deletedNow = transaction.deleteSet.clients
+      .get(client)
+      ?.some((range) => clock >= range.clock && clock < range.clock + range.len);
+    if (item.deleted && !deletedNow) return undefined;
+    return item.content instanceof Y.ContentAny ? item.content.arr[0] : undefined;
+  }
+  return undefined;
+}
+
 /**
  * The item of a map key, deleted or not. Undefined when the key never reached this replica:
  * Yjs keeps a deleted value as a deleted item, while a key whose update has not arrived has

@@ -1,0 +1,263 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+/**
+ * One value for a content control that two participants set at the same time.
+ *
+ * Both replace the text of the control (`w:sdtContent`, ECMA-376 Part 1 §17.5.2.34 and
+ * §17.5.2.36), so both values arrive, side by side. A dropdown (§17.5.2.15), a combo box
+ * (§17.5.2.5), a date (§17.5.2.7) and a checkbox hold one choice, so one value has to go. A
+ * value always replaces placeholder text (§17.5.2.39), and otherwise the value of the higher
+ * client ID stays: Yjs keeps the attributes of that client as well, such as `w:lastValue`.
+ *
+ * The author of the value that stays deletes the other one, in the undo step that set the
+ * value. An undo of that step therefore shows the other participant's value.
+ */
+import * as Y from 'yjs';
+import { controlTexts, paragraphOfText, type ControlText } from './control-texts.ts';
+import { rememberWritten } from './control-value-attributes.ts';
+import { promptedHere, replacedHere, writtenHere } from './control-value-writes.ts';
+import { asLogicalId, type LogicalId } from './identity.ts';
+import { tokensOfText } from './paragraph-text-diff.ts';
+import {
+  TEXT_DELETIONS_KEY,
+  textDeletionsOf,
+  type DeletedRun,
+} from './paragraph-text-deletions.ts';
+import type { DocumentRegistry } from './registry.ts';
+import { NODE_DELETED_FIELD, childArrayOf, isNodeMap } from './schema.ts';
+import { joinStep } from './tombstone-guard.ts';
+import { firstItem, mapEntry, structAt } from './yjs-items.ts';
+
+const ONE_VALUE = Symbol('docx-control-value-copy');
+type Step = Y.UndoManager['undoStack'][number];
+
+/** A copy of a control's value, with the shared items that hold it and who wrote them. */
+interface Copy extends ControlText {
+  readonly items: readonly Y.Item[];
+  readonly client: number;
+}
+
+/** What the steps of this replica delete, collected before anything is written. */
+class Losses {
+  readonly runs = new Map<Step, DeletedRun[]>();
+  readonly nodes = new Map<LogicalId, Step>();
+  /** Attributes to write again: Yjs kept the write of the participant whose value goes. */
+  readonly attributes = new Map<string, { readonly step: Step; readonly value: string }>();
+  /** Per step that made a choice, the clients whose choice it replaces. */
+  readonly choices = new Map<Step, Set<number>>();
+
+  drop(step: Step, copy: Copy): void {
+    // Empty text has nothing to hide, and beside a value it does not show.
+    if (copy.empty) return;
+    if (copy.items[0]!.content instanceof Y.ContentEmbed) {
+      this.nodes.set(asLogicalId(copy.text), step);
+      return;
+    }
+    let runs = this.runs.get(step);
+    if (!runs) this.runs.set(step, (runs = []));
+    for (const { id, length } of copy.items)
+      runs.push({ client: id.client, from: id.clock, to: id.clock + length });
+  }
+
+  choose(step: Step, client: number): void {
+    let clients = this.choices.get(step);
+    if (!clients) this.choices.set(step, (clients = new Set()));
+    clients.add(client);
+  }
+}
+
+/** How many entries the search for what a writer had seen passes. */
+const MAX_SEEN = 1024;
+
+/** Whether the writer of `copy` had `mine` in front of them: it is where they inserted. */
+function sawCopy(doc: Y.Doc, copy: Copy, mine: Copy): boolean {
+  const own = (id: Y.ID): boolean =>
+    mine.items.some(
+      (item) =>
+        item.id.client === id.client &&
+        id.clock >= item.id.clock &&
+        id.clock < item.id.clock + item.length
+    );
+  for (const side of ['origin', 'rightOrigin'] as const) {
+    let at = copy.items[0]![side];
+    for (let steps = 0; at && steps < MAX_SEEN; steps += 1) {
+      if (own(at)) return true;
+      if (at.client !== copy.client) break;
+      at = structAt(doc, at)?.[side] ?? null;
+    }
+  }
+  return false;
+}
+
+/** The copies with the live items that hold them. A copy that two people wrote in is left out. */
+function withItems(text: Y.Text, texts: readonly ControlText[]): Copy[] {
+  const copies: Copy[] = [];
+  let position = 0;
+  let item = firstItem(text);
+  for (const found of texts) {
+    const items: Y.Item[] = [];
+    for (; item && position < found.end; item = item.right) {
+      if (item.deleted || !item.countable) continue;
+      if (position + item.length > found.start) items.push(item);
+      position += item.length;
+    }
+    const client = items[0]?.id.client;
+    if (client === undefined || items.some((part) => part.id.client !== client)) continue;
+    copies.push({ ...found, items, client });
+  }
+  return copies;
+}
+
+/** Whether a text holds content this replica wrote and content that `transaction` brought. */
+function isShared(text: Y.Text, transaction: Y.Transaction): boolean {
+  let own = false;
+  let arrived = false;
+  for (let item = firstItem(text); item && !(own && arrived); item = item.right) {
+    if (item.deleted || !item.countable) continue;
+    if (item.id.client === transaction.doc.clientID) own = true;
+    else if (hasArrived(item, transaction)) arrived = true;
+  }
+  return own && arrived;
+}
+
+const hasArrived = (item: Y.Item, { beforeState }: Y.Transaction): boolean =>
+  item.id.clock >= (beforeState.get(item.id.client) ?? 0);
+
+/** Whether a copy says that the control has no value: placeholder text, or no text at all. */
+const isBlank = (text: Y.Text, copy: Copy): boolean =>
+  copy.empty || copy.properties.prompt(copy.client) || promptedHere(text, copy.text);
+
+/**
+ * What becomes of two copies of one control's value, seen by the author of `mine`:
+ * - `value`: mine stays, because the other one is no value.
+ * - `choice`: mine stays, because of its author.
+ * - `repeat`: mine stays if the same step also made a choice that stays.
+ * - `theirs`: the other one stays, and its author deletes mine.
+ * - null: both stay, as text typed by two people does.
+ */
+function compare(
+  text: Y.Text,
+  doc: Y.Doc,
+  mine: Copy,
+  theirs: Copy
+): 'value' | 'choice' | 'repeat' | 'theirs' | null {
+  const blank = isBlank(text, mine);
+  if (blank !== isBlank(text, theirs)) return blank ? 'theirs' : 'value';
+  const whole = writtenHere(text, mine.text);
+  if (!whole) return null;
+  if (!blank && !mine.properties.choice)
+    return mine.properties.bound && mine.client > theirs.client && !sawCopy(doc, theirs, mine)
+      ? 'repeat'
+      : null;
+  if (replacedHere(text, theirs.text)) return 'choice';
+  if (sawCopy(doc, theirs, mine)) return null;
+  return mine.client > theirs.client ? 'choice' : 'theirs';
+}
+
+export function collapseControlValues(
+  transaction: Y.Transaction,
+  registry: DocumentRegistry,
+  history: Y.UndoManager
+): void {
+  if (transaction.local || history.undoStack.length === 0) return;
+  const doc = transaction.doc;
+  const losses = new Losses();
+  const stepOf = (item: Y.Item): Step | undefined =>
+    history.undoStack.find((entry) => Y.isDeleted(entry.insertions, item.id));
+  /** Copies of a text control that repeats a value: decided once every choice is known. */
+  const repeats: { readonly step: Step; readonly theirs: Copy }[] = [];
+
+  for (const [type] of transaction.changed) {
+    if (!(type instanceof Y.Text) || type.length > registry.limits.maxTextLength) continue;
+    if (!isShared(type, transaction)) continue;
+    const paragraph = paragraphOfText(registry, type);
+    if (!paragraph) continue;
+    const copies = withItems(type, controlTexts(registry, paragraph, tokensOfText(type)));
+    for (const mine of copies) {
+      if (mine.client !== doc.clientID) continue;
+      const step = stepOf(mine.items[0]!);
+      if (!step) continue;
+      for (const theirs of copies) {
+        if (theirs.control !== mine.control || theirs.text === mine.text) continue;
+        if (theirs.client === mine.client || !theirs.items.some((i) => hasArrived(i, transaction)))
+          continue;
+        const outcome = compare(type, doc, mine, theirs);
+        if (!outcome) continue;
+        if (outcome === 'repeat') {
+          repeats.push({ step, theirs });
+          continue;
+        }
+        const { shared } = mine.properties;
+        const values = shared && rememberWritten(registry, type, mine.text, mine.client, shared);
+        if (shared) rememberWritten(registry, type, theirs.text, theirs.client, shared);
+        if (outcome === 'theirs') continue;
+        losses.drop(step, theirs);
+        if (outcome === 'choice') losses.choose(step, theirs.client);
+        for (const [key, value] of values ?? [])
+          if (value !== null) losses.attributes.set(key, { step, value });
+        if (!isBlank(type, theirs)) continue;
+        for (const flag of shared?.prompts ?? [])
+          if (mapEntry(registry.schema.nodes, flag)?.id.client === theirs.client)
+            losses.nodes.set(flag, step);
+      }
+    }
+  }
+  for (const { step, theirs } of repeats)
+    if (losses.choices.get(step)?.has(theirs.client)) losses.drop(step, theirs);
+  if (losses.choices.size > 0) storedValues(transaction, registry, losses, stepOf);
+  const { attributes } = registry.schema;
+  for (const [key, { value }] of losses.attributes)
+    if (attributes.get(key) === value) losses.attributes.delete(key);
+  if (losses.runs.size + losses.nodes.size + losses.attributes.size === 0) return;
+
+  doc.transact(() => {
+    for (const [key, { step, value }] of losses.attributes) {
+      attributes.set(key, value);
+      joinStep(step, attributes as Y.Map<unknown>, key);
+    }
+    for (const [id, step] of losses.nodes) {
+      const record = registry.schema.nodes.get(id);
+      if (!record || registry.isTombstoned(id)) continue;
+      registry.tombstone(id);
+      joinStep(step, record, NODE_DELETED_FIELD);
+    }
+    const map = doc.getMap(TEXT_DELETIONS_KEY);
+    for (const [step, runs] of losses.runs)
+      for (const key of textDeletionsOf(doc).record(runs)) joinStep(step, map, key);
+  }, ONE_VALUE);
+}
+
+/**
+ * The custom XML element a control is bound to (`w:dataBinding`, §17.5.2.6) holds the value as
+ * a child, so two choices leave two there. Drop the one whose choice lost.
+ */
+function storedValues(
+  transaction: Y.Transaction,
+  registry: DocumentRegistry,
+  losses: Losses,
+  stepOf: (item: Y.Item) => Step | undefined
+): void {
+  for (const [type] of transaction.changed) {
+    if (!(type instanceof Y.Array)) continue;
+    const record = type._item?.parent as unknown;
+    if (!isNodeMap(record) || childArrayOf(record) !== (type as unknown)) continue;
+    let step: Step | undefined;
+    const arrived: { readonly id: LogicalId; readonly client: number }[] = [];
+    for (let item = firstItem(type); item; item = item.right) {
+      if (item.deleted || !item.countable) continue;
+      const own = item.id.client === transaction.doc.clientID;
+      if (!own && !hasArrived(item, transaction)) continue;
+      for (const id of item.content.getContent() as LogicalId[]) {
+        if (typeof id !== 'string' || registry.kindOf(id) !== 'textValue') continue;
+        if (own) step ??= stepOf(item);
+        else arrived.push({ id, client: item.id.client });
+      }
+    }
+    if (!step) continue;
+    const clients = losses.choices.get(step);
+    for (const { id, client } of arrived) if (clients?.has(client)) losses.nodes.set(id, step);
+  }
+}
