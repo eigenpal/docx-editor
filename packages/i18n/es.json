@@ -116,6 +116,7 @@
     "equationMatrixTooLarge": "Una matriz puede tener como máximo 64 filas y 64 columnas.",
     "equationTooLargeToEdit": "Esta ecuación es demasiado grande para editarla en formato lineal.",
     "imageTrackedReplace": "Esta imagen no se puede reemplazar como sugerencia",
+    "replaceFieldObject": "Esta coincidencia está en un campo que también contiene un objeto, como una imagen, por lo que no se reemplazó. Edite el campo en su lugar.",
     "pictureInsertFieldResult": "No se puede insertar una imagen dentro del resultado de un campo. Coloque el cursor fuera del campo.",
     "pictureInsertForeign": "Aquí no puede ir una imagen dentro de la sugerencia de otro autor. Mueva el cursor fuera del vínculo o del control de contenido.",
     "pictureInsertRefused": "No se puede insertar una imagen aquí. Mueva el cursor.",

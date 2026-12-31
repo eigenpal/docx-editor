@@ -12,11 +12,13 @@
 import { publishedTarget, replacementSearch } from './surface-format-positions.ts';
 import type { StoryScope } from '@docx-editor.dev/core/store';
 import { replacementOps } from './replacement-ops.ts';
+import { suggestedRevisionOf } from './surface-tracked-ops.ts';
 import type { EditorCommand, ExecResult, ViewScope } from '../contracts/editor.ts';
 import { isCollaborationFailureCode } from '../collaboration/failure.ts';
 import { parseNoteScopeId } from '../store/package/note-nodes.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import {
+  fieldObjectRefusal,
   isActiveStory,
   removedTextRefusal,
   resolveTextTarget,
@@ -58,7 +60,10 @@ export function replaceMatchTarget(
     };
   }
   // Struck text stays in the model text, so a search finds it; it is not a word to replace.
-  return removedTextRefusal(current, match) ?? { ok: true, scope: resolved.scope };
+  const removed = removedTextRefusal(current, match);
+  if (removed) return removed;
+  const object = fieldObjectRefusal(current, match, suggestedRevisionOf(surface)?.author ?? null);
+  return object ?? { ok: true, scope: resolved.scope };
 }
 
 /** The store scope of a story, for a write that does not open it. */

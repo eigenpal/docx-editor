@@ -34,6 +34,12 @@ function docx(body: string): Uint8Array {
 
 const p = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 const SOURCE = docx(p('Supplier pays Supplier.') + p('The Supplier signs.'));
+const FIELD_SOURCE = docx(
+  '<w:p><w:fldSimple w:instr=" DOCPROPERTY Client "><w:r><w:t>Supplier</w:t></w:r>' +
+    '<w:r><w:sym w:font="Wingdings" w:char="F04A"/></w:r></w:fldSimple></w:p>'
+);
+const FIELD_REASON =
+  "This match is in a field that also holds an object, such as a picture, so it wasn't replaced. Edit the field instead.";
 const FIND_QUERY = '[data-docx-nav-panel="find"] .docx-nav__search-input';
 
 const mounted: MountedEditor[] = [];
@@ -43,11 +49,12 @@ afterEach(() => {
 
 function mountPane(
   props: Record<string, unknown> = {},
-  rootProps: Record<string, unknown> = {}
+  rootProps: Record<string, unknown> = {},
+  source: Uint8Array = SOURCE
 ): MountedEditor {
   const view = mountEditorTree(
     () => [],
-    SOURCE,
+    source,
     () => [h(DocxEditorNavigation, props)],
     undefined,
     rootProps
@@ -84,6 +91,22 @@ const pageText = (root: ParentNode) =>
   [...root.querySelectorAll('[data-paragraph-id]')].map((node) => node.textContent).join('|');
 
 describe('Find panel Replace', () => {
+  test('says why a match in a field with an object is not replaced', async () => {
+    const view = mountPane({ defaultOpen: true, defaultTab: 'find' }, {}, FIELD_SOURCE);
+    await flush();
+    const input = q(view.container, FIND_QUERY) as HTMLInputElement;
+    await type(input, 'Supplier');
+    await chord(input, { key: 'h', ctrlKey: true });
+    await flush();
+    // The first press can only go to the match.
+    for (let press = 0; press < 2; press += 1) {
+      q(view.container, '.docx-nav__replace-button').click();
+      await flush();
+    }
+    expect(q(view.container, '.docx-nav__replace-status').textContent).toBe(FIELD_REASON);
+    expect(pageText(view.container)).toContain('Supplier');
+  });
+
   test('Ctrl+H opens Find with the Replace field and focuses the query when it is empty', async () => {
     const view = mountPane();
     await flush();
