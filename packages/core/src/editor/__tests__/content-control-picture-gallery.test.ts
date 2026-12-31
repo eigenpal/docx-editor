@@ -87,6 +87,15 @@ const PICTURE_SDT =
   '<wp:extent cx="457200" cy="457200"/><wp:docPr id="3" name="pic"/>' +
   `${picture(3)}</wp:inline></w:drawing></w:r></w:sdtContent></w:sdt></w:p>`;
 
+/** The picture in both branches of a run-level `mc:AlternateContent` (ECMA-376 Part 3, 7.5). */
+const ALTERNATE_PICTURE_SDT = PICTURE_SDT.replace(
+  /<w:drawing>.*<\/w:drawing>/,
+  (drawing) =>
+    '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">' +
+    '<mc:Choice xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" Requires="wps">' +
+    `${drawing}</mc:Choice><mc:Fallback>${drawing}</mc:Fallback></mc:AlternateContent>`
+);
+
 function docPart(name: string, gallery: string, body: string): string {
   return (
     `<w:docPart><w:docPartPr><w:name w:val="${name}"/><w:category><w:name w:val="General"/>` +
@@ -191,6 +200,47 @@ describe('picture content controls', () => {
     expect(session.signal.aborted).toBe(true);
     expect(embedOf(surface)).not.toBe(before);
     expect(serializeOoxmlPart(surface.session.part())).toContain('cx="457200"');
+    expect(surface.state().lastRejection ?? null).toBeNull();
+  });
+
+  test('a picture in alternate content opens a session, and the new image replaces it', async () => {
+    const sessions: ContentControlWidgetSession[] = [];
+    const { surface, container } = await mount(pictureDocx(ALTERNATE_PICTURE_SDT), (session) => {
+      sessions.push(session);
+      return true;
+    });
+    const embeds = () =>
+      [...serializeOoxmlPart(surface.session.part()).matchAll(/r:embed="([^"]+)"/g)].map(
+        ([, id]) => id
+      );
+    const before = embeds();
+    expect(before).toHaveLength(2);
+    press(container.querySelector('[data-docx-cc-widget="picture"]')!);
+    expect(sessions).toHaveLength(1);
+    // Layout and the image commands use the same id, and the press selected the picture.
+    const id = sessions[0]!.value;
+    const [record] = surface
+      .layout()
+      .pages[0]!.fragments.flatMap((fragment) =>
+        fragment.kind === 'paragraph' ? fragment.lines.flatMap((line) => line.drawings ?? []) : []
+      );
+    expect(record!.drawingNodeId).toBe(id);
+    expect(surface.state().selection.head).toEqual({
+      paragraphId: record!.paragraphId,
+      offset: record!.start,
+    });
+    expect(await sessions[0]!.replaceImage!(PNG_OTHER)).toBe(true);
+    expect(surface.state().lastRejection ?? null).toBeNull();
+    expect(embeds()[0]).not.toBe(before[0]);
+    expect(serializeOoxmlPart(surface.session.part())).toContain('cx="457200"');
+    surface.undo();
+    expect(embeds()).toEqual(before);
+  });
+
+  test('without a host renderer, a picture in alternate content opens the file picker', async () => {
+    const { surface, container } = await mount(pictureDocx(ALTERNATE_PICTURE_SDT));
+    press(container.querySelector('[data-docx-cc-widget="picture"]')!);
+    expect(container.querySelector('.docx-content-control-picture-picker')).not.toBeNull();
     expect(surface.state().lastRejection ?? null).toBeNull();
   });
 

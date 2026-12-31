@@ -17,6 +17,7 @@ import { DEFAULT_IMAGE_RESOURCE_LIMITS } from '../store/runtime/limits.ts';
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { findDrawingOverlayFrameInLayout } from '../layout/semantic-hit-test.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
+import { isRunLevelMcAlternateContent } from '../store/package/drawing-projection.ts';
 import { sniffImageMime, type SupportedImageMime } from '../store/package/image-resources.ts';
 import type { ImageIntentResult } from '../store/store/tree-package-images.ts';
 
@@ -48,20 +49,24 @@ export interface ContentControlPictureHost {
   reject(reason: string): void;
 }
 
-/** The drawing node inside a picture control's content, if it holds one. */
+/**
+ * The drawing atom inside a picture control's content (`w:picture`, ECMA-376 Part 1, 17.5.2.24),
+ * if it holds one. A picture in a run-level `mc:AlternateContent` (Part 3, 7.5) has the id of
+ * the wrapper: selection, layout, and the image commands address it by that id.
+ */
 export function contentControlDrawingId(control: OoxmlNode | null): string | undefined {
   if (!control || control.kind === 'textValue') return undefined;
-  const visit = (node: OoxmlNode, depth: number): string | undefined => {
+  const visit = (node: OoxmlNode, depth: number, inRun: boolean): string | undefined => {
     if (node.kind === 'textValue' || depth > MAX_CONTENT_DEPTH) return undefined;
-    if (node.kind === 'drawing') return node.id;
+    if (node.kind === 'drawing' || (inRun && isRunLevelMcAlternateContent(node))) return node.id;
     if (node.localName === 'sdtPr') return undefined;
     for (const child of node.children) {
-      const found = visit(child, depth + 1);
+      const found = visit(child, depth + 1, node.kind === 'run');
       if (found) return found;
     }
     return undefined;
   };
-  return visit(control, 0);
+  return visit(control, 0, false);
 }
 
 export function createContentControlPictureWidget(host: ContentControlPictureHost) {
