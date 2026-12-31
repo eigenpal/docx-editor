@@ -988,6 +988,7 @@ export interface DrawingGroupPictureLayerRecord {
 export interface DrawingGroupPictureRecord {
     readonly alternateContent: boolean;
     readonly clipUnit?: readonly VectorShapePoint[];
+    readonly groupRotationDegrees?: number;
 }
 
 // @public (undocumented)

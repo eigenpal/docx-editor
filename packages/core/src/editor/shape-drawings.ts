@@ -13,6 +13,7 @@ import { validateDrawingOp } from '../store/store/tree-op-drawings.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { selectedGroupMember } from './group-member-selection.ts';
+import { objectTurnDegrees } from '../layout/drawing-object-turn.ts';
 import {
   readShapeFormat,
   narrowedTargets,
@@ -198,7 +199,7 @@ export interface OverlayFrameTurn {
 export function overlayFrameTurnOf(record: InlineDrawingRecord | AnchoredDrawingRecord): {
   readonly turn?: OverlayFrameTurn;
 } {
-  const rotationDegrees = record.vectorShape?.rotationDegrees;
+  const rotationDegrees = objectTurnDegrees(record);
   if (!rotationDegrees) return {};
   const { width, height } = record.geometry.contentBounds;
   return { turn: Object.freeze({ rotationDegrees, width, height }) };

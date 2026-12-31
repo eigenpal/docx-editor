@@ -18,7 +18,7 @@ import {
 
 /** 120 pt by 80 pt: the turned box is 80 pt wide and 120 pt tall. */
 const SIZE = { width: 120, height: 80 } as const;
-const KINDS: readonly FloatKind[] = ['picture', 'textbox', 'shape', 'group'];
+const KINDS: readonly FloatKind[] = ['picture', 'textbox', 'shape', 'group', 'picture-group'];
 const QUARTER = 5_400_000;
 /** 30 degrees: the turned picture is 80 cos 30 + 120 sin 30 pt tall, about 129.3 pt. */
 const TILT = 1_800_000;
@@ -122,7 +122,7 @@ describe('an inline object inside a text box', () => {
     return placedIn(outer.drawing.textboxStory!.fragments);
   };
 
-  for (const kind of ['picture', 'shape', 'group'] as const) {
+  for (const kind of ['picture', 'shape', 'group', 'picture-group'] as const) {
     test(`a ${kind} follows the mode of the document`, async () => {
       const old = await inside(object(kind, QUARTER), 12);
       expect(roomBetweenText(old.line)).toBeCloseTo(120, 4);

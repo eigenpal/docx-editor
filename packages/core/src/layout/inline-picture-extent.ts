@@ -1,5 +1,6 @@
 import { quarterTurned } from '../store/package/drawing-group-transform.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
+import { objectTurnDegrees } from './drawing-object-turn.ts';
 
 const EMU_PER_POINT = 12_700;
 const EMU_PER_TWIP = EMU_PER_POINT / 20;
@@ -26,7 +27,7 @@ export function drawingTurnDegrees(projection: DrawingProjection): number | unde
   if (projection.picture) return projection.picture.transform.rotationDegrees;
   return (
     (projection.textboxStory?.legacyFrame?.rotationDegrees || undefined) ??
-    projection.vectorShape?.rotationDegrees
+    objectTurnDegrees(projection)
   );
 }
 

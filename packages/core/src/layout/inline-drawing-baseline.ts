@@ -1,5 +1,6 @@
 // Where an inline drawing sits once its line's baseline is known.
 
+import { objectTurnDegrees } from './drawing-object-turn.ts';
 import { shiftGeometry } from './inline-drawing-clip.ts';
 import type { InlineDrawingRecord } from './drawing-layout.ts';
 import { turnedLineInsetPt } from './inline-picture-extent.ts';
@@ -12,11 +13,11 @@ import { turnedLineInsetPt } from './inline-picture-extent.ts';
 export function inlineTurnedInset(
   drawing: Pick<
     InlineDrawingRecord,
-    'keepsExtentRoom' | 'textboxStory' | 'vectorShape' | 'width' | 'height'
+    'keepsExtentRoom' | 'textboxStory' | 'vectorShape' | 'groupPicture' | 'width' | 'height'
   >
 ): number {
   if (drawing.keepsExtentRoom) return 0;
-  const turn = drawing.textboxStory?.chromeRotationDegrees ?? drawing.vectorShape?.rotationDegrees;
+  const turn = drawing.textboxStory?.chromeRotationDegrees ?? objectTurnDegrees(drawing);
   return turnedLineInsetPt(turn, drawing.width, drawing.height);
 }
 

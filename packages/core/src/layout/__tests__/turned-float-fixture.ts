@@ -251,28 +251,13 @@ export async function layOutFixture(options: DocumentOptions): Promise<SemanticL
 export async function layOutTurnedFloat(options: DocumentOptions): Promise<TurnedFloatLayout> {
   const layout = await layOutFixture(options);
   const page = layout.pages[options.section?.secondPage ? 1 : 0]!;
-  const drawing =
-    options.story === 'header'
-      ? page.header!.anchoredDrawings![0]!
-      : (page.anchoredDrawings?.[0] ?? fragmentDrawing(page));
+  const story = options.story === 'header' ? page.header! : page;
+  const drawing = story.anchoredDrawings?.[0];
+  if (!drawing) throw new Error('no floating object on the page');
   const lines = linesOf(layout).filter((line) =>
     line.spans.some((span) => span.text.includes('word'))
   );
   return { layout, page, drawing, lines };
-}
-
-function fragmentDrawing(page: PageRecord): AnchoredDrawingRecord {
-  for (const fragment of page.fragments) {
-    if (fragment.kind === 'paragraph' && fragment.anchoredDrawings?.length)
-      return fragment.anchoredDrawings[0]!;
-    if (fragment.kind !== 'table') continue;
-    for (const row of fragment.rows)
-      for (const cell of row.cells)
-        for (const block of cell.blocks)
-          if (block.kind === 'paragraph' && block.anchoredDrawings?.length)
-            return block.anchoredDrawings[0]!;
-  }
-  throw new Error('no floating object on the page');
 }
 
 /** The right end of a line's text. */

@@ -4,6 +4,7 @@
 // shape, though the line under the pointer is another one.
 
 import type { InlineDrawingRecord } from './drawing-layout.ts';
+import { objectTurnDegrees } from './drawing-object-turn.ts';
 import { drawingPaintsPastBox } from './vector-shape-hit.ts';
 import type {
   BlockFragmentRecord,
@@ -42,7 +43,7 @@ export function turnedInlineDrawings(
       if (block.kind === 'paragraph') {
         for (const line of block.lines) {
           for (const drawing of line.drawings ?? []) {
-            if (drawing.vectorShape?.rotationDegrees || drawingPaintsPastBox(drawing))
+            if (objectTurnDegrees(drawing) || drawingPaintsPastBox(drawing))
               found.push({ drawing, line, cell, ...(block.clipToBox ? { clip: block.box } : {}) });
           }
         }
