@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A command that gave a floating picture its current position wrote a new wp:posOffset, or moved the picture to another anchor paragraph. The rewrite went to every participant.",
+  "after": "The command keeps the position nodes and the anchor paragraph when the base and the offset stay the same, so there is no edit to share.",
+  "reason": "The change only removes edits that did not move the picture. A real move writes the same records as before. No shared field, operation, snapshot, or protocol message changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-drawing-reanchor.test.ts",
+    "packages/core/src/editor/__tests__/unchanged-picture-position.test.ts"
+  ],
+  "changeset": "unchanged-picture-position",
+  "migration": null
+}

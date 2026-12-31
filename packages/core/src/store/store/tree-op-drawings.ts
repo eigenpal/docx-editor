@@ -1132,6 +1132,28 @@ function findWrapChild(anchor: OoxmlElement): OoxmlElement | null {
   return (anchor.children as readonly OoxmlNode[]).find(isWrapElement) ?? null;
 }
 
+const isAxisPlacement = (child: OoxmlNode): child is OoxmlElement =>
+  isElement(child) &&
+  (child.localName === 'posOffset' ||
+    child.localName === 'align' ||
+    child.kind === 'drawingPositionOffset' ||
+    child.kind === 'drawingPositionAlign');
+
+/** Whether the axis already holds the `wp:posOffset` that a move to `offsetEmu` writes. */
+function axisHasOffset(axis: OoxmlElement, offsetEmu: number): boolean {
+  const placements = (axis.children as readonly OoxmlNode[]).filter(isAxisPlacement);
+  if (placements.length !== 1 || placements[0]!.localName !== 'posOffset') return false;
+  const [value, ...rest] = placements[0]!.children as readonly OoxmlNode[];
+  return rest.length === 0 && value?.kind === 'textValue' && value.value === emuText(offsetEmu);
+}
+
+const emuText = (emu: number): string => String(Math.round(emu));
+
+/**
+ * Places the anchor on one axis (`CT_PosH`/`CT_PosV`, ECMA-376 Part 1 §20.4.2.10 and
+ * §20.4.2.11). An axis that already has the base and the offset (`ST_PositionOffset`,
+ * §20.4.2.12) keeps its nodes, so a move to the same place is not an edit.
+ */
 function updateAxisPosition(
   anchor: OoxmlElement,
   kind: 'drawingPositionH' | 'drawingPositionV',
@@ -1145,19 +1167,13 @@ function updateAxisPosition(
     findDirectChild(anchor.children, { namespaceUri: WP_NAMESPACE_URI, localName });
   if (!axis) return anchor;
   let attrs = axis.attributes;
-  if (relativeFrom) attrs = setSchemaAttribute(attrs, 'relativeFrom', relativeFrom);
+  if (relativeFrom && schemaAttributeValue(attrs, 'relativeFrom') !== relativeFrom)
+    attrs = setSchemaAttribute(attrs, 'relativeFrom', relativeFrom);
+  const moves = offsetEmu !== undefined && !axisHasOffset(axis, offsetEmu);
+  if (attrs === axis.attributes && !moves) return anchor;
   let children = [...axis.children];
-  if (offsetEmu !== undefined) {
-    children = children.filter(
-      (child) =>
-        !(
-          isElement(child) &&
-          (child.localName === 'posOffset' ||
-            child.localName === 'align' ||
-            child.kind === 'drawingPositionOffset' ||
-            child.kind === 'drawingPositionAlign')
-        )
-    );
+  if (moves) {
+    children = children.filter((child) => !isAxisPlacement(child));
     children.push({
       id: nextId(),
       kind: axis.kind === 'generic' ? 'generic' : 'drawingPositionOffset',
@@ -1166,7 +1182,7 @@ function updateAxisPosition(
       prefix: 'wp',
       namespaceBindings: [],
       attributes: [],
-      children: [{ id: nextId(), kind: 'textValue', value: String(Math.round(offsetEmu)) }],
+      children: [{ id: nextId(), kind: 'textValue', value: emuText(offsetEmu) }],
     } as OoxmlElement);
   }
   const updatedAxis = replaceNodeShallow(axis, { attributes: attrs, children });
@@ -1180,19 +1196,21 @@ function updatePosition(
   position: DrawingPositionInput,
   nextId: () => string
 ): OoxmlElement {
-  const simplePos = schemaAttributeValue(anchor.attributes, 'simplePos') === '1';
-  if (simplePos) {
+  if (parseOoxmlBoolean(schemaAttributeValue(anchor.attributes, 'simplePos'))) {
     const simple =
       findDirectChild(anchor.children, { kind: 'drawingSimplePos' }) ??
       findDirectChild(anchor.children, { namespaceUri: WP_NAMESPACE_URI, localName: 'simplePos' });
     if (!simple) return anchor;
+    // `wp:simplePos` holds page coordinates (CT_Point2D, ECMA-376 Part 1 §20.4.2.13).
     let attrs = simple.attributes;
-    if (position.horizontalEmu !== undefined) {
-      attrs = setSchemaAttribute(attrs, 'x', String(Math.round(position.horizontalEmu)));
+    for (const [name, emu] of [
+      ['x', position.horizontalEmu],
+      ['y', position.verticalEmu],
+    ] as const) {
+      if (emu !== undefined && schemaAttributeValue(attrs, name) !== emuText(emu))
+        attrs = setSchemaAttribute(attrs, name, emuText(emu));
     }
-    if (position.verticalEmu !== undefined) {
-      attrs = setSchemaAttribute(attrs, 'y', String(Math.round(position.verticalEmu)));
-    }
+    if (attrs === simple.attributes) return anchor;
     const updated = replaceNodeShallow(simple, { attributes: attrs });
     return replaceNodeShallow(anchor, {
       children: anchor.children.map((child) => (child.id === simple.id ? updated : child)),
@@ -1222,7 +1240,10 @@ function updatePosition(
   return updated;
 }
 
-/** `drawing` with its anchor at `position`, for a drawing that moves to another paragraph. */
+/**
+ * `drawing` with its anchor at `position`, for a drawing that moves to another paragraph.
+ * Returns `drawing` itself when it is already there.
+ */
 export function drawingWithPosition(
   drawing: OoxmlDrawingNode,
   position: DrawingPositionInput,
@@ -1231,6 +1252,7 @@ export function drawingWithPosition(
   const anchor = anchorRootOf(drawing);
   if (!anchor) return null;
   const moved = updatePosition(anchor, position, nextId);
+  if (moved === anchor) return drawing;
   return replaceNodeShallow(drawing, {
     children: drawing.children.map((c) => (c.id === anchor.id ? moved : c)),
   } as Partial<OoxmlDrawingNode>);
