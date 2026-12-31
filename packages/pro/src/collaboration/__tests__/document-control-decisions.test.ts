@@ -193,6 +193,44 @@ for (const order of ORDERS)
     }
   });
 
+for (const order of ORDERS)
+  for (const mode of ['editing', 'suggesting'] as const)
+    test(`marks between two parts of a control stay in it while ${mode}, clients ${order.join(' and ')}`, async () => {
+      // The comment on the old value and the new value arrive at the same time, so a mark that
+      // the commenter put at the edge of the control can stand between the two values.
+      for (const [from, to] of [
+        [2, 5],
+        [1, 6],
+        [5, 6],
+        [3, 5],
+      ] as const)
+        for (const then of ['nothing', 'set', 'undo'] as const) {
+          const { a, b } = await two(PLACES['in a line'](DROPDOWN, 'Ann'), order);
+          const surface = a.editor.surface!;
+          const paragraphId = surface.session.paragraphIds()[0]!;
+          surface.setSelection({
+            anchor: { paragraphId, offset: from },
+            head: { paragraphId, offset: to },
+          });
+          expect(a.editor.addComment('Check this').ok).toBe(true);
+          const choose = (person: Peer, name: string): void => {
+            const target = person.editor.surface!;
+            const [first] = target.layout().contentControls!;
+            expect(target.contentControls.setValue(first!.id, name)).toBe(true);
+          };
+          expect(b.editor.exec({ type: 'setEditingMode', mode }).ok).toBe(true);
+          choose(b, 'Cat');
+          exchange(a, b);
+          expect((await reads(a, b)).text).toContain('Cat');
+          if (then === 'set') choose(a, 'Bea');
+          if (then === 'undo') step(b, 'undo');
+          exchange(a, b);
+          const { text } = await reads(a, b);
+          expect(text).toContain({ nothing: 'Cat', set: 'Bea', undo: 'A' }[then]);
+          closePeers();
+        }
+    });
+
 for (const order of ORDERS) {
   describe(`a comment on a control, clients ${order.join(' and ')}`, () => {
     // `w:commentRangeStart` (§17.13.4.4) splits the content that the new value replaces.

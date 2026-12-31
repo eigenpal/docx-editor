@@ -24,7 +24,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *
  * A comment around one of two values can keep a mark inside the control and a mark in front of
  * it. When somebody then replaces both values, the inner mark stands apart from the new value,
- * as a second control that holds no content. Such marks show outside the control.
+ * as a second control that holds no content. Such marks show outside the control. Marks that
+ * stand between two parts of one control show inside it, so the parts stay one control.
  */
 import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
 import type { ElementShell, LinearAttributes, LinearItem } from './paragraph-linear.ts';
@@ -159,6 +160,53 @@ interface Span {
   marksOnly: boolean;
 }
 
+/** `items`, with marks that stand between two parts of one control inside of it. */
+function encloseMarks(items: readonly LinearItem[]): readonly LinearItem[] {
+  let next: LinearItem[] | null = null;
+  // The last character of each control that only marks have followed since.
+  const ended = new Map<string, number>();
+  items.forEach((item, at) => {
+    const { wrap } = item.attributes;
+    if (wrap.length === 0 && ended.size === 0) return;
+    for (const shell of wrap) {
+      if (!isWml(shell, 'sdt')) continue;
+      const last = ended.get(shell.id);
+      if (last !== undefined && last < at - 1) {
+        const around = (next ??= items.slice())[last]!.attributes;
+        const inside = next.slice(last + 1, at).map((mark) => withControl(mark, around, shell.id));
+        if (inside.every((mark) => mark !== null)) next.splice(last + 1, inside.length, ...inside);
+      }
+      ended.set(shell.id, at);
+    }
+    if (!isMark(item)) for (const [id, last] of ended) if (last < at) ended.delete(id);
+  });
+  return next ?? items;
+}
+
+/** `item` in the control `id` that `around` stands in, or null when other elements hold it. */
+function withControl(item: LinearItem, around: LinearAttributes, id: string): LinearItem | null {
+  const { attributes } = item;
+  const index = controlAt(around.wrap, id);
+  const count = contentAt(around, index + 1) ? 2 : 1;
+  const { wrap, wrapSignatures } = attributes;
+  if (!wrapSignatures || !around.wrapSignatures) return null;
+  if (around.wrap.slice(0, index).some((shell, at) => shell.id !== wrap[at]?.id)) return null;
+  const put = <T>(own: readonly T[], from: readonly T[]): readonly T[] =>
+    Object.freeze([
+      ...own.slice(0, index),
+      ...from.slice(index, index + count),
+      ...own.slice(index),
+    ]);
+  return {
+    ...item,
+    attributes: Object.freeze({
+      ...attributes,
+      wrap: put(wrap, around.wrap),
+      wrapSignatures: put(wrapSignatures, around.wrapSignatures),
+    }),
+  } as LinearItem;
+}
+
 /** `items`, with marks that stand apart from the content of their control outside of it. */
 function releaseMarks(items: readonly LinearItem[]): readonly LinearItem[] {
   const spans: Span[] = [];
@@ -207,7 +255,7 @@ function withoutControl(attributes: LinearAttributes, id: string): LinearAttribu
 
 /** The items with one copy of the properties per control. Answers `items` itself when they agree. */
 export function agreeControlProperties(shown: readonly LinearItem[]): readonly LinearItem[] {
-  const items = releaseMarks(shown);
+  const items = releaseMarks(encloseMarks(shown));
   const divided = dividedControls(items, ({ attributes }) => attributes, isValue);
   if (divided.length === 0) return items;
   const next = items.slice();
