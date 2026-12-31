@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test';
 import { linesOf } from '../semantic-record-queries.ts';
 import { hitTestPage } from '../semantic-hit-test.ts';
-import { floatRun, layOutFixture, text, type FloatKind } from './turned-float-fixture.ts';
+import { floatRun, layOutFixture, offset, text, type FloatKind } from './turned-float-fixture.ts';
 
 const WORDS = 'word '.repeat(12);
 const TURNS = [
@@ -78,4 +78,58 @@ describe('a press on a turned inline group', () => {
       }
     }
   }
+});
+
+describe('a press on a turned group of pictures', () => {
+  test('is cut where a narrow table cell cuts the group', async () => {
+    const size = { width: 80, height: 120 };
+    const group = floatRun({ kind: 'picture-group', rot: 5_400_000, size, inline: true });
+    const layout = await layOutFixture({
+      float: {},
+      mode: 15,
+      // The turned group is 120 pt wide and its cell is 60 pt wide.
+      blocks:
+        '<w:tbl><w:tblPr><w:tblW w:w="1200" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+        '<w:tblGrid><w:gridCol w:w="1200"/></w:tblGrid><w:tr><w:tc><w:tcPr>' +
+        `<w:tcW w:w="1200" w:type="dxa"/></w:tcPr><w:p>${group}</w:p></w:tc></w:tr></w:tbl>` +
+        `<w:p>${text(WORDS)}</w:p>`,
+    });
+    const { x, y, width, height } = linesOf(layout).find((line) => line.drawings?.length)!
+      .drawings![0]!.geometry.contentBounds;
+    const left = x + width / 2 - height / 2;
+    const hits = (dx: number) =>
+      !!hitTestPage(layout, 0, { x: left + dx, y: y + height / 2 }, {})?.drawing;
+    expect([hits(20), hits(110)]).toEqual([true, false]);
+  });
+
+  test('goes to the text in the empty corners of a floating group at 30 degrees', async () => {
+    const layout = await layOutFixture({
+      float: {
+        kind: 'picture-group',
+        rot: 1_800_000,
+        size: { width: 160, height: 80 },
+        horizontal: offset('H', 'column', 100),
+        vertical: offset('V', 'paragraph', 60),
+        wrap: '<wp:wrapNone/>',
+      },
+      mode: 15,
+    });
+    const { contentBounds } = layout.pages[0]!.anchoredDrawings![0]!.geometry;
+    const middle = {
+      x: contentBounds.x + contentBounds.width / 2,
+      y: contentBounds.y + contentBounds.height / 2,
+    };
+    const hits = (dx: number, dy: number) =>
+      !!hitTestPage(layout, 0, { x: middle.x + dx, y: middle.y + dy }, {})?.drawing;
+    const turned = (x: number, y: number) => {
+      const angle = Math.PI / 6;
+      return hits(
+        x * Math.cos(angle) - y * Math.sin(angle),
+        x * Math.sin(angle) + y * Math.cos(angle)
+      );
+    };
+    // The corners of the turned extent, and the corners of the unturned extent outside it.
+    expect([turned(75, 35), turned(-75, -35)]).toEqual([true, true]);
+    expect([hits(75, -35), hits(-75, 35)]).toEqual([false, false]);
+  });
 });
