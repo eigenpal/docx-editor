@@ -690,9 +690,9 @@ function placeCellParagraph(
               groupOpeningGapPt(boundaryBelow)
             : 0),
       };
-      const cutsAtContent = options?.inTableCell === true || deps.textBoxStory === true;
+      const room = options?.inTableCell ? 'cell' : deps.textBoxStory ? 'textbox' : band;
       alignedDrawings = alignedDrawings.map((drawing) =>
-        clipStoryLineDrawing(drawing, cellClip, cutsAtContent ? null : band)
+        clipStoryLineDrawing(drawing, cellClip, room)
       );
     }
     const collapsed = collapseHeight || (isLastLine && !!hideTail);

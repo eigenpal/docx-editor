@@ -2,7 +2,7 @@ import {
   inlineEffectInsetsPt,
   inlinePictureExtent,
   inlinePicturePaintSize,
-  inlineTurnFields,
+  inlineRoomFields,
 } from './inline-picture-extent.ts';
 import { placeFloatLayoutBox } from './float-placement.ts';
 import type { DrawingChartSummary } from '../store/package/chart-summary.ts';
@@ -275,7 +275,7 @@ export interface InlineDrawingRecord {
   /** The drawing turns in a compatibility mode that gives it the room of its extent. @internal */
   readonly keepsExtentRoom?: true;
   /**
-   * A turned shape, group, or text box that a table cell cuts at its content area
+   * A shape, group, or text box that a table cell cuts at its content area
    * (`story-content-clip.ts`). A cell always cuts a picture there.
    *
    * @internal
@@ -1350,7 +1350,7 @@ export function buildInlineDrawingRecord(options: {
     advanceEnd: options.slotX + measure.totalWidth,
     baselineOffset: options.baseline,
     ...(options.runPositionPt ? { runPositionPt: options.runPositionPt } : {}),
-    ...inlineTurnFields(options.input.projection),
+    ...inlineRoomFields(options.input.projection),
     paintBounds,
     hitBounds,
     // The line and column clip is no region a shape stays cut at: a shape that paints past its

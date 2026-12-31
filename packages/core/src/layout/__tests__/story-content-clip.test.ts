@@ -149,6 +149,44 @@ describe('a turned shape, group, or text box in a table cell', () => {
   }
 });
 
+describe('a shape, group, or text box on a line of an exact height in a table cell', () => {
+  for (const kind of ['shape', 'group', 'textbox'] as const) {
+    for (const rot of [0, TILT, QUARTER]) {
+      const turn = rot === 0 ? 'an upright' : rot === TILT ? 'a tilted' : 'a quarter-turned';
+      const run = holding(object(kind, rot), exact(50));
+      const angle = (rot / 60_000 / 180) * Math.PI;
+      const inkHeight = SIZE.height * Math.cos(angle) + SIZE.width * Math.sin(angle);
+
+      test(`${turn} ${kind} shows whole over the line where the cell has room`, async () => {
+        for (const align of ['center', 'bottom'] as const) {
+          const blocks = cell(run + line('C').repeat(3), { align, height: 260 });
+          const { drawing, cell: placed } = await inCell(blocks, 15);
+          expect(ink(drawing).height).toBeCloseTo(inkHeight, 1);
+          expect(ink(drawing).y).toBeGreaterThan(placed.box.y);
+        }
+      });
+
+      test(`${turn} ${kind} is cut at the top of the content area`, async () => {
+        const { drawing, cell: placed } = await inCell(cell(run, { margins: [10, 0] }), 15);
+        expect(ink(drawing).y).toBeCloseTo(placed.box.y + 10, 1);
+      });
+    }
+
+    test(`an upright ${kind} is cut at the content area without a compatibility mode`, async () => {
+      const run = holding(object(kind, 0), exact(50, 20));
+      const { drawing, line: holder } = await inCell(cell(run));
+      expect(top(drawing)).toBeCloseTo(holder.box.y - 20, 1);
+    });
+  }
+
+  test('an upright shape that fits its cell keeps its record', async () => {
+    const { drawing, cell: placed } = await inCell(cell(lead + holding(object('shape', 0))), 15);
+    expect(drawing.geometry.inkRoom).toBeUndefined();
+    const area = { top: placed.box.y, bottom: placed.box.y + placed.box.height, cell: true };
+    expect(cutDrawingsToContent(placed.blocks, area)).toBe(placed.blocks);
+  });
+});
+
 describe('a turned picture in a text box', () => {
   const content = holding(object('picture', QUARTER)) + line('C') + line('D');
   const story = async (anchor: 't' | 'ctr' | 'b') =>

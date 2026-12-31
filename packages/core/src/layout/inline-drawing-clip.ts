@@ -132,18 +132,23 @@ export function clipInlineDrawingToBodyBand(
 /**
  * Clip an inline drawing of a table cell, a header, a note, or a text box to `region`, the room
  * its paragraph has. A picture and a turned text box can reach above the paragraph. In a header
- * or a note they do so as in the body: a picture is cut at its line (`band`), and a text box is
- * not cut above. In a table cell and a text box (`band` null) both stay whole above here, because
- * the cut at the content area runs after vertical alignment (`story-content-clip.ts`).
+ * or a note they do so as in the body: a picture is cut at its line (`room`), and a text box is
+ * not cut above. In a table cell and a text box both stay whole above here, because the cut at the
+ * content area runs after vertical alignment (`story-content-clip.ts`). In a cell, so does every
+ * drawing that the cut takes there (`cutInCell`).
  */
 export function clipStoryLineDrawing(
   drawing: InlineDrawingRecord,
   region: LayoutBox,
-  band: { readonly top: number; readonly bottom: number } | null
+  room: { readonly top: number; readonly bottom: number } | 'cell' | 'textbox'
 ): InlineDrawingRecord {
+  const band = typeof room === 'string' ? null : room;
   const picture = drawing.placeholderGraphicKind === null && !drawing.textArt;
-  if (!picture && !drawing.textboxStory?.chromeRotationDegrees)
-    return clipInlineDrawingRecordToRegion(drawing, region);
+  const rises =
+    picture ||
+    !!drawing.textboxStory?.chromeRotationDegrees ||
+    (room === 'cell' && drawing.cutInCell === true);
+  if (!rises) return clipInlineDrawingRecordToRegion(drawing, region);
   const top = picture && band ? Math.min(region.y, band.top) : -1e5;
   return clipInlineDrawingRecordToRegion(
     band ? clipPictureToLine(drawing, band.top, band.bottom) : drawing,

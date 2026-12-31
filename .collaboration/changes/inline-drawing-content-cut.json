@@ -1,8 +1,8 @@
 {
   "impact": "no-impact",
   "fields": [],
-  "before": "A rotated picture in a table cell or a text box was cut at its paragraph or at the top of its content, and a picture taller than an exact line height painted over the lines above.",
-  "after": "Layout cuts the picture at the content area after vertical alignment, or at its line in the body.",
+  "before": "A rotated picture in a table cell or a text box was cut at its paragraph or at the top of its content, and a picture taller than an exact line height painted over the lines above. A shape on an exact line in a cell was cut at its paragraph.",
+  "after": "Layout cuts the picture at the content area after vertical alignment, or at its line in the body. A cell cuts shapes, groups, and text boxes at its content area too.",
   "reason": "Only the layout and the paint change. No shared field, operation, snapshot, or protocol message changes.",
   "tests": [
     "packages/core/src/layout/__tests__/story-content-clip.test.ts"

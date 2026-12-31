@@ -5,11 +5,12 @@
 // 17.4.68; `wps:bodyPr` insets, CT_TextBodyProperties, 21.1.2.1.1). The area stays where it is
 // when `w:vAlign` (CT_VerticalJc, 17.4.83) or the `anchor` of the text box moves the lines, so
 // the cut runs after that move. In a table cell of a document whose compatibility mode lays
-// turned objects out turned (`w:compatSetting`, 17.15.3.4), a turned shape, group, or text box is
-// cut there too.
+// turned objects out turned (`w:compatSetting`, 17.15.3.4), a shape, group, or text box is cut
+// there too. In other documents a turned one is not cut.
 
 import { clipInlineDrawingRecordToRegion } from './drawing-layout.ts';
 import type { InlineDrawingRecord } from './drawing-layout.ts';
+import { objectTurnDegrees } from './drawing-object-turn.ts';
 import type { BlockFragmentRecord } from './semantic-records.ts';
 import { withLines } from './table-row-geometry-reuse.ts';
 
@@ -31,9 +32,11 @@ function cutDrawing(drawing: InlineDrawingRecord, area: StoryContentArea): Inlin
   if (!picture && !(area.cell && drawing.cutInCell)) return drawing;
   const height = Math.max(0, area.bottom - area.top);
   const { geometry, paintBounds } = drawing;
-  // Shape ink reaches past the paint bounds, so a shape always records how far it may reach.
+  // The ink of a turned shape reaches past the paint bounds, so it always records how far it may.
+  const turned =
+    !picture && !!(objectTurnDegrees(drawing) || drawing.textboxStory?.chromeRotationDegrees);
   if (
-    picture &&
+    !turned &&
     paintBounds.y >= area.top - 0.001 &&
     paintBounds.y + paintBounds.height <= area.bottom + 0.001
   )
@@ -44,7 +47,7 @@ function cutDrawing(drawing: InlineDrawingRecord, area: StoryContentArea): Inlin
     width: 2 * FAR,
     height,
   });
-  if (picture) return cut;
+  if (!turned) return cut;
   const extent = geometry.contentBounds;
   const inkRoom = {
     top: Math.max(0, extent.y - area.top),
