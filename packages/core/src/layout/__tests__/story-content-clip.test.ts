@@ -179,12 +179,28 @@ describe('a shape, group, or text box on a line of an exact height in a table ce
     });
   }
 
-  test('an upright shape that fits its cell keeps its record', async () => {
-    const { drawing, cell: placed } = await inCell(cell(lead + holding(object('shape', 0))), 15);
-    expect(drawing.geometry.inkRoom).toBeUndefined();
-    const area = { top: placed.box.y, bottom: placed.box.y + placed.box.height, cell: true };
-    expect(cutDrawingsToContent(placed.blocks, area)).toBe(placed.blocks);
-  });
+  for (const kind of ['shape', 'group', 'textbox'] as const) {
+    test(`a second cut at the same area keeps an upright ${kind}`, async () => {
+      const { cell: placed } = await inCell(cell(lead + holding(object(kind, 0))), 15);
+      const area = { top: placed.box.y, bottom: placed.box.y + placed.box.height, cell: true };
+      expect(cutDrawingsToContent(placed.blocks, area)).toBe(placed.blocks);
+    });
+  }
+
+  for (const kind of ['shape', 'group'] as const) {
+    test(`the outline of a ${kind} is cut at the content area in mode 15 only`, async () => {
+      // A 12 pt outline (`a:ln`, CT_LineProperties, 20.1.2.2.24) reaches 6 pt past the extent.
+      const outline =
+        '<a:ln w="152400"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></wps:spPr>';
+      const run = object(kind, 0)
+        .replace(/<a:ln\b.*?<\/a:ln>/, '')
+        .replace('</wps:spPr>', outline);
+      const modern = await inCell(cell(holding(run)), 15);
+      expect(ink(modern.drawing).y).toBeCloseTo(modern.cell.box.y, 1);
+      const old = await inCell(cell(holding(run)), 12);
+      expect(ink(old.drawing).y).toBeCloseTo(full(old.drawing).y - 6, 1);
+    });
+  }
 });
 
 describe('an upright callout whose tail points past its extent in a table cell', () => {
@@ -193,25 +209,37 @@ describe('an upright callout whose tail points past its extent in a table cell',
     '<a:prstGeom prst="wedgeRectCallout"><a:avLst><a:gd name="adj1" fmla="val 0"/><a:gd name="adj2" fmla="val 112500"/></a:avLst></a:prstGeom>';
   const callout = (kind: FloatKind) =>
     object(kind, 0).replace('<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>', tail);
+  const inkEnd = (drawing: InlineDrawingRecord) => ink(drawing).y + ink(drawing).height;
 
-  for (const mode of [12, 15, undefined]) {
-    for (const kind of ['shape', 'textbox'] as const) {
+  for (const kind of ['shape', 'textbox'] as const) {
+    test(`the tail of a ${kind} is cut at the content area in mode 15`, async () => {
+      const placed = await inCell(cell(holding(callout(kind))), 15);
+      expect(inkEnd(placed.drawing)).toBeCloseTo(placed.cell.box.y + placed.cell.box.height, 1);
+    });
+
+    test(`the tail of a ${kind} shows in the room of its cell in mode 15`, async () => {
+      const placed = await inCell(cell(holding(callout(kind)), { height: 260 }), 15);
+      const { y, height } = placed.drawing;
+      expect(inkEnd(placed.drawing)).toBeGreaterThan(y + height + 49);
+    });
+
+    for (const mode of [12, undefined]) {
       test(`a ${kind} that fits keeps its tail in ${mode ? `mode ${mode}` : 'a document without a mode'}`, async () => {
         const placed = await inCell(cell(holding(callout(kind))), mode);
         const { y, height } = placed.drawing;
         expect(y + height + 40).toBeGreaterThan(placed.cell.box.y + placed.cell.box.height);
-        expect(ink(placed.drawing).y + ink(placed.drawing).height).toBeGreaterThan(y + height + 49);
+        expect(inkEnd(placed.drawing)).toBeGreaterThan(y + height + 49);
       });
     }
   }
 
-  test('a text box that passes the top of the content area keeps its tail', async () => {
+  test('a text box that passes the top of the content area keeps its tail in mode 12', async () => {
     for (const [height, above] of [
       [50, 0],
       [100, 20],
     ] as const) {
       const run = callout('textbox').replace(' t="0"', ` t="${above * 12_700}"`);
-      const placed = await inCell(cell(holding(run, exact(height))), 15);
+      const placed = await inCell(cell(holding(run, exact(height))), 12);
       const { y, height: extent } = placed.drawing;
       expect(top(placed.drawing)).toBeCloseTo(placed.cell.box.y, 1);
       expect(bottom(placed.drawing)).toBeCloseTo(y + extent + 50, 1);
@@ -219,8 +247,10 @@ describe('an upright callout whose tail points past its extent in a table cell',
   });
 
   test('a text box that does not fit is cut with its tail', async () => {
-    const placed = await inCell(cell(holding(callout('textbox')), { height: 60 }), 15);
-    expect(bottom(placed.drawing)).toBeCloseTo(placed.cell.box.y + 60, 1);
+    for (const mode of [12, 15]) {
+      const placed = await inCell(cell(holding(callout('textbox')), { height: 60 }), mode);
+      expect(bottom(placed.drawing)).toBeCloseTo(placed.cell.box.y + 60, 1);
+    }
   });
 });
 

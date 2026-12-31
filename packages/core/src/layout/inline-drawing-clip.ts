@@ -147,7 +147,7 @@ export function clipStoryLineDrawing(
   const rises =
     picture ||
     !!drawing.textboxStory?.chromeRotationDegrees ||
-    (room === 'cell' && drawing.cutInCell === true);
+    (room === 'cell' && drawing.cutInCell !== undefined);
   if (!rises) return clipInlineDrawingRecordToRegion(drawing, region);
   const top = picture && band ? Math.min(region.y, band.top) : -1e5;
   return clipInlineDrawingRecordToRegion(

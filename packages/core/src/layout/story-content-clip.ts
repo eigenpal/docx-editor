@@ -4,18 +4,22 @@
 // bottom of the content area: the box less its margins (`w:tcMar`, CT_TcMar, ECMA-376 Part 1,
 // 17.4.68; `wps:bodyPr` insets, CT_TextBodyProperties, 21.1.2.1.1). The area stays where it is
 // when `w:vAlign` (CT_VerticalJc, 17.4.83) or the `anchor` of the text box moves the lines, so
-// the cut runs after that move. In a table cell of a document whose compatibility mode lays
-// turned objects out turned (`w:compatSetting`, 17.15.3.4), a shape, group, or text box is cut
-// there too. In other documents a turned one is not cut.
+// the cut runs after that move.
+//
+// In a table cell of a document whose compatibility mode lays turned objects out turned
+// (`w:compatSetting`, 17.15.3.4), all that a shape, group, or text box paints is cut there too,
+// its outline and the tail of a callout included. In other documents a turned one is not cut, and
+// an upright one is cut only where its extent passes the area.
 
 import { clipInlineDrawingRecordToRegion } from './drawing-layout.ts';
 import type { InlineDrawingRecord } from './drawing-layout.ts';
-import { objectTurnDegrees } from './drawing-object-turn.ts';
 import type { BlockFragmentRecord } from './semantic-records.ts';
 import { withLines } from './table-row-geometry-reuse.ts';
 
 /** Far past any page, in points: a region with no left or right edge. */
 const FAR = 1e5;
+/** Layout noise, in points. */
+const EPSILON = 0.001;
 
 /** The area one cell or text box gives its lines, and whether it is a table cell. */
 export interface StoryContentArea {
@@ -28,45 +32,47 @@ const isPicture = (drawing: InlineDrawingRecord): boolean =>
   drawing.placeholderGraphicKind === null && !drawing.textArt;
 
 /**
- * The top and bottom that decide whether `drawing` fits its area. An upright text box fits by its
- * extent and effect extent (`wp:effectExtent`, CT_EffectExtent, 20.4.2.6), as a shape without
- * text does: its paint bounds also hold its outline, which a callout's tail takes past them.
+ * `drawing` cut at each edge of `area` that its extent passes. The effect extent
+ * (`wp:effectExtent`, CT_EffectExtent, 20.4.2.6) counts where it adds to the extent.
  */
-function fitSpan(drawing: InlineDrawingRecord): { readonly top: number; readonly bottom: number } {
-  const { y, height } = drawing.paintBounds;
-  if (!drawing.textboxStory) return { top: y, bottom: y + height };
-  const { effectInsets } = drawing.geometry;
-  return {
-    top: Math.max(y, drawing.y - effectInsets.top),
-    bottom: Math.min(y + height, drawing.y + drawing.height + effectInsets.bottom),
-  };
+function cutAtPassedEdges(
+  drawing: InlineDrawingRecord,
+  area: StoryContentArea
+): InlineDrawingRecord {
+  const { top, bottom } = drawing.geometry.effectInsets;
+  const passesTop = drawing.y - Math.max(0, top) < area.top - EPSILON;
+  const end = drawing.y + drawing.height + Math.max(0, bottom);
+  const passesBottom = end > area.bottom + EPSILON;
+  if (!passesTop && !passesBottom) return drawing;
+  return cutBetween(drawing, passesTop ? area.top : -FAR, passesBottom ? area.bottom : FAR);
+}
+
+function cutBetween(drawing: InlineDrawingRecord, top: number, bottom: number) {
+  const height = Math.max(0, bottom - top);
+  return clipInlineDrawingRecordToRegion(drawing, { x: -FAR, y: top, width: 2 * FAR, height });
 }
 
 function cutDrawing(drawing: InlineDrawingRecord, area: StoryContentArea): InlineDrawingRecord {
-  const picture = isPicture(drawing);
-  if (!picture && !(area.cell && drawing.cutInCell)) return drawing;
-  const { geometry } = drawing;
-  const span = fitSpan(drawing);
-  // The ink of a turned shape reaches past the paint bounds, so it always records how far it may.
-  const turned =
-    !picture && !!(objectTurnDegrees(drawing) || drawing.textboxStory?.chromeRotationDegrees);
-  // An upright drawing is cut only at an edge it passes, so a callout keeps its tail at the other.
-  const top = turned || span.top < area.top - 0.001 ? area.top : -FAR;
-  const bottom =
-    turned || span.bottom > area.bottom + 0.001 ? Math.max(area.top, area.bottom) : FAR;
-  if (top === -FAR && bottom === FAR) return drawing;
-  const cut = clipInlineDrawingRecordToRegion(drawing, {
-    x: -FAR,
-    y: top,
-    width: 2 * FAR,
-    height: bottom - top,
-  });
-  if (!turned) return cut;
-  const extent = geometry.contentBounds;
+  const { y, height } = drawing.paintBounds;
+  const inside = y >= area.top - EPSILON && y + height <= area.bottom + EPSILON;
+  if (isPicture(drawing)) return inside ? drawing : cutBetween(drawing, area.top, area.bottom);
+  if (!area.cell || !drawing.cutInCell) return drawing;
+  if (drawing.cutInCell === 'extent') return cutAtPassedEdges(drawing, area);
+  // The ink reaches past the paint bounds, so the record holds how far past the extent it may.
+  const { contentBounds: extent, inkRoom: known } = drawing.geometry;
   const inkRoom = {
     top: Math.max(0, extent.y - area.top),
     bottom: Math.max(0, area.bottom - extent.y - extent.height),
   };
+  // A drawing that an earlier pass cut to this area keeps its record.
+  if (
+    inside &&
+    known &&
+    Math.abs(known.top - inkRoom.top) < EPSILON &&
+    Math.abs(known.bottom - inkRoom.bottom) < EPSILON
+  )
+    return drawing;
+  const cut = cutBetween(drawing, area.top, area.bottom);
   return { ...cut, geometry: { ...cut.geometry, inkRoom } };
 }
 

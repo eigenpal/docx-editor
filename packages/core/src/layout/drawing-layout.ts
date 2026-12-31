@@ -3,6 +3,7 @@ import {
   inlinePictureExtent,
   inlinePicturePaintSize,
   inlineRoomFields,
+  type CellCut,
 } from './inline-picture-extent.ts';
 import { placeFloatLayoutBox } from './float-placement.ts';
 import type { DrawingChartSummary } from '../store/package/chart-summary.ts';
@@ -275,12 +276,12 @@ export interface InlineDrawingRecord {
   /** The drawing turns in a compatibility mode that gives it the room of its extent. @internal */
   readonly keepsExtentRoom?: true;
   /**
-   * A shape, group, or text box that a table cell cuts at its content area
+   * How a table cell cuts a shape, group, or text box at its content area
    * (`story-content-clip.ts`). A cell always cuts a picture there.
    *
    * @internal
    */
-  readonly cutInCell?: true;
+  readonly cutInCell?: CellCut;
   readonly paintBounds: LayoutBox;
   readonly hitBounds: LayoutBox;
   readonly geometry: DrawingGeometry;

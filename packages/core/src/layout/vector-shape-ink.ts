@@ -105,7 +105,7 @@ function inkGrowth(drawing: Drawing): DrawingInsets {
   // outside its extent is cut only at the edge of a region that cut into its extent (`cut`,
   // its depth inside the extent); a negative effect extent cuts nothing, so that side grows
   // back past the extent, or back to the region edge.
-  // `inkRoom` is how far past the extent a table cell lets a turned shape paint.
+  // `inkRoom` is how far past the extent a table cell lets a drawing paint.
   const { regionCuts: cuts, inkRoom } = drawing.geometry;
   const grow = (
     overhangEmu: number,
@@ -114,12 +114,13 @@ function inkGrowth(drawing: Drawing): DrawingInsets {
     cut: number,
     inkRoom = Infinity
   ) => {
+    const overhang = Math.min(overhangEmu * scale, inkRoom);
     if (open) {
-      const extra = cut > 0 ? -room - cut : Math.min(overhangEmu * scale, inkRoom) - room;
+      const extra = cut > 0 ? -room - cut : overhang - room;
       return Number.isFinite(extra) && extra > 0 ? extra : 0;
     }
     if (room < -CLIP_EPSILON) return 0;
-    const extra = overhangEmu * scale - Math.max(0, room);
+    const extra = overhang - Math.max(0, room);
     return Number.isFinite(extra) && extra > 0 ? extra : 0;
   };
   // An inline picture's frame never paints above the picture's top edge; it reaches past the
