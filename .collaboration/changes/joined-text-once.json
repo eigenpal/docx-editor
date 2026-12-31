@@ -2,7 +2,7 @@
   "impact": "compatible",
   "fields": [],
   "before": "Text that a join moved into a paragraph showed nowhere when another participant joined that paragraph further up and the text's nearest characters were deleted or typed over at the same time. When two paragraphs held a copy of one text, a copy that a paragraph took along with typing decided which one showed it, so after a join and a split both could show the text.",
-  "after": "In a removed paragraph, the rest of a joined text follows the place where the whole text went in, or the text in front of it. A copy that a paragraph took along with typing decides which paragraph shows a text only when that paragraph holds no other copy, so the text shows once.",
+  "after": "In a removed paragraph, the rest of a joined text follows the place where the whole text went in, or the text in front of it. When several paragraphs hold a copy of one character, a character that one of them only took along with typing does not decide which one shows it, so the text shows once. In such a room, the paragraph that shows a typed character can change.",
   "reason": "Only the view that is read from shared state changes. No shared field, operation, snapshot, or protocol message changes, and every version can read the room. In a room with mixed versions, an older version still hides the text or shows it twice until it is updated. Shared state keeps the text.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-joined-text-once.test.ts"

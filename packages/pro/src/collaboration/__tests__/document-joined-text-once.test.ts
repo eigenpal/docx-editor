@@ -7,7 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // at the same time. Every character of their text (w:t, CT_Text, §17.3.3.31) that nobody
 // deleted shows exactly once, for both, for a participant who joins later, and after a save.
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { writeOoxmlPackage, type OoxmlPackage, type TreeDocOp } from '@docx-editor.dev/core/store';
 import {
   createPeerHarness,
@@ -18,7 +18,19 @@ import {
 } from './document-peer-support.ts';
 import { loadPackage } from './document-support.ts';
 
-type Edit = readonly ['type' | 'join' | 'split' | 'delete', number, number?, (string | number)?];
+type Edit = readonly [
+  'type' | 'join' | 'split' | 'delete' | 'undo' | 'redo',
+  number,
+  number?,
+  (string | number)?,
+];
+
+let clock = 1_800_000_000_000;
+/** Move past the undo capture window, so the next edit is its own undo step. */
+function newUndoStep(): void {
+  clock += 2_000;
+  setSystemTime(new Date(clock));
+}
 
 const paragraph = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 
@@ -33,6 +45,7 @@ function texts(pkg: OoxmlPackage): string[] {
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
+  setSystemTime();
 });
 
 for (const [order, ids] of [
@@ -40,13 +53,18 @@ for (const [order, ids] of [
   ['the first participant has the higher ID', { alice: 20, bob: 10, carol: 30 }],
 ] as const) {
   describe(order, () => {
-    async function start(body: readonly string[]) {
+    async function start(body: readonly string[], oneUndoStep = false) {
       const harness = createPeerHarness('joined-text-once', { offlineEditing: true }, ids);
       cleanups.push(harness.cleanup);
       const peers = await harness.pair(zipDocument(`${body.map(paragraph).join('')}<w:sectPr/>`));
       const edit = (peer: Peer, [kind, index, at = 0, value]: Edit): void => {
+        if (kind === 'undo' || kind === 'redo') {
+          expect(peer.room.session[kind]()).toBe(true);
+          return;
+        }
+        if (!oneUndoStep) newUndoStep();
         const paragraphId = harness.paragraphIdAt(peer, index);
-        const ops: Record<Edit[0], () => TreeDocOp> = {
+        const ops: Record<Exclude<Edit[0], 'undo' | 'redo'>, () => TreeDocOp> = {
           type: () => ({ op: 'insertText', paragraphId, offset: at, text: String(value) }),
           split: () => ({ op: 'splitParagraph', paragraphId, offset: at }),
           delete: () => ({ op: 'deleteText', paragraphId, start: at, end: Number(value) }),
@@ -72,7 +90,8 @@ for (const [order, ids] of [
           expect(texts(loadPackage(writeOoxmlPackage(pkg)))).toEqual([...expected]);
         }
       };
-      return { ...peers, edit, meanwhile, expectAll };
+      const read = (peer: Peer): string => texts(harness.packageOf(peer)).join('|');
+      return { ...peers, edit, meanwhile, expectAll, read };
     }
 
     test('typing in a paragraph that a peer joined and its author split shows once', async () => {
@@ -128,6 +147,62 @@ for (const [order, ids] of [
         const room = await start(['abcd', 'efgh', 'ijkl']);
         room.meanwhile(alice, bob);
         await room.expectAll(expected);
+      });
+    }
+
+    test('text typed before a joined paragraph keeps its place after a later split', async () => {
+      const room = await start(['One', 'Two', 'Three']);
+      room.meanwhile([['join', 1]], [['type', 1, 0, 'v']]);
+      await room.expectAll(['OnevTwo', 'Three']);
+      room.meanwhile([['split', 0, 2]], [['type', 0, 7, 'z']]);
+      await room.expectAll(['On', 'evTwoz', 'Three']);
+    });
+
+    for (const synced of [true, false]) {
+      const when = synced ? 'after' : 'before';
+      const joinTwice: Edit[] = [
+        ['join', 3],
+        ['join', 1],
+      ];
+
+      test(`undo and redo of a join ${when} a sync keep all joined text in order`, async () => {
+        const room = await start(['abcd', 'efgh', 'ijkl', 'mnop']);
+        room.edit(room.bob, ['type', 2, 2, 'A']);
+        room.edit(room.bob, ['split', 1, 1]);
+        room.meanwhile(
+          joinTwice,
+          synced
+            ? [['join', 1]]
+            : [
+                ['join', 1],
+                ['undo', 0],
+              ]
+        );
+        if (synced) room.edit(room.bob, ['undo', 0]);
+        await room.expectAll(['abcde', 'fghijAkl', 'mnop']);
+        room.edit(room.bob, ['redo', 0]);
+        for (const peer of [room.alice, room.bob]) {
+          expect(room.read(peer).replaceAll('|', '')).toBe('abcdefghijAklmnop');
+        }
+      });
+
+      test(`undo of a split and a join in one step ${when} a sync keeps the order`, async () => {
+        const room = await start(['abcd', 'efgh', 'ijkl', 'mnop'], true);
+        room.edit(room.bob, ['type', 2, 2, 'A']);
+        room.edit(room.bob, ['split', 1, 1]);
+        room.meanwhile(
+          joinTwice,
+          synced
+            ? [['join', 1]]
+            : [
+                ['join', 1],
+                ['undo', 0],
+              ]
+        );
+        if (synced) room.edit(room.bob, ['undo', 0]);
+        for (const peer of [room.alice, room.bob]) {
+          expect(room.read(peer)).toMatch(/^abcde.*ijkl\|mnop$/);
+        }
       });
     }
 

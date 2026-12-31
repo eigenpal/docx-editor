@@ -387,8 +387,8 @@ export class TextFollow {
     // The texts the run's characters come from, read once per piece.
     const pieces =
       paragraphId !== null && kind === 'move' && entries.length > 0
-        ? this.holders.sourceSegments(paragraphId, client, from, length)
-        : [{ start: 0, end: length, source: null }];
+        ? this.holders.segments(paragraphId, entries, client, from, length)
+        : [{ start: 0, end: length, source: null, brought: null }];
     for (const entry of entries) {
       const first = Math.max(entry.run.start, from) - from;
       const last = Math.min(entry.run.end, from + length) - from;
@@ -400,7 +400,8 @@ export class TextFollow {
         const start = Math.max(first, piece.start);
         const end = Math.min(last, piece.end);
         if (start >= end) continue;
-        if (this.holders.compare(entry.paragraph, paragraphId, piece.source) > 0) {
+        const { source, brought } = piece;
+        if (this.holders.compare(entry.paragraph, paragraphId, source, brought) > 0) {
           later[start]! += 1;
           later[end]! -= 1;
         }
@@ -786,7 +787,8 @@ export class TextFollow {
           items: [identities.items[position]!],
         };
         out.push(open);
-        if (placement) behind = placement;
+        // Text back in its original's place says nothing of where the text behind it stood.
+        if (placement) behind = placement.identity === id ? undefined : placement;
         continue;
       }
       if (open && adjoins) {

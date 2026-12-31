@@ -17,7 +17,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * the source, each holder's key is the place in the source of the first character the holder
  * holds a moved copy of, deleted or not, that the source holds too: as its own character, or
  * as a copy it holds itself, as a paragraph split off a split paragraph does. The copy whose
- * key stands later in the source shows, as a later split point does. A join copies a
+ * key stands later in the source shows, as a later split point does. A paragraph also takes
+ * along text that it only shows (`adoptFollowingText`), and such a copy names the character it
+ * stood after. Its place says nothing of where the paragraph starts, so a character that one
+ * of the holders only took along gives none of them its key (`broughtBy`). A join copies a
  * paragraph from its start, so its key is that start, also when the joined paragraph begins
  * with copies of another text. A deleted copy keeps its identity and its mark, and a block
  * move changes no text, so the keys stay while peers edit and move the paragraphs. Document
@@ -74,36 +77,61 @@ function placesIn(text: Y.Text): Map<Identity, number> {
   return places;
 }
 
-/**
- * The key of a paragraph in a source text: where the first character the paragraph holds a
- * moved copy of, deleted or not, stands in the source, or null when the source holds none
- * of its copies. A paragraph also takes along text that it only shows (`adoptFollowingText`),
- * and such a copy names the character it stood after. That character's place says nothing of
- * where the paragraph starts, so it counts only when the paragraph holds no other copy.
- */
-function keyIn(text: Y.Text, places: ReadonlyMap<Identity, number>): number | null {
+/** The moved copies a paragraph holds of one source's characters, deleted or not. */
+interface Held {
+  readonly places: ReadonlyMap<Identity, number>;
+  /** The place in the source of the first one, or null when it holds none. */
+  readonly first: number | null;
+  /** The places of those the paragraph only took along (`adoptFollowingText`), or null. */
+  readonly brought: ReadonlySet<number> | null;
+}
+
+/** The places in a source of the moved copies a paragraph holds, in the paragraph's order. */
+function* heldPlaces(
+  text: Y.Text,
+  places: ReadonlyMap<Identity, number>
+): Generator<{ at: number; brought: boolean }> {
   const marks = marksOfText(text);
-  let brought: number | null = null;
   for (let item = firstItem(text); item; item = item.right) {
     for (let offset = 0; offset < item.length; offset += 1) {
-      if (!marks.origin('move', item.id.client, item.id.clock + offset)) continue;
+      const clock = item.id.clock + offset;
+      if (!marks.origin('move', item.id.client, clock)) continue;
       const at = places.get(itemIdentity(text, item, offset));
       if (at === undefined) continue;
-      if (!marks.follow(item.id.client, item.id.clock + offset)) return at;
-      brought ??= at;
+      yield { at, brought: marks.follow(item.id.client, clock) != null };
     }
   }
-  return brought;
+}
+
+function heldIn(text: Y.Text | null, places: ReadonlyMap<Identity, number>): Held {
+  let first: number | null = null;
+  let brought: Set<number> | null = null;
+  for (const held of text ? heldPlaces(text, places) : []) {
+    first ??= held.at;
+    if (held.brought) (brought ??= new Set()).add(held.at);
+  }
+  return { places, first, brought };
+}
+
+/** A run of one author's characters that a paragraph holds a copy of. */
+interface Holding {
+  readonly run: { readonly start: number; readonly end: number };
+  readonly paragraph: LogicalId;
+}
+
+/** Consecutive characters of one source that the same holders hold. */
+interface Segment {
+  readonly start: number;
+  readonly end: number;
+  readonly source: Y.Text | null;
+  readonly brought: ReadonlySet<number> | null;
 }
 
 export class CopyHolderOrder {
   /** Each source text's places, read again when the paragraph that holds it changes. */
   private readonly places = new Map<Y.Text, Map<Identity, number>>();
   /** Each paragraph's key in each source, for the places it was read against. */
-  private readonly keys = new Map<
-    LogicalId,
-    Map<Y.Text, { readonly places: Map<Identity, number>; readonly key: number | null }>
-  >();
+  private readonly keys = new Map<LogicalId, Map<Y.Text, Held>>();
 
   constructor(
     private readonly textOf: (paragraphId: LogicalId) => Y.Text | null,
@@ -144,6 +172,41 @@ export class CopyHolderOrder {
     return pieces;
   }
 
+  /**
+   * `sourceSegments`, cut where the holders change when one of them took text along, each
+   * with what its holders took along (`broughtBy`). `entries` are the runs of other holders.
+   */
+  segments(
+    paragraphId: LogicalId,
+    entries: readonly Holding[],
+    client: number,
+    from: number,
+    length: number
+  ): Segment[] {
+    return this.sourceSegments(paragraphId, client, from, length).flatMap((piece): Segment[] => {
+      const inside = entries.filter(
+        ({ run }) => run.start < from + piece.end && run.end > from + piece.start
+      );
+      // A paragraph that alone holds its copies needs no order.
+      if (inside.every((entry) => entry.paragraph === paragraphId))
+        return [{ ...piece, brought: null }];
+      const everyone = [paragraphId, ...inside.map((entry) => entry.paragraph)];
+      if (!this.broughtBy(everyone, piece.source)) return [{ ...piece, brought: null }];
+      const cuts = new Set([piece.start, piece.end]);
+      for (const { run } of inside) {
+        for (const at of [run.start - from, run.end - from])
+          if (at > piece.start && at < piece.end) cuts.add(at);
+      }
+      const sorted = [...cuts].sort((a, b) => a - b);
+      return sorted.slice(1).map((end, index) => {
+        const start = sorted[index]!;
+        const here = inside.filter(({ run }) => run.start <= from + start && run.end >= from + end);
+        const holders = [paragraphId, ...here.map((entry) => entry.paragraph)];
+        return { start, end, source: piece.source, brought: this.broughtBy(holders, piece.source) };
+      });
+    });
+  }
+
   /** The live text that holds a character, which `compare` reads keys in, or null. */
   sourceOf(paragraphId: LogicalId, identity: Identity): Y.Text | null {
     const doc = this.textOf(paragraphId)?.doc;
@@ -151,14 +214,37 @@ export class CopyHolderOrder {
   }
 
   /**
+   * The places in `source` of the characters that one of `holders` only took along, or null
+   * when none did. Every comparison between holders of one character reads the same places,
+   * so the holders keep one order.
+   */
+  broughtBy(holders: Iterable<LogicalId>, source: Y.Text | null): ReadonlySet<number> | null {
+    if (!source) return null;
+    let all: Set<number> | null = null;
+    for (const id of holders) {
+      const { brought } = this.heldBy(id, source);
+      if (!brought) continue;
+      all ??= new Set();
+      for (const at of brought) all.add(at);
+    }
+    return all;
+  }
+
+  /**
    * Negative when the copy in `a` of a character of `source` (`sourceOf`) gives way to the
    * copy in `b`, which then shows; positive the other way. Never zero for two paragraphs.
+   * `brought` is `broughtBy` of every holder of that character.
    */
-  compare(a: LogicalId, b: LogicalId, source: Y.Text | null): number {
+  compare(
+    a: LogicalId,
+    b: LogicalId,
+    source: Y.Text | null,
+    brought: ReadonlySet<number> | null
+  ): number {
     if (a === b) return 0;
     if (source) {
-      const first = this.keyOf(a, source);
-      const second = this.keyOf(b, source);
+      const first = this.keyOf(a, source, brought);
+      const second = this.keyOf(b, source, brought);
       if (first !== second) {
         if (first === null) return -1;
         if (second === null) return 1;
@@ -174,9 +260,10 @@ export class CopyHolderOrder {
    */
   lastOf(paragraphs: readonly LogicalId[], identity: Identity, moved: boolean): LogicalId | null {
     const source = moved && paragraphs.length > 1 ? this.sourceOf(paragraphs[0]!, identity) : null;
+    const brought = this.broughtBy(paragraphs, source);
     let last: LogicalId | null = null;
     for (const id of paragraphs) {
-      if (last === null || this.compare(id, last, source) > 0) last = id;
+      if (last === null || this.compare(id, last, source, brought) > 0) last = id;
     }
     return last;
   }
@@ -193,7 +280,20 @@ export class CopyHolderOrder {
     this.places.clear();
   }
 
-  private keyOf(paragraphId: LogicalId, source: Y.Text): number | null {
+  /** The key of a holder: the place of the first copy it holds that no holder took along. */
+  private keyOf(
+    paragraphId: LogicalId,
+    source: Y.Text,
+    brought: ReadonlySet<number> | null
+  ): number | null {
+    const { places, first } = this.heldBy(paragraphId, source);
+    if (first === null || !brought?.has(first)) return first;
+    const text = this.textOf(paragraphId);
+    for (const { at } of text ? heldPlaces(text, places) : []) if (!brought.has(at)) return at;
+    return first;
+  }
+
+  private heldBy(paragraphId: LogicalId, source: Y.Text): Held {
     let places = this.places.get(source);
     if (!places) {
       if (this.places.size >= MAX_CACHED) this.places.clear();
@@ -202,15 +302,14 @@ export class CopyHolderOrder {
     }
     let keys = this.keys.get(paragraphId);
     const known = keys?.get(source);
-    if (known && known.places === places) return known.key;
-    const text = this.textOf(paragraphId);
-    const key = text ? keyIn(text, places) : null;
+    if (known && known.places === places) return known;
+    const held = heldIn(this.textOf(paragraphId), places);
     if (!keys) {
       if (this.keys.size >= MAX_CACHED) this.keys.clear();
       keys = new Map();
       this.keys.set(paragraphId, keys);
     }
-    keys.set(source, { places, key });
-    return key;
+    keys.set(source, held);
+    return held;
   }
 }
