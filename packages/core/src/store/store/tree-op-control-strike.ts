@@ -20,12 +20,17 @@ import type { OffsetSpan } from './tree-op-segments.ts';
 const RANGE_MARKER = /^(bookmark|perm|[A-Za-z]+Range)(Start|End)$/;
 
 /** Whether the node is a WordprocessingML range start or end marker. */
-function isRangeMarker(node: OoxmlNode): boolean {
+export function isRangeMarker(node: OoxmlNode): boolean {
   return (
     node.kind !== 'textValue' &&
     node.namespaceUri === WML_NAMESPACE_URI &&
     RANGE_MARKER.test(node.localName)
   );
+}
+
+/** Whether the node is a WordprocessingML range end marker. */
+export function isRangeEnd(node: OoxmlNode): boolean {
+  return isRangeMarker(node) && node.kind !== 'textValue' && node.localName.endsWith('End');
 }
 
 /**

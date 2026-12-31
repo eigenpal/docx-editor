@@ -6,6 +6,7 @@
 // writes, and moves the recorded state to the new value. Properties have no tracked form, so a
 // decision on the pair re-derives the state (`content-control-decision-state.ts`).
 
+import { runWithoutJournalCapture } from '../package/canonical-primitive-capture.ts';
 import {
   createNodeIdAllocator,
   findNode,
@@ -32,6 +33,7 @@ import { soleParagraphOf } from './content-control-value-content.ts';
 import { contentControlContentOf, contentControlPropertiesOf, fromEdit } from './tree-op-nodes.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { paragraphLength, paragraphOffsetIndex } from './tree-op-segments.ts';
+import { isRangeEnd, isRangeMarker } from './tree-op-control-strike.ts';
 import { applyDeleteTracked } from './tree-op-tracked-delete.ts';
 import { build, copy, insertedRunProperties, revisionAttributes } from './tree-op-tracked.ts';
 import { sameEditingMoment } from './tree-op-tracked-adjacency.ts';
@@ -95,6 +97,8 @@ function contentSite(
 /**
  * The runs a written value put in the control: what the tracked insertion carries. A direct
  * write keeps struck text it found, which the strike already holds, so only live runs count.
+ * It also keeps range markers, and those stay where they are: a second `w:bookmarkStart`
+ * (ECMA-376 Part 1, 17.13.6.2) in the insertion would name the same bookmark twice.
  */
 function writtenRuns(part: OoxmlPart, control: OoxmlNode): readonly OoxmlNode[] | null {
   const site = contentSite(part, control);
@@ -102,6 +106,7 @@ function writtenRuns(part: OoxmlPart, control: OoxmlNode): readonly OoxmlNode[] 
   const live = (nodes: readonly OoxmlNode[]): OoxmlNode[] =>
     nodes.flatMap((child) => {
       if (child.kind === 'paragraphProperties' || child.kind === 'textValue') return [];
+      if (isRangeMarker(child)) return [];
       if (child.kind === 'revisionDelete' || child.kind === 'revisionMoveFrom') return [];
       if (child.kind === 'revisionInsert' || child.kind === 'revisionMoveTo')
         return live(child.children);
@@ -185,6 +190,36 @@ function withdrawnProposal(
   };
 }
 
+/**
+ * The control without `w:showingPlcHdr` (ECMA-376 Part 1, 17.5.2.39). A deletion over a control
+ * that shows its prompt strikes the control whole, and the new value would then sit inside the
+ * deletion that removes it. The proposal gives the control a value, so its prompt is struck as
+ * content is: from inside.
+ */
+function withoutPromptFlag(
+  part: OoxmlPart,
+  control: OoxmlNode,
+  options: EditOptions | undefined
+): OoxmlPart | null {
+  const properties = contentControlPropertiesOf(control);
+  if (!properties || !readControl(control).showingPlaceholder) return part;
+  const kept = properties.children.filter(
+    (child) => child.kind === 'textValue' || child.localName !== 'showingPlcHdr'
+  );
+  const cleared = replaceChildren(part, properties.id, kept, options);
+  return cleared.ok ? cleared.part : null;
+}
+
+/** `children` with `node` last, but before the range ends there, so the range still holds it. */
+function beforeTrailingRangeEnds(
+  children: readonly OoxmlNode[],
+  node: OoxmlNode
+): readonly OoxmlNode[] {
+  let at = children.length;
+  while (at > 0 && isRangeEnd(children[at - 1]!)) at--;
+  return [...children.slice(0, at), node, ...children.slice(at)];
+}
+
 function applyTrackedValue(
   part: OoxmlPart,
   controlId: string,
@@ -200,8 +235,9 @@ function applyTrackedValue(
   // the proposal.
   if (before.temporary) return { ok: false, reason: 'unsupported' };
   // The direct write is the single source of the new value and its validation: the proposal
-  // takes its runs and its properties, and refuses whatever it refuses.
-  const written = write(part);
+  // takes its runs and its properties, and refuses whatever it refuses. Its tree is dropped, so
+  // a shared document must not receive it.
+  const written = runWithoutJournalCapture(() => write(part));
   if (!written.ok) return written;
   const target = findNode(written.part, controlId);
   const runs = target && writtenRuns(written.part, target);
@@ -214,7 +250,9 @@ function applyTrackedValue(
   // Strike what the control shows, a prompt included. Dropping the prompt left a rejection
   // nothing to restore, so the control came back empty; struck, it comes back exactly as it
   // was, and the decision shows it as the prompt again (`content-control-decision-state.ts`).
-  let current = part;
+  const heldIds = idsUnder(contentControlPropertiesOf(control)!);
+  let current = withoutPromptFlag(part, control, options);
+  if (!current) return { ok: false, reason: 'unsupported' };
   const site = contentSite(part, control)!;
   if (site.end > site.start) {
     const paragraph = findNode(current, site.paragraphId);
@@ -239,7 +277,7 @@ function applyTrackedValue(
   const inserted = replaceChildren(
     current,
     after.container.id,
-    [...after.container.children, insertion],
+    beforeTrailingRangeEnds(after.container.children, insertion),
     options
   );
   if (!inserted.ok) return fromEdit(inserted, contentControlEffect(controlId, 'flow-structural'));
@@ -249,7 +287,7 @@ function applyTrackedValue(
     replaceNode(
       inserted.part,
       oldProperties.id,
-      keepingIds(nextProperties, idsUnder(oldProperties), mint),
+      keepingIds(nextProperties, heldIds, mint),
       options
     ),
     contentControlEffect(controlId, 'flow-structural')

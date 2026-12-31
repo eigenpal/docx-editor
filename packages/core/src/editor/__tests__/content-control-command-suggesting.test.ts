@@ -185,6 +185,7 @@ describe('a value that suggesting cannot take', () => {
     for (const command of [
       { type: 'setContentControlValue', value: 'New' },
       { type: 'removeContentControl' },
+      { type: 'insertContentControl', subtype: 'plainText' },
     ] as const) {
       const refusal = {
         ok: false,

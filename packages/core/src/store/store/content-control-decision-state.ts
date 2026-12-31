@@ -14,8 +14,12 @@ import {
   type EditOptions,
 } from '../package/ooxml-edit.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
-import { contentControlPropertiesOf as readControl } from '../package/content-control-nodes.ts';
+import {
+  contentControlPropertiesOf as readControl,
+  contentControlsIn,
+} from '../package/content-control-nodes.ts';
 import { decodeCheckboxGlyph } from './content-control-checkbox.ts';
+import { isPromptText } from './content-control-prompt-restore.ts';
 import { formatContentControlDate, parseIsoDate } from './content-control-dates.ts';
 import { editedProperties } from './tree-op-content-controls.ts';
 import {
@@ -32,6 +36,7 @@ const STATEFUL_TYPES = new Set([
   'date',
   'plainText',
   'richText',
+  'untyped',
 ]);
 
 /** The text a control shows: inserted text counts, struck text does not. */
@@ -88,30 +93,36 @@ const runStyleOf = (run: OoxmlElement): string | undefined => {
 
 /**
  * Whether the text a decision left is the control's prompt. A rejected choice brings back the
- * prompt it struck, which shows as the prompt only under `w:showingPlcHdr`. Two signs name a
- * prompt without the glossary: the prompt character style on every run, and a list item with
- * no value, the item a list shows for its prompt.
+ * prompt it struck, which shows as the prompt only under `w:showingPlcHdr`. Three signs name a
+ * prompt: the prompt character style on every run, a list item with no value, the item a list
+ * shows for its prompt, and the prompt text the control shows when it is empty. The prompt of a
+ * control nested in this one is not this one's.
  */
 function showsPrompt(
   properties: ReturnType<typeof readControl>,
   content: OoxmlNode,
-  text: string
+  text: string,
+  options: EditOptions | undefined
 ): boolean {
   if (properties.showingPlaceholder || text === '') return false;
+  if (contentControlsIn(content).length > 0) return false;
   const runs = liveTextRuns(content);
   if (runs.length > 0 && runs.every((run) => runStyleOf(run) === 'PlaceholderText')) return true;
-  return properties.listItems.some((item) => item.value === '' && item.displayText === text);
+  if (properties.listItems.some((item) => item.value === '' && item.displayText === text))
+    return true;
+  return isPromptText(properties, text, options);
 }
 
 /** The recorded state the shown text stands for, or null when it already agrees. */
 function stateEdits(
-  control: OoxmlNode
+  control: OoxmlNode,
+  options: EditOptions | undefined
 ): Parameters<typeof editedProperties>[1] | 'dropDate' | null {
   const properties = readControl(control);
   const content = contentControlContentOf(control);
   if (!content) return null;
   const text = shownText(content);
-  if (properties.type !== 'checkbox' && showsPrompt(properties, content, text))
+  if (properties.type !== 'checkbox' && showsPrompt(properties, content, text, options))
     return { showingPlaceholder: true };
   switch (properties.type) {
     case 'checkbox': {
@@ -176,7 +187,7 @@ export function syncDecidedControlStates(
   for (const controlId of controls) {
     const control = findNode(current, controlId);
     if (!control || control.kind !== 'contentControl') continue;
-    const edits = stateEdits(control);
+    const edits = stateEdits(control, options);
     const sdtPr = contentControlPropertiesOf(control);
     if (!edits || !sdtPr) continue;
     const next =

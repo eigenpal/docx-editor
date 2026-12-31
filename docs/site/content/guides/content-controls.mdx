@@ -297,7 +297,9 @@ Style the default menus with the `docx-content-control-menu`, `docx-content-cont
 ## Limits
 
 - Data-bound controls show the bound value when the document opens. Writes to a data-bound rich text control refuse with `bound`.
-- Commands that create, fill, or remove controls do not create revisions.
+- Commands that create or remove controls do not create revisions.
+- In suggesting mode, a value set by a command or from a control's menu is a tracked change. Editing mode writes the value directly. Suggesting mode refuses the value with code `unsupported` when the control is temporary, or is a block control that does not hold exactly one paragraph.
+- In suggesting mode, commands that create, fill, or remove controls need an author. Without one, they refuse with code `invalidArgs`.
 - A control that a tracked deletion removes whole takes no new text. Typing, pasting, or composing inside it puts the text beside the deletion, as beside other deleted text. A lock or data binding on it still refuses typing inside it. A value command on it refuses with code `unsupported`.
 - In suggesting mode, delete gestures on a `contentLocked` control propose one tracked deletion.
 - In suggesting mode, a deletion past both ends of a control that holds an `sdtLocked` or `sdtContentLocked` control is refused with code `locked`, as it is without suggesting mode.

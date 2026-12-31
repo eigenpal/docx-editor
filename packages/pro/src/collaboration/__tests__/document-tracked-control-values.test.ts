@@ -37,8 +37,8 @@ const BODY =
   '<w:sdtContent><w:r><w:t>☐</w:t></w:r></w:sdtContent></w:sdt></w:p>' +
   '<w:p><w:r><w:t>other</w:t></w:r></w:p>';
 
-async function peers() {
-  const pair = await harness.pair(zipDocument(BODY));
+async function peers(body = BODY) {
+  const pair = await harness.pair(zipDocument(body));
   const [alice, bob] = [pair.alice, pair.bob].map((peer) => {
     peer.detach();
     const editor = createDocxEditor({
@@ -269,4 +269,71 @@ test('a peer deleting the control while a command suggests its value converges',
   flush();
   pair.resume();
   converge();
+});
+
+const PROMPTED =
+  '<w:p><w:r><w:t xml:space="preserve">Name: </w:t></w:r><w:sdt><w:sdtPr><w:showingPlcHdr/>' +
+  '<w:text/></w:sdtPr><w:sdtContent><w:r><w:rPr><w:rStyle w:val="PlaceholderText"/></w:rPr>' +
+  '<w:t>Type here</w:t></w:r></w:sdtContent></w:sdt></w:p><w:p><w:r><w:t>other</w:t></w:r></w:p>';
+
+// The value and its properties used to reach the room twice, and the second write removed the
+// property after `w:showingPlcHdr`: the control lost its type (`w:text`, §17.5.2.44).
+const PROMPTED_BLOCK = PROMPTED.replace(
+  /^.*?<w:sdt>(.*?)<w:sdtContent>(.*?)<\/w:sdtContent><\/w:sdt><\/w:p>/,
+  '<w:sdt>$1<w:sdtContent><w:p>$2</w:p></w:sdtContent></w:sdt>'
+);
+
+test.each([
+  ['inline', PROMPTED, 8],
+  ['block', PROMPTED_BLOCK, 1],
+] as const)('a value suggested over an %s prompt keeps the control', async (_, body, offset) => {
+  for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const) {
+    const { pair, alice, bob, flush, converge } = await peers(body);
+    const before = await xml(bob);
+    pair.pause();
+    caret(alice, 0, offset);
+    expect(alice.exec({ type: 'setContentControlValue', value: 'Ann' }).ok).toBe(true);
+    caret(bob, 1, 5);
+    bob.surface!.type('!');
+    flush();
+    pair.resume();
+    converge();
+    const suggested = await xml(bob);
+    expect(suggested).toMatch(/<w:sdtContent>.*<w:del [^>]*w:author="Alice".*Type here/);
+    expect(suggested).toContain('<w:sdtPr><w:text/></w:sdtPr>');
+    expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+    converge();
+    expect(await xml(bob)).toContain('<w:showingPlcHdr/>');
+    expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+    converge();
+    expect(await xml(bob)).toBe(suggested);
+    expect(bob.surface!.session.applyTreeOps([{ op }]).committed).toBe(true);
+    converge();
+    const decided = await xml(alice);
+    if (op === 'rejectAllRevisions') expect(decided).toBe(before);
+    else {
+      expect(decided).toMatch(/<w:text\/><\/w:sdtPr><w:sdtContent>.*Ann.*<\/w:sdtContent>/);
+      expect(decided).not.toContain('Type here');
+    }
+  }
+});
+
+test('two values suggested over one prompt at once converge, and accept keeps the control', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(PROMPTED);
+  pair.pause();
+  for (const [editor, value] of [
+    [alice, 'Ann'],
+    [bob, 'Ben'],
+  ] as const) {
+    caret(editor, 0, 8);
+    expect(editor.exec({ type: 'setContentControlValue', value }).ok).toBe(true);
+  }
+  flush();
+  pair.resume();
+  converge();
+  expect(alice.surface!.session.applyTreeOps([{ op: 'acceptAllRevisions' }]).committed).toBe(true);
+  converge();
+  const accepted = await xml(bob);
+  expect(accepted).toMatch(/<w:sdtContent>.*(Ann|Ben).*<\/w:sdtContent>/);
+  expect(accepted).not.toContain('Type here');
 });

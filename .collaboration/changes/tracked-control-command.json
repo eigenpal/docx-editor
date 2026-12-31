@@ -1,12 +1,13 @@
 {
   "impact": "no-impact",
   "fields": [],
-  "before": "The setContentControlValue command replaced the value of a content control directly in suggesting mode, so every participant received an untracked edit.",
-  "after": "In suggesting mode the command sends the same suggested value that the control's own menu sends: a tracked deletion of the old value and a tracked insertion of the new one. A temporary control, and a block control that does not hold exactly one paragraph, refuse the command in suggesting mode.",
+  "before": "The setContentControlValue command replaced the value of a content control directly in suggesting mode, so every participant received an untracked edit. A value suggested over placeholder text reached the shared document twice, and the second write removed the property after w:showingPlcHdr.",
+  "after": "In suggesting mode the command sends the same suggested value that the control's own menu sends: a tracked deletion of the old value and a tracked insertion of the new one. A temporary control, and a block control that does not hold exactly one paragraph, refuse the command in suggesting mode. A value suggested over placeholder text reaches the shared document once and keeps every other property.",
   "reason": "The operation with a revision is already in use by the content control menu. Shared data, operation fields, and the stored representation stay unchanged.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-tracked-control-values.test.ts",
-    "packages/core/src/editor/__tests__/content-control-command-suggesting.test.ts"
+    "packages/core/src/editor/__tests__/content-control-command-suggesting.test.ts",
+    "packages/core/src/editor/__tests__/content-control-prompt-suggesting.test.ts"
   ],
   "changeset": "tracked-control-command",
   "migration": null
