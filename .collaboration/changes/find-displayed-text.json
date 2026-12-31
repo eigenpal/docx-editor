@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Find and Replace all search deleted and inserted text together in every review view.",
+  "after": "Find and Replace all search the text that the review view shows. All Markup still searches both.",
+  "reason": "The change selects which local text a search reads. Replacements use the same operations, so no shared field, operation, snapshot, or protocol message changes.",
+  "tests": ["packages/core/src/editor/__tests__/document-search-review-view.test.ts"],
+  "changeset": "find-displayed-text",
+  "migration": null
+}

@@ -493,7 +493,7 @@ A result can still go stale between the check and a fix. Pass the checked text a
 
 ### Check terminology
 
-To find a term, search `acceptedText`, not `editor.findMatches()`. Search finds the text that a tracked deletion removes, and it misses a term that a deletion splits. The following function marks each occurrence of a term with one mark.
+To find a term, search `acceptedText`, not `editor.findMatches()`. Search reads the text that the review view shows. In **All Markup**, it finds the text that a tracked deletion removes, and it misses a term that a deletion splits. The following function marks each occurrence of a term with one mark.
 
 ```ts
 import { acceptedTextRanges, type Editor, type HighlightRange } from '@docx-editor.dev/core';

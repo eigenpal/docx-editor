@@ -162,6 +162,11 @@ function carriedActiveIndex(previous: DocumentSearchState, matches: readonly Tex
   return best;
 }
 
+/** Whether two matches cover the same text range. */
+function sameRange(a: TextMatch | null, b: TextMatch | null): boolean {
+  return a?.blockId === b?.blockId && a?.start === b?.start && a?.length === b?.length;
+}
+
 /** Matches in the paragraph of `match` that pass `test`. */
 function countFrom(
   matches: readonly TextMatch[],
@@ -272,6 +277,9 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
     const merged = { ...state, ...next };
     if (merged.matches !== state.matches && next.activeIndex === undefined) {
       merged.activeIndex = carriedActiveIndex(state, merged.matches);
+      // The index can carry to another match, which the selection is not on.
+      const carried = merged.matches[merged.activeIndex] ?? null;
+      if (!sameRange(state.activeMatch, carried)) selectedAs = null;
     }
     merged.truncated = truncatedResult(merged.matches);
     merged.activeMatch = merged.matches[merged.activeIndex] ?? null;
@@ -362,11 +370,17 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
     refreshTimer = timers.setTimeout(refreshNow, Math.max(0, wait));
     if (early && earlyTimer === undefined) earlyTimer = timers.setTimeout(refreshEarly, 0);
   });
-  // The editing mode narrows which stories search can reach.
-  let editingMode = editor.snapshot().editingMode;
+  // The editing mode narrows which stories search can reach, and the review view which text.
+  let { editingMode, reviewDisplayMode, hiddenReviewAuthors } = editor.snapshot();
   editor.on('selectionChange', (snapshot) => {
-    if (snapshot.editingMode === editingMode) return;
-    editingMode = snapshot.editingMode;
+    if (
+      snapshot.editingMode === editingMode &&
+      snapshot.reviewDisplayMode === reviewDisplayMode &&
+      snapshot.hiddenReviewAuthors === hiddenReviewAuthors
+    ) {
+      return;
+    }
+    ({ editingMode, reviewDisplayMode, hiddenReviewAuthors } = snapshot);
     refreshNow();
   });
 

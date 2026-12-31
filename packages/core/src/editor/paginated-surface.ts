@@ -234,7 +234,7 @@ import { goToTextStart, navigationTarget } from './navigation-text-start.ts';
 import { offsetPastDeletion, positionPastDeletion } from '../layout/paragraph-lines.ts';
 import { refreshSurfaceRefFieldResults } from './surface-ref-field-refresh.ts';
 import { createFieldUpdates } from './surface-field-update.ts';
-import { type RevisionAuthorFilter } from '../layout/revision-projection.ts';
+import { revisionFilterSelects, type RevisionAuthorFilter } from '../layout/revision-projection.ts';
 import { surfaceRevisionFilter } from './surface-unlisted-filter.ts';
 import { createFurnitureFilterMemo } from './surface-furniture-filter.ts';
 import { createRevisionAuthorVisibility } from './revision-author-visibility.ts';
@@ -390,7 +390,7 @@ import {
   withinOpenNote,
 } from './surface-note-story.ts';
 import { absorbAtomicControls } from './surface-atomic-controls.ts';
-import { createReviewViewState } from './surface-review-view.ts';
+import { createReviewViewState, type RevisionFilterRead } from './surface-review-view.ts';
 import { paragraphElements, selectionsEqual } from './dom-selection.ts';
 import { createSurfaceSelectionSync } from './surface-selection-sync.ts';
 import { createSurfaceStructure } from './surface-structure.ts';
@@ -4507,7 +4507,7 @@ export function mountPaginatedSurface(
   }
 
   let destroyed = false;
-  const surface: ScaleMutableSurface = {
+  const surface: ScaleMutableSurface & RevisionFilterRead = {
     session,
     // The internal gated write — see the `ScaleMutableSurface` note. The content-control
     // commands wrote `session.applyTreeOps` directly, which skipped the collaboration gate
@@ -4564,6 +4564,7 @@ export function mountPaginatedSurface(
     automationWriteRefusal: (ops, edits, blocks) =>
       writeRefusal(ops.some(isDocumentEdit) || edits, ops, false, blocks),
     automationTrackedOps: (ops) => trackedOps(ops),
+    filtersRevisions: () => revisionFilterSelects(revisionFilter()),
     setScale: createScaleChange({
       container: () => container,
       flushLayout,
