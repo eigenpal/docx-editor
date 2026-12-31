@@ -913,7 +913,7 @@ export const CONTENT_CONTROL_PROPERTY_ORDER: readonly string[] = [
   'tabIndex',
 ];
 
-const TYPE_ELEMENT_NAMES: ReadonlySet<string> = new Set(Object.keys(TYPE_ELEMENTS));
+export const CONTENT_CONTROL_TYPE_NAMES: ReadonlySet<string> = new Set(Object.keys(TYPE_ELEMENTS));
 
 /**
  * Rebuild a `w:sdtPr`'s children in schema order.
@@ -932,7 +932,8 @@ export function orderedContentControlProperties(
     if (node.namespaceUri !== WML_NAMESPACE_URI) return CONTENT_CONTROL_PROPERTY_ORDER.length + 2;
     const index = CONTENT_CONTROL_PROPERTY_ORDER.indexOf(node.localName);
     if (index >= 0) return index;
-    if (TYPE_ELEMENT_NAMES.has(node.localName)) return CONTENT_CONTROL_PROPERTY_ORDER.length;
+    if (CONTENT_CONTROL_TYPE_NAMES.has(node.localName))
+      return CONTENT_CONTROL_PROPERTY_ORDER.length;
     return CONTENT_CONTROL_PROPERTY_ORDER.length + 2;
   };
   // A STABLE sort by rank: equal-ranked children (two vendor extensions, the checkbox and

@@ -147,6 +147,8 @@ export class PackageMaterializer {
   private lastDuplicateParents: readonly LogicalId[] = [];
   /** Ids that left a parent's child array during this pass. Reset per pass. */
   private readonly droppedChildren = new Set<LogicalId>();
+  /** Children this pass placed but did not build: a conflict or a split hides them. */
+  private readonly hiddenChildren = new Set<LogicalId>();
   private readonly structure = new StructureWatch();
   /**
    * Ids a previous pass could not reach from any part, or found stranded content beneath.
@@ -313,6 +315,7 @@ export class PackageMaterializer {
     // claim placement by walking, and the only one that has to.
     this.claimsWholeSubtrees = !incremental;
     this.droppedChildren.clear();
+    this.hiddenChildren.clear();
     countPass(!incremental);
     // An incremental pass never revisits the parents a full pass found contested, so it has
     // to carry that report forward or the issue disappears after one keystroke.
@@ -392,13 +395,7 @@ export class PackageMaterializer {
       if (!parts.has(name)) this.relsProjection.delete(name);
     }
     this.evictDeadSubtrees(placed);
-    // A dirty node no part reached keeps its old build. If a later edit lists it again — a
-    // concurrent split moving a run an undo had just emptied — reusing that build shows
-    // content shared state no longer has, so the entry goes now.
-    for (const id of dirty) {
-      if (placed.has(id)) continue;
-      this.cache.forget(id);
-    }
+    this.cache.forgetStale(dirty, placed, this.hiddenChildren);
     reportOrphans(this.registry, this.pushIssue, candidates, placed, incremental, loose);
     this.looseCandidates = loose;
     if (!incremental) {
@@ -529,7 +526,10 @@ export class PackageMaterializer {
       record.kind === 'paragraphProperties' && this.mergeSources.has(logicalId)
     );
     this.threads.noteHidden(logicalId, order.hidden, shellOf, false);
-    for (const id of order.hidden) placed.add(id);
+    for (const id of order.hidden) {
+      placed.add(id);
+      this.hiddenChildren.add(id);
+    }
     for (const id of childIds) this.mergeSources.delete(id);
     for (const [winner, copies] of order.merges ?? []) {
       this.mergeSources.set(winner, copies);
@@ -550,11 +550,11 @@ export class PackageMaterializer {
         this.push('deleted-referenced', childId);
         continue;
       }
-      // A run a concurrent split superseded: drop it, and mark it placed so reachability does
-      // not report it as stranded content — its loss is deliberate, the winning split's runs
-      // carry the text. Every replica picks the same loser, so this converges.
+      // A run a concurrent split superseded: drop it, and mark it placed so reachability does not
+      // report it. The winning split's runs carry the text, and every replica picks the same loser.
       if (this.splitProjection.losers.has(childId)) {
         placed.add(childId);
+        this.hiddenChildren.add(childId);
         continue;
       }
       // Existence only. Decoding the child's whole record here — attributes, bindings and

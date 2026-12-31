@@ -224,7 +224,11 @@ export function orderMergedParagraphProperties<T>(
   });
 }
 
-function orderKnownChildren<T>(
+/**
+ * Sort the children that `rankOfChild` ranks. An unranked child (`-1`) keeps its slot, and
+ * children already in order are returned by identity. @internal
+ */
+export function orderKnownChildren<T>(
   children: readonly T[],
   rankOfChild: (child: T) => number
 ): readonly T[] {
