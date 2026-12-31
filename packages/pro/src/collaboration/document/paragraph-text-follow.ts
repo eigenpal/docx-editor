@@ -759,7 +759,7 @@ export class TextFollow {
       // Last, text with a deleted anchor follows what that was typed after (`behind`).
       const placement: Placement | undefined =
         anchor ??
-        (chain || !live || continues
+        (chain || !live || continues || this.staysBeside(source, anchors)
           ? undefined
           : this.leadingAnchor(source, live, identities.behind[position]));
       if (placement || chain) {
@@ -887,6 +887,12 @@ export class TextFollow {
       if (this.shownMovedCopy(anchor.identity) === source) return undefined;
     }
     return undefined;
+  }
+
+  /** Whether the nearest anchor with a shown copy shows a copy a move wrote in `source`. */
+  private staysBeside(source: LogicalId, anchors: readonly FollowAnchor[] | null | undefined) {
+    const shown = anchors?.find((anchor) => this.shownCopy(anchor.identity) !== null)?.identity;
+    return shown !== undefined && this.shownMovedCopy(shown) === source;
   }
 
   /** Anchors a run in the live paragraph `source` waits on (`chainAnchorsOf`). */

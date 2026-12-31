@@ -14,17 +14,21 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * too, and left the other one empty.
  *
  * So where each holder's copy starts decides first. For a character of a live paragraph text,
- * the source, each holder's key is the first place in the source of the characters the holder
- * holds a moved copy of, deleted or not, that the source holds too: as its own character, or
- * as a copy it holds itself, as a paragraph split off a split paragraph does. The copy whose
- * key stands later in the source shows, as a later split point does. A join copies a
- * paragraph from its start, so its key is that start, also when the joined paragraph begins
- * with copies of another text. A join can also bring the start of a text behind its end. The
- * holders of the splits that follow then keep that order, and a key is the place in it
- * instead of in the source (`lineOf`). A deleted copy keeps its identity and its mark, and a
- * block move changes no text, so the keys stay while peers edit and move the paragraphs. Document
- * order decides between holders with the same key. A holder with no key gives way to one
- * with a key.
+ * the source, a holder's key is the place in the source of the first character it holds a
+ * moved copy of, deleted or not, that the source holds too: as its own character, or as a copy
+ * it holds itself, as a paragraph split off a split paragraph does. The copy whose key stands
+ * later in the source shows, as a later split point does. A deleted copy keeps its identity
+ * and its mark, and a block move changes no text, so the keys stay while peers edit and move
+ * the paragraphs. Document order decides between holders with the same key. A holder with no
+ * key gives way to one with a key.
+ *
+ * Joins and undo can give a holder an order that is not the one of the source:
+ *
+ * - A join can bring the start of a text behind its end. The holders of the splits that follow
+ *   keep that order, and a key is the place in it instead of in the source (`lineOf`). After
+ *   an undo of that join the source's order counts again (`joinUndone`).
+ * - A join and an undo can write copies in front of ones the paragraph held before. Those give
+ *   their own characters a key, and give none to the characters behind them (`isInFront`).
  *
  * A paragraph also takes along text that it only shows (`adoptFollowingText`), and such a copy
  * names the character it stood after. A split or a join can later move that text on, so a
@@ -87,23 +91,63 @@ function placesIn(text: Y.Text): Map<Identity, number> {
   return places;
 }
 
+/** The moved copies a paragraph holds in front of ones it held before (`isInFront`). */
+interface InFront {
+  /** Their places in the source, in the paragraph's order. */
+  readonly order: readonly number[];
+  /** Those with a copy that is not deleted, by place. */
+  readonly live: ReadonlyMap<number, Identity>;
+}
+
 /** The moved copies a paragraph holds of one source's characters, deleted or not. */
 interface Held {
   readonly places: ReadonlyMap<Identity, number>;
   /** Their places in the source, in the paragraph's order, each at its first copy. */
   readonly order: readonly number[];
+  /**
+   * The same without the copies written in front of ones the paragraph held (`isInFront`). An
+   * undo puts copies back in front of the deleted ones, which stand where the move put them.
+   */
+  readonly firstOrder: readonly number[];
+  /** What later moves wrote in front in a reordered paragraph, or null. */
+  readonly front: InFront | null;
   /** Whether that order is not the one of the source. */
   readonly reordered: boolean;
-  /** Where a reordered paragraph holds only deleted copies, or null. */
-  readonly gone: ReadonlySet<number> | null;
-  /** Where an undo or a redo put a copy back in it, deleted or not, or null. */
-  readonly putBack: ReadonlySet<number> | null;
+  /** The places of which a reordered paragraph holds only deleted copies. */
+  readonly gone: ReadonlySet<number>;
+  /** The places of which an undo or a redo put a copy back in it, deleted or not. */
+  readonly putBack: ReadonlySet<number>;
   /** Those the paragraph only took along (`adoptFollowingText`), by place, or null. */
   readonly brought: ReadonlyMap<number, Identity> | null;
   /** The places of `brought` whose character stood after one the paragraph still holds. */
   readonly beside: ReadonlySet<number>;
   /** The last key `keyOf` read, for what the holders took along then. */
-  key: (Pick<Taken, 'line' | 'by' | 'putBack'> & { readonly at: number | null }) | null;
+  key:
+    (Pick<Taken, 'line' | 'by'> & { readonly inFront: boolean; readonly at: number | null }) | null;
+}
+
+/** How many items `isInFront` reads. */
+const MAX_ITEMS_BEHIND = 64;
+
+/**
+ * Whether an item was written in front of a moved copy of the source that the text held then.
+ * A join does that when the paragraph still holds copies that show elsewhere. What Yjs keeps
+ * as the right origin can be a formatting marker or deleted text in front of that copy. A
+ * deleted item reads alike whatever it held, because garbage collection removes its content.
+ */
+function isInFront(text: Y.Text, item: Y.Item, places: ReadonlyMap<Identity, number>): boolean {
+  if (!item.rightOrigin || !text.doc) return false;
+  const marks = marksOfText(text);
+  let clock = item.rightOrigin.clock;
+  let right: Y.Item | null = structAt(text.doc, item.rightOrigin);
+  for (let steps = 0; right?.parent === text && steps < MAX_ITEMS_BEHIND; steps += 1) {
+    if (marks.origin('move', right.id.client, clock))
+      return places.has(itemIdentity(text, right, clock - right.id.clock));
+    if (!right.deleted && right.countable) return false;
+    right = right.right;
+    if (right) clock = right.id.clock;
+  }
+  return false;
 }
 
 /** The places in a source of the moved copies a paragraph holds, in the paragraph's order. */
@@ -116,9 +160,11 @@ function* heldPlaces(
   follow: FollowAnchor | null;
   deleted: boolean;
   putBack: boolean;
+  inFront: boolean;
 }> {
   const marks = marksOfText(text);
   for (let item = firstItem(text); item; item = item.right) {
+    const inFront = isInFront(text, item, places);
     for (let offset = 0; offset < item.length; offset += 1) {
       const clock = item.id.clock + offset;
       if (!marks.origin('move', item.id.client, clock)) continue;
@@ -127,7 +173,7 @@ function* heldPlaces(
       if (at === undefined) continue;
       const follow = marks.follow(item.id.client, clock);
       const putBack = marks.origin('restore', item.id.client, clock) !== null;
-      yield { at, identity, follow, deleted: item.deleted, putBack };
+      yield { at, identity, follow, deleted: item.deleted, putBack, inFront };
     }
   }
 }
@@ -137,19 +183,25 @@ function heldIn(text: Y.Text | null, places: ReadonlyMap<Identity, number>): Hel
   // A paragraph can take a character along and hold a moved copy of it too: that one counts.
   const moved = new Set(copies.filter(({ follow }) => !follow).map(({ at }) => at));
   const order: number[] = [];
+  const firstOrder: number[] = [];
+  const frontOrder: number[] = [];
+  const front = new Map<number, Identity>();
   const brought = new Map<number, Identity>();
   const anchors = new Map<number, Set<Identity>>();
-  for (const { at, identity, follow } of copies) {
+  for (const { at, identity, follow, inFront, putBack, deleted } of copies) {
     if (follow && moved.has(at)) continue;
     order.push(at);
+    if (!inFront) firstOrder.push(at);
+    else if (!putBack) {
+      frontOrder.push(at);
+      if (!deleted) front.set(at, identity);
+    }
     if (!follow) continue;
     brought.set(at, identity);
     anchors.set(at, (anchors.get(at) ?? new Set()).add(follow.identity));
   }
   const reordered = order.some((at, index) => index > 0 && at < order[index - 1]!);
   const kept = new Set(copies.filter(({ deleted }) => !deleted).map(({ at }) => at));
-  const gone = new Set(reordered ? order.filter((at) => !kept.has(at)) : []);
-  const putBack = new Set(copies.filter((copy) => copy.putBack).map(({ at }) => at));
   const live = text && brought.size > 0 ? liveIn(text) : null;
   const beside = new Set<number>();
   for (const at of brought.keys())
@@ -158,8 +210,10 @@ function heldIn(text: Y.Text | null, places: ReadonlyMap<Identity, number>): Hel
     places,
     order: [...new Set(order)],
     reordered,
-    gone: gone.size > 0 ? gone : null,
-    putBack: putBack.size > 0 ? putBack : null,
+    firstOrder: [...new Set(firstOrder)],
+    front: reordered && front.size > 0 ? { order: frontOrder, live: front } : null,
+    gone: new Set(reordered ? order.filter((at) => !kept.has(at)) : []),
+    putBack: new Set(copies.filter((copy) => copy.putBack).map(({ at }) => at)),
     brought: brought.size > 0 ? brought : null,
     beside,
     key: null,
@@ -191,8 +245,6 @@ interface Taken {
   readonly by: readonly ReadonlyMap<number, Identity>[];
   /** Where each place of the source stands in the text the holders split off from, or null. */
   readonly line: ReadonlyMap<number, number> | null;
-  /** Where the undo of a join put copies back that it took from another holder, or null. */
-  readonly putBack: ReadonlySet<number> | null;
 }
 
 /** Whether `part` holds its places in the order in which `whole` holds them. */
@@ -209,34 +261,24 @@ function standsIn(part: readonly number[], whole: ReadonlyMap<number, number>): 
 const tookAlong = (taken: Taken, at: number): boolean => taken.by.some((places) => places.has(at));
 
 /**
+ * Whether an undo took back the join that gave a holder its order. The undo deletes the copies
+ * the join wrote there and puts the characters back in the paragraph they came from.
+ */
+const joinUndone = (held: Held, all: readonly Held[]): boolean =>
+  [...held.gone].some((at) => all.some((other) => other !== held && other.putBack.has(at)));
+
+/**
  * The order of the text that every holder split off from, when a join and a split gave it
  * another one than the source: the order of a holder that holds all that the others hold.
  */
-function lineOf(all: readonly Held[], putBack: Taken['putBack']): Taken['line'] {
-  const orders = all.map((held) => stillHeld(held, putBack));
-  for (const [index, order] of orders.entries()) {
-    if (!all[index]!.reordered || orders.some((other) => other.length > order.length)) continue;
+function lineOf(all: readonly Held[]): Taken['line'] {
+  for (const held of all) {
+    const { order, reordered } = held;
+    if (!reordered || all.some((other) => other.order.length > order.length)) continue;
     const line = new Map(order.map((place, at) => [place, at]));
-    if (orders.every((other) => standsIn(other, line))) return line;
+    if (all.every((other) => standsIn(other.order, line)) && !joinUndone(held, all)) return line;
   }
   return null;
-}
-
-/**
- * The places a holder still counts. A join copies the text of the joined paragraph, and its
- * undo deletes those copies and puts the characters back where they were. The copies then say
- * nothing of where the holder's own split fell.
- */
-const stillHeld = ({ order, gone }: Held, putBack: Taken['putBack']): readonly number[] =>
-  gone && putBack ? order.filter((place) => !gone.has(place) || !putBack.has(place)) : order;
-
-/** Where the undo of a join put back a copy that a reordered holder only holds deleted. */
-function putBackIn(all: readonly Held[]): Taken['putBack'] {
-  const places = new Set<number>();
-  for (const { gone } of all)
-    for (const at of gone ?? [])
-      if (all.some((held) => held.gone !== gone && held.putBack?.has(at))) places.add(at);
-  return places.size > 0 ? places : null;
 }
 
 /** Consecutive characters of one source that the same holders hold in the same way. */
@@ -254,7 +296,7 @@ export class CopyHolderOrder {
   private readonly keys = new Map<LogicalId, Map<Y.Text, Held>>();
 
   /** The last `lineOf`: consecutive characters mostly have the same holders. */
-  private line: (Pick<Taken, 'line' | 'putBack'> & { readonly all: readonly Held[] }) | null = null;
+  private line: { readonly all: readonly Held[]; readonly line: Taken['line'] } | null = null;
 
   constructor(
     private readonly textOf: (paragraphId: LogicalId) => Y.Text | null,
@@ -326,16 +368,21 @@ export class CopyHolderOrder {
         cut(run.end - from);
       }
       for (const id of everyone) {
-        const { brought, beside } = this.heldBy(id, source);
-        const clocks = new Map<number, boolean>();
-        for (const [at, identity] of brought ?? []) {
-          const parsed = parseClientClock(identity);
-          if (parsed?.client === client) clocks.set(parsed.clock, beside.has(at));
-        }
-        for (const [clock, stands] of clocks) {
-          if (clocks.get(clock - 1) !== stands) cut(clock - from);
-          if (clocks.get(clock + 1) !== stands) cut(clock + 1 - from);
-        }
+        const { brought, beside, front } = this.heldBy(id, source);
+        // Cut where the characters of `client` start or stop to be alike for `compare`.
+        const cutAt = (places: Iterable<[number, Identity]>, kind: (at: number) => boolean) => {
+          const clocks = new Map<number, boolean>();
+          for (const [at, identity] of places) {
+            const parsed = parseClientClock(identity);
+            if (parsed?.client === client) clocks.set(parsed.clock, kind(at));
+          }
+          for (const [clock, stands] of clocks) {
+            if (clocks.get(clock - 1) !== stands) cut(clock - from);
+            if (clocks.get(clock + 1) !== stands) cut(clock + 1 - from);
+          }
+        };
+        cutAt(brought ?? [], (at) => beside.has(at));
+        cutAt(front?.live ?? [], () => true);
       }
       const sorted = [...cuts].sort((a, b) => a - b);
       return sorted.slice(1).map((end, index) => {
@@ -371,18 +418,16 @@ export class CopyHolderOrder {
     const reordered = all.some((held) => held.reordered);
     if (by.length === 0 && !reordered) return null;
     const at = identity === undefined ? undefined : this.placesOf(source).get(identity);
-    if (at === undefined || !reordered) return { at, by, line: null, putBack: null };
-    const { line, putBack } = this.lineFor(all);
-    return { at, by, line, putBack };
+    return { at, by, line: at === undefined || !reordered ? null : this.lineFor(all) };
   }
 
-  private lineFor(all: readonly Held[]): Pick<Taken, 'line' | 'putBack'> {
+  private lineFor(all: readonly Held[]): Taken['line'] {
     const known = this.line;
     if (known?.all.length === all.length && known.all.every((held, index) => held === all[index]))
-      return known;
-    const putBack = putBackIn(all);
-    this.line = { all, line: lineOf(all, putBack), putBack };
-    return this.line;
+      return known.line;
+    const line = lineOf(all);
+    this.line = { all, line };
+    return line;
   }
 
   /**
@@ -440,31 +485,32 @@ export class CopyHolderOrder {
   }
 
   /**
-   * The key of a holder: of the copies it holds that no holder only took along, the first in
-   * `line`, or without a line the one that stands first in the source. Text an edit copies in
-   * front of them does not change it, and neither do copies whose join was undone. A paragraph that holds nothing else counts them all.
+   * The key of a holder: the place of the first copy it holds that no holder only took along,
+   * in `line`, or without a line in the source. Copies written in front of ones it held count
+   * only for a character they hold. A paragraph that holds nothing else counts them all.
    */
   private keyOf(paragraphId: LogicalId, source: Y.Text, taken: Taken | null): number | null {
     const held = this.heldBy(paragraphId, source);
+    const line = taken?.line ?? null;
+    const inFront = !line && taken?.at !== undefined && held.front?.live.has(taken.at) === true;
     const known = held.key;
     if (
       known &&
-      known.line === (taken?.line ?? null) &&
-      known.putBack === (taken?.putBack ?? null) &&
+      known.line === line &&
+      known.inFront === inFront &&
       known.by.length === (taken?.by.length ?? 0) &&
       known.by.every((places, index) => places === taken!.by[index])
     )
       return known.at;
-    const line = taken?.line ?? null;
-    const putBack = taken?.putBack ?? null;
-    const order = stillHeld(held, putBack);
-    const moved = taken ? order.filter((place) => !tookAlong(taken, place)) : order;
-    let at: number | null = null;
-    for (const place of moved.length > 0 ? moved : order) {
-      const here = line?.get(place) ?? place;
-      if (at === null || here < at) at = here;
-    }
-    held.key = { line, putBack, by: taken?.by ?? [], at };
+    const counts = (place: number): boolean => !taken || !tookAlong(taken, place);
+    // A holder holds its places in the order of the line, so its first one comes first there.
+    const first =
+      (line ? undefined : (inFront ? held.front!.order : held.firstOrder).find(counts)) ??
+      held.order.find(counts) ??
+      held.order[0] ??
+      null;
+    const at = first === null ? null : (line?.get(first) ?? first);
+    held.key = { line, inFront, by: taken?.by ?? [], at };
     return at;
   }
 

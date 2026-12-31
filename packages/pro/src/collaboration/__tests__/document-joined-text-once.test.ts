@@ -71,52 +71,58 @@ afterEach(() => {
   setSystemTime();
 });
 
+type ReplicaIds = { alice: number; bob: number; carol: number };
+
+/** Two participants who edit one document, with replica IDs in a known order. */
+async function startRoom(ids: ReplicaIds, body: readonly string[], oneUndoStep = false) {
+  const harness = createPeerHarness('joined-text-once', { offlineEditing: true }, ids);
+  cleanups.push(harness.cleanup);
+  const peers = await harness.pair(zipDocument(`${body.map(paragraph).join('')}<w:sectPr/>`));
+  const edit = (peer: Peer, [kind, index, at = 0, value]: Edit): void => {
+    if (kind === 'undo' || kind === 'redo') {
+      expect(peer.room.session[kind]()).toBe(true);
+      return;
+    }
+    if (!oneUndoStep) newUndoStep();
+    const paragraphId = harness.paragraphIdAt(peer, index);
+    const ops: Record<Exclude<Edit[0], 'undo' | 'redo'>, () => TreeDocOp> = {
+      type: () => ({ op: 'insertText', paragraphId, offset: at, text: String(value) }),
+      split: () => ({ op: 'splitParagraph', paragraphId, offset: at }),
+      delete: () => ({ op: 'deleteText', paragraphId, start: at, end: Number(value) }),
+      join: () => ({
+        op: 'joinParagraphs',
+        firstId: harness.paragraphIdAt(peer, index - 1),
+        secondId: paragraphId,
+      }),
+    };
+    harness.apply(peer, [ops[kind]()]);
+  };
+  const meanwhile = (alice: readonly Edit[], bob: readonly Edit[]): void => {
+    peers.pause();
+    for (const step of alice) edit(peers.alice, step);
+    for (const step of bob) edit(peers.bob, step);
+    peers.resume();
+  };
+  const expectAll = async (expected: readonly string[]): Promise<void> => {
+    const carol = await harness.join(peers.alice, 'carol');
+    for (const peer of [peers.alice, peers.bob, carol]) {
+      const pkg = harness.packageOf(peer);
+      expect(texts(pkg)).toEqual([...expected]);
+      expect(texts(loadPackage(writeOoxmlPackage(pkg)))).toEqual([...expected]);
+    }
+  };
+  const read = (peer: Peer): string => texts(harness.packageOf(peer)).join('|');
+  const joinDetached = (host: Peer) => harness.joinDetached(host, 'dave');
+  return { ...peers, edit, meanwhile, expectAll, read, joinDetached };
+}
+
 for (const [order, ids] of [
   ['the first participant has the lower ID', { alice: 10, bob: 20, carol: 30 }],
   ['the first participant has the higher ID', { alice: 20, bob: 10, carol: 30 }],
 ] as const) {
   describe(order, () => {
-    async function start(body: readonly string[], oneUndoStep = false) {
-      const harness = createPeerHarness('joined-text-once', { offlineEditing: true }, ids);
-      cleanups.push(harness.cleanup);
-      const peers = await harness.pair(zipDocument(`${body.map(paragraph).join('')}<w:sectPr/>`));
-      const edit = (peer: Peer, [kind, index, at = 0, value]: Edit): void => {
-        if (kind === 'undo' || kind === 'redo') {
-          expect(peer.room.session[kind]()).toBe(true);
-          return;
-        }
-        if (!oneUndoStep) newUndoStep();
-        const paragraphId = harness.paragraphIdAt(peer, index);
-        const ops: Record<Exclude<Edit[0], 'undo' | 'redo'>, () => TreeDocOp> = {
-          type: () => ({ op: 'insertText', paragraphId, offset: at, text: String(value) }),
-          split: () => ({ op: 'splitParagraph', paragraphId, offset: at }),
-          delete: () => ({ op: 'deleteText', paragraphId, start: at, end: Number(value) }),
-          join: () => ({
-            op: 'joinParagraphs',
-            firstId: harness.paragraphIdAt(peer, index - 1),
-            secondId: paragraphId,
-          }),
-        };
-        harness.apply(peer, [ops[kind]()]);
-      };
-      const meanwhile = (alice: readonly Edit[], bob: readonly Edit[]): void => {
-        peers.pause();
-        for (const step of alice) edit(peers.alice, step);
-        for (const step of bob) edit(peers.bob, step);
-        peers.resume();
-      };
-      const expectAll = async (expected: readonly string[]): Promise<void> => {
-        const carol = await harness.join(peers.alice, 'carol');
-        for (const peer of [peers.alice, peers.bob, carol]) {
-          const pkg = harness.packageOf(peer);
-          expect(texts(pkg)).toEqual([...expected]);
-          expect(texts(loadPackage(writeOoxmlPackage(pkg)))).toEqual([...expected]);
-        }
-      };
-      const read = (peer: Peer): string => texts(harness.packageOf(peer)).join('|');
-      const joinDetached = (host: Peer) => harness.joinDetached(host, 'dave');
-      return { ...peers, edit, meanwhile, expectAll, read, joinDetached };
-    }
+    const start = (body: readonly string[], oneUndoStep = false) =>
+      startRoom(ids, body, oneUndoStep);
 
     test('typing in a paragraph that a peer joined and its author split shows once', async () => {
       const room = await start(['One', 'Two', 'Three']);
@@ -634,3 +640,134 @@ for (const [order, ids] of [
     });
   });
 }
+
+// A join can put text in front of text the paragraph held before, and an undo takes the join
+// back or puts the text there again. The paragraph's text then does not stand in the order of
+// the text it came from. In `more`, one participant edits once more after that.
+describe('a paragraph whose order a join and an undo changed', () => {
+  type Round = readonly [alice: readonly Edit[], bob: readonly Edit[]];
+  const joinedAndSplit: Round = [
+    [
+      ['type', 1, 0, '0'],
+      ['split', 1, 1],
+    ],
+    [
+      ['join', 1],
+      ['split', 0, 6],
+    ],
+  ];
+  const twoSplits: Round = [joinedAndSplit[0], [...joinedAndSplit[1], ['split', 0, 1]]];
+  const alice = (...edits: Edit[]): Round => [edits, []];
+  const bob = (...edits: Edit[]): Round => [[], edits];
+  const splitJoined: Round = [[['split', 2, 1]], [['join', 2]]];
+  const joinUndone = [joinedAndSplit, alice(['join', 2]), alice(['undo', 0])];
+  const splitAtFirst = alice(['split', 1, 1]);
+  const joinSecond = bob(['join', 2]);
+  const typeAtFirst = bob(['type', 1, 1, 'Z']);
+
+  const cases: {
+    name: string;
+    rounds: readonly Round[];
+    expected: readonly string[];
+    more: readonly (readonly [Round, readonly string[]])[];
+  }[] = [
+    {
+      name: 'undo of a join beside a split, then a join of the next paragraph',
+      rounds: [joinedAndSplit, splitJoined, bob(['undo', 0]), alice(['join', 3])],
+      expected: ['abcd', 'gh', '0ef', 'ijkl', 'mnop'],
+      more: [
+        [splitAtFirst, ['abcd', 'g', 'h', '0ef', 'ijkl', 'mnop']],
+        [joinSecond, ['abcd', 'gh0ef', 'ijkl', 'mnop']],
+        [typeAtFirst, ['abcd', 'gZh', '0ef', 'ijkl', 'mnop']],
+      ],
+    },
+    {
+      name: 'undo of a join beside a split and a join, then two joins',
+      rounds: [
+        twoSplits,
+        alice(['join', 3]),
+        [
+          [['undo', 0]],
+          [
+            ['split', 3, 1],
+            ['join', 2],
+          ],
+        ],
+        [[['join', 2]], [['join', 2]]],
+      ],
+      expected: ['a', 'bcdgh0ef', 'i', 'jkl', 'mnop'],
+      more: [
+        [splitAtFirst, ['a', 'b', 'cdgh0ef', 'i', 'jkl', 'mnop']],
+        [joinSecond, ['a', 'bcdgh0efi', 'jkl', 'mnop']],
+        [typeAtFirst, ['a', 'bZcdgh0ef', 'i', 'jkl', 'mnop']],
+      ],
+    },
+    {
+      name: 'undo of a join, then a split of the text it put back',
+      rounds: [...joinUndone, alice(['split', 2, 1])],
+      expected: ['abcd', 'gh', '0', 'ef', 'ijkl', 'mnop'],
+      more: [
+        [splitAtFirst, ['abcd', 'g', 'h', '0', 'ef', 'ijkl', 'mnop']],
+        [joinSecond, ['abcd', 'gh0', 'ef', 'ijkl', 'mnop']],
+        [typeAtFirst, ['abcd', 'gZh', '0', 'ef', 'ijkl', 'mnop']],
+      ],
+    },
+    {
+      name: 'undo of a join, then a split of each paragraph',
+      rounds: [...joinUndone, [[['split', 1, 1]], [['split', 2, 1]]]],
+      expected: ['abcd', 'g', 'h', '0', 'ef', 'ijkl', 'mnop'],
+      more: [
+        [joinSecond, ['abcd', 'gh', '0', 'ef', 'ijkl', 'mnop']],
+        [typeAtFirst, ['abcd', 'gZ', 'h', '0', 'ef', 'ijkl', 'mnop']],
+      ],
+    },
+    {
+      name: 'undo of a join, then a join of the paragraph that lost the text',
+      rounds: [...joinUndone, alice(['join', 1])],
+      expected: ['abcdgh', '0ef', 'ijkl', 'mnop'],
+      more: [
+        [splitAtFirst, ['abcdgh', '0', 'ef', 'ijkl', 'mnop']],
+        [joinSecond, ['abcdgh', '0efijkl', 'mnop']],
+        [typeAtFirst, ['abcdgh', '0Zef', 'ijkl', 'mnop']],
+      ],
+    },
+    {
+      name: 'undo of a split beside a join',
+      rounds: [joinedAndSplit, splitJoined, alice(['undo', 0])],
+      expected: ['abcd', 'gh0ef', 'ijkl', 'mnop'],
+      more: [
+        [splitAtFirst, ['abcd', 'g', 'h0ef', 'ijkl', 'mnop']],
+        [joinSecond, ['abcd', 'gh0efijkl', 'mnop']],
+        [typeAtFirst, ['abcd', 'gZh0ef', 'ijkl', 'mnop']],
+      ],
+    },
+    {
+      name: 'a join, then a split of the joined paragraph',
+      rounds: [joinedAndSplit, alice(['join', 2]), splitAtFirst],
+      expected: ['abcd', 'g', 'h0ef', 'ijkl', 'mnop'],
+      more: [[typeAtFirst, ['abcd', 'gZ', 'h0ef', 'ijkl', 'mnop']]],
+    },
+  ];
+  const orders = [
+    [10, 20, 30],
+    [10, 30, 20],
+    [20, 10, 30],
+    [20, 30, 10],
+    [30, 10, 20],
+    [30, 20, 10],
+  ] as const;
+  for (const { name, rounds, expected, more } of cases) {
+    for (const [aliceId, bobId, carolId] of orders) {
+      test(`${name} (IDs ${aliceId}, ${bobId}, ${carolId})`, async () => {
+        const play = async (steps: readonly Round[]) => {
+          const ids = { alice: aliceId, bob: bobId, carol: carolId };
+          const room = await startRoom(ids, ['abcd', 'efgh', 'ijkl', 'mnop']);
+          for (const [first, second] of steps) room.meanwhile(first, second);
+          return room;
+        };
+        await (await play(rounds)).expectAll(expected);
+        for (const [round, after] of more) await (await play([...rounds, round])).expectAll(after);
+      });
+    }
+  }
+});

@@ -261,11 +261,12 @@ function identityBefore(
 /**
  * Comparable places for split points (`client:clock`, or `client:clock+` for just after that
  * character), or null when this replica cannot place them alike with every other: the copies
- * one of the splits made tell (`placesAtSplit`), or all stand in one live text, or one author typed or loaded all of them, whose clocks go up in text order
- * within one insert. The clocks decide only when this replica holds every character and they
- * do not all stand in one live text, so every replica that holds all updates reads the same
- * places, whatever their arrival order. A character not received yet goes to `missing`, and
- * the answer is null until it arrives.
+ * one of the splits made tell (`placesAtSplit`), or all stand in one live text, or one author
+ * typed or loaded all of them, whose clocks go up in text order within one insert. The clocks
+ * decide only when this replica holds every character and they do not all stand in one live
+ * text, so every replica that holds all updates reads the same places, whatever their arrival
+ * order. A character not received yet goes to `missing`, and the answer is null until it
+ * arrives.
  */
 export function splitKeys(
   doc: Y.Doc | null,
