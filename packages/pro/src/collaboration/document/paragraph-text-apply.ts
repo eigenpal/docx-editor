@@ -49,7 +49,7 @@ import {
   encodeAttributes,
   type InlineAttributes,
 } from './paragraph-text.ts';
-import { lostValues, replaceValues } from './control-value-writes.ts';
+import { endValues, lostValues, replaceValues } from './control-value-writes.ts';
 import { recordSplitPoints } from './split-points.ts';
 import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
 import {
@@ -964,6 +964,7 @@ export function applyInlinePlan(
         rebaseRevisions(have, wanted, inserted, registry.limits, write.id),
       lost
     );
+    endValues(registry, text);
     registry.inline.follow.invalidate(write.id);
   }
   for (const { write, ids, originals } of hiddenCopies) {

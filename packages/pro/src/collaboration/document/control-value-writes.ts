@@ -25,6 +25,8 @@ interface WholeValues {
   readonly replaced: Set<string>;
   /** The written ones that are placeholder text (`w:showingPlcHdr`, §17.5.2.39). */
   readonly prompts: Set<string>;
+  /** The clocks of this replica that the edits which set a value took. */
+  readonly spans: { readonly from: number; to: number }[];
 }
 const wholeValues = new WeakMap<Y.Text, WholeValues>();
 
@@ -34,6 +36,21 @@ const wholeValues = new WeakMap<Y.Text, WholeValues>();
  */
 export const writtenAt = (text: Y.Text, id: string): number | undefined =>
   wholeValues.get(text)?.written.get(id);
+
+/**
+ * Whether this replica wrote the entries at `clocks` as the value of a control. Another
+ * participant who sets the same value again gives it a new `w:t`, so `writtenAt` misses it.
+ */
+export function setHere(text: Y.Text, clocks: readonly number[]): boolean {
+  const spans = wholeValues.get(text)?.spans ?? [];
+  return clocks.every((clock) => spans.some(({ from, to }) => clock >= from && clock < to));
+}
+
+/** Say that the edit of `text` is written: what this replica writes next is not its value. */
+export function endValues(registry: DocumentRegistry, text: Y.Text): void {
+  const span = wholeValues.get(text)?.spans.at(-1);
+  if (span?.to === Infinity) span.to = Y.getState(registry.doc.store, registry.doc.clientID);
+}
 
 /** Whether this replica replaced the whole value that `id`, a `w:t` of `text`, held. */
 export const replacedHere = (text: Y.Text, id: string): boolean =>
@@ -178,10 +195,11 @@ function controlReplacements(
   const known = new Set(before.map((copy) => copy.text));
   const whole = ({ properties }: ControlText): boolean =>
     properties.choice || properties.prompt(registry.doc.clientID) || (linked && properties.bound);
-  const values = earlier ?? {
+  const values: WholeValues = earlier ?? {
     written: new Map(),
     replaced: new Set(),
     prompts: new Set(),
+    spans: [],
   };
   const clock = Y.getState(registry.doc.store, registry.doc.clientID);
   const inserted = new Set<number>();
@@ -205,6 +223,8 @@ function controlReplacements(
     if (shared) rememberReplaced(registry, write.text, copy.text, shared);
   }
   if (inserted.size === 0) return null;
+  if (values.spans.length >= MAX_IDS) values.spans.shift();
+  values.spans.push({ from: clock, to: Infinity });
   wholeValues.set(write.text, values);
   return { steps: replaceWhole(write, discarded, inserted), discarded: [...discarded] };
 }

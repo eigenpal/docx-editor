@@ -22,12 +22,13 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * Text whose author already had the value is an edit of it, not another value, and stays. When
  * this replica cannot tell, both stay: showing two values is better than losing typed text.
  *
- * Suggestions (tracked changes, §17.13.5) all stay, for the reviewer to accept or reject.
+ * Suggestions (tracked changes, §17.13.5) all stay, for the reviewer to accept or reject. Only
+ * placeholder text goes, as it does beside a value.
  */
 import * as Y from 'yjs';
 import { controlTexts, isSplit, paragraphOfText, type ControlText } from './control-texts.ts';
 import { rememberWritten } from './control-value-attributes.ts';
-import { promptedHere, replacedHere, writtenAt } from './control-value-writes.ts';
+import { promptedHere, replacedHere, setHere, writtenAt } from './control-value-writes.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
 import { tokensOfText, type Token } from './paragraph-text-diff.ts';
 import { itemIdentity } from './paragraph-text-identity.ts';
@@ -49,6 +50,8 @@ interface Copy extends ControlText {
   readonly putBack: boolean;
 }
 
+const isEmbedded = ({ items }: Copy): boolean => items[0]!.content instanceof Y.ContentEmbed;
+
 /** What the steps of this replica delete, collected before anything is written. */
 class Losses {
   /** The identities of characters: an undo writes them again as new items (`itemIdentity`). */
@@ -62,7 +65,7 @@ class Losses {
   drop(step: Step, text: Y.Text, copy: Copy): void {
     // Empty text has nothing to hide, and beside a value it does not show.
     if (copy.empty) return;
-    if (copy.items[0]!.content instanceof Y.ContentEmbed) {
+    if (isEmbedded(copy)) {
       this.nodes.set(asLogicalId(copy.text), step);
       return;
     }
@@ -138,7 +141,6 @@ function withItems(
   let position = 0;
   let item = firstItem(text);
   for (const found of texts) {
-    if (found.revision) continue;
     const items: Y.Item[] = [];
     const start = tokens[found.start]!.position!;
     const end = tokens[found.end - 1]!.position! + 1;
@@ -298,12 +300,25 @@ function compare(
    */
   split: () => boolean
 ): 'value' | 'choice' | 'repeat' | 'theirs' | null {
+  if (theirs.revision) return null;
+  // The author of a suggestion removes placeholder text that arrives beside it.
+  if (mine.revision)
+    return !theirs.empty && !theirs.struck && isBlank(text, theirs) ? 'value' : null;
   if (wasBeside(text, theirs, mine)) return null;
   if (givesWay(text, mine, theirs)) return 'theirs';
-  if (givesWay(text, theirs, mine)) return 'choice';
+  const clock = writtenAt(text, mine.text);
+  // Text this replica typed inside the value is no choice, so the value stays with it.
+  if (
+    givesWay(text, theirs, mine) &&
+    (clock !== undefined ||
+      setHere(
+        text,
+        mine.items.map((item) => item.id.clock)
+      ))
+  )
+    return 'choice';
   const blank = isBlank(text, mine);
   if (blank !== isBlank(text, theirs)) return blank ? 'theirs' : 'value';
-  const clock = writtenAt(text, mine.text);
   if (clock === undefined) return null;
   if (!blank && !mine.properties.choice)
     return mine.properties.bound && mine.client > theirs.client && !sawValue(doc, theirs, clock)
@@ -311,6 +326,8 @@ function compare(
       : null;
   if (replacedHere(text, theirs.text)) return 'choice';
   if (sawValue(doc, theirs, clock)) return null;
+  // A checkbox is set with a `w:sym`, so text beside its mark is a label that somebody typed.
+  if (mine.properties.symbol && !isEmbedded(theirs)) return null;
   if (split() && !wroteWithout(text, doc, theirs, mine)) return null;
   return mine.client > theirs.client ? 'choice' : 'theirs';
 }
@@ -328,6 +345,38 @@ export function collapseControlValues(
   /** Copies of a text control that repeats a value: decided once every choice is known. */
   const repeats: { readonly step: Step; readonly text: Y.Text; readonly theirs: Copy }[] = [];
 
+  const flagsBy = (client: number, flags: readonly LogicalId[] = []): LogicalId[] =>
+    flags.filter((flag) => mapEntry(registry.schema.nodes, flag)?.id.client === client);
+
+  /**
+   * Placeholder text can arrive with the deletion that another participant's step made. A value
+   * of this replica beside it deletes it too, so it stays away when that step is undone.
+   */
+  function dropHiddenPrompts(text: Y.Text, shown: readonly Copy[]): void {
+    const paragraph = paragraphOfText(registry, text)!;
+    const none = new Set<number>();
+    const tokens = tokensOfText(text, none);
+    const known = new Set(shown.map((copy) => copy.text));
+    for (const theirs of withItems(text, tokens, none, controlTexts(registry, paragraph, tokens))) {
+      if (known.has(theirs.text) || theirs.revision) continue;
+      const flags = flagsBy(theirs.client, theirs.properties.shared?.deletedPrompts);
+      if (flags.length === 0 && !isBlank(text, theirs)) continue;
+      if (!theirs.items.some((item) => hasArrived(item, transaction))) continue;
+      const mine = shown.find(
+        (copy) =>
+          copy.control === theirs.control &&
+          copy.client === doc.clientID &&
+          copy.revision !== 'deleted' &&
+          !(copy.revision && theirs.struck) &&
+          !isBlank(text, copy)
+      );
+      const step = mine && stepOf(mine.items[0]!);
+      if (!step) continue;
+      losses.drop(step, text, theirs);
+      for (const flag of flags) losses.nodes.set(flag, step);
+    }
+  }
+
   for (const [type] of transaction.changed) {
     if (!(type instanceof Y.Text) || type.length > registry.limits.maxTextLength) continue;
     rememberDeletions(type, transaction);
@@ -337,6 +386,7 @@ export function collapseControlValues(
     const { hidden } = registry.inline.viewOf(paragraph).shown(type);
     const tokens = tokensOfText(type, hidden);
     const copies = withItems(type, tokens, hidden, controlTexts(registry, paragraph, tokens));
+    if (hidden.size > 0) dropHiddenPrompts(type, copies);
     for (const mine of copies) {
       if (mine.client !== doc.clientID) continue;
       const step = stepOf(mine.items[0]!);
@@ -362,9 +412,7 @@ export function collapseControlValues(
         for (const [key, value] of values ?? [])
           if (value !== null) losses.attributes.set(key, { step, value });
         if (!isBlank(type, theirs)) continue;
-        for (const flag of shared?.prompts ?? [])
-          if (mapEntry(registry.schema.nodes, flag)?.id.client === theirs.client)
-            losses.nodes.set(flag, step);
+        for (const flag of flagsBy(theirs.client, shared?.prompts)) losses.nodes.set(flag, step);
       }
     }
   }
@@ -383,7 +431,7 @@ export function collapseControlValues(
     }
     for (const [id, step] of losses.nodes) {
       const record = registry.schema.nodes.get(id);
-      if (!record || registry.isTombstoned(id)) continue;
+      if (!record) continue;
       // The node stays in its parent's list, so an undo of the step shows it there again.
       record.set(NODE_DELETED_FIELD, true);
       joinStep(step, record, NODE_DELETED_FIELD);

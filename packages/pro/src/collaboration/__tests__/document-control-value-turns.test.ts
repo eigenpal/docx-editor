@@ -19,6 +19,10 @@ const DAYS = ['2026-05-01', '2026-06-02', '2026-07-03', '2026-08-04'];
 const COMBO = `<w:comboBox>${NAMES.map((name) => `<w:listItem w:displayText="${name}" w:value="${name}"/>`).join('')}</w:comboBox>`;
 const DATE =
   '<w:date w:fullDate="2026-05-01T00:00:00Z"><w:dateFormat w:val="yyyy-MM-dd"/></w:date>';
+const CHECKBOX =
+  '<w14:checkbox xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">' +
+  '<w14:checked w14:val="0"/><w14:checkedState w14:val="2612" w14:font="MS Gothic"/>' +
+  '<w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox>';
 const control = (type: string, content: string): string =>
   `<w:sdt><w:sdtPr>${type}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
 const PLACES = {
@@ -174,6 +178,80 @@ for (const place of Object.keys(PLACES) as Place[]) {
           expect(people.map(textOf)).toEqual([text, text, text]);
           await converged(people[0]!, people[1]!);
         });
+
+      for (const [name, type, value, edits, kept] of [
+        [
+          'an old value that a redo replaces',
+          COMBO,
+          'Ann Lee',
+          [
+            [0, 'set', 'Dan Roy'],
+            [0, 'undo'],
+            [1, 'type', 3, 'ij'],
+            [0, 'redo'],
+          ],
+          'Dan Roy',
+        ],
+        [
+          'an old date that a redo replaces',
+          DATE,
+          '2026-05-01',
+          [
+            [0, 'set', '2026-06-02'],
+            [0, 'undo'],
+            [1, 'type', 4, 'ij'],
+            [0, 'redo'],
+          ],
+          '2026-06-02',
+        ],
+        [
+          'a value whose pick is undone, and made bold,',
+          COMBO,
+          'Ann Lee',
+          [
+            [0, 'set', 'Dan Roy'],
+            [1, 'type', 2, 'ij'],
+            [1, 'bold', 2, 4],
+            [0, 'undo'],
+          ],
+          'Ann Lee',
+        ],
+      ] as const satisfies readonly (readonly [string, string, string, readonly Edit[], string])[])
+        test(`text typed in ${name} does not delete the value that returns`, async () => {
+          const { people, turn } = await table(PLACES[place](type, value), place, ids);
+          for (const edit of edits) turn(edit);
+          const shown = people.map(textOf);
+          for (const text of shown) {
+            expect(text).toContain('ij');
+            expect(text.replace('ij', '')).toBe(kept);
+          }
+          await converged(people[0]!, people[1]!);
+        });
+
+      test('text typed after a checkbox that was set twice stays', async () => {
+        const { people, turn } = await table(PLACES[place](CHECKBOX, '☐'), place, ids);
+        for (const edit of [
+          [0, 'set', 'true'],
+          [0, 'set', 'false'],
+          [1, 'type', 1, 'x'],
+          [1, 'type', 2, 'y'],
+        ] as const)
+          turn(edit);
+        for (const person of people) expect(textOf(person)).toEndWith('xy');
+        await converged(people[0]!, people[1]!);
+      });
+
+      test('an old value goes when its author undoes to it and sets the current value again', async () => {
+        const { people, turn } = await table(PLACES[place](COMBO, 'Ann Lee'), place, ids);
+        apply(people[0]!, place, [0, 'set', 'Bea Orr']);
+        turn([0, 'set', 'Cat Poe']);
+        turn([0, 'undo']);
+        turn([2, 'set', 'Ann Lee']);
+        apply(people[0]!, place, [0, 'undo']);
+        turn([0, 'set', 'Ann Lee']);
+        expect(people.map(textOf)).toEqual(['Ann Lee', 'Ann Lee', 'Ann Lee']);
+        await converged(people[0]!, people[1]!);
+      });
 
       test('edits in turn show everyone what the last person saw', async () => {
         let random = 7919 * (ids[0] + 1);

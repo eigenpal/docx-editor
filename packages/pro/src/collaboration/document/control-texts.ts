@@ -31,6 +31,8 @@ export interface ControlText {
   readonly empty: boolean;
   /** A tracked change holds it: a suggestion, which the control can hold beside its value. */
   readonly revision: 'inserted' | 'deleted' | null;
+  /** A tracked deletion holds the control with its text, so a rejection shows both again. */
+  readonly struck: boolean;
   readonly properties: ControlProperties;
 }
 
@@ -48,7 +50,9 @@ export interface ControlProperties {
 }
 
 export interface SharedProperties {
+  /** The `w:showingPlcHdr` flags, and those that somebody deleted. */
   readonly prompts: readonly LogicalId[];
+  readonly deletedPrompts: readonly LogicalId[];
   /** The keys of the attributes that repeat the value (`control-value-attributes.ts`). */
   readonly valueKeys: readonly string[];
 }
@@ -101,6 +105,7 @@ function controlAround(
   const control = id && registry.record(id);
   if (!id || !control || !isElementRecord(control)) return null;
   const prompts: LogicalId[] = [];
+  const deletedPrompts: LogicalId[] = [];
   const valueKeys: string[] = [];
   let choice = false;
   let symbol = false;
@@ -111,7 +116,11 @@ function controlAround(
     if (!properties || !isElementRecord(properties)) continue;
     for (const childId of properties.childIds) {
       const child = registry.record(childId);
-      if (!child || !isElementRecord(child) || registry.isTombstoned(childId)) continue;
+      if (!child || !isElementRecord(child)) continue;
+      if (registry.isTombstoned(childId)) {
+        if (child.localName === 'showingPlcHdr') deletedPrompts.push(childId);
+        continue;
+      }
       if (child.localName === 'showingPlcHdr') prompts.push(childId);
       if (child.localName === 'dataBinding') bound = true;
       if (!CHOICES.has(child.localName)) continue;
@@ -133,7 +142,7 @@ function controlAround(
       bound,
       prompt: (client) =>
         prompts.some((flag) => mapEntry(registry.schema.nodes, flag)?.id.client === client),
-      shared: { prompts, valueKeys },
+      shared: { prompts, deletedPrompts, valueKeys },
     },
   };
 }
@@ -208,6 +217,7 @@ export function controlTexts(
       end: at,
       empty: typeof insert !== 'string' && !embedded,
       revision: revisionInside(wrap, within),
+      struck: revisionInside(wrap.slice(0, Math.max(within, 0)), -1) === 'deleted',
       properties,
     });
   }
