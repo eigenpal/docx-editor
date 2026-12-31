@@ -7,7 +7,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { createFontSource } from '@docx-editor.dev/core/editor';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { forEachSemanticSpan } from '@docx-editor.dev/core/layout';
+import { forEachSemanticSpan, linesOf } from '@docx-editor.dev/core/layout';
 import { exportPdf } from '../src/index.ts';
 import { openExportSession } from '../src/open-session.ts';
 import { docx } from './fixture.ts';
@@ -189,6 +189,42 @@ test('only the edge word of a run reads the neighbouring run', async () => {
     // Context changes forms, not positioning: a kern or cursive offset between the two
     // separately shaped halves of the edge word is not applied, so allow that much.
     expect(Math.abs(split!.width - whole!.width)).toBeLessThan(0.25);
+  } finally {
+    opened.session.dispose();
+  }
+});
+
+test('Latin text in a missing Arabic family keeps a text face and its line height', async () => {
+  // For w:rFonts (CT_Fonts, ECMA-376 Part 1, 17.3.2.26), substitution (17.8.2) must not name
+  // the packaged Arabic face for the whole family: that face has Latin letters too, no bold or
+  // italic, and a line almost twice as tall. Arabic letters reach it through glyph fallback.
+  const paragraph = (family: string, text: string, properties: string) =>
+    `<w:p><w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}" w:cs="${family}"/>${properties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+  const opened = await openExportSession(
+    docx(
+      ['Traditional Arabic', 'Arial']
+        .map(
+          (family) =>
+            paragraph(family, 'Contract 2026', '<w:b/>') + paragraph(family, WORD, '<w:rtl/>')
+        )
+        .join('')
+    ),
+    { useSystemFonts: false }
+  );
+  if (!opened.ok) throw new Error(opened.reason);
+  try {
+    const layout = await opened.session.layout();
+    const faces = new Map<string, Set<string>>();
+    forEachSemanticSpan(layout, ({ span }) => {
+      const { request } = opened.session.shapeLaidOutText(span)!.run.fontSpans[0]!.font;
+      const drawn = faces.get(span.text === WORD ? 'arabic' : 'latin') ?? new Set();
+      faces.set(span.text === WORD ? 'arabic' : 'latin', drawn);
+      drawn.add(`${request.family} ${request.weight}`);
+    });
+    expect([...faces.get('latin')!]).toEqual(['Liberation Sans 700']);
+    expect([...faces.get('arabic')!]).toEqual(['Noto Sans Arabic 400']);
+    const heights = linesOf(layout).map((line) => line.box.height);
+    expect(heights.slice(0, 2)).toEqual(heights.slice(2));
   } finally {
     opened.session.dispose();
   }

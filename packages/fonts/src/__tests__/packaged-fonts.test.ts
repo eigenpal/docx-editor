@@ -31,7 +31,7 @@ function countingFetcher(): { fetcher: typeof fetch; requested: string[]; bytes:
   const fetcher = ((input: RequestInfo | URL) => {
     const url = String(input);
     requested.push(url);
-    const file = url.slice(url.lastIndexOf('/') + 1);
+    const file = url.slice(url.lastIndexOf('/') + 1).replace(/\?.*$/, '');
     const bytes = readFileSync(new URL(file, assetsDir));
     total += bytes.byteLength;
     return Promise.resolve(new Response(new Uint8Array(bytes)));
@@ -478,5 +478,53 @@ describe('packagedFonts under the own names of its faces', () => {
       resolvedFaces: [{ family: 'Noto Sans Math', weight: 400, style: 'normal' }],
     });
     expect(requested).toEqual([]);
+  });
+
+  test.each([
+    ['/fonts', '/fonts/', ''],
+    ['/fonts//', '/fonts/', ''],
+    ['fonts/', 'fonts/', ''],
+    ['/', '/', ''],
+    ['/fonts/?v=2', '/fonts/', '?v=2'],
+    ['?v=2', '', '?v=2'],
+    [new URL('https://app.example/fonts/?v=2'), 'https://app.example/fonts/', '?v=2'],
+  ] as const)('a source of %s serves every packaged file', async (source, before, after) => {
+    const { fetcher, requested } = countingFetcher();
+    const fragment = await packagedFonts({ fetcher, source, loading: 'lazy' })({
+      families: ['Arial', 'Noto Sans Arabic'],
+      defaultFamily: 'No Such Family',
+      faces: [{ family: 'Arial', weight: 400, style: 'normal' }],
+    });
+    const loaded = await loadDefaultFonts({
+      fetcher,
+      source,
+      families: ['Calibri'],
+      faces: [{ weight: 400, style: 'normal' }],
+    });
+    expect(requested.sort()).toEqual(
+      ['Carlito', 'LiberationSans', 'NotoSansArabic'].map(
+        (file) => `${before}${file}-Regular.ttf${after}`
+      )
+    );
+    expect([...fragment.failures, ...loaded.failures]).toEqual([]);
+  });
+
+  test('an empty source is refused before any request', async () => {
+    const { fetcher, requested } = countingFetcher();
+    expect(() => packagedFonts({ fetcher, source: '' })).toThrow(TypeError);
+    await expect(loadDefaultFonts({ fetcher, source: '' })).rejects.toThrow(TypeError);
+    expect(requested).toEqual([]);
+  });
+
+  test('a source that serves another file fails the face', async () => {
+    const wrong = (async () => new Response('not a font')) as unknown as typeof fetch;
+    const fragment = await loadDefaultFonts({
+      fetcher: wrong,
+      source: '/fonts',
+      families: ['Calibri'],
+      faces: [{ weight: 400, style: 'normal' }],
+    });
+    expect(fragment.sources).toEqual([]);
+    expect(fragment.failures.map(({ code }) => code)).toEqual(['hashMismatch']);
   });
 });

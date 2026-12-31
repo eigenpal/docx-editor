@@ -8,9 +8,15 @@ let hinted = false;
 const onServer = (): boolean =>
   typeof (globalThis as { readonly document?: unknown }).document === 'undefined';
 
-/** Print the server hint once, when a packaged face failed to load without a page. */
-export function hintServerFetcher(): void {
-  if (hinted || !onServer()) return;
+/**
+ * Print the server hint once, when a packaged face failed to load without a page. A host that
+ * sets its own `fetcher` or `source` does not read the packaged files with plain `fetch`.
+ */
+export function hintServerFetcher(options: {
+  readonly fetcher?: unknown;
+  readonly source?: unknown;
+}): void {
+  if (hinted || options.fetcher || options.source !== undefined || !onServer()) return;
   hinted = true;
   console.warn(
     '[fonts] On a server, Node.js fetch cannot read the packaged font files. Pass ' +

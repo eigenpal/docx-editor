@@ -36,6 +36,55 @@ export interface EmojiFontsOptions {
   readonly onFailure?: (failure: DefaultFontLoadFailure) => void;
 }
 
+/**
+ * One file of the pinned emoji catalog. `key` is the last path segment that
+ * {@link emojiFonts} requests when `source` is set.
+ *
+ * @public
+ */
+export interface EmojiFontFile {
+  /** `<64 hex digits of SHA-256>.ttf`. Content-addressed and safe as one path segment. */
+  readonly key: string;
+  /** The emoji family the file serves. */
+  readonly family: 'Twemoji Mozilla' | 'Noto Emoji';
+  /** The CSS weight of the face (always 400). */
+  readonly weight: 400;
+  /** Always upright. */
+  readonly style: 'normal';
+  /** The exact size of the file. */
+  readonly byteLength: number;
+  /** `sha256:<64 hex digits>`, the digest of the file. */
+  readonly hash: string;
+}
+
+/** Which catalog files {@link emojiFontFiles} lists. @public */
+export interface EmojiFontFilesOptions {
+  /** Limit the list to these families. Omitted, both emoji families. */
+  readonly families?: readonly ('Twemoji Mozilla' | 'Noto Emoji')[];
+}
+
+/**
+ * The files of the pinned emoji catalog, for a host that mirrors or preloads them for
+ * {@link emojiFonts} with a custom `source`.
+ *
+ * @public
+ */
+export function emojiFontFiles(options: EmojiFontFilesOptions = {}): readonly EmojiFontFile[] {
+  const families = options.families ? new Set(options.families) : null;
+  return Object.freeze(
+    EMOJI_FACES.filter((face) => !families || families.has(face.family)).map((face) =>
+      Object.freeze({
+        key: face.key,
+        family: face.family,
+        weight: face.weight,
+        style: face.style,
+        byteLength: face.byteLength,
+        hash: face.hash,
+      })
+    )
+  );
+}
+
 /** A font resolver that loads requested emoji faces. @public */
 export type EmojiFontsResolver = ((request: FontOriginRequest) => Promise<DefaultFontsFragment>) &
   FontResolverMark;

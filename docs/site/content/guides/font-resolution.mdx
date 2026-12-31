@@ -450,7 +450,21 @@ const catalog = googleFonts({ source: '/fonts' });
 - A content security policy can then allow fonts from your origin only: `connect-src 'self'`.
 - `googleFontFiles({ families, cjk })` lists each catalog file with its `key`, `family`, `weight`, `style`, `byteLength`, and `hash`. Use it to build your own mirror or preload list.
 
-To build each URL yourself, or to send credentials, pass an object:
+To load the packaged files from a static route instead of the assets that your bundler emits, copy the `assets/` directory of `@docx-editor.dev/fonts` to that route. Then pass the route as the `source`:
+
+```ts
+import { packagedFonts } from '@docx-editor.dev/fonts';
+
+const packaged = packagedFonts({ source: '/packaged-fonts' });
+```
+
+- The resolver requests `/packaged-fonts/<file>`, for example `/packaged-fonts/Carlito-Regular.ttf`. `defaultFonts()` and `loadDefaultFonts()` accept the same option.
+- Keep the original file names, and copy the directory again after each package upgrade. A file from another version fails with `hashMismatch`.
+- A file name stays the same when its content changes, so do not serve this directory as `immutable`.
+- Put `packagedFonts({ source })` before `googleFonts()`. Without it, `googleFonts()` loads Cambria, Century Gothic, and Segoe UI from the assets that your bundler emits.
+- `emojiFontFiles()` from `@docx-editor.dev/fonts/emoji` lists the two emoji files that `emojiFonts({ source })` requests, with the same fields as `googleFontFiles()`.
+
+To build each `googleFonts()` URL yourself, or to send credentials, pass an object:
 
 ```ts
 googleFonts({
