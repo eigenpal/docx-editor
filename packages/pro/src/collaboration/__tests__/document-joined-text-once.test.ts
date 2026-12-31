@@ -107,6 +107,65 @@ for (const [order, ids] of [
       await room.expectAll(['One', 'zvTwo', 'Three']);
     });
 
+    // Both participants join and split text that each of them moved before. Each leaves a copy
+    // in a paragraph the other one removed, and the copies follow to two paragraphs.
+    test('typed text whose copies two removed paragraphs hold shows once', async () => {
+      const room = await start(['One', 'Two', 'Three']);
+      room.meanwhile(
+        [
+          ['type', 1, 0, 'v'],
+          ['split', 1, 1],
+        ],
+        [
+          ['join', 1],
+          ['split', 0, 2],
+          ['split', 0, 1],
+        ]
+      );
+      await room.expectAll(['O', 'n', 'e', 'vTwo', 'Three']);
+      room.edit(room.alice, ['join', 3]);
+      room.meanwhile(
+        [
+          ['split', 2, 2],
+          ['join', 1],
+        ],
+        [['join', 2]]
+      );
+      await room.expectAll(['Onev', 'Two', 'Three']);
+      room.edit(room.alice, ['delete', 0, 3, 4]);
+      await room.expectAll(['One', 'Two', 'Three']);
+      room.edit(room.alice, ['undo', 0]);
+      await room.expectAll(['Onev', 'Two', 'Three']);
+    });
+
+    test('joined text whose copies two removed paragraphs hold shows once', async () => {
+      const room = await start(['One', 'Two', 'Three']);
+      room.meanwhile(
+        [
+          ['type', 1, 0, 'v'],
+          ['split', 1, 1],
+        ],
+        [
+          ['join', 1],
+          ['split', 0, 4],
+          ['split', 0, 1],
+        ]
+      );
+      room.edit(room.alice, ['join', 3]);
+      await room.expectAll(['O', 'ne', 'wovT', 'Three']);
+      room.meanwhile(
+        [
+          ['split', 2, 2],
+          ['join', 1],
+        ],
+        [['join', 2]]
+      );
+      // Either copy of "wo" can show: each went in after a character that shows.
+      const shown = room.read(room.alice);
+      expect(['Onewo|vT|Three', 'One|vTwo|Three']).toContain(shown);
+      await room.expectAll(shown.split('|'));
+    });
+
     const cases: { name: string; alice: Edit[]; bob: Edit[]; expected: string[] }[] = [
       {
         name: 'the rest of a joined paragraph whose start a peer deleted',

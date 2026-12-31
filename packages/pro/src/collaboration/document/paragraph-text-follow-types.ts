@@ -36,6 +36,8 @@ export interface FollowingText extends PlacedText {
   readonly atStart?: true;
   /** The join that sent it to `target` (`TextJoinTarget.joinRank`): it orders text from joins. */
   readonly joinRank?: readonly number[];
+  /** It has no place of its own, and goes with the text in front of it. */
+  readonly besideOnly?: true;
 }
 
 /** What one paragraph shows of its own text, and what it shows of others'. */

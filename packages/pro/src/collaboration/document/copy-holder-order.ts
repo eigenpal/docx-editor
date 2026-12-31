@@ -85,10 +85,12 @@ function placesIn(text: Y.Text): Map<Identity, number> {
 /** The moved copies a paragraph holds of one source's characters, deleted or not. */
 interface Held {
   readonly places: ReadonlyMap<Identity, number>;
-  /** The place in the source of the first one, or null when it holds none. */
-  readonly first: number | null;
+  /** Their places in the source, in the paragraph's order. */
+  readonly order: readonly number[];
   /** Those the paragraph only took along (`adoptFollowingText`), by place, or null. */
   readonly brought: ReadonlyMap<number, Identity> | null;
+  /** The last key `keyOf` read, for what the holders took along then. */
+  key: { readonly taken: Taken; readonly at: number | null } | null;
 }
 
 /** The places in a source of the moved copies a paragraph holds, in the paragraph's order. */
@@ -110,17 +112,17 @@ function* heldPlaces(
 }
 
 function heldIn(text: Y.Text | null, places: ReadonlyMap<Identity, number>): Held {
-  let first: number | null = null;
+  const order: number[] = [];
   const brought = new Map<number, Identity>();
   const moved: number[] = [];
   for (const held of text ? heldPlaces(text, places) : []) {
-    first ??= held.at;
+    order.push(held.at);
     if (held.brought) brought.set(held.at, held.identity);
     else moved.push(held.at);
   }
   // A paragraph can take a character along and hold a moved copy of it too.
   if (brought.size > 0) for (const at of moved) brought.delete(at);
-  return { places, first, brought: brought.size > 0 ? brought : null };
+  return { places, order, brought: brought.size > 0 ? brought : null, key: null };
 }
 
 /** A run of one author's characters that a paragraph holds a copy of. */
@@ -133,9 +135,11 @@ interface Holding {
 interface Taken {
   /** The place of the character in the source. */
   readonly at: number | undefined;
-  /** The places of all characters that one of the holders only took along. */
-  readonly places: ReadonlySet<number>;
+  /** What each holder that took characters along took, by place. */
+  readonly by: readonly ReadonlyMap<number, Identity>[];
 }
+
+const tookAlong = (taken: Taken, at: number): boolean => taken.by.some((places) => places.has(at));
 
 /** Consecutive characters of one source that the same holders hold in the same way. */
 interface Segment {
@@ -259,15 +263,14 @@ export class CopyHolderOrder {
     identity: Identity | undefined
   ): Taken | null {
     if (!source) return null;
-    let places: Set<number> | null = null;
+    const by: ReadonlyMap<number, Identity>[] = [];
     for (const id of holders) {
       const { brought } = this.heldBy(id, source);
-      if (!brought) continue;
-      places ??= new Set();
-      for (const at of brought.keys()) places.add(at);
+      if (brought) by.push(brought);
     }
+    if (by.length === 0) return null;
     const at = identity === undefined ? undefined : this.placesOf(source).get(identity);
-    return places && { at, places };
+    return { at, by };
   }
 
   /**
@@ -277,7 +280,7 @@ export class CopyHolderOrder {
    */
   compare(a: LogicalId, b: LogicalId, source: Y.Text | null, taken: Taken | null): number {
     if (a === b) return 0;
-    if (source && taken?.at !== undefined && taken.places.has(taken.at)) {
+    if (source && taken?.at !== undefined && tookAlong(taken, taken.at)) {
       const only = (id: LogicalId) => this.heldBy(id, source).brought?.has(taken.at!) === true;
       if (only(a) !== only(b)) return only(a) ? -1 : 1;
     }
@@ -324,11 +327,18 @@ export class CopyHolderOrder {
    * A paragraph that holds nothing else has the place of its first copy.
    */
   private keyOf(paragraphId: LogicalId, source: Y.Text, taken: Taken | null): number | null {
-    const { places, first } = this.heldBy(paragraphId, source);
-    if (first === null || !taken?.places.has(first)) return first;
-    const text = this.textOf(paragraphId);
-    for (const { at } of text ? heldPlaces(text, places) : []) if (!taken.places.has(at)) return at;
-    return first;
+    const held = this.heldBy(paragraphId, source);
+    const first = held.order[0] ?? null;
+    if (first === null || !taken || !tookAlong(taken, first)) return first;
+    const known = held.key;
+    if (
+      known?.taken.by.length === taken.by.length &&
+      known.taken.by.every((places, index) => places === taken.by[index])
+    )
+      return known.at;
+    const at = held.order.find((place) => !tookAlong(taken, place)) ?? first;
+    held.key = { taken, at };
+    return at;
   }
 
   private placesOf(source: Y.Text): ReadonlyMap<Identity, number> {

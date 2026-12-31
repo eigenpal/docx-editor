@@ -64,11 +64,15 @@ export function dependencyRuns(
  * The following text a paragraph shows, without characters it already shows. Copies of one
  * character in two deleted paragraphs, or a copy and its original, can follow to one place;
  * the paragraph's own text comes first, then the pieces in their one order on every replica.
+ * A character whose copy shows as following text of another paragraph (`copyTarget`) does not
+ * show here.
  */
 export function distinctIncoming(
+  paragraph: LogicalId,
   incoming: readonly FollowingText[],
   identities: TextIdentities,
-  hidden: ReadonlySet<number>
+  hidden: ReadonlySet<number>,
+  copyTarget: (identity: Identity) => LogicalId | null
 ): readonly FollowingText[] {
   if (incoming.length === 0) return incoming;
   const seen = new Set<Identity>();
@@ -79,8 +83,9 @@ export function distinctIncoming(
   for (const following of incoming) {
     const kept = following.positions.flatMap((_, at) => {
       const id = following.identities[at] ?? null;
-      if (id !== null && seen.has(id)) return [];
-      if (id !== null) seen.add(id);
+      if (id === null) return [at];
+      if (seen.has(id) || (copyTarget(id) ?? paragraph) !== paragraph) return [];
+      seen.add(id);
       return [at];
     });
     if (kept.length === following.positions.length) distinct.push(following);

@@ -51,6 +51,7 @@ import {
   positionsNow,
 } from './paragraph-text-follow-reads.ts';
 import type { FollowingText, PlacedText, ShownText } from './paragraph-text-follow-types.ts';
+import { FollowingCopies } from './paragraph-text-following-copies.ts';
 import { MovePriorities, splitReputCopies } from './paragraph-text-reput.ts';
 
 const EMPTY: ReadonlySet<LogicalId> = new Set();
@@ -94,12 +95,10 @@ export class TextFollow {
   private readonly incomingOf = new Map<LogicalId, FollowingText[]>();
   private readonly targetsOf = new Map<LogicalId, Set<LogicalId>>();
   /**
-   * For each source, the copies its following text shows. A copy that shows as following
-   * text hides its original, as a moved copy does, also in the paragraph that shows it.
+   * The copies that following text shows. A copy that shows as following text hides its
+   * original, as a moved copy does, also in the paragraph that shows it.
    */
-  private readonly followingCopiesOf = new Map<LogicalId, Set<Identity>>();
-  /** For each identity, how many sources show a following copy of it. */
-  private readonly followingCopies = new Map<Identity, number>();
+  private readonly followingCopies = new FollowingCopies();
   /** For each source, the identities its following text depends on (`dependencyRuns`). */
   private readonly dependencies = new IdentityIndex();
   /** Defer placement until the next read so that each source moves once per transaction. */
@@ -351,7 +350,13 @@ export class TextFollow {
       if (deleted) hidden.add(position);
     });
     const beside = besideDuplicates(paragraphId, identities, hidden, duplicates);
-    const distinct = distinctIncoming(this.incomingOf.get(paragraphId) ?? [], identities, hidden);
+    const distinct = distinctIncoming(
+      paragraphId,
+      this.incomingOf.get(paragraphId) ?? [],
+      identities,
+      hidden,
+      (identity) => this.followingCopies.targetOf(identity)
+    );
     const incoming = atEmptyJoin(
       paragraphId,
       identities,
@@ -528,7 +533,6 @@ export class TextFollow {
     this.outgoingOf.clear();
     this.incomingOf.clear();
     this.targetsOf.clear();
-    this.followingCopiesOf.clear();
     this.followingCopies.clear();
     this.dependencies.clear();
     this.pending.clear();
@@ -561,12 +565,7 @@ export class TextFollow {
       if (kept.length > 0) this.incomingOf.set(target, kept);
       else this.incomingOf.delete(target);
     }
-    // Whether each identity had a following copy before this placement: only one that gains
-    // its first or loses its last copy changes what its holders show.
-    const hadCopy = new Map<Identity, boolean>();
-    const touch = (identity: Identity): void => {
-      if (!hadCopy.has(identity)) hadCopy.set(identity, this.followingCopies.has(identity));
-    };
+    this.followingCopies.startPass();
     const place = (
       source: LogicalId,
       identities: TextIdentities,
@@ -584,12 +583,11 @@ export class TextFollow {
         const identity = following.identities[at] ?? null;
         outgoing.set(position, identity);
         if (identity === null || !isCopyAt(identities, position)) return;
-        const copies = this.followingCopiesOf.get(source) ?? new Set<Identity>();
-        if (copies.has(identity)) return;
-        copies.add(identity);
-        this.followingCopiesOf.set(source, copies);
-        touch(identity);
-        this.countFollowingCopy(identity, 1);
+        this.followingCopies.add(identity, {
+          source,
+          target,
+          besideOnly: following.besideOnly === true,
+        });
       });
       if (!before.has(target)) before.set(target, '[]');
     };
@@ -603,11 +601,7 @@ export class TextFollow {
     for (const [source, into] of placements) {
       this.targetsOf.delete(source);
       this.outgoingOf.delete(source);
-      for (const identity of this.followingCopiesOf.get(source) ?? []) {
-        touch(identity);
-        this.countFollowingCopy(identity, -1);
-      }
-      this.followingCopiesOf.delete(source);
+      this.followingCopies.remove(source);
       const text = this.sources.has(source) ? this.textOf(source) : null;
       const identities = text ? this.identitiesOf(source, text) : null;
       this.dependencies.update(source, identities ? dependencyRuns(identities, into?.anchors) : []);
@@ -633,7 +627,8 @@ export class TextFollow {
       }
     }
     // A deleted source passes nothing on (`outgoingOf`). A live one hides what it passes on.
-    placeAfterFollowing(waiting, this.incomingOf, (entry, following, target) => {
+    const copyTarget = (identity: Identity) => this.followingCopies.targetOf(identity);
+    placeAfterFollowing(waiting, this.incomingOf, copyTarget, (entry, following, target) => {
       const { source, identities } = entry;
       place(source, identities, following, target, outgoingBy.get(source)?.outgoing ?? new Map());
     });
@@ -657,17 +652,15 @@ export class TextFollow {
     for (const [target, json] of before) {
       if (JSON.stringify(this.incomingOf.get(target) ?? []) !== json) changed.add(target);
     }
-    for (const [identity, had] of hadCopy) {
-      if (had === this.followingCopies.has(identity)) continue;
+    // What the holders of a character show changes with the place that shows a copy of it, and
+    // so does what the text of its original and of its other copies shows elsewhere.
+    for (const { identity, targets } of this.followingCopies.moved()) {
       for (const holder of this.holdersOf(identity)) changed.add(holder);
+      for (const target of targets) changed.add(target);
+      const original = this.originalParagraph(identity);
+      for (const target of (original && this.targetsOf.get(original)) || []) changed.add(target);
     }
     return changed;
-  }
-
-  private countFollowingCopy(identity: Identity, by: 1 | -1): void {
-    const count = (this.followingCopies.get(identity) ?? 0) + by;
-    if (count > 0) this.followingCopies.set(identity, count);
-    else this.followingCopies.delete(identity);
   }
 
   /**
@@ -689,6 +682,7 @@ export class TextFollow {
       joinRank?: readonly number[];
       chain?: readonly Identity[];
       adjoins?: true;
+      besideOnly?: true;
       positions: number[];
       identities: (Identity | null)[];
       items: string[];
@@ -782,6 +776,7 @@ export class TextFollow {
           ...(placement?.joinRank ? { joinRank: placement.joinRank } : {}),
           ...(chain ? { chain } : {}),
           ...(adjoins ? { adjoins } : {}),
+          ...(placement && placement === behind ? { besideOnly: true as const } : {}),
           positions: [position],
           identities: [id],
           items: [identities.items[position]!],

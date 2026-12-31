@@ -46,7 +46,8 @@ export interface WaitingPiece {
  * every other piece is placed, by another source's piece unless the waiting piece takes its
  * own source's (`ownSource`) or stood in front of the character. A piece placed this way can
  * hold such a character for another piece, so this repeats, at most {@link MAX_FOLLOW_NESTING}
- * times. When two paragraphs show one character, the one with the lower ID takes the piece, and
+ * times. When two paragraphs can show one character, the one that shows its copy takes the
+ * piece, or else the one with the lower ID, and
  * of two sources the one with the lower ID counts, on every replica. A piece none of whose
  * characters shows goes with the one it stands behind (`adjoins`). Any other is not placed: a
  * deleted source's shows nowhere, and a live source's stays in its paragraph.
@@ -54,6 +55,8 @@ export interface WaitingPiece {
 export function placeAfterFollowing<Entry extends WaitingPiece>(
   waiting: readonly Entry[],
   incoming: ReadonlyMap<LogicalId, readonly FollowingText[]>,
+  /** The paragraph that shows a character's copy as following text (`FollowingCopies`). */
+  copyTarget: (identity: Identity) => LogicalId | null,
   place: (entry: Entry, following: FollowingText, target: LogicalId) => void
 ): void {
   if (waiting.length === 0) return;
@@ -62,8 +65,11 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
     for (const identity of piece.identities) {
       if (identity === null) continue;
       const shown = shownIn.get(identity);
+      const shows = copyTarget(identity) ?? target;
+      if (target !== shows) continue;
       if (
         shown === undefined ||
+        (copyTarget(identity) !== null && shown.target !== shows) ||
         target < shown.target ||
         (target === shown.target && piece.source < shown.source)
       ) {
@@ -93,8 +99,8 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
     if (placed.length === 0) break;
     for (const { entry, following, target } of placed) {
       place(entry, following, target);
-      note(target, following);
     }
+    for (const { following, target } of placed) note(target, following);
     left = next;
   }
   placeBehindNeighbor(left, incoming, place);
