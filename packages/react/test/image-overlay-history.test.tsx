@@ -160,11 +160,15 @@ test('a click on a selected floating picture or its handle leaves the undo histo
   await selectDrawing(editor);
   const surface = editor.surface!;
   const part = (selector: string) => view.container.querySelector<HTMLElement>(selector)!;
-  const press = async (target: HTMLElement, moveBy: number) => {
+  const press = async (target: HTMLElement, ...by: number[]) => {
     const at = { clientX: 100, clientY: 100, bubbles: true, cancelable: true, pointerId: 1 };
     fireEvent(target, new PointerEvent('pointerdown', { ...at, button: 0 }));
     await settle();
-    fireEvent(window, new PointerEvent('pointerup', { ...at, clientX: 100 + moveBy }));
+    for (const x of by) {
+      fireEvent(window, new PointerEvent('pointermove', { ...at, clientX: 100 + x }));
+      await settle();
+    }
+    fireEvent(window, new PointerEvent('pointerup', { ...at, clientX: 100 + by.at(-1)! }));
     await settle();
   };
 
@@ -177,8 +181,11 @@ test('a click on a selected floating picture or its handle leaves the undo histo
   expect(editor.snapshot().canUndo).toBe(false);
   expect(editor.snapshot().canRedo).toBe(true);
 
-  await press(part('.docx-image-selection-overlay__frame'), 0);
-  await press(part('.docx-image-selection-overlay__handle'), 0);
+  // An unsteady hand moves the pointer a little during a click.
+  for (const by of [0, 1, 3, -3]) {
+    await press(part('.docx-image-selection-overlay__frame'), by);
+    await press(part('.docx-image-selection-overlay__handle'), by);
+  }
   expect(surface.session.packageRevision()).toBe(revision);
   expect(editor.getSelectedImage()!.position).toEqual(position);
   expect(editor.snapshot().canUndo).toBe(false);
@@ -187,4 +194,9 @@ test('a click on a selected floating picture or its handle leaves the undo histo
   await press(part('.docx-image-selection-overlay__frame'), 40);
   expect(surface.session.packageRevision()).toBe(revision + 1);
   expect(editor.snapshot().canUndo).toBe(true);
+
+  // A drag that started stays a drag when the pointer comes back near its start.
+  await selectDrawing(editor);
+  await press(part('.docx-image-selection-overlay__frame'), 40, 2);
+  expect(surface.session.packageRevision()).toBe(revision + 2);
 });
