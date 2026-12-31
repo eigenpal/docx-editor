@@ -2,7 +2,7 @@
   "impact": "compatible",
   "fields": [],
   "before": "A press on the button of a picture content control did nothing when its picture was in a run-level mc:AlternateContent, so no participant could replace the picture from the control.",
-  "after": "The control finds the picture by the id of the mc:AlternateContent and replaces it through the existing image command.",
+  "after": "The control finds the picture by the id of the mc:AlternateContent and replaces it through the existing image command. The control skips drawings that hold no image to replace.",
   "reason": "The replacement writes the same r:embed attribute, relationship, and media part as every image replacement. Shared fields, node records, and operations are unchanged, and earlier versions read the result.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/content-control-alternate-picture.test.ts"
