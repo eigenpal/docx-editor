@@ -158,6 +158,141 @@ for (const [order, ids] of [
       await room.expectAll(['On', 'evTwoz', 'Three']);
     });
 
+    // Both participants act on both sides, because the author of the typing and of the split
+    // must not matter.
+    const roles = [
+      ['the author', (own: Edit[], other: Edit[]) => [own, other]],
+      ['the other participant', (own: Edit[], other: Edit[]) => [other, own]],
+    ] as const;
+    for (const [who, sides] of roles) {
+      const twoSplits: Edit[] = [
+        ['split', 0, 4],
+        ['split', 0, 1],
+      ];
+      const [typing, joining] = sides([['type', 1, 0, 'v']], [['join', 1]]) as [Edit[], Edit[]];
+
+      test(`two splits keep typed text in order when ${who} typed it`, async () => {
+        const room = await start(['One', 'Two', 'Three']);
+        room.meanwhile(typing, joining);
+        const [first, second] = sides([['type', 0, 0, 'X']], twoSplits) as [Edit[], Edit[]];
+        room.meanwhile(first, second);
+        await room.expectAll(['XO', 'nev', 'Two', 'Three']);
+      });
+
+      test(`two splits beside a deletion keep typed text in order when ${who} typed it`, async () => {
+        const room = await start(['One', 'Two', 'Three']);
+        room.meanwhile(typing, joining);
+        const [first, second] = sides([['delete', 0, 0, 1]], twoSplits) as [Edit[], Edit[]];
+        room.meanwhile(first, second);
+        await room.expectAll(['', 'nev', 'Two', 'Three']);
+      });
+    }
+
+    const histories: { name: string; rounds: [Edit[], Edit[]][]; expected: string[] }[] = [
+      {
+        name: 'typed text once after a split and two joins of its paragraph',
+        rounds: [
+          [
+            [
+              ['type', 2, 0, '0'],
+              ['split', 2, 1],
+              ['join', 2],
+            ],
+            [
+              ['join', 2],
+              ['join', 1],
+            ],
+          ],
+          [[['split', 0, 3]], [['delete', 0, 4, 7]]],
+          [[['join', 1]], [['join', 1]]],
+        ],
+        expected: ['abcdh0', 'ijkl', 'mnop'],
+      },
+      {
+        name: 'typed text once after two splits and a join behind it',
+        rounds: [
+          [
+            [
+              ['type', 2, 0, '0'],
+              ['split', 2, 1],
+              ['join', 2],
+            ],
+            [
+              ['join', 2],
+              ['join', 1],
+            ],
+          ],
+          [
+            [['delete', 0, 2, 4]],
+            [
+              ['split', 0, 7],
+              ['split', 0, 6],
+            ],
+          ],
+          [[['join', 3]], []],
+        ],
+        expected: ['abef', 'g', 'h0ijkl', 'mnop'],
+      },
+      {
+        name: 'text that a paragraph took along and then moved in its place',
+        rounds: [
+          [
+            [['join', 1]],
+            [
+              ['type', 1, 0, '0'],
+              ['split', 1, 3],
+            ],
+          ],
+          [
+            [
+              ['join', 2],
+              ['join', 2],
+              ['join', 1],
+            ],
+            [
+              ['delete', 2, 2, 4],
+              ['join', 1],
+            ],
+          ],
+          [[['split', 0, 1]], [['type', 0, 13, 'X']]],
+        ],
+        expected: ['a', 'bcd0efghijmnXop'],
+      },
+      {
+        name: 'typed text in its place after three rounds of joins',
+        rounds: [
+          [
+            [['join', 1]],
+            [
+              ['type', 2, 0, '0'],
+              ['split', 2, 1],
+              ['join', 2],
+            ],
+          ],
+          [
+            [
+              ['join', 1],
+              ['type', 1, 0, 'X'],
+            ],
+            [
+              ['join', 2],
+              ['join', 1],
+              ['delete', 0, 14, 17],
+            ],
+          ],
+          [[['split', 0, 6]], [['delete', 0, 6, 10]]],
+        ],
+        expected: ['abcdef', 'jklXm'],
+      },
+    ];
+    for (const { name, rounds, expected } of histories) {
+      test(`shows ${name}`, async () => {
+        const room = await start(['abcd', 'efgh', 'ijkl', 'mnop']);
+        for (const [alice, bob] of rounds) room.meanwhile(alice, bob);
+        await room.expectAll(expected);
+      });
+    }
+
     for (const synced of [true, false]) {
       const when = synced ? 'after' : 'before';
       const joinTwice: Edit[] = [
@@ -200,6 +335,8 @@ for (const [order, ids] of [
               ]
         );
         if (synced) room.edit(room.bob, ['undo', 0]);
+        // Undo of a split and a join as one step also loses `fgh`, a separate defect. This
+        // test checks only the order of the text that stays.
         for (const peer of [room.alice, room.bob]) {
           expect(room.read(peer)).toMatch(/^abcde.*ijkl\|mnop$/);
         }

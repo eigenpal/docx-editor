@@ -388,7 +388,7 @@ export class TextFollow {
     const pieces =
       paragraphId !== null && kind === 'move' && entries.length > 0
         ? this.holders.segments(paragraphId, entries, client, from, length)
-        : [{ start: 0, end: length, source: null, brought: null }];
+        : [{ start: 0, end: length, source: null, taken: null }];
     for (const entry of entries) {
       const first = Math.max(entry.run.start, from) - from;
       const last = Math.min(entry.run.end, from + length) - from;
@@ -400,8 +400,8 @@ export class TextFollow {
         const start = Math.max(first, piece.start);
         const end = Math.min(last, piece.end);
         if (start >= end) continue;
-        const { source, brought } = piece;
-        if (this.holders.compare(entry.paragraph, paragraphId, source, brought) > 0) {
+        const { source, taken } = piece;
+        if (this.holders.compare(entry.paragraph, paragraphId, source, taken) > 0) {
           later[start]! += 1;
           later[end]! -= 1;
         }
