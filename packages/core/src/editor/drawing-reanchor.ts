@@ -11,6 +11,8 @@ import { drawingAnchorLocked, drawingWithPosition } from '../store/store/tree-op
 import type { DrawingTreeDocOp } from '../store/store/tree-op-types.ts';
 import { wrapsText } from '../layout/anchor-content-top.ts';
 import type { AnchoredDrawingRecord } from '../layout/drawing-layout.ts';
+import type { ParagraphFragmentRecord } from '../layout/semantic-records.ts';
+import { nearestColumn, pageColumnsOf, type PageColumn } from './page-columns.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 
 const EMU_PER_POINT = 12_700;
@@ -70,12 +72,127 @@ function newTopOf(record: AnchoredDrawingRecord, position: DrawingPositionInput)
   return record.verticalFrameOrigin + position.verticalEmu / EMU_PER_POINT;
 }
 
+/** The new middle of the drawing's frame across the page, or null when it cannot be known. */
+function newMiddleOf(record: AnchoredDrawingRecord, position: DrawingPositionInput): number | null {
+  const half = record.width / 2;
+  if (position.horizontalEmu === undefined) return record.x + half;
+  if (position.relativeToH !== undefined && position.relativeToH !== record.horizontalFrame)
+    return null;
+  return record.horizontalFrameOrigin + position.horizontalEmu / EMU_PER_POINT + half;
+}
+
+/**
+ * `position` measured from the paragraph's column in place of the anchor's, so the drawing
+ * stays at the place the move gave it. wp:positionH (CT_PosH, ECMA-376 Part 1, 20.4.2.10)
+ * measures from its base (ST_RelFromH, Part 1, 20.4.3.4). Only the base `column` follows the
+ * column of the anchor: the others belong to the page, also when its sections have different
+ * margins. Null when the new offset cannot be known.
+ */
+function positionInColumn(
+  record: AnchoredDrawingRecord,
+  position: DrawingPositionInput,
+  columns: ReturnType<typeof pageColumnsOf>,
+  from: PageColumn,
+  to: PageColumn
+): DrawingPositionInput | null {
+  const base = position.relativeToH ?? record.horizontalFrame;
+  // Without an offset, the drawing can be aligned in its base, and the size of the base counts.
+  const offset = position.horizontalEmu;
+  if (base === 'column') {
+    if (offset === undefined) return sameEdges(from, to) ? position : null;
+    const shift = to.left - from.left;
+    return { ...position, horizontalEmu: Math.round(offset - shift * EMU_PER_POINT) };
+  }
+  // Layout measures the right edge of these bases from the first column of the section, and
+  // the alignments `inside` and `outside` (ST_AlignH, Part 1, 20.4.3.1) from its margins.
+  const sideBand = base === 'insideMargin' || base === 'outsideMargin';
+  const aligned = offset === undefined && (sideBand || base === 'page' || base === 'margin');
+  if (from.section === to.section || !(sideBand || aligned)) return position;
+  const [before, after] = [from, to].map(({ section }) => columns.ofSection.get(section)!);
+  // An offset in the only column of a section measures from the edge of the page.
+  if (!aligned && before!.length === 1 && after!.length === 1) return position;
+  return sameEdges(before![0]!, after![0]!) && sameEdges(before!.at(-1)!, after!.at(-1)!)
+    ? position
+    : null;
+}
+
+/** Whether two columns have the same left and right edges. */
+function sameEdges(one: PageColumn, other: PageColumn): boolean {
+  return Math.abs(one.left - other.left) < 0.001 && Math.abs(one.width - other.width) < 0.001;
+}
+
+/**
+ * The column the anchor sits in. The anchor paragraph can continue in the next column; the
+ * `column` base then tells which of its parts holds the anchor.
+ */
+function anchorColumn(
+  columns: ReturnType<typeof pageColumnsOf>,
+  sourceIndex: number,
+  record: AnchoredDrawingRecord
+): PageColumn {
+  const own = columns.ofParagraph[sourceIndex]!;
+  if (record.horizontalFrame !== 'column') return own;
+  const distance = ({ left }: PageColumn) => Math.abs(left - record.horizontalFrameOrigin);
+  return columns.ofSection
+    .get(own.section)!
+    .reduce((best, column) => (distance(column) < distance(best) ? column : best));
+}
+
+/** The top and bottom of the text `fragments` cover. */
+function verticalExtent(fragments: readonly ParagraphFragmentRecord[]) {
+  return {
+    top: Math.min(...fragments.map(({ box }) => box.y)),
+    bottom: Math.max(...fragments.map(({ box }) => box.y + box.height)),
+  };
+}
+
+/**
+ * The paragraph at height `top` in the column where the drawing lands, and that column.
+ *
+ * Paragraphs of different columns share a height (w:cols, CT_Columns, ECMA-376 Part 1,
+ * 17.6.4), so the column comes first. The drawing leaves the column of its anchor only when
+ * its middle crosses into another one, or when it lands in another section.
+ */
+function landingParagraph(
+  paragraphs: readonly ParagraphFragmentRecord[],
+  columns: ReturnType<typeof pageColumnsOf>,
+  from: PageColumn,
+  record: AnchoredDrawingRecord,
+  middle: number | null,
+  top: number
+): { readonly target: ParagraphFragmentRecord; readonly column: PageColumn } | null {
+  const extents = [...columns.ofSection.keys()].map((section) => ({
+    section,
+    ...verticalExtent(paragraphs.filter((_, i) => columns.ofParagraph[i]!.section === section)),
+  }));
+  const page = verticalExtent(paragraphs);
+  const { section } =
+    extents.find((extent) => extent.top <= top && top < extent.bottom) ??
+    (top < page.top ? extents.find((extent) => extent.top === page.top) : undefined) ??
+    (top >= page.bottom ? extents.find((extent) => extent.bottom === page.bottom) : undefined) ??
+    {};
+  if (!section) return null;
+  const choices = columns.ofSection.get(section)!;
+  const shown = record.x + record.width / 2;
+  const landed = nearestColumn(choices, middle ?? shown);
+  const column =
+    section === from.section && landed === nearestColumn(choices, shown) ? from : landed;
+  const inColumn = paragraphs.filter((_, i) => columns.ofParagraph[i] === column);
+  if (inColumn.length === 0) return null;
+  const first = inColumn[0]!;
+  const last = inColumn[inColumn.length - 1]!;
+  const target =
+    inColumn.find(({ box }) => box.y <= top && top < box.y + box.height) ??
+    (top < first.box.y ? first : top >= last.box.y + last.box.height ? last : undefined);
+  return target ? { target, column } : null;
+}
+
 /**
  * The ops that move a floating body drawing to the paragraph under its new top, with
  * `position` adjusted to the new paragraph. Null keeps the anchor: an unchanged position, a
- * locked anchor, a line-relative or character-relative frame, a drawing in a table or another story, a target
- * that starts on another page, the same paragraph, or a later paragraph whose position
- * can change when the drawing stops wrapping the text above it.
+ * locked anchor, a line-relative or character-relative frame, a drawing in a table or
+ * another story, a target that starts on another page, the same paragraph, or a later
+ * paragraph whose position can change when the drawing stops wrapping the text above it.
  */
 export function planDrawingReanchor(
   surface: PaginatedSurface,
@@ -88,12 +205,11 @@ export function planDrawingReanchor(
   const { page, record } = found;
   if (record.horizontalFrame === 'character' || record.verticalFrame === 'line') return null;
   const paragraphs = page.fragments.filter(
-    (f) => f.kind === 'paragraph' && !f.positionedFrame && !f.outOfFlow
+    (f): f is ParagraphFragmentRecord =>
+      f.kind === 'paragraph' && !f.positionedFrame && !f.outOfFlow
   );
   // A top-level body anchor only: an anchor in a table cell lays out in the cell.
-  const sourceIndex = paragraphs.findIndex(
-    (f) => f.kind === 'paragraph' && f.paragraphId === record.anchorParagraphId
-  );
+  const sourceIndex = paragraphs.findIndex((f) => f.paragraphId === record.anchorParagraphId);
   if (sourceIndex < 0) return null;
   const top = newTopOf(record, position);
   if (top === null || !Number.isFinite(top)) return null;
@@ -101,14 +217,12 @@ export function planDrawingReanchor(
   // text below the drawing. Keep wp:anchor (CT_Anchor, Part 1, 20.4.2.3) in the same
   // paragraph when the top stays between text boxes. wp:positionV (CT_PosV, Part 1, 20.4.2.11)
   // measures wp:posOffset (ST_PositionOffset, Part 1, 20.4.2.12) from its positioning base.
-  let target = paragraphs.find((f) => f.box.y <= top && top < f.box.y + f.box.height);
-  if (!target) {
-    const first = paragraphs[0]!;
-    const last = paragraphs[paragraphs.length - 1]!;
-    if (top < first.box.y) target = first;
-    else if (top >= last.box.y + last.box.height) target = last;
-  }
-  if (!target || target.kind !== 'paragraph') return null;
+  const columns = pageColumnsOf(surface, page, paragraphs);
+  const from = anchorColumn(columns, sourceIndex, record);
+  const middle = newMiddleOf(record, position);
+  const landing = landingParagraph(paragraphs, columns, from, record, middle, top);
+  if (!landing) return null;
+  const { target } = landing;
   if (target.paragraphId === record.anchorParagraphId || target.fragmentIndex !== 0) return null;
   // The paragraph base is the paragraph containing the anchor (ST_RelFromV, Part 1, 20.4.3.5).
   // Removing a wrapping drawing can pull later paragraphs up. Their current boxes then
@@ -145,9 +259,11 @@ export function planDrawingReanchor(
         ? position.verticalEmu
         : undefined;
   if (verticalEmu === undefined) return null;
+  const placed = positionInColumn(record, position, columns, from, landing.column);
+  if (!placed) return null;
   const moved = drawingWithPosition(
     drawing as OoxmlDrawingNode,
-    { ...position, verticalEmu },
+    { ...placed, verticalEmu },
     scratchId
   );
   if (!moved) return null;
