@@ -464,7 +464,8 @@ export function shownImagePosition(
  * `wp:positionH` and `wp:positionV` (CT_PosH and CT_PosV, ECMA-376 Part 1, 20.4.2.10 and
  * 20.4.2.11) hold either an alignment or an offset. A key moves one axis, so only that axis
  * changes from an alignment to the offset that the page shows. The other axis keeps its
- * alignment. Returns `null` for a drawing with no stored position.
+ * alignment. Returns `null` for a drawing with no stored position. While the target has no
+ * `anchorFrameOrigin`, the shown place is not known, so an aligned axis does not move.
  *
  * @public
  */
