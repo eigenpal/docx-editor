@@ -9,6 +9,7 @@ import { completeClipboardSteps } from '../store/store/clipboard-fragment-walk.t
 // boundary, and this writer is a pure string builder — no DOM APIs, no insertion sinks.
 // Every file-derived value is escaped or allowlist-validated before it reaches the output.
 
+import { isRubyElement, rubyBaseText } from '../store/package/ruby-text.ts';
 import { hyphenDisplayOf } from '../layout/field-run-text.ts';
 import { symbolGlyphOf } from '../store/package/symbol-glyph.ts';
 import { cssListStyleTypeOf } from './clipboard-html-list-formats.ts';
@@ -438,6 +439,10 @@ function renderRun(
       out += styledRunHtml(style, css, inner);
       inner = '';
       css = childCss;
+    }
+    if (isRubyElement(child)) {
+      inner += escapeHtml(rubyBaseText(child));
+      continue;
     }
     const positionalTab = desktopPositionalTabHtml(child);
     if (positionalTab !== '') {

@@ -107,6 +107,10 @@
     "status": "partial",
     "notes": "All four locations are accepted, and Before/After land INSIDE the list at its first and last position \u2014 the same places Start and End name. A list is a set of paragraphs sharing a w:numId rather than a contiguous region of the story, so 'before the list' is a position in the story, not in the list, and Word.Paragraph#insertParagraph is the member that addresses it. A refusal on two of the four locations would fail scripts written against the shape; a silent unnumbered insert outside the list would answer a paragraph the list does not contain. Text may contain \\v, which inserts a manual line break (w:br); text reads report the break as \\v, so read text can be written back. Other paragraph-mark characters refuse."
   },
+  "Word.ContentControl#text": {
+    "status": "partial",
+    "notes": "A phonetic guide in a text control contributes the base once. The control value omits its pronunciation."
+  },
   "Word.ContentControl#getRange": {
     "status": "partial",
     "notes": "All six locations are accepted. Whole and Content answer the same stretch, and Before/After answer the content's own edges, because a control's boundary marks occupy no offset in the text this API addresses \u2014 there is no position between a mark and the first character for a range to start at. Refusing four of the six would fail scripts written against the shape; answering an invented offset would be worse."
@@ -791,9 +795,21 @@
     "status": "unsupported",
     "notes": "Always refuses with NotSupported, because the document model has no file system. Read the file and call compareFromBase64 instead."
   },
+  "Word.Body#text": {
+    "status": "partial",
+    "notes": "Each phonetic guide contributes its base text once. The pronunciation stays outside the text."
+  },
+  "Word.Paragraph#text": {
+    "status": "partial",
+    "notes": "Each phonetic guide contributes its base text once. The pronunciation stays outside the text."
+  },
+  "Word.Body#search": {
+    "status": "partial",
+    "notes": "Search matches the complete base text of a phonetic guide, alone or in a longer phrase. It skips partial matches and the pronunciation."
+  },
   "Word.Range#text": {
     "status": "partial",
-    "notes": "Reads the range's text through its paragraph identity and offsets. A range whose text moved since it was read refuses with StaleDocument. Search again after an edit before the range's end in its paragraph."
+    "notes": "Reads the range's text through its paragraph identity and offsets. A phonetic guide contributes its base text once and omits the pronunciation. A range whose text moved since it was read refuses with StaleDocument. Search again after an edit before the range's end in its paragraph."
   },
   "Word.Range#font": {
     "status": "partial",
@@ -825,7 +841,7 @@
   },
   "Word.Range#search": {
     "status": "partial",
-    "notes": "Searches within the range's paragraph identity and offsets. A range whose text moved since it was read refuses with StaleDocument. Each result range follows the same rule."
+    "notes": "Searches within the range's paragraph identity and offsets. Matches can include the complete base of a phonetic guide. A range whose text moved since it was read refuses with StaleDocument. Each result range follows the same rule."
   },
   "Word.Range#clear": {
     "status": "partial",
@@ -877,7 +893,7 @@
   },
   "Word.Paragraph#search": {
     "status": "partial",
-    "notes": "Searches within one paragraph and accepts the same search options as Body#search. Text reads and matches use the runtime's revision text view. A paragraph from getFirst or getLast can be searched in the sync that resolves it."
+    "notes": "Searches within one paragraph and accepts the same search options as Body#search. Matches can include the complete base of a phonetic guide. Text reads and matches use the runtime's revision text view. A paragraph from getFirst or getLast can be searched in the sync that resolves it."
   },
   "Word.Table#mergeCells": {
     "status": "partial",

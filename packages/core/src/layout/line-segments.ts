@@ -184,8 +184,9 @@ export function contiguousParagraphText(
     for (const span of segment.spans) {
       const { start, end } = span.range;
       if (start === end) continue;
-      if (start !== text.length || end - start !== span.text.length) return null;
-      text += span.text;
+      const value = span.ruby ? '\ufffc' : span.text;
+      if (start !== text.length || end - start !== value.length) return null;
+      text += value;
     }
   }
   return text;

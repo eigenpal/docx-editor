@@ -24,6 +24,7 @@ export type MarkdownAtom =
     };
 
 export function sourceTextOf(span: StyleSpanRecord): string {
+  if (span.ruby?.guideText) return span.text + ' (' + span.ruby.guideText + ')';
   return span.equation?.fallbackText ?? span.text;
 }
 

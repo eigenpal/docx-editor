@@ -29,26 +29,28 @@ export function appendUnsupportedContent(
   line.end = piece.end;
 }
 
-/** Publish an equation's laid box on the line's baseline. The caller makes room for it first. */
-export function appendEquation(
+/** Publish an equation or phonetic guide on the line's baseline. The caller makes room for it first. */
+export function appendInlineGroup(
   line: PendingLine,
   piece: FieldAwarePiece,
-  equation: NonNullable<StyleSpanRecord['equation']>,
+  group: NonNullable<StyleSpanRecord['equation' | 'ruby']>,
   paragraphId: string,
   x: number
 ): void {
-  const { box, baseline } = equation.geometry;
+  const { box, baseline } = group.geometry;
   const priorDescent = Math.max(0, line.height - line.baseline);
   line.baseline = Math.max(line.baseline, baseline);
   line.height = line.baseline + Math.max(priorDescent, Math.max(0, box.height - baseline));
   line.spans.push({
     range: { paragraphId, start: piece.start, end: piece.end },
-    text: '\uFFFC',
+    text: 'guideText' in group ? piece.text : '\uFFFC',
     props: piece.props,
     style: piece.style,
     box: { x, y: 0, width: box.width, height: box.height },
     projected: true,
-    equation,
+    ...('guideText' in group
+      ? { ruby: group, ...(piece.link ? { link: piece.link } : {}) }
+      : { equation: group }),
     ...paragraphSpanMetadata(piece),
   });
   line.width += box.width;

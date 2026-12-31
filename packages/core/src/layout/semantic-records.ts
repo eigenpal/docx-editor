@@ -1,19 +1,13 @@
 import type { SpanPaintMetrics } from './span-paint-metrics.ts';
 import type { UnsupportedContentRecord } from './unsupported-content.ts';
-// Revision-tagged semantic layout records over the canonical tree (task 7.1).
-//
-// These are the records everything downstream reads: interaction derives caret stops and hit
-// regions from them (7.4), output paints them without remeasuring (7.5), and the incremental
-// engine reuses them by identity (section 9). So they carry two things the painted DOM
-// cannot supply back:
+// Interaction derives caret stops and hit regions from these layout records. Output
+// paints them without remeasuring. They carry two things the DOM cannot supply:
 //
 //   - a REVISION, so a consumer can tell a stale layout from a current one rather than
 //     assuming whatever it holds is fresh;
 //   - a stable SOURCE RANGE on every line and span — paragraph node id plus UTF-16 offsets —
 //     so a position on screen maps to a position in the model without a DOM lookup.
 //
-// Measurement is a PORT. This package is DOM-free by construction, and a layout that could
-// only run in a browser could not be tested deterministically or run headless.
 
 import type { OoxmlProperty } from '../store/store/tree-op-types.ts';
 import type {
@@ -32,6 +26,7 @@ import type { LineEffectRoom } from './run-text-effect-extent.ts';
 import type { LineMarkerDrop } from './run-vertical-alignment.ts';
 import type { FontSlot } from './script-itemization.ts';
 import type { ResolvedCellBorders } from './table-borders.ts';
+import type { RubySpanRecord } from './ruby-layout.ts';
 import type { EquationSpanRecord } from './equation-layout.ts';
 import type { PageBorderDisplay, PageBorderSide, PageBorderZOrder } from './page-borders.ts';
 import type { SemanticReviewArtifactRecord } from './review-artifact-records.ts';
@@ -310,6 +305,8 @@ export interface StyleSpanRecord extends SpanPaintMetrics {
   readonly noteSeparator?: 'separator' | 'continuationSeparator';
   /** Paint-ready geometry for one atomic OMML equation. */
   readonly equation?: EquationSpanRecord;
+  /** A phonetic guide. The span text is the base alone. */
+  readonly ruby?: RubySpanRecord;
   /**
    * Footnote/endnote navigation metadata for projected note atoms.
    *
