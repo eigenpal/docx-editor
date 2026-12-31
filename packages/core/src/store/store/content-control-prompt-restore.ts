@@ -41,6 +41,24 @@ import type { TreeOpEffect, TreeOpResult } from './tree-op-types.ts';
 /** The placeholder of a control without prompt text of its own: five spaces. */
 const DECISION_PLACEHOLDER = '     ';
 
+/**
+ * Whether `text` is a prompt this control shows when it has no value: the text its
+ * `w:placeholder` names (ECMA-376 Part 1, 17.5.2.25), the prompt of its type, or the five
+ * spaces a decision writes.
+ */
+export function isPromptText(
+  control: ReturnType<typeof contentControlPropertiesOf>,
+  text: string,
+  options?: EditOptions
+): boolean {
+  if (text === DECISION_PLACEHOLDER) return true;
+  if (control.type !== 'untyped' && text === promptFor(control.type)) return true;
+  return (
+    control.placeholderDocPart !== undefined &&
+    text === options?.placeholderText?.(control.placeholderDocPart)
+  );
+}
+
 /** The kinds whose empty content shows a prompt. A checkbox or a picture has none. */
 const PROMPT_KINDS: ReadonlySet<ContentControlKind> = new Set<ContentControlKind>([
   'plainText',

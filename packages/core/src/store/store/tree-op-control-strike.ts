@@ -20,7 +20,7 @@ import type { OffsetSpan } from './tree-op-segments.ts';
 const RANGE_MARKER = /^(bookmark|perm|[A-Za-z]+Range)(Start|End)$/;
 
 /** Whether the node is a WordprocessingML range start or end marker. */
-function isRangeMarker(node: OoxmlNode): boolean {
+export function isRangeMarker(node: OoxmlNode): boolean {
   return (
     node.kind !== 'textValue' &&
     node.namespaceUri === WML_NAMESPACE_URI &&

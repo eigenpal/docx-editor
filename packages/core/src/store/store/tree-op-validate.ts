@@ -415,7 +415,7 @@ export function validateTreeOp(
 
   if (op.op === 'setContentControlValue') {
     if (typeof op.value !== 'string') return 'typeMismatch';
-    return validateSetContentControlValue(part, op.controlId, op.value);
+    return validateSetContentControlValue(part, op.controlId, op.value, op.revision !== undefined);
   }
 
   if (op.op === 'removeContentControl') {

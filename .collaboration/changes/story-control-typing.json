@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "In a header, a footer or a note, a caret beside an inline content control named that control as the owner of typed text, so the edit was refused and nothing was shared.",
+  "after": "The caret names a control only when it is inside it, so the edit is an ordinary text insertion beside the control.",
+  "reason": "No stored field, identity or update meaning changes. The insertion is the one that released participants already make in the document body.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-story-control-typing.test.ts"
+  ],
+  "changeset": "story-control-typing",
+  "migration": null
+}
