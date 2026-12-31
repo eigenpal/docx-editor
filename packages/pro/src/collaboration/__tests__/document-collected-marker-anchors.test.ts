@@ -203,6 +203,68 @@ for (const splits of [1, 2])
     expect(await paragraphs(a)).toEqual([...before.slice(0, -1), `${before.at(-1)}Cat Z`, 'end']);
   });
 
+const HELLO = zipDocument(para(run('Hello big red car')) + para(run('end')));
+/** Edits that leave copies of `red car` in the paragraph, before the concurrent edits. */
+const FIRST = {
+  'a new paragraph was joined back': (at: Peer) => {
+    split(at, 0, 10);
+    select(at, 1, 0);
+    at.editor.surface!.deleteBackward();
+  },
+  'a deletion was undone': (at: Peer) => {
+    remove(at, 0, 10, 13);
+    expect(at.editor.exec({ type: 'undo' }).ok).toBe(true);
+  },
+};
+for (const [alice, bob] of [
+  [11, 22],
+  [22, 11],
+] as const) {
+  for (const [name, first] of Object.entries(FIRST)) {
+    test(`text goes with its paragraph in a concurrent split after ${name} (${alice}, ${bob})`, async () => {
+      const a = await peer('Alice', undefined, HELLO, undefined, alice);
+      const b = await peer('Bob', a, undefined, undefined, bob);
+      first(a);
+      sync(a, b);
+      split(a, 0, 6);
+      type(b, 0, 12, 'X');
+      remove(b, 0, 10, 12);
+      sync(a, b);
+      const late = await peer(
+        'Late',
+        stored(Y.encodeStateAsUpdate(b.ydoc)),
+        undefined,
+        undefined,
+        33
+      );
+      for (const at of [a, b, late]) {
+        expect(await paragraphs(at)).toEqual(['Hello ', 'big Xd car', 'end']);
+      }
+      select(a, 1, 0);
+      a.editor.surface!.deleteBackward();
+      sync(a, b);
+      for (const at of [a, b]) expect(await paragraphs(at)).toEqual(['Hello big Xd car', 'end']);
+    });
+  }
+
+  test(`text goes back with its paragraph when one of two adjacent joins is undone (${alice}, ${bob})`, async () => {
+    const body = zipDocument(para(run('One')) + para(run('Two')) + para(run('Six')));
+    const a = await peer('Alice', undefined, body, undefined, alice);
+    const b = await peer('Bob', a, undefined, undefined, bob);
+    select(a, 1, 0);
+    a.editor.surface!.deleteBackward();
+    select(b, 2, 0);
+    b.editor.surface!.deleteBackward();
+    sync(a, b);
+    type(b, 0, 8, 'E');
+    remove(b, 0, 7, 8);
+    sync(a, b);
+    expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+    sync(a, b);
+    for (const at of [a, b]) expect(await paragraphs(at)).toEqual(['One', 'TwoSEx']);
+  });
+}
+
 test('the search behind an anchor stops at the same character when markers were collected', () => {
   const kept = new Y.Doc({ gc: false });
   const collected = new Y.Doc();
