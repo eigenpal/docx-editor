@@ -59,6 +59,8 @@ Every model object inherits `ClientObject` members, and every collection exposes
 | `InsertLocation`, `BesideLocation`, `BodyInsertParagraphLocation`, `BodyInsertTextLocation`, `ParagraphInsertTextLocation`, `RangeInsertTextLocation` | Insertion location enums and aliases | [Text and ranges](/docs/2.x/editor-api/text-and-ranges) |
 | `RangeLocation` | `getRange` location values | [Text and ranges](/docs/2.x/editor-api/text-and-ranges#address-existing-content) |
 
+`Body.insertTable`, `Paragraph.insertTable`, and `Range.insertTable` use [the document’s table style and caption settings](/docs/2.x/editor-api/tables#insert-a-table).
+
 ## Find formatting, list, table, and picture APIs
 
 Font reads return authored values or `null`, not inherited formatting.
