@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The local text caret stayed painted at the anchor of a drawing that the reader selected.",
+  "after": "The local text caret is hidden while a drawing is selected as an object, and it returns with a text selection.",
+  "reason": "Only the painted caret of the local surface changes. Published selections, shared nodes, operations, and package serialization remain unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-inline-picture-caret-keys.test.ts",
+    "packages/core/src/editor/__tests__/selected-drawing-caret.test.ts"
+  ],
+  "changeset": "selected-picture-caret",
+  "migration": null
+}

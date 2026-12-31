@@ -3,6 +3,7 @@ import type { PaginatedSurface } from './paginated-surface.ts';
 import type { SurfacePointHit } from './surface-pointer.ts';
 import type { createTextboxEditing } from './surface-textbox-editing.ts';
 import { resolveSelectedDrawingRecord, selectedImageStateOf } from './docx-editor-images.ts';
+import { selectedDrawingOverlayTargetOf } from './drawing-overlay-target.ts';
 import { textboxDrawingOnPage } from '../layout/textbox-drawing-records.ts';
 import { findDrawingOverlayFrameInLayout } from '../layout/semantic-hit-test.ts';
 import { textboxPaintsPastFrame, textboxPressReaches } from '../layout/vector-shape-hit.ts';
@@ -407,6 +408,14 @@ export function createDrawingGestures(deps: {
     selectDrawingForTyping: drawingForTyping,
     /** Whether a composition that starts now leaves the document as it is. */
     selectedDrawingKeepsText: (): boolean => selectedDrawingKeepsText(deps.surface),
+    /**
+     * Whether the selection frame shows the position in place of the caret. A drawing that the
+     * file locks against selection (a:graphicFrameLocks/@noSelect, CT_GraphicalObjectFrameLocking,
+     * ECMA-376 Part 1 §20.1.2.2.19) has no frame.
+     */
+    selectedDrawingShowsFrame: (): boolean =>
+      selectedDrawingKeepsText(deps.surface) &&
+      selectedDrawingOverlayTargetOf(deps.surface) !== null,
   };
 }
 
