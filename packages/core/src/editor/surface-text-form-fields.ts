@@ -1,3 +1,9 @@
+import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
+import { sessionStylesRootOf } from '../store/package/ooxml-indexes.ts';
+import { partOfNodeId } from './surface-scope.ts';
+import { selectedLegacyCheckbox } from './surface-legacy-checkbox.ts';
+import { createFormGuidance } from './surface-form-guidance.ts';
+import { formCalculation } from '../layout/form-calculation.ts';
 import { paintedTargets } from '../output/semantic-paint-retained.ts';
 import type { InvalidTextFormFieldSession } from './popup-sessions.ts';
 import type { TextFormFieldDialogSession } from './text-form-field-session.ts';
@@ -11,6 +17,8 @@ import { refreshTextFormLabels, textFormTranslate } from './text-form-field-tran
 import type { EditorTranslate } from './docx-editor-host-config.ts';
 import {
   findNode,
+  formsProtectionEnabled,
+  sectionProtectsForms,
   deepParagraphOrderOfPart,
   paragraphTextOf,
   validateTreeOp,
@@ -75,6 +83,7 @@ interface Host {
   /** Document-level listeners that follow the pages to another window. */
   readonly listeners: SurfaceHostListeners;
   part(paragraphId?: string): OoxmlPart;
+  styles?(): OoxmlPart['root'] | null;
   onInvalidRequest?: ((session: InvalidTextFormFieldSession) => boolean) | undefined;
   onRequest?: ((session: TextFormFieldDialogSession) => boolean) | undefined;
   parts?(): readonly OoxmlPart[];
@@ -100,6 +109,27 @@ interface Host {
   editable(): boolean;
 }
 
+/** Text, checkboxes and dropdowns use the same story and protection checks. */
+export function formFieldHost(
+  session: TreeDocxSessionView,
+  pagesLayer: HTMLElement,
+  selection: Host['selection'],
+  apply: Host['apply']
+) {
+  const part = (paragraphId = selection().head.paragraphId) =>
+    partOfNodeId(session, paragraphId) ?? session.part();
+  return {
+    pagesLayer,
+    selection,
+    apply,
+    part,
+    parts: () => session.storyParts(),
+    styles: () => sessionStylesRootOf(session.currentPackage()),
+    protected: (id = selection().head.paragraphId) =>
+      formsProtectionEnabled(session.settingsRoot()) && sectionProtectsForms(part(id), id),
+  };
+}
+
 /** Shared field interaction for all editor hosts. */
 export function createTextFormFieldInteraction(
   host: Host,
@@ -107,6 +137,8 @@ export function createTextFormFieldInteraction(
 ): {
   fieldId(): string | null;
   keydown(event: KeyboardEvent): boolean;
+  help(event: KeyboardEvent): boolean;
+  calculation(ops: readonly TreeDocOp[]): ReturnType<typeof formCalculation>;
   doubleClick(event: MouseEvent): boolean;
   pointerUp(event: PointerEvent): void;
   selectForDeletion(direction: 'backward' | 'forward'): boolean;
@@ -482,6 +514,7 @@ export function createTextFormFieldInteraction(
   const status = host.pagesLayer.ownerDocument.createElement('span');
   status.className = 'docx-text-form-status';
   host.container.append(status);
+  const guidance = createFormGuidance(host, status, () => t('toolbar.help'));
 
   return {
     doubleClick,
@@ -628,6 +661,7 @@ export function createTextFormFieldInteraction(
       }
       if (!applied) {
         incoming = undefined;
+        delete status.dataset.fieldGuidance;
         status.setAttribute('role', 'alert');
         status.dataset.fieldError = 'true';
         status.textContent = t('textFormField.invalidValue');
@@ -741,11 +775,18 @@ export function createTextFormFieldInteraction(
         status.textContent = t('textFormField.invalidValue');
         return;
       }
-      if (hit) status.setAttribute('role', 'status');
-      else status.removeAttribute('role');
-      status.textContent = hit ? t(whole ? 'textFormField.selected' : 'textFormField.editing') : '';
+      guidance.update(
+        hit ?? selectedLegacyCheckbox(host),
+        hit ? t(whole ? 'textFormField.selected' : 'textFormField.editing') : ''
+      );
     },
     fieldId: () => selectionField()?.field.fieldNodeId ?? null,
+    help: guidance.keydown,
+    calculation(ops) {
+      if (!active && ops[0]?.op !== 'setLegacyCheckbox' && ops[0]?.op !== 'setLegacyDropdown')
+        return;
+      return formCalculation(host.part(), ops, active, host.styles);
+    },
     afterApply(committed) {
       if (committed) rememberInput();
       else restoreInput();
@@ -877,6 +918,7 @@ export function createTextFormFieldInteraction(
       for (const remove of unlisten) remove();
       host.pagesLayer.removeEventListener('click', singleClick);
       host.pagesLayer.removeEventListener('contextmenu', onContext);
+      guidance.destroy();
       status.remove();
       host.pagesLayer.removeEventListener('dblclick', doubleClick);
       host.pagesLayer.removeEventListener('pointerdown', rememberField, { capture: true });

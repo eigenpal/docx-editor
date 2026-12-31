@@ -794,6 +794,10 @@
       "note": "All four locations are accepted, and Before/After land INSIDE the list at its first and last position \u2014 the same places Start and End name. A list is a set of paragraphs sharing a w:numId rather than a contiguous region of the story, so 'before the list' is a position in the story, not in the list, and Word.Paragraph#insertParagraph is the member that addresses it. A refusal on two of the four locations would fail scripts written against the shape; a silent unnumbered insert outside the list would answer a paragraph the list does not contain."
     },
     {
+      "uid": "Word.ContentControl#text",
+      "note": "With formsDesign enabled, opening a document updates matching glossary entries from displayed plain-text prompts. Empty controls can use the updated prompts. Complex or conflicting prompts keep their saved entries."
+    },
+    {
       "uid": "Word.ContentControl#getRange",
       "note": "All six locations are accepted. Whole and Content answer the same stretch, and Before/After answer the content's own edges, because a control's boundary marks occupy no offset in the text this API addresses \u2014 there is no position between a mark and the first character for a range to start at. Refusing four of the six would fail scripts written against the shape; answering an invented offset would be worse."
     },

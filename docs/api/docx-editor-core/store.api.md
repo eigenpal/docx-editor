@@ -307,6 +307,7 @@ export interface BuildingBlock {
     readonly category: string;
     readonly gallery: string;
     readonly name: string;
+    readonly placement?: 'paragraph' | 'page';
 }
 
 // @public
@@ -2577,6 +2578,7 @@ export interface InsertBuildingBlockOp {
     readonly name: string;
     // (undocumented)
     readonly op: 'insertBuildingBlock';
+    readonly placement?: BuildingBlock['placement'];
 }
 
 // @public

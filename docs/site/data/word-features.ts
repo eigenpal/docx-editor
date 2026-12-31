@@ -1218,7 +1218,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Fill supported text, number, and date fields, toggle checkboxes, and select dropdown entries, including under forms protection. Tabs align blank fields, checkboxes use balanced spacing and size their table rows, and blank dropdown choices keep their size. Unsupported formats, complex results, disabled fields, viewing mode, and suggesting mode can restrict changes.',
+      'Fill supported fields under forms protection, toggle checkboxes, and select dropdown entries. Read status text and press F1 for field help. In unprotected documents, edits can update simple arithmetic results when the field requests calculation.',
   },
 
   // --- Document structure & content controls ---------------------------------
@@ -1231,7 +1231,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Find, create, fill, and remove controls through the interface or API; a tracked paragraph deletion removes them too. Clearing an unlocked inline text control restores its prompt when tracking is off. Locks, rich text data bindings, tracked deletions, temporary controls, and multi-paragraph block controls restrict edits.',
+      'Find, create, fill, and remove controls through the interface or API. Form design can refresh shared text prompts, and galleries honor page breaks and hide decorated names. Locks, rich text data bindings, tracked deletions, temporary controls, and multi-paragraph block controls restrict edits.',
     docsLink: '/docs/2.x/guides/content-controls',
   },
   {
