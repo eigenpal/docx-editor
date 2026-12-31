@@ -1,5 +1,5 @@
 ---
-'@docx-editor.dev/core': patch
+'@docx-editor.dev/pro': patch
 ---
 
-Keep a collaborative session running when one person turns or locks a picture while another changes its text wrap.
+Collaborative sessions no longer stop when one person rotates or locks a picture while another changes its text wrap.
