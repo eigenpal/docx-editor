@@ -21,6 +21,8 @@
 // first. Those are mostly keys that are never read again, such as deleted paragraphs and the
 // `between` and `next` keys around them, so a long session does not grow without bound.
 
+import { bookmarkPairAt } from '../store/package/bookmark-list.ts';
+import { resolveBookmark } from './bookmark-range.ts';
 import type { AutomationHandleTable } from './handles.ts';
 import type { AutomationPackageReads } from './reads.ts';
 import { resolveParagraphHandle } from './spans.ts';
@@ -163,7 +165,7 @@ function paragraphOf(
   const text = story?.rawText(point.value.paragraphId);
   return text === null || text === undefined || !story
     ? null
-    : { id: point.value.paragraphId, text, story };
+    : { id: point.value.paragraphId, text, story, markers: point.value.columnMarkers };
 }
 
 /** The key under which the paragraph after an endpoint's paragraph is recorded. */
@@ -189,9 +191,22 @@ function paragraphsBetween(
   const from = first.story.indexOf(first.id);
   const to = first.story.indexOf(last.id);
   if (from < 0 || to <= from) return null;
-  const ids = first.story.paragraphIds.slice(from + 1, to);
+  // A rectangular and a linear span can have identical endpoints. Keep
+  // distinct histories and check only the paragraphs the operation can edit.
+  let ids: readonly string[];
+  let key = betweenKey(first.id, last.id);
+  if (first.markers) {
+    const pair = bookmarkPairAt(first.story.part, ...first.markers);
+    const cells = pair && resolveBookmark(first.story, pair)?.columnBookmark?.cells;
+    if (!cells || cells.start.paragraphId !== first.id || cells.end.paragraphId !== last.id)
+      return null;
+    ids = cells.paragraphIds.slice(1, -1);
+    key = JSON.stringify([key, first.markers]);
+  } else {
+    ids = first.story.paragraphIds.slice(from + 1, to);
+  }
   return {
-    key: betweenKey(first.id, last.id),
+    key,
     ids,
     texts: ids.map((id) => first.story.rawText(id) ?? ''),
   };
@@ -337,11 +352,12 @@ function betweenDetail(
   const last = paragraphOf(end, handles, reads);
   if (!first || !last) return null;
   const now = paragraphsBetween(start, end, handles, reads);
-  const key = betweenKey(first.id, last.id);
+  const key = now?.key ?? betweenKey(first.id, last.id);
   // Endpoints read in different answers carry no record of what lies between them. They are
   // checkable only as neighbours that are still neighbours.
   const recorded =
-    texts.at(readAt, key) ?? (texts.at(readAt, nextKey(first.id)) === last.id ? '' : undefined);
+    texts.at(readAt, key) ??
+    (!first.markers && texts.at(readAt, nextKey(first.id)) === last.id ? '' : undefined);
   if (recorded === undefined)
     return `the paragraphs a span covers are no longer checkable at revision ${String(readAt)}`;
   if (!now || now.ids.join('\u0000') !== recorded)

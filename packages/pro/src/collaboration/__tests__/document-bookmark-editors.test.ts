@@ -384,3 +384,77 @@ test('moving concurrent copies to a third story leaves one target across peers a
     b.dispose();
   }
 });
+
+test('a shared column bookmark protects excluded cells across a reconnect and undo', async () => {
+  const cell = (text: string) => '<w:tc><w:p><w:r><w:t>' + text + '</w:t></w:r></w:p></w:tc>';
+  const bytes = zipDocument(
+    '<w:tbl><w:tblGrid>' +
+      '<w:gridCol w:w="1500"/>'.repeat(3) +
+      '</w:tblGrid>' +
+      '<w:tr><w:tc><w:p><w:bookmarkStart w:id="7" w:name="Band" w:colFirst="1" w:colLast="1"/>' +
+      '<w:r><w:t>A</w:t></w:r></w:p></w:tc>' +
+      cell('B') +
+      cell('C') +
+      '</w:tr>' +
+      '<w:tr>' +
+      cell('D') +
+      cell('E') +
+      '<w:tc><w:p><w:r><w:t>F</w:t></w:r><w:bookmarkEnd w:id="7"/>' +
+      '</w:p></w:tc></w:tr></w:tbl><w:p/>'
+  );
+  const peers = await harness.pair(bytes);
+  const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
+    peer.detach();
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: peer.room.document,
+      modules: [collaborationModule({ session: peer.room.session })],
+    });
+    editors.push(editor);
+    return editor;
+  }) as [Editor, Editor];
+  const check = (expected: string) => {
+    for (const peer of [peers.alice, peers.bob]) peer.room.session.flushPendingJournals();
+    const left = alice.surface!.session.currentPackage();
+    const right = bob.surface!.session.currentPackage();
+    expect(packageFingerprint(right)).toBe(packageFingerprint(left));
+    expect(saveReopenDigest(right)).toEqual(saveReopenDigest(left));
+    expect(bob.surface!.session.bodyText().trim()).toBe(expected);
+  };
+  const runtime = DocxEditor.createBrowser(alice);
+  try {
+    await runtime.run(async (context) => {
+      const band = context.document.getBookmarkRange('Band');
+      await context.sync();
+      band.select();
+      await context.sync();
+    });
+    expect(alice.surface!.selectedText()).toBe('B\nE');
+    peers.pause();
+    expect(alice.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
+    select(bob, 3, 1);
+    expect(bob.exec({ type: 'insertText', text: 'Y' }).ok).toBe(true);
+    peers.resume();
+    check('A\nX\nC\nDY\nE\nF');
+    expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+    check('A\nB\nC\nDY\nE\nF');
+    expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+    check('A\nX\nC\nDY\nE\nF');
+    const reopened = createDocxEditor({
+      container: document.createElement('div'),
+      document: await bob.save(),
+    });
+    editors.push(reopened);
+    expect(reopened.exec({ type: 'goToBookmark', name: 'Band' }).ok).toBe(true);
+    expect(reopened.surface!.selectedText()).toBe('X\nE');
+    peers.pause();
+    expect(alice.exec({ type: 'deleteBookmark', name: 'Band' }).ok).toBe(true);
+    select(bob, 4, 1);
+    expect(bob.exec({ type: 'insertText', text: 'Z' }).ok).toBe(true);
+    peers.resume();
+    check('A\nX\nC\nDY\nEZ\nF');
+    expect(names(bob)).toEqual([]);
+  } finally {
+    runtime.dispose();
+  }
+});

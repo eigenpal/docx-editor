@@ -710,6 +710,10 @@
   ],
   "divergences": [
     {
+      "uid": "Word.Document#getBookmarkRange / Word.Document#getBookmarkRangeOrNullObject / Word.Bookmark#range",
+      "note": "Table column bookmarks support text, paragraph, and font reads, font writes, and browser selection. Operations that require a continuous span refuse with NotSupported. A grid that cuts a merged cell or lacks a selected cell also refuses."
+    },
+    {
       "uid": "Word.Body#fields / Word.Range#fields",
       "note": "Lists, in document order, the fields that start and end in one paragraph and hold no other field. A field that holds another field, or whose field codes or result span paragraphs, is not listed, and neither are the fields inside it. The exception is a TOC, TOA, INDEX, or BIBLIOGRAPHY field whose result spans paragraphs: it is not listed, but the fields in its result are. So each TOC row's PAGEREF field is listed, also in the row that shares its paragraph with the TOC start. Office.js lists nested and spanning fields too, and also reports each w:hyperlink element as a HYPERLINK field."
     },

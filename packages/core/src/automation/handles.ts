@@ -61,6 +61,10 @@ function hostToken(): string {
   return hex;
 }
 
+// Two ordinary paragraph handles cannot encode a discontiguous bookmark.
+// Keep the marker pair private to the host, including across a transport.
+export type ColumnBookmarkMarkers = readonly [startId: string, endId: string];
+
 export type AutomationHandleTarget =
   | {
       readonly kind: 'field';
@@ -82,6 +86,7 @@ export type AutomationHandleTarget =
     }
   | {
       readonly kind: 'paragraph';
+      readonly columnMarkers?: ColumnBookmarkMarkers;
       readonly paragraphId: string;
       readonly story: AutomationStoryId;
     }
@@ -154,7 +159,11 @@ export interface AutomationHandleTable {
   inlinePicture(drawingNodeId: string, story: AutomationStoryId): AutomationHandle<'inlinePicture'>;
   shape(shapeId: number, owner: AutomationStoryId): AutomationHandle<'shape'>;
   /** The handle for a canonical paragraph id, minted once and reused thereafter. */
-  paragraph(paragraphId: string, story: AutomationStoryId): AutomationHandle<'paragraph'>;
+  paragraph(
+    paragraphId: string,
+    story: AutomationStoryId,
+    columnMarkers?: ColumnBookmarkMarkers
+  ): AutomationHandle<'paragraph'>;
   section(index: number): AutomationHandle<'section'>;
   note(noteKind: NoteKind, noteId: number): AutomationHandle<'note'>;
   comment(commentId: string, story: AutomationStoryId): AutomationHandle<'comment'>;
@@ -281,7 +290,14 @@ export function createHandleTable(): AutomationHandleTable {
         owner,
       });
     },
-    paragraph(paragraphId, story) {
+    paragraph(paragraphId, story, columnMarkers) {
+      if (columnMarkers)
+        return named('paragraph', JSON.stringify([storyKey(story), paragraphId, columnMarkers]), {
+          kind: 'paragraph',
+          paragraphId,
+          story,
+          columnMarkers,
+        });
       const existing = refByParagraph.get(paragraphId);
       if (existing) return Object.freeze({ kind: 'paragraph' as const, ref: existing });
       const handle = mint('paragraph', { kind: 'paragraph', paragraphId, story });
