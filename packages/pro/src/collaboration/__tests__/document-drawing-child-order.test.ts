@@ -156,7 +156,11 @@ describe.each(Object.entries(ORDERS))('a picture with its children in %s', (_nam
     room.resume();
     room.flush();
     for (const editor of [room.a, room.b]) {
-      expect(parts(editor)).toEqual({ wraps: ['wrapSquare'], rest: REST });
+      // The turn also writes the room of the turned picture.
+      expect(parts(editor)).toEqual({
+        wraps: ['wrapSquare'],
+        rest: [...REST, 'effectExtent'].sort(),
+      });
       expect(attribute(named(editor, 'xfrm'), 'rot')).toBe('5400000');
     }
     expectAgreed(room);
