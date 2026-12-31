@@ -21,6 +21,7 @@ import {
   type CellPlaceCursor,
   type TableFlowDeps,
 } from './semantic-table-layout.ts';
+import { mergedRowHeightPt } from './table-unsized-row-floor.ts';
 import { closingReservePt, placeClosingCellSpacing } from './table-cell-spacing.ts';
 import { vMergePlanFor } from './table-vmerge-plan.ts';
 import {
@@ -493,23 +494,20 @@ export function* paginateTableInFlowSteps(
     const row = probeRow ?? bodyRows[bodyRowIndex]!;
     if (rows.length === 0) fragmentFirstRows.add(row.id);
     else fragmentFirstRows.delete(row.id);
+    const carried = fragmentCarry.current?.optionsAt(bodyRowIndex, flow.cursorY, contentHeight());
     vMerge =
-      fragmentCarry.current?.optionsAt(bodyRowIndex, flow.cursorY, contentHeight()) ??
+      carried ??
       admitVMergeSpansAt(vMergePlan, bodyRowIndex, flow.cursorY, contentHeight(), continued);
     // Keep ordinary admission separate from the repeated border override, and
     // remeasure at the current Y after moving through wrapping exclusions.
-    baselineBodyHeight =
-      vMerge?.heightFloorPt ??
-      rowHeightOf(
-        row,
-        flow.cursorY,
-        fragmentRowContentDeps(structure, row, tableDeps, rows, false)
-      );
+    const floorPt = vMerge?.heightFloorPt;
+    baselineBodyHeight = mergedRowHeightPt(floorPt, row, !!carried && rows.length === 0, () =>
+      rowHeightOf(row, flow.cursorY, fragmentRowContentDeps(structure, row, tableDeps, rows, false))
+    );
     naturalHeight =
-      vMerge?.heightFloorPt ??
-      (repeatedPlan?.bodyRowId === bodyRows[bodyRowIndex]?.id
+      floorPt === undefined && repeatedPlan?.bodyRowId === bodyRows[bodyRowIndex]?.id
         ? repeatedPlan.bodyHeight
-        : baselineBodyHeight);
+        : baselineBodyHeight;
   };
 
   const pageStarts = tablePageStarts({
@@ -606,9 +604,9 @@ export function* paginateTableInFlowSteps(
     // A continued last span row that only carries merged text has no cell text of its own
     // left, so the merged text decides whether its next line fits below the repeat.
     const admitsRepeatedHeaders: typeof rules.admitsRepeatedHeaders = (top, clearingFloat) =>
-      (isContinuation &&
-        fragmentCarry.current?.carriedTextFitsAt(bodyRowIndex, top, contentHeight()) === true) ||
-      rules.admitsRepeatedHeaders(top, clearingFloat);
+      (isContinuation
+        ? fragmentCarry.current?.carriedTextFitsAt(bodyRowIndex, top, contentHeight())
+        : undefined) ?? rules.admitsRepeatedHeaders(top, clearingFloat);
 
     if (clearance) {
       const continued = () => isContinuation;
@@ -906,7 +904,10 @@ export function* paginateTableInFlowSteps(
         // `w:cantSplit` cannot keep a row whole when no page can hold it. The row is now
         // on a fresh page or below header rows only, so it splits from here like an
         // ordinary row instead of discarding the document. An exact height cannot split.
-        if (!splitsAnyway && !splitStartMisses) throw overheightRowError(row);
+        // Merged text can need more room on this page than the row had when its header rows
+        // repeated, and that row splits too.
+        const grew = movedToFreshPage && vMerge !== undefined && row.height.rule !== 'exact';
+        if (!splitsAnyway && !splitStartMisses && !grew) throw overheightRowError(row);
       }
 
       const part = cutPart(structure, row, rowDeps(), contentHeight(), isContinuation, pinnedBreak);

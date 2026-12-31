@@ -50,6 +50,20 @@ export interface TerminalRowAt {
   readonly deps: TableFlowDeps;
 }
 
+/**
+ * `row` with the empty heads of carried merges (`table-vmerge-fragment-carry.ts`) as plain empty
+ * cells. Such a row starts its merges, so it still closes the page with its neighbors' border.
+ */
+function withOpenHeads(row: SemanticTableRow): SemanticTableRow {
+  const carries = (cell: SemanticTableRow['cells'][number]) =>
+    cell.vMergeContinue && cell.restartsVerticalMerge === true && cell.blocks.length === 0;
+  if (!row.cells.some(carries)) return row;
+  return {
+    ...row,
+    cells: row.cells.map((cell) => (carries(cell) ? { ...cell, vMergeContinue: false } : cell)),
+  };
+}
+
 /** {@link prepareTerminalBorderPlan} for a placement held as one value. */
 export function terminalBorderPlanAt(at: TerminalRowAt): TerminalBorderPlan | undefined {
   return prepareTerminalBorderPlan(at.structure, at.row, at.left, at.top, at.bottom, at.deps);
@@ -80,7 +94,7 @@ export function closingEdgePt(
     return exactClosingRulePt(at, naturalHeight, room, next, nextDeps, heightOf);
   const measured = measureTerminalRow(
     at.structure,
-    at.row,
+    withOpenHeads(at.row),
     at.left,
     at.top,
     at.bottom,

@@ -222,10 +222,9 @@ test('a vanished first mark gives one default line', () => {
   expect(middleRow(continuationTable([{ body: vanished }, big]))).toBeCloseTo(line(10), 6);
 });
 
-// A merged-text carry empties the heads of a row whose cells all head one span. That row has
-// no end paragraph left, so it is not a row of continuations: it keeps sizing from each cell,
-// and the carry decides from those heights as before.
-test('a carried row of merge heads is not sized as a row of continuations', () => {
+// A merged-text carry empties the heads of a row whose cells all head one span. The row still
+// takes the end paragraph of its first cell.
+test('a carried row of merge heads keeps the height of its end paragraph', () => {
   const lineOnly = '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/>';
   const line12 = (value: string) =>
     `<w:p><w:pPr>${lineOnly}</w:pPr><w:r><w:t>${value}</w:t></w:r></w:p>`;
@@ -259,9 +258,22 @@ test('a carried row of merge heads is not sized as a row of continuations', () =
   const tables = layout.pages.map((page) =>
     page.fragments.filter((f): f is TableFragmentRecord => f.kind === 'table')
   );
-  // The table moves whole to the next page, and its head row keeps its end paragraph's box.
-  expect(tables[0]).toHaveLength(0);
-  expect(tables[1]).toHaveLength(1);
-  expect(tables[1]![0]!.rows).toHaveLength(30);
-  expect(tables[1]![0]!.rows[0]!.box.height).toBeCloseTo(12 + 24, 6);
+  // Only the last row grows for the merged text (`w:vMerge`, §17.4.84), so the rows above it stay
+  // on the first page and the text continues below the break in the last row.
+  expect(tables.slice(0, 2).map((list) => list.length)).toEqual([1, 1]);
+  const [first, second] = [tables[0]![0]!, tables[1]![0]!];
+  expect(first.rows).toHaveLength(29);
+  // The head row keeps its end paragraph's box: one line and the spacing after it.
+  expect(first.rows[0]!.box.height).toBeCloseTo(12 + 24, 6);
+  expect(first.rows.slice(1).map((row) => row.box.height)).toEqual(Array(28).fill(12));
+  expect(second.rows.map((row) => row.cells.length)).toEqual([2, 2]);
+  expect(second.rows[0]!.box.height).toBe(0);
+  const shown = [first, second].flatMap((table) =>
+    table.rows[0]!.cells[0]!.blocks.flatMap((block) =>
+      block.kind === 'paragraph'
+        ? block.lines.map((line) => line.spans.map((span) => span.text).join(''))
+        : []
+    )
+  );
+  expect(shown.filter(Boolean)).toEqual(Array.from({ length: 42 }, (_, i) => `Merged ${i}`));
 });

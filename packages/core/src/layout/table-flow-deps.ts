@@ -41,6 +41,11 @@ export interface TableFlowDeps {
    */
   readonly nestedMinimumYields?: true;
   /**
+   * Inside merged text (`w:vMerge`, 17.4.84) that continues on the next page where it does not
+   * fit. There a fixed nested row in a merge can move, because its text is not clipped.
+   */
+  readonly mergedTextContinues?: true;
+  /**
    * The first row of a nested table keeps its `atLeast` minimum (`w:trHeight`, 17.4.80) before
    * mode 15 too, because the table does not open every cell around it. Absent, that row can
    * yield its minimum (`nestedOpeningRowYieldsMinimum`).
