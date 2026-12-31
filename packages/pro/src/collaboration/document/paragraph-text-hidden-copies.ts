@@ -29,24 +29,6 @@ export function deletedIdentities(write: ParagraphWrite<Token>): Set<string> {
 }
 
 /**
- * The items of the nodes a write deletes and the edit embeds nowhere, as a deleted `w:tab`
- * (CT_Empty, ECMA-376 Part 1 §17.3.3.32). A join deletes a node's item too, so only a record
- * of these tells a reader that a node is gone and not moved (`movedNode`).
- */
-export function deletedEmbeds(
-  write: ParagraphWrite<Token> & { readonly shownIdentities: TextIdentities | null },
-  embedded: ReadonlySet<string>
-): string[] {
-  return write.steps.flatMap((step) => {
-    if (step.op !== 'del') return [];
-    const { insert, position } = write.before[step.before]!;
-    if (typeof insert === 'string' || !('n' in insert) || embedded.has(insert.n)) return [];
-    const item = position === undefined ? undefined : write.shownIdentities?.items[position];
-    return item ? [item] : [];
-  });
-}
-
-/**
  * The hidden copies, in the plan's own paragraphs, of what the plan deletes. A paragraph can
  * hold a character twice, as when two peers join the same paragraphs at once, and show it
  * once: deleting the shown one would let the hidden one show in its place. Taken by item ID

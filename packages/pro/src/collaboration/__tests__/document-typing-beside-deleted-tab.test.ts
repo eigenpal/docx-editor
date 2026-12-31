@@ -7,7 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // A participant types in a paragraph (`w:p`, CT_P, ECMA-376 Part 1 §17.3.1.22) beside a tab
 // (`w:tab`, §17.3.3.32) that another participant deletes before or after joining the paragraph
 // to the one before it. A join moves a tab and leaves the same trace as a deletion, so a
-// deletion is recorded. The typed text stays on its side of the tabs that remain.
+// moved tab names the one it was. The typed text stays on its side of the tabs that remain.
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
@@ -85,6 +85,22 @@ async function openRoom(ids: Readonly<Record<string, number>>, lines: readonly s
         [{ op: 'joinParagraphs', firstId: idAt(peer, index), secondId: idAt(peer, index + 1) }],
         BODY
       ),
+    split: (peer: Peer, index: number, offset: number) =>
+      harness.apply(peer, [{ op: 'splitParagraph', paragraphId: idAt(peer, index), offset }], BODY),
+    bold: (peer: Peer, index: number, start: number, end: number, on: boolean) =>
+      harness.apply(
+        peer,
+        [
+          {
+            op: 'setRunProperties',
+            paragraphId: idAt(peer, index),
+            start,
+            end,
+            properties: on ? [{ localName: 'b' }] : [],
+          },
+        ],
+        BODY
+      ),
     expectLines: (expected: readonly string[], ...others: Peer[]): void => {
       for (const peer of [pair.alice, pair.bob, ...others]) {
         expect(peer.room.session.status()).toBe('ready');
@@ -141,6 +157,67 @@ for (const { label, ids } of ORDERS) {
       expectLines(['OnexQ>Two', 'end']);
       bob.room.session.undo();
       expectLines(['One', 'x>Q>Two', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    // Formatting puts markers in the text, which an edit can remove. None counts as a tab.
+    // Bob makes `from` to `to` bold, and with `off` plain again, before both edit at once.
+    test.each([
+      { second: 'Name>12', from: 0, to: 7, off: true, at: 4, joined: 'OneNameQ>12' },
+      { second: 'Name>12', from: 4, to: 5, off: true, at: 4, joined: 'OneNameQ>12' },
+      { second: 'Name>12', from: 4, to: 5, off: true, at: 5, joined: 'OneName>Q12' },
+      { second: 'x>>Two', from: 0, to: 6, off: true, at: 1, joined: 'OnexQ>>Two' },
+      { second: 'x>>Two', from: 0, to: 6, off: true, at: 2, joined: 'Onex>Q>Two' },
+      { second: '>Two', from: 1, to: 2, off: false, at: 1, joined: 'One>QTwo' },
+    ])('$second typed at $at, $from to $to bold (off: $off)', async (content) => {
+      const { second, from, to, off, at, joined } = content;
+      const room = await openRoom(ids, ['One', second, 'end']);
+      const { alice, bob, type, join, bold, expectLines } = room;
+      bold(bob, 1, from, to, true);
+      if (off) bold(bob, 1, from, to, false);
+      room.pause();
+      type(alice, 1, at, 'Q');
+      join(bob, 0);
+      room.resume();
+      expectLines([joined, 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test('typing between tabs that a split and a join moved before', async () => {
+      const room = await openRoom(ids, ['One', 'x>>Two', 'end']);
+      const { alice, bob, type, join, split, expectLines } = room;
+      split(bob, 1, 1);
+      join(bob, 1);
+      expectLines(['One', 'x>>Two', 'end']);
+      room.pause();
+      type(alice, 1, 2, 'Q');
+      join(bob, 0);
+      room.resume();
+      expectLines(['Onex>Q>Two', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test('typing before a tab where the other participant typed and deleted a letter', async () => {
+      const room = await openRoom(ids, ['One', '>Two', 'end']);
+      const { alice, bob, type, join, remove, expectLines } = room;
+      room.pause();
+      type(alice, 1, 0, 'Q');
+      join(bob, 0);
+      type(bob, 0, 4, 'R');
+      remove(bob, 0, 4, 5);
+      room.resume();
+      expectLines(['OneQ>Two', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test('an undone letter beside joins of three paragraphs that start with tabs', async () => {
+      const room = await openRoom(ids, ['>abcf', '>gh', 'ijkl', 'end']);
+      const { alice, bob, type, join, expectLines } = room;
+      room.pause();
+      join(alice, 1);
+      alice.room.session.undo();
+      join(alice, 0);
+      type(bob, 0, 4, 'A');
+      bob.room.session.undo();
+      join(bob, 1);
+      room.resume();
+      expectLines(['>abcf>ghijkl', 'end'], await room.harness.join(bob, 'carol'));
     });
 
     // The undo removes the letter and its formatting marks. Neither counts as a moved tab.

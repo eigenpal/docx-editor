@@ -6,6 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // What a read of shared text that follows other text returns (`paragraph-text-follow.ts`).
 import type { LogicalId } from './identity.ts';
 import type { Identity, TextIdentities } from './paragraph-text-identity.ts';
+import type { NodeSides } from './paragraph-text-moved-nodes.ts';
 
 /**
  * Characters of one paragraph's text, as the index last read them: their positions, and the
@@ -30,8 +31,6 @@ export interface FollowingText extends PlacedText {
   readonly source: LogicalId;
   readonly after: Identity;
   readonly before: boolean;
-  /** How many nodes, as tabs, stand between `after` and the text. It shows beyond them too. */
-  readonly past?: number;
   /** Where it shows, when not where a copy of `after` shows: its original's paragraph. */
   readonly target?: LogicalId;
   /** An undo or a join into an empty paragraph places it at the start of `target`. */
@@ -67,6 +66,6 @@ export interface ShownText {
   readonly hidden: ReadonlySet<number>;
   /** Text from deleted paragraphs that shows in this one. */
   readonly incoming: readonly FollowingText[];
-  /** How many nodes were deleted right behind the item at a position, or right before it. */
-  readonly deletedNodes?: (position: number, before: boolean) => number;
+  /** On which side of the nodes in this paragraph the incoming text stood. */
+  readonly sides?: NodeSides;
 }

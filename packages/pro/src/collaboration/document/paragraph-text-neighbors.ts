@@ -8,12 +8,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *
  * A join copies the characters of a paragraph (`w:p`, CT_P, ECMA-376 Part 1 §17.3.1.22) and
  * moves its other content: a tab (`w:tab`, §17.3.3.32), a break (`w:br`, CT_Br, §17.3.3.1), a
- * picture, or a field character. A moved node leaves only a deleted item, which no copy names.
+ * picture, or a field character. Such a node is no character that typed text can follow.
  * So text a peer typed beside one at the same time looks here for the nearest character that
- * has a copy, and counts the nodes it passes, so it shows on the same side of them.
- *
- * A deleted character and a moved node look alike once a replica collected garbage. Shared
- * deletion records tell them apart on every replica.
+ * has a copy. The copy of a node names the item it was moved from, so the text shows on the
+ * same side of the nodes beside that character (`paragraph-text-moved-nodes.ts`).
  */
 import * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
@@ -28,49 +26,7 @@ import {
 import { textDeletionsOf } from './paragraph-text-deletions.ts';
 import { marksOfText } from './paragraph-text-marks.ts';
 import type { FollowAnchor } from './paragraph-text-moves.ts';
-import { firstItem, structAt, type ItemId } from './yjs-items.ts';
-
-/** A character that shows elsewhere, and how many nodes stand between it and the item. */
-export interface NeighborAnchor extends FollowAnchor {
-  readonly past?: number;
-}
-
-/**
- * Whether a deleted identity that shows nowhere can be a node a join moved away: no
- * participant recorded its deletion, as for a deleted character. Garbage collection removes
- * what the item held, so nothing else tells a node from a character.
- */
-export function movedNode(doc: Y.Doc, identity: Identity): boolean {
-  const id = parseClientClock(identity);
-  return id !== null && !textDeletionsOf(doc).isDeleted(id.client, id.clock);
-}
-
-/**
- * How many nodes a participant deleted between an item and the next one that stands beside it.
- * Nothing tells such a node from a character that was typed and deleted there.
- */
-export function deletedNodesBeside(text: Y.Text, itemId: string, before: boolean): number {
-  const id = parseClientClock(itemId);
-  const item = id && text.doc ? structAt(text.doc, id) : null;
-  if (!id || !item) return 0;
-  // Inside an insert, the next character stands right beside this one.
-  if (before ? id.clock > item.id.clock : id.clock < item.id.clock + item.length - 1) return 0;
-  const marks = marksOfText(text);
-  const deletions = textDeletionsOf(text.doc!);
-  let count = 0;
-  for (let next = before ? item.left : item.right; next; next = before ? next.left : next.right) {
-    if (!next.deleted) {
-      if (next.countable) break;
-      continue;
-    }
-    const { client, clock: start } = next.id;
-    for (let clock = start; clock < start + next.length; clock += 1) {
-      const own = offeredIdentity(marks, next, clock) === `${client}:${clock}`;
-      if (own && deletions.isDeleted(client, clock)) count += 1;
-    }
-  }
-  return count;
-}
+import { firstItem, structAt } from './yjs-items.ts';
 
 /** Add a character a search read, as part of the last run when it continues it. */
 function addRead(reads: IdentityRun[], identity: Identity): void {
@@ -90,12 +46,6 @@ const MAX_NEIGHBORS = 4096;
 /** How many it reads first: most typing has a shown character near it. */
 const NEAR_NEIGHBORS = 64;
 
-const holds = (item: Y.Item, id: ItemId | null): boolean =>
-  id !== null &&
-  id.client === item.id.client &&
-  id.clock >= item.id.clock &&
-  id.clock < item.id.clock + item.length;
-
 /**
  * Visit the characters beside an item, nearest first, the ones in front of it first, until
  * `visit` returns true. Return the character it stopped at.
@@ -103,56 +53,30 @@ const holds = (item: Y.Item, id: ItemId | null): boolean =>
 function findNeighbor(
   text: Y.Text,
   itemId: string,
-  visit: (neighbor: NeighborAnchor) => boolean,
-  putBack: () => ReadonlySet<Identity>,
+  visit: (neighbor: FollowAnchor) => boolean,
   most = MAX_NEIGHBORS
-): NeighborAnchor | undefined {
+): FollowAnchor | undefined {
   const id = parseClientClock(itemId);
   const start = id && text.doc ? structAt(text.doc, id) : null;
   if (!start || !id) return undefined;
   const marks = marksOfText(text);
   for (const before of [false, true]) {
     let left = most;
-    let past = 0;
-    const typed: Y.Item[] = [start];
     let clock = before ? id.clock + 1 : id.clock - 1;
     for (let item: Y.Item | null = start; item && left > 0;) {
-      const beside = before ? item.origin : item.rightOrigin;
-      const later = item !== start && typed.some((other) => holds(other, beside));
-      if (later) typed.push(item);
       const end = item.id.clock + item.length;
       for (; clock >= item.id.clock && clock < end && left > 0; clock += before ? 1 : -1) {
         left -= 1;
         const identity = offeredIdentity(marks, item, clock);
         if (identity === null) continue;
-        const neighbor = { identity, before, ...(past ? { past } : {}) };
+        const neighbor = { identity, before };
         if (visit(neighbor)) return neighbor;
-        if (!item.deleted || later || item === start || !movedNode(text.doc!, identity)) continue;
-        if (!putBack().has(identity)) past += 1;
       }
       item = before ? item.right : item.left;
       if (item) clock = before ? item.id.clock : item.id.clock + item.length - 1;
     }
   }
   return undefined;
-}
-
-/**
- * The characters an undo or redo put back in a text. The step withdraws the record of their
- * deletion, so the item it replaced has none, like a node a join moved.
- */
-function identitiesPutBack(text: Y.Text): ReadonlySet<Identity> {
-  const marks = marksOfText(text);
-  const putBack = new Set<Identity>();
-  for (let item = firstItem(text); item; item = item.right) {
-    const { client, clock } = item.id;
-    if (!marks.maybeMarked('restore', client, clock, clock + item.length)) continue;
-    for (let offset = 0; offset < item.length; offset += 1) {
-      if (marks.origin('restore', client, clock + offset))
-        putBack.add(itemIdentity(text, item, offset));
-    }
-  }
-  return putBack;
 }
 
 function identitiesHeld(text: Y.Text): ReadonlySet<Identity> {
@@ -168,8 +92,6 @@ function identitiesHeld(text: Y.Text): ReadonlySet<Identity> {
 interface SplitParts {
   /** The identities the source holds. */
   held?: ReadonlySet<Identity>;
-  /** The characters an undo or redo put back in the source (`identitiesPutBack`). */
-  putBack?: ReadonlySet<Identity>;
   /** Where each character of a target stands first. */
   readonly positions: Map<LogicalId, ReadonlyMap<Identity, number>>;
   /** Whether the copies an item holds came with a split (`isSplitOff`). */
@@ -183,18 +105,33 @@ const newSplitParts = (): SplitParts => ({ positions: new Map(), splitOff: new M
 /** Where the characters of one text that show elsewhere stand, counted from its start. */
 interface ShownPlaces {
   readonly starts: ReadonlyMap<Y.Item, number>;
-  readonly shown: readonly number[];
+  readonly shown: readonly { readonly place: number; readonly identity: Identity }[];
 }
 
-/** Whether a search from `itemId` reaches one of the characters in `places`. */
-function reaches(places: ShownPlaces, text: Y.Text, itemId: string): boolean {
-  if (places.shown.length === 0) return false;
+/**
+ * What {@link findNeighbor} finds from `itemId`, read from `places`: the nearest shown
+ * character in front of the item, or else the nearest one after it.
+ */
+function neighborIn(places: ShownPlaces, text: Y.Text, itemId: string): FollowAnchor | undefined {
+  const { shown } = places;
   const id = parseClientClock(itemId);
   const item = id && text.doc ? structAt(text.doc, id) : null;
   const start = item ? places.starts.get(item) : undefined;
-  if (!id || !item || start === undefined) return true;
+  if (shown.length === 0 || !id || !item || start === undefined) return undefined;
   const at = start + id.clock - item.id.clock;
-  return places.shown.some((place) => Math.abs(place - at) <= MAX_NEIGHBORS);
+  let low = 0;
+  for (let high = shown.length; low < high;) {
+    const middle = (low + high) >> 1;
+    if (shown[middle]!.place < at) low = middle + 1;
+    else high = middle;
+  }
+  const front = shown[low - 1];
+  if (front && at - front.place <= MAX_NEIGHBORS)
+    return { identity: front.identity, before: false };
+  const behind = shown[low]?.place === at ? shown[low + 1] : shown[low];
+  return behind && behind.place - at <= MAX_NEIGHBORS
+    ? { identity: behind.identity, before: true }
+    : undefined;
 }
 
 /** What the searches read of the document. */
@@ -211,7 +148,7 @@ export interface NeighborReads {
  */
 export class ShownNeighbors {
   private readonly found = new Map<LogicalId, IdentityRun[]>();
-  /** Set for a source once a search in it found nothing, so the next ones do not repeat it. */
+  /** Set for a source once a near search in it found nothing, so the next ones use it. */
   private readonly places = new Map<LogicalId, ShownPlaces>();
   private readonly parts = new Map<LogicalId, SplitParts>();
 
@@ -228,26 +165,25 @@ export class ShownNeighbors {
     source: LogicalId,
     identities: TextIdentities,
     position: number
-  ): NeighborAnchor | undefined {
+  ): FollowAnchor | undefined {
     if (isCopyAt(identities, position) && !identities.restored[position]) return undefined;
     const text = this.document.textOf(source);
     if (!text) return undefined;
     const reads = this.found.get(source) ?? [];
     this.found.set(source, reads);
     const itemId = identities.items[position]!;
-    const visit = ({ identity }: NeighborAnchor): boolean => {
+    const visit = ({ identity }: FollowAnchor): boolean => {
       addRead(reads, identity);
       return this.showsElsewhere(source, identity, text, reads);
     };
-    const putBack = this.putBackIn(source, text);
     let places = this.places.get(source);
     if (!places) {
-      const near = findNeighbor(text, itemId, visit, putBack, NEAR_NEIGHBORS);
+      const near = findNeighbor(text, itemId, visit, NEAR_NEIGHBORS);
       // Characters in front of the item come first, however far away the nearest one is.
       if (near && !near.before) return near;
       this.places.set(source, (places = this.placesIn(source, text, reads)));
     }
-    return reaches(places, text, itemId) ? findNeighbor(text, itemId, visit, putBack) : undefined;
+    return neighborIn(places, text, itemId);
   }
 
   /** What the searches in one read of a source share. */
@@ -255,10 +191,6 @@ export class ShownNeighbors {
     let parts = this.parts.get(source);
     if (!parts) this.parts.set(source, (parts = newSplitParts()));
     return parts;
-  }
-
-  private putBackIn(source: LogicalId, text: Y.Text): () => ReadonlySet<Identity> {
-    return () => (this.partsOf(source).putBack ??= identitiesPutBack(text));
   }
 
   /** Whether a character of a source shows in a paragraph that its text can go to. */
@@ -277,7 +209,7 @@ export class ShownNeighbors {
   private placesIn(source: LogicalId, text: Y.Text, reads: IdentityRun[]): ShownPlaces {
     const marks = marksOfText(text);
     const starts = new Map<Y.Item, number>();
-    const shown: number[] = [];
+    const shown: { place: number; identity: Identity }[] = [];
     let start = 0;
     for (let item = firstItem(text); item; item = item.right) {
       starts.set(item, start);
@@ -285,7 +217,8 @@ export class ShownNeighbors {
         const identity = offeredIdentity(marks, item, item.id.clock + offset);
         if (identity === null) continue;
         addRead(reads, identity);
-        if (this.showsElsewhere(source, identity, text, reads)) shown.push(start + offset);
+        if (this.showsElsewhere(source, identity, text, reads))
+          shown.push({ place: start + offset, identity });
       }
       start += item.length;
     }
@@ -377,19 +310,14 @@ export class ShownNeighbors {
    * All the characters beside typed text of a deleted source, nearest first. None of them has a
    * shown copy, but one can show as text that follows another move.
    */
-  around(source: LogicalId, identities: TextIdentities, position: number): NeighborAnchor[] {
-    const found: NeighborAnchor[] = [];
+  around(source: LogicalId, identities: TextIdentities, position: number): FollowAnchor[] {
+    const found: FollowAnchor[] = [];
     const text = this.document.textOf(source);
     if (text) {
-      findNeighbor(
-        text,
-        identities.items[position]!,
-        (neighbor) => {
-          found.push(neighbor);
-          return false;
-        },
-        this.putBackIn(source, text)
-      );
+      findNeighbor(text, identities.items[position]!, (neighbor) => {
+        found.push(neighbor);
+        return false;
+      });
     }
     return found;
   }

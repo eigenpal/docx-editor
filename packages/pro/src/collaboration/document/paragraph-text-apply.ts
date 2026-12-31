@@ -55,13 +55,13 @@ import { endValues, lostValues, replaceValues } from './control-value-writes.ts'
 import { recordSplitPoints } from './split-points.ts';
 import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
 import {
-  deletedEmbeds,
   deletedIdentities,
   deleteHiddenCopies,
   goes,
   hiddenCopiesInPlan,
   type HeldOriginals,
 } from './paragraph-text-hidden-copies.ts';
+import { markMovedNode, nodesTakenOut } from './paragraph-text-moved-nodes.ts';
 import {
   insertCopy,
   markMoves,
@@ -182,6 +182,8 @@ function insertEmbedMarked(
   position: number,
   embed: object,
   attributes: Readonly<Record<string, string>>,
+  /** The item an edit takes the node out of (`paragraph-text-moved-nodes.ts`). */
+  movedFrom: string | undefined,
   follow: string | null = null,
   typed: {
     readonly identities: TextIdentities;
@@ -190,6 +192,7 @@ function insertEmbedMarked(
 ): void {
   const item = insertAndFind(text, position, embed, attributes);
   if (!item) return;
+  if (movedFrom) markMovedNode(text.doc!, item, movedFrom);
   const anchor =
     follow ??
     (typed && typedAfterMoved(text, item, typed.hasShownCopy)
@@ -247,7 +250,9 @@ function writeParagraphText(
   /** `wanted` written over `have`: `rebaseRevisions` for this paragraph. */
   rebase: (have: InlineAttributes, wanted: InlineAttributes, inserted: boolean) => InlineAttributes,
   /** The hidden characters this edit deletes as well (`lostValues`). */
-  lost: ReadonlySet<string>
+  lost: ReadonlySet<string>,
+  /** The items this edit takes nodes out of (`nodesTakenOut`). */
+  takenOut: ReadonlyMap<string, string>
 ): void {
   const blocks = blocksOf(before, steps);
   // What an insert at a position takes from its left: the attributes of the item before it.
@@ -370,7 +375,8 @@ function writeParagraphText(
       left = first.attributes;
       if (typeof first.insert !== 'string') {
         const typed = identities && position === start ? { identities, hasShownCopy } : null;
-        insertEmbedMarked(text, position, first.insert, first.attributes, follow, typed);
+        const from = 'n' in first.insert ? takenOut.get(first.insert.n) : undefined;
+        insertEmbedMarked(text, position, first.insert, first.attributes, from, follow, typed);
         follow = null;
         position += 1;
         continue;
@@ -605,6 +611,8 @@ function adoptFollowingText(
       if (first.kind === 'embed') {
         copiedAfter = nextAfter;
         // Deleted first: a moved embed in the same text must never stand twice.
+        const { client, clock } = first.item.id;
+        const movedFrom = `${client}:${clock}`;
         const from = source === text ? positionOfItem(text, first.item) : null;
         deleteItem(source, first.item);
         reads.delete(following.source);
@@ -613,7 +621,8 @@ function adoptFollowingText(
           movedOut.push(from); // Inserts go from the end back, so other places are the same.
           if (from < insertAt) insertAt -= 1;
         }
-        insertEmbedMarked(text, insertAt, first.embed, landing(insertAt, first.attributes));
+        const attributes = landing(insertAt, first.attributes);
+        insertEmbedMarked(text, insertAt, first.embed, attributes, movedFrom);
         landed.set(first.position, insertAt);
         insertAt += 1;
         continue;
@@ -791,7 +800,7 @@ export function deleteEmbedsOfRemoved(
 
 /**
  * Record what an edit deleted and did not copy elsewhere (`paragraph-text-deletions.ts`): the
- * characters and nodes its writes deleted, and the text each paragraph it removed showed.
+ * characters its writes deleted, and the text each paragraph it removed showed.
  */
 export function recordDeletions(
   registry: DocumentRegistry,
@@ -930,6 +939,7 @@ export function applyInlinePlan(
       : markPastedCut(registry, pastedCut.id, writes, pastedCut.landed);
   if (pastedCopies && pastedCopies.copied.size > 0) registry.inline.noteDrift();
   recordSplitPoints(writes);
+  const takenOut = nodesTakenOut(writes);
   const cut = cuts.length === 1 && !pastedCut ? cuts[0] : undefined;
   const joined =
     cut &&
@@ -953,7 +963,8 @@ export function applyInlinePlan(
       (identity) => registry.inline.follow.shownCopy(identity) !== null,
       (have, wanted, inserted) =>
         rebaseRevisions(have, wanted, inserted, registry.limits, write.id),
-      lost
+      lost,
+      takenOut
     );
     endValues(registry, text);
     registry.inline.follow.invalidate(write.id);
@@ -976,10 +987,8 @@ export function applyInlinePlan(
     if (registry.listingParents(id).length === 0) registry.tombstone(id);
   }
   const deleted = new Set<string>(lost);
-  for (const write of writes) {
+  for (const write of writes)
     for (const identity of deletedIdentities(write)) deleted.add(identity);
-    for (const item of deletedEmbeds(write, embedsAfter)) deleted.add(item);
-  }
   return {
     copied,
     deleted,

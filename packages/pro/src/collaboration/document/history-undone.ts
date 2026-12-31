@@ -25,7 +25,6 @@ import {
 } from './history-removed-content.ts';
 import { hasQueuedTyping, separateQueuedTyping } from './queued-text-history.ts';
 import type { DocumentRegistry } from './registry.ts';
-import { recordDeletedNodes, writtenNodes } from './history-undone-nodes.ts';
 import { followShownValues } from './control-value-attributes.ts';
 import { collapseBesidePutBack } from './control-value-copies.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
@@ -486,7 +485,6 @@ export function stepHistory(
   const pictures =
     (popped?.meta.get(PICTURES) as KeptPictures | undefined) ??
     (direction === 'undo' ? picturesOfStep(registry, popped as YjsStep | undefined) : null);
-  const written = writtenNodes(registry.doc, popped?.insertions);
   const before = opposite.length;
   // The nodes the step's own deletion writes name: the redo deletes them again, whatever a
   // peer wrote over those writes meanwhile (`tombstone-guard.ts`).
@@ -605,7 +603,6 @@ export function stepHistory(
   // so each paragraph they touch reads its text again once, not once per write. No undo
   // stack tracks that transaction.
   repair(() => {
-    if (reverted === popped) recordDeletedNodes(registry.doc, written, from);
     const removed = removeProposalCopies(registry, copies);
     if (removed.length > 0) {
       pushed ??= pushCopiesOnly(opposite);
