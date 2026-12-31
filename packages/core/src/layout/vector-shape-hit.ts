@@ -6,7 +6,11 @@
 import type { AnchoredDrawingRecord, InlineDrawingRecord } from './drawing-layout.ts';
 import type { VectorShapeComponent } from '../store/package/drawing-shape-projection.ts';
 import type { LayoutBox } from './semantic-records.ts';
-import { groupPictureInkReach } from './drawing-group-picture-layers.ts';
+import {
+  groupPictureInkReach,
+  pointOnGroupPicturePastExtent,
+  regionCutClipBox,
+} from './drawing-group-picture-layers.ts';
 import { objectTurnDegrees } from './drawing-object-turn.ts';
 import { vectorShapeInkClip } from './vector-shape-ink.ts';
 
@@ -177,6 +181,27 @@ export function turnedShapeBounds(drawing: Drawing): LayoutBox | null {
     width,
     height,
   });
+}
+
+/**
+ * Whether `point` reaches a turned group with a picture: its extent, turned about its centre, or
+ * a picture that paints past it. Null for any other drawing. The unturned extent can cover the
+ * text lines next to the group, and a press there goes to the text. A region that cut the group,
+ * such as a table cell, cuts the press area too; `near` holds everything the group can reach.
+ */
+export function turnedPictureGroupHit(
+  drawing: Drawing,
+  point: Point,
+  near: LayoutBox
+): boolean | null {
+  const turn = drawing.groupPicture ? objectTurnDegrees(drawing) : undefined;
+  if (!turn || !Number.isFinite(turn)) return null;
+  const cut = regionCutClipBox(drawing, drawing.hitBounds, near);
+  if (cut && !insideBox(cut, point, 0)) return false;
+  const frame = drawing.geometry.contentBounds;
+  if (insideBox(frame, unturned(point, frame, turn), 0)) return true;
+  if (drawing.textboxStory && insideTextArea(drawing.textboxStory, frame, point)) return true;
+  return pointOnGroupPicturePastExtent(drawing, point);
 }
 
 /** The smallest box holding both boxes. */
