@@ -30,7 +30,7 @@ import * as Y from 'yjs';
 import { isBaselineClient } from '../compact/layout.ts';
 import { controlTexts, isSplit, paragraphOfText, type ControlText } from './control-texts.ts';
 import { rememberWritten } from './control-value-attributes.ts';
-import { promptedHere, replacedHere, setHere, writtenAt } from './control-value-writes.ts';
+import { hadHere, promptedHere, replacedHere, setHere, writtenAt } from './control-value-writes.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
 import { tokensOfText, type Token } from './paragraph-text-diff.ts';
 import { itemIdentity } from './paragraph-text-identity.ts';
@@ -304,11 +304,17 @@ const isReturned = (text: Y.Text, { items, client, putBack }: Copy): boolean =>
  * Whether the participant who cleared the control had `old`, by the entries it first came from.
  * Text they did not have is not what they cleared. Everybody has what the document opened with.
  */
-const sawText = (text: Y.Text, doc: Y.Doc, cleared: Copy, old: Copy): boolean =>
-  old.items.every((item) => {
+function sawText(text: Y.Text, doc: Y.Doc, cleared: Copy, old: Copy): boolean {
+  // The person who cleared the control knows what they had. Only they decide about text that an
+  // undo returned for somebody else (`isReturned`). Elsewhere both must reach the same answer.
+  const known = cleared.client === doc.clientID && isReturned(text, old);
+  return old.items.every((item) => {
     const [client, clock] = identityOf(text, item);
-    return isBaselineClient(client) || sawValue(doc, cleared, clock, client);
+    if (isBaselineClient(client)) return true;
+    const had = known ? hadHere(text, cleared.text, client, clock) : undefined;
+    return had ?? sawValue(doc, cleared, clock, client);
   });
+}
 
 /**
  * Whether `old`, which an undo or redo put back, gives way to `set`, which another participant

@@ -9,6 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * undo and redo. What the first one did not have when they cleared the control stays.
  */
 import { afterEach, describe, expect, test } from 'bun:test';
+import * as Y from 'yjs';
 import { zipDocument } from './document-peer-support.ts';
 import { closePeers, converged, para, peer, run, sync, type Peer } from './document-field-peers.ts';
 afterEach(closePeers);
@@ -149,6 +150,49 @@ for (const [place, body] of Object.entries(PLACES))
           edit(a, 0, 7, '');
           pick(b, 'Bea Orr');
           step(b, 'undo');
+          expect(await saved(a, b)).toBe(`P:${PROMPT}`);
+        });
+
+        for (const [how, refill] of [
+          ['sets', (person: Peer) => pick(person, 'Dan Roy')],
+          ['types', (person: Peer) => edit(person, 0, PROMPT.length, 'Dan Roy')],
+        ] as const)
+          test(`text typed while another person clears the control and then ${how} a value stays`, async () => {
+            const [a, b] = await pair();
+            edit(a, 7, 7, 'pq');
+            edit(b, 0, 7, '');
+            // Only Bob has both edits when he fills the control again.
+            Y.applyUpdate(b.ydoc, Y.encodeStateAsUpdate(a.ydoc), 'relay');
+            refill(b);
+            sync(a, b);
+            sync(b, a);
+            const [line] = a.editor.surface!.session.bodyText().split('\n');
+            const end = line!.length - 2 * start;
+            edit(a, end, end, 'xy');
+            const text = await saved(a, b);
+            expect(text).toContain('Dan Roy');
+            expect(text).toContain('xy');
+            expect(text).not.toContain(PROMPT);
+          });
+
+        test('the control stays when a cleared edit of another person is undone and redone', async () => {
+          const [a, b] = await pair();
+          const c = await peer('Carol', a);
+          const all = (): void => {
+            for (let round = 0; round < 3; round += 1)
+              for (const from of [a, b, c])
+                for (const to of [a, b, c]) if (from !== to) sync(from, to);
+          };
+          edit(b, 3, 3, 'pq');
+          all();
+          pick(a, 'Dan Roy');
+          all();
+          edit(c, 0, 7, '');
+          step(a, 'undo');
+          all();
+          step(a, 'redo');
+          all();
+          await converged(b, c);
           expect(await saved(a, b)).toBe(`P:${PROMPT}`);
         });
 

@@ -18,6 +18,9 @@ import type { DocumentRegistry } from './registry.ts';
 /** The most `w:t` IDs kept per paragraph and list; the oldest go first. */
 const MAX_IDS = 256;
 
+/** The most placeholder texts per paragraph for which `had` is kept: each has a clock per client. */
+const MAX_HAD = 16;
+
 /** The `w:t` elements this replica wrote and replaced as whole values. IDs only, no text. */
 interface WholeValues {
   /** With the clock of this replica when it set the value. A new `w:t` for a part keeps it. */
@@ -25,6 +28,8 @@ interface WholeValues {
   readonly replaced: Set<string>;
   /** The written ones that are placeholder text (`w:showingPlcHdr`, §17.5.2.39). */
   readonly prompts: Set<string>;
+  /** What this replica had when it wrote each placeholder text: the next clock of each client. */
+  readonly had: Map<string, ReadonlyMap<number, number>>;
   /** The clocks of this replica that the edits which set a value took. */
   readonly spans: { readonly from: number; to: number }[];
 }
@@ -62,6 +67,26 @@ export const replacedHere = (text: Y.Text, id: string): boolean =>
  */
 export const promptedHere = (text: Y.Text, id: string): boolean =>
   wholeValues.get(text)?.prompts.has(id) === true;
+
+/**
+ * Whether this replica had the entry `clock` of `client` when it wrote `id`, a `w:t` of `text`, as
+ * placeholder text. Undefined when it does not know.
+ */
+export function hadHere(
+  text: Y.Text,
+  id: string,
+  client: number,
+  clock: number
+): boolean | undefined {
+  const had = wholeValues.get(text)?.had.get(id);
+  return had && clock < (had.get(client) ?? 0);
+}
+
+function rememberHad(values: WholeValues, id: string, doc: Y.Doc): void {
+  if (values.had.size >= MAX_HAD) values.had.delete(values.had.keys().next().value!);
+  const clients = [...doc.store.clients.keys()];
+  values.had.set(id, new Map(clients.map((client) => [client, Y.getState(doc.store, client)])));
+}
 
 function makeRoom(ids: Set<string> | Map<string, number>, id: string): void {
   if (!ids.has(id) && ids.size >= MAX_IDS) ids.delete(ids.keys().next().value!);
@@ -162,6 +187,8 @@ function inheritWhole(
 ): void {
   const written = new Map<string, number>();
   const prompts = new Set<string>();
+  // Text that was there is not new. Text of other people beside a placeholder is no placeholder.
+  const kept = new Set(before.map((copy) => copy.text));
   for (const { control, text, revision } of before) {
     const clock = values.written.get(text);
     if (revision || replacing.has(control) || clock === undefined) continue;
@@ -170,7 +197,7 @@ function inheritWhole(
   }
   for (const { control, text, revision } of after) {
     const clock = written.get(control);
-    if (revision || clock === undefined) continue;
+    if (revision || clock === undefined || kept.has(text)) continue;
     rememberAt(values.written, text, clock);
     if (prompts.has(control)) remember(values.prompts, text);
   }
@@ -207,6 +234,7 @@ function controlReplacements(
     written: new Map(),
     replaced: new Set(),
     prompts: new Set(),
+    had: new Map(),
     spans: [],
   };
   const clock = Y.getState(registry.doc.store, registry.doc.clientID);
@@ -217,7 +245,10 @@ function controlReplacements(
     if (copy.revision === 'deleted') continue;
     replaced.add(copy.control);
     rememberAt(values.written, copy.text, clock);
-    if (copy.properties.prompt(registry.doc.clientID)) remember(values.prompts, copy.text);
+    if (copy.properties.prompt(registry.doc.clientID)) {
+      remember(values.prompts, copy.text);
+      rememberHad(values, copy.text, registry.doc);
+    }
     for (let at = copy.start; at < copy.end; at += 1) inserted.add(at);
   }
   const discarded = new Set<number>();
