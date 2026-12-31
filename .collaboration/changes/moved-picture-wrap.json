@@ -1,0 +1,10 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "After a participant moved an inline picture to another paragraph, that participant's next text wrap change deleted the picture's embed from the shared text of the paragraph. The picture disappeared for every other participant and from the room.",
+  "after": "The wrap change keeps the embed, so every participant sees the picture at its new place with the new wrap.",
+  "reason": "The writer reads which paragraph's shared text holds the embed before it rewrites the paragraph. Shared fields, node records, and operations are unchanged. An earlier version still removes the picture when it makes this edit.",
+  "tests": ["packages/pro/src/collaboration/__tests__/document-moved-picture-edits.test.ts"],
+  "changeset": "moved-picture-wrap",
+  "migration": null
+}

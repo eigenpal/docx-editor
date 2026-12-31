@@ -334,6 +334,25 @@ function referencedIds(effect: SharedEffect): LogicalId[] {
 }
 
 /**
+ * Whether the editor shows an embed under `shownUnder` and not in this paragraph.
+ *
+ * `shownUnder` comes from the last view built from shared state. A local move of a picture
+ * (`w:drawing`, `CT_Drawing`, ECMA-376 Part 1 §17.3.3.9) to another paragraph does not build
+ * a new view, so `shownUnder` can still name the paragraph the picture left. It counts only
+ * while that paragraph's text holds the embed: a rewrite of the paragraph that does hold it
+ * otherwise drops the picture for every participant.
+ */
+function showsElsewhere(
+  registry: DocumentRegistry,
+  id: LogicalId,
+  paragraphId: LogicalId,
+  shownUnder: LogicalId | null
+): boolean {
+  if (shownUnder === null || shownUnder === paragraphId) return false;
+  return registry.inline.holdersOf(id).has(shownUnder) || registry.listingParents(id).length > 0;
+}
+
+/**
  * Split a journal into effects for the record pipeline and a plan for paragraph texts.
  * Returns no plan when the journal touches no paragraph content.
  */
@@ -411,8 +430,7 @@ export function routeInlineEffects(
       // paragraph shows it, so a node the editor shows elsewhere shows nothing here.
       const placeholderOf = (id: LogicalId): OoxmlNode | null => {
         if (!registry.showsAsChild(id)) return null;
-        const shownUnder = shownParentOf(id);
-        if (shownUnder !== null && shownUnder !== paragraphId) return null;
+        if (showsElsewhere(registry, id, paragraphId, shownParentOf(id))) return null;
         if (embedded.has(id)) return null;
         embedded.add(id);
         return embedPlaceholder(id);
