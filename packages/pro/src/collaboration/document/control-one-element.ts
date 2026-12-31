@@ -1,0 +1,150 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+/**
+ * One element for one content control in run content (`w:sdt`, CT_SdtRun, ECMA-376 Part 1
+ * §17.5.2.31).
+ *
+ * Each character of such a control holds its own copy of the control's properties (`w:sdtPr`,
+ * CT_SdtPr, §17.5.2.38). Setting a value also writes the properties that repeat it, such as
+ * `w:lastValue` (§17.5.2.15). Two participants who suggest a value at the same time therefore
+ * leave characters of one control with different properties. Read apart, they are several
+ * controls with one `w:id`, which must be unique (§17.5.2.18).
+ *
+ * So the characters that stand together in one control show one copy of the properties: the copy
+ * of the last text that no tracked change deletes, because that text is the value shown last. A
+ * copy that calls its text placeholder text (`w:showingPlcHdr`, §17.5.2.39) is taken only when
+ * no other one is there: typing replaces placeholder text whole, and would delete a value.
+ *
+ * The rule reads shared state only, so every replica takes the same copy. A local edit does not
+ * write it to the characters that hold another one (`keepStoredWrappers`), so an undo of one
+ * suggestion leaves the other one with its own properties.
+ */
+import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
+import type { ElementShell, LinearAttributes, LinearItem } from './paragraph-linear.ts';
+
+const DELETIONS: ReadonlySet<string> = new Set(['del', 'moveFrom']);
+
+const isWml = (shell: ElementShell, name: string): boolean =>
+  shell.namespaceUri === WML_NAMESPACE_URI && shell.localName === name;
+
+const isStruck = (wrap: readonly ElementShell[]): boolean =>
+  wrap.some((shell) => shell.namespaceUri === WML_NAMESPACE_URI && DELETIONS.has(shell.localName));
+
+/** Whether a control's properties say that its content is placeholder text. */
+function isPrompt(control: ElementShell): boolean {
+  return control.children.some(
+    (child) =>
+      child.kind !== 'textValue' &&
+      isWml(child, 'sdtPr') &&
+      child.children.some((flag) => flag.kind !== 'textValue' && isWml(flag, 'showingPlcHdr'))
+  );
+}
+
+/** One copy of a control's properties, and how well it stands for the control. */
+interface Copy {
+  readonly shell: ElementShell;
+  readonly signature: string;
+  readonly rank: number;
+}
+
+/** A shown value ranks over deleted text, marks and empty elements, and over a placeholder. */
+function rankOf(wrap: readonly ElementShell[], isValue: boolean, shell: ElementShell): number {
+  return (isValue && !isStruck(wrap) ? 2 : 0) + (isPrompt(shell) ? 0 : 1);
+}
+
+/** Text or a checkbox symbol (`w:sym`, §17.3.3.30). A comment mark in a control is no value. */
+const isValue = (item: LinearItem): boolean =>
+  item.kind === 'char' ||
+  (item.kind === 'embed' && item.node.kind !== 'textValue' && isWml(item.node, 'sym'));
+
+const controlAt = (wrap: readonly ElementShell[], id: string): number =>
+  wrap.findIndex((shell) => shell.id === id && isWml(shell, 'sdt'));
+
+/** Characters that stand together in one control and hold different copies of its properties. */
+export interface DividedControl {
+  readonly id: string;
+  readonly start: number;
+  readonly end: number;
+  /** The copy that every one of them shows. */
+  readonly shown: { readonly shell: ElementShell; readonly signature: string };
+}
+
+/** The controls whose characters hold different copies of the properties, outer ones first. */
+export function dividedControls<Item>(
+  items: readonly Item[],
+  attributesOf: (item: Item) => LinearAttributes,
+  holdsValue: (item: Item) => boolean
+): readonly DividedControl[] {
+  const found: DividedControl[] = [];
+  const open = new Map<string, { start: number; best: Copy; divided: boolean }>();
+  const close = (id: string, end: number): void => {
+    const { start, best, divided } = open.get(id)!;
+    open.delete(id);
+    if (divided) found.push({ id, start, end, shown: best });
+  };
+  let previous: LinearAttributes | null = null;
+  let previousValue = false;
+  items.forEach((item, at) => {
+    const attributes = attributesOf(item);
+    const { wrap, wrapSignatures } = attributes;
+    // The characters of one run share their attributes, so each run is read once.
+    const same = attributes === previous;
+    if (same && (previousValue || wrap.length === 0)) return;
+    const value = holdsValue(item);
+    if (same && !value) return;
+    previous = attributes;
+    previousValue = value;
+    for (const id of [...open.keys()]) if (controlAt(wrap, id) < 0) close(id, at);
+    wrap.forEach((shell, index) => {
+      const signature = wrapSignatures?.[index];
+      if (signature === undefined || !isWml(shell, 'sdt')) return;
+      const copy: Copy = { shell, signature, rank: rankOf(wrap, value, shell) };
+      const span = open.get(shell.id);
+      if (!span) open.set(shell.id, { start: at, best: copy, divided: false });
+      else {
+        span.divided ||= signature !== span.best.signature;
+        if (copy.rank >= span.best.rank) span.best = copy;
+      }
+    });
+  });
+  for (const id of [...open.keys()]) close(id, items.length);
+  return found;
+}
+
+/** The items with one copy of the properties per control. Answers `items` itself when they agree. */
+export function agreeControlProperties(items: readonly LinearItem[]): readonly LinearItem[] {
+  const divided = dividedControls(items, ({ attributes }) => attributes, isValue);
+  if (divided.length === 0) return items;
+  const next = items.slice();
+  for (const { id, start, end, shown } of divided) {
+    const agreed = new Map<LinearAttributes, LinearAttributes>();
+    for (let at = start; at < end; at += 1) {
+      const item = next[at]!;
+      let attributes = agreed.get(item.attributes);
+      if (!attributes) {
+        attributes = withCopy(item.attributes, id, shown);
+        agreed.set(item.attributes, attributes);
+      }
+      if (attributes !== item.attributes) next[at] = { ...item, attributes } as LinearItem;
+    }
+  }
+  return next;
+}
+
+function withCopy(
+  attributes: LinearAttributes,
+  id: string,
+  { shell, signature }: DividedControl['shown']
+): LinearAttributes {
+  const index = controlAt(attributes.wrap, id);
+  const signatures = attributes.wrapSignatures;
+  if (index < 0 || !signatures || signatures[index] === signature) return attributes;
+  return Object.freeze({
+    ...attributes,
+    wrap: Object.freeze(attributes.wrap.map((own, at) => (at === index ? shell : own))),
+    wrapSignatures: Object.freeze(signatures.map((own, at) => (at === index ? signature : own))),
+  });
+}

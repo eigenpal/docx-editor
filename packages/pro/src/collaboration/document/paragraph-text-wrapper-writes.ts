@@ -14,8 +14,16 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * by revisions placed deeper inside other wrappers keeps the stored value. Every other change
  * of the list, such as a link added around the text or a revision moved out of a wrapper, is
  * still written, and so is every other attribute.
+ *
+ * The same holds for the one copy of a control's properties that all its characters show
+ * (`agreeControlProperties`). Two suggested values each keep their own `w:sdtPr` (CT_SdtPr,
+ * §17.5.2.38), so that taking one of them out leaves the other with its own properties.
  */
+import { dividedControls } from './control-one-element.ts';
+import { isSymbol } from './control-texts.ts';
+import { asLogicalId } from './identity.ts';
 import type { DocumentLimits } from './limits.ts';
+import type { DocumentRegistry } from './registry.ts';
 import type { Step, Token } from './paragraph-text-diff.ts';
 import { attributeSignature, decodeAttributes } from './paragraph-text.ts';
 import { isRecord } from './paragraph-text-codec.ts';
@@ -32,8 +40,7 @@ function wrapperData(value: string | undefined): string[] | null {
   if (!Array.isArray(data)) return null;
   return data.map((entry) => {
     if (!isRecord(entry)) return JSON.stringify(entry);
-    const { r: _inside, x: _outside, ...wrapper } = entry;
-    return JSON.stringify(wrapper);
+    return entryData(entry);
   });
 }
 
@@ -82,6 +89,71 @@ function onlyRevisionsDeeper(
     .every((shell) => wrappersAround(to, shell.id) >= wrappersAround(from, shell.id));
 }
 
+/** A wrapper entry without its revision lists, as one string. */
+function entryData(entry: Record<string, unknown>): string {
+  const { r: _inside, x: _outside, ...wrapper } = entry;
+  return JSON.stringify(wrapper);
+}
+
+/**
+ * The `after` tokens, with each kept character that shows another character's copy of a
+ * control's properties holding its own copy. Answers `after` itself when none does.
+ *
+ * Only the copy that the reader shows is taken back. A character that got any other value got
+ * it from this edit, such as a decision that returns the properties of the value it keeps.
+ */
+function keepStoredCopies(
+  before: readonly Token[],
+  after: Token[],
+  steps: readonly Step[],
+  registry: DocumentRegistry,
+  paragraphId: string
+): Token[] {
+  const divided = dividedControls(
+    before,
+    ({ attributes }) => decodeAttributes(attributes, registry.limits, paragraphId),
+    ({ insert }) =>
+      typeof insert === 'string' || ('n' in insert && isSymbol(registry, asLogicalId(insert.n)))
+  );
+  if (divided.length === 0) return after;
+  let kept: Token[] | null = null;
+  for (const step of steps) {
+    if (step.op !== 'eq') continue;
+    const was = before[step.before]!.attributes[KEY_WRAP];
+    const now = after[step.after]!;
+    const wanted = now.attributes[KEY_WRAP];
+    if (was === undefined || wanted === undefined || was === wanted) continue;
+    const spans = divided.filter(({ start, end }) => start <= step.before && step.before < end);
+    if (spans.length === 0) continue;
+    const stored = parseJson(was);
+    const next = parseJson(wanted);
+    if (!Array.isArray(stored) || !Array.isArray(next) || stored.length !== next.length) continue;
+    let changed = false;
+    const entries = next.map((entry, at) => {
+      const own = stored[at];
+      if (!isRecord(entry) || !isRecord(own)) return entry;
+      const data = entryData(entry);
+      if (data === entryData(own) || !spans.some(({ shown }) => shown.signature === data)) {
+        return entry;
+      }
+      changed = true;
+      const { r: _inside, x: _outside, ...wrapper } = own;
+      return {
+        ...wrapper,
+        ...(entry.r === undefined ? {} : { r: entry.r }),
+        ...(entry.x === undefined ? {} : { x: entry.x }),
+      };
+    });
+    if (!changed) continue;
+    kept ??= after.slice();
+    kept[step.after] = {
+      ...now,
+      attributes: { ...now.attributes, [KEY_WRAP]: JSON.stringify(entries) },
+    };
+  }
+  return kept ?? after;
+}
+
 /** Whether two values of one revision attribute name the same revision element. */
 function sameRevision(stored: string, wanted: string): boolean {
   const left = parseJson(stored);
@@ -91,15 +163,23 @@ function sameRevision(stored: string, wanted: string): boolean {
 
 /**
  * The `after` tokens, with each kept character whose wrapper list changed only by the reader's
- * move taking its stored wrapper list. Answers `after` itself when none does.
+ * move taking its stored wrapper list. Answers `shownAfter` itself when none does.
  */
 export function keepStoredWrappers(
   before: readonly Token[],
-  after: Token[],
+  shownAfter: Token[],
   steps: readonly Step[],
-  limits: DocumentLimits,
+  registry: DocumentRegistry,
   paragraphId: string
 ): Token[] {
+  const { limits } = registry;
+  const wrapsChanged = steps.some(
+    (step) =>
+      step.op === 'eq' &&
+      before[step.before]!.attributes[KEY_WRAP] !== shownAfter[step.after]!.attributes[KEY_WRAP]
+  );
+  if (!wrapsChanged) return shownAfter;
+  const after = keepStoredCopies(before, shownAfter, steps, registry, paragraphId);
   let kept: Token[] | null = null;
   const verdicts = new Map<string, boolean>();
   for (const step of steps) {
