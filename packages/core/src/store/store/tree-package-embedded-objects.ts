@@ -12,6 +12,7 @@
 // Both commit on the story store inside `transactPackageImage`, so capture records the binary
 // parts, content types, relationships, and markup, and peers receive them in one journal.
 
+import { childrenWithoutImageVersions } from '../package/blip-versions.ts';
 import { findNode, replaceNode } from '../package/ooxml-edit.ts';
 import { withPart, type OoxmlPackage } from '../package/ooxml-package.ts';
 import {
@@ -542,20 +543,13 @@ function embedOf(blip: OoxmlElement): string | undefined {
   )?.value;
 }
 
-function holdsSvgBlip(node: OoxmlNode, depth = 0): boolean {
-  if (node.kind === 'textValue' || depth > 8) return false;
-  return node.localName === 'svgBlip' || node.children.some((c) => holdsSvgBlip(c, depth + 1));
-}
-
 /**
- * A copy of `node` with relationship `from` renamed `to` and its `wp:docPr` id replaced. A
- * blip extension (`a:ext`) that carries an SVG version of the old picture is left out, so the
- * copy shows the new bytes.
+ * A copy of `node` with relationship `from` renamed `to` and its `wp:docPr` id replaced. The
+ * extensions of `a:blip` that hold another version of the old picture are left out, so the copy
+ * shows the new bytes.
  */
 function picturePointedAt(node: OoxmlNode, from: string, to: string, docPrId: number): OoxmlNode {
   if (node.kind === 'textValue') return node;
-  const extensions =
-    node.namespaceUri === DRAWINGML_MAIN_NAMESPACE_URI && node.localName === 'extLst';
   const docPr = node.namespaceUri === WP_NAMESPACE_URI && node.localName === 'docPr';
   const attributes = node.attributes.map((a): OoxmlAttribute => {
     if (a.namespaceUri === RELATIONSHIPS_NAMESPACE_URI && a.value === from)
@@ -566,9 +560,9 @@ function picturePointedAt(node: OoxmlNode, from: string, to: string, docPrId: nu
   return {
     ...node,
     attributes,
-    children: node.children
-      .filter((child) => !(extensions && holdsSvgBlip(child)))
-      .map((child) => picturePointedAt(child, from, to, docPrId)),
+    children: childrenWithoutImageVersions(node).map((child) =>
+      picturePointedAt(child, from, to, docPrId)
+    ),
   } as OoxmlNode;
 }
 
