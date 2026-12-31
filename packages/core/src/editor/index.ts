@@ -448,25 +448,7 @@ export {
   type PopupFocusLeaveOptions,
 } from './popup-escape.ts';
 export * from './note-chrome-exports.ts';
-export {
-  computeImageResizeResult,
-  createImageOverlayScrollPort,
-  cssPixelsToLayoutPoints,
-  layoutPointsToCssPixels,
-  overlayFrameCssBox,
-  overlayFrameToSheetCssPixels,
-  overlayHostOrigin,
-  resizePreservesAspect,
-  surfacePaintScale,
-  finalizeImageOverlayInteraction,
-  shownImagePosition,
-  type AnchorFrameOrigin,
-  type ImageResizeResult,
-  type FinalizedImageOverlayInteraction,
-  type OverlayFrameRect,
-  type SurfaceOverlayCoordinates,
-} from './surface-overlay-coordinates.ts';
-export type { OverlayFrameTurn } from './shape-drawings.ts';
+export * from './image-overlay-exports.ts';
 export {
   IMAGE_WRAP_TARGETS,
   type ImageWrapTarget,

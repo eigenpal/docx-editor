@@ -21,8 +21,7 @@ import {
   passDrawingFramePress,
   canMoveInlineImage,
   captureImageMutationPreconditions,
-  computeMovedImagePosition,
-  shownImagePosition,
+  nudgedImagePosition,
   forwardClipboardEvents,
   historyShortcutOf,
   IMAGE_OVERLAY_NUDGE_PT,
@@ -503,13 +502,10 @@ export const ImageSelectionOverlay = defineComponent({
         return;
       }
       if (active.kind !== 'anchored' || !active.canMove || !active.position) return;
-      // A wrapping float can show away from its stored offset; the nudge moves what is shown.
-      const moved = computeMovedImagePosition(
-        shownImagePosition(active.position, active.x, active.anchorFrameOrigin),
-        dx,
-        dy
-      );
-      editor.exec({ type: 'setImagePosition', ...moved });
+      // A wrapping float can show away from its stored offset; the nudge moves what is shown,
+      // and changes an aligned axis to an offset only when the key moves that axis.
+      const moved = nudgedImagePosition(active, dx, dy);
+      if (moved) editor.exec({ type: 'setImagePosition', ...moved });
     };
 
     // Keyed on the drag being active, not on each preview: every pointer move sets a new

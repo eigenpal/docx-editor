@@ -13,9 +13,9 @@ import { selectedDrawingOverlayTargetOf } from '../drawing-overlay-target.ts';
 import {
   computeImageResizeResult,
   finalizeImageOverlayInteraction,
+  nudgedImagePosition,
   shownImagePosition,
 } from '../surface-overlay-coordinates.ts';
-import { computeMovedImagePosition } from '../image-overlay-geometry.ts';
 import {
   align,
   layOutTurnedFloat,
@@ -184,7 +184,11 @@ test('a keyboard nudge starts from where a wrapping float shows', () => {
     relativeToV: 'page',
   } as const;
   const origin = { x: -50, y: 0 };
-  const nudged = computeMovedImagePosition(shownImagePosition(stored, -50, origin), 1, 0);
+  const nudged = nudgedImagePosition(
+    { x: -50, y: 0, position: stored, anchorFrameOrigin: origin },
+    1,
+    0
+  )!;
   expect(nudged.horizontalEmu! / EMU).toBeCloseTo(1, 6);
   expect(nudged.verticalEmu).toBe(0);
   expect(nudged.relativeToH).toBe('page');
@@ -195,6 +199,24 @@ test('a keyboard nudge starts from where a wrapping float shows', () => {
   const simple = { mode: 'simple', horizontalEmu: 0, verticalEmu: 0 } as const;
   expect(shownImagePosition(simple, 10, origin)).toBe(simple);
   expect(shownImagePosition(stored, -50, null)).toBe(stored);
+});
+
+test('a keyboard nudge changes an alignment to an offset only on the axis it moves', () => {
+  const position = { mode: 'frame', relativeToH: 'margin', relativeToV: 'margin' } as const;
+  const target = { x: 160, y: 90, position, anchorFrameOrigin: { x: 10, y: 20 } };
+  expect(nudgedImagePosition(target, 1, 0)).toEqual({ ...position, horizontalEmu: 151 * EMU });
+  expect(nudgedImagePosition(target, 0, -10)).toEqual({ ...position, verticalEmu: 60 * EMU });
+  // One stored offset and one alignment: the offset moves, the alignment stays.
+  const mixed = { ...target, position: { ...position, verticalEmu: 70 * EMU } };
+  expect(nudgedImagePosition(mixed, 0, 1)).toEqual({ ...position, verticalEmu: 71 * EMU });
+  expect(nudgedImagePosition(mixed, 1, 0)).toEqual({
+    ...position,
+    horizontalEmu: 151 * EMU,
+    verticalEmu: 70 * EMU,
+  });
+  const simple = { mode: 'simple', horizontalEmu: EMU, verticalEmu: 0 } as const;
+  expect(nudgedImagePosition({ ...target, position: simple }, 1, 0)?.horizontalEmu).toBe(2 * EMU);
+  expect(nudgedImagePosition({ ...target, position: null }, 1, 0)).toBeNull();
 });
 
 test('a resize of a picture turned 30 degrees keeps the extent centre under the preview', () => {
