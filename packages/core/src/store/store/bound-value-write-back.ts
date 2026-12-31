@@ -23,6 +23,7 @@
 // (the default) stores the displayed text, `date` an `xsd:date`, `dateTime` an `xsd:dateTime`:
 // the local midnight of the day, at the zone offset the store already used (`bound-date-time.ts`).
 
+import { documentStoryPartNames } from '../package/document-story-parts.ts';
 import {
   controlAccessProperties,
   contentControlsIn,
@@ -49,11 +50,7 @@ import { mintStates, partIndexes } from '../package/ooxml-index-storage.ts';
 import { forgetChangedParts } from './split-cut-tracker.ts';
 import { withPart, type OoxmlPackage } from '../package/ooxml-package.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
-import {
-  boundStoryPartNames,
-  controlShowsBoundValue,
-  refreshBoundContentControls,
-} from './bound-content-refresh.ts';
+import { controlShowsBoundValue, refreshBoundContentControls } from './bound-content-refresh.ts';
 import { parseIsoDate } from './content-control-dates.ts';
 import { dateTimeForDay } from './bound-date-time.ts';
 
@@ -230,7 +227,7 @@ function refreshSiblings(
 ): OoxmlPackage {
   let next = pkg;
   const stores = bindingStores(next);
-  for (const name of boundStoryPartNames(next)) {
+  for (const name of documentStoryPartNames(next)) {
     const part = next.parts.get(name);
     if (!part) continue;
     const siblings = twoWayControlsIn(part.root).filter((control) => {
@@ -272,7 +269,7 @@ export function reconcileBoundStores(pkg: OoxmlPackage): OoxmlPackage {
   const written = new Set<string>();
   const writers = new Set<string>();
   const seen = new Set<string>();
-  for (const name of boundStoryPartNames(pkg)) {
+  for (const name of documentStoryPartNames(pkg)) {
     const part = pkg.parts.get(name);
     if (!part) continue;
     for (const { node, properties } of twoWayControlsIn(part.root)) {
@@ -353,29 +350,11 @@ export function boundWriteBack(
   const pkg = writeBackBoundValues(before, working, touched);
   if (pkg === working) return null;
   const changed = forgetChangedParts(working, pkg);
-  const stories = boundStoryPartNames(pkg);
+  const stories = documentStoryPartNames(pkg);
   return {
     pkg,
     changed,
     storyChanged: changed.some((name) => stories.includes(name)),
     shellWritten: changed.some((name) => name !== storyPartName),
   };
-}
-
-/**
- * The stores whose last committed transaction wrote a part beyond their story: the store node
- * of a two-way bound control. A package coordinator that copies only the story part back reads
- * this and adopts the whole working package instead.
- */
-const boundStoreWrites = new WeakSet<object>();
-
-/** Record whether the store's committing transaction wrote a bound store node. */
-export function noteBoundStoreWrite(store: object, written: boolean): void {
-  if (written) boundStoreWrites.add(store);
-  else boundStoreWrites.delete(store);
-}
-
-/** Whether the store's last committed transaction wrote a bound store node. */
-export function lastTransactionWroteBoundStore(store: object): boolean {
-  return boundStoreWrites.has(store);
 }

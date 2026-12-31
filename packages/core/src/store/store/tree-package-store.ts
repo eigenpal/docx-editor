@@ -1,4 +1,4 @@
-import { lastTransactionWroteBoundStore } from './bound-value-write-back.ts';
+import { lastTransactionWroteSideEffects } from './transaction-side-effects.ts';
 import { registerUndoHistoryPosition } from './undo-history-position.ts';
 import { storyRefOfPart, type StoryTargetRejection } from './package-story-ref.ts';
 import { capturePackageSelections, selectionForHistory } from './package-history-selection.ts';
@@ -514,9 +514,9 @@ export class TreePackageStore {
       };
     }
 
-    // A bound store node write (§17.5.2.6) promotes; alone, its change stays local.
-    const boundStoreOnly = !packageShellTouched && lastTransactionWroteBoundStore(store);
-    packageShellTouched ||= boundStoreOnly;
+    // Bound values (§17.5.2.6) and proofing state (§17.15.1.65) keep the story impact.
+    const localSideEffects = !packageShellTouched && lastTransactionWroteSideEffects(store);
+    packageShellTouched ||= localSideEffects;
     this.syncPackageFromStore(store);
     // The shell write the sync above cannot carry: adopt the transaction's working package,
     // exactly as the image and paste lanes promote theirs. Without this the write reached
@@ -609,7 +609,7 @@ export class TreePackageStore {
           this.pushUndoPointer({ kind: 'story', partName: story.partName, story }, grouped);
         }
       }
-      const local = boundStoreOnly && !cascaded ? result.change : undefined;
+      const local = localSideEffects && !cascaded ? result.change : undefined;
       const change = promoted
         ? this.publishSynthetic(result.change.origin, 'global', story, result.change.created, local)
         : result.change;
