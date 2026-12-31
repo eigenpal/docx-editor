@@ -5,7 +5,8 @@ import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '@docx-editor.dev/core/store';
 import { createFixedMeasurer, layoutSemanticDocument } from '../../layout/semantic-layout.ts';
 import type { ParagraphFragmentRecord, SemanticLayout } from '../../layout/semantic-records.ts';
-import { createSurfaceCaret } from '../surface-caret.ts';
+import type { SurfaceFormatting } from '../paginated-surface-state.ts';
+import { createSurfaceCaret, typingCaretStyle } from '../surface-caret.ts';
 
 test('pending font metrics respect the paragraph frame clipping boundary', () => {
   const parsed = readOoxmlPart(
@@ -61,4 +62,20 @@ test('pending font metrics respect the paragraph frame clipping boundary', () =>
     caret.destroy();
     pages.remove();
   }
+});
+
+test('an armed typing format gives the caret its size, face, and script position', () => {
+  const format = {
+    bold: true,
+    italic: false,
+    superscript: false,
+    subscript: false,
+    fontFamily: 'Arial',
+    fontSizeHalfPoints: 23,
+  } as SurfaceFormatting;
+  const style = { fontSizePt: 11.5, fontFamily: 'Arial', bold: true, italic: false };
+  expect(typingCaretStyle(format)).toEqual({ ...style, verticalAlign: 'baseline' });
+  expect(typingCaretStyle({ ...format, superscript: true })?.verticalAlign).toBe('superscript');
+  expect(typingCaretStyle({ ...format, subscript: true })?.verticalAlign).toBe('subscript');
+  expect(typingCaretStyle({ ...format, fontSizeHalfPoints: null })).toBeNull();
 });
