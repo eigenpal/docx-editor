@@ -233,12 +233,11 @@ describe('suggesting a replacement of a simple field that holds more than text',
   });
 
   test('a simple field that goes with the field around it is checked too', () => {
-    const { editor, command, xml } = mount(complex(simple(RESULTS['a link'])));
+    const { editor, command, xml } = mount(complex(run('cat') + simple(simple(run('dog')))));
     suggest(editor);
     const before = xml();
-    const can = editor.can(command);
-    expect(can.ok).toBe(false);
-    expect(editor.exec(command)).toEqual(can);
+    expect(editor.can(command)).toEqual(TRACKED_REFUSED);
+    expect(editor.exec(command)).toEqual(TRACKED_REFUSED);
     expect(xml()).toBe(before);
   });
 
