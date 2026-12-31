@@ -175,7 +175,7 @@ describe.each(cases)('two participants edit %s at once, %s', (drawing, order) =>
     // The frame is 30 by 90 pt, so a quarter turn reaches 30 pt past the left and the right.
     const effect = '<wp:effectExtent b="0" l="381000" r="381000" t="0"/>';
     const shown = drawing === 'a floating picture' ? [] : [effect];
-    const effects = () => xmlOf(alice).match(/<wp:effectExtent [^>]*>/g) ?? [];
+    const effects = (): string[] => xmlOf(alice).match(/<wp:effectExtent [^>]*>/g) ?? [];
     expect(effects()).toEqual(shown);
     // The next turn of either participant takes the room away again.
     room(bob, 'rotateCW');
