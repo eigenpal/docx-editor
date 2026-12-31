@@ -170,11 +170,12 @@ const NOT_ALLOWED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 
 const DRAWINGML_NAMESPACE_URI = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const WPS_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2010/wordprocessingShape';
+const PIC_NAMESPACE_URI = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
 /** The namespaces of the shape property elements whose children are DrawingML (`*:spPr`). */
 const SHAPE_PROPERTY_NAMESPACES = new Set([
   DRAWINGML_NAMESPACE_URI,
   WPS_NAMESPACE_URI,
-  'http://schemas.openxmlformats.org/drawingml/2006/picture',
+  PIC_NAMESPACE_URI,
 ]);
 /** A text box's autofit (`CT_TextBodyProperties`): two peers who resize it each write one. */
 const AUTOFITS = new Set(['noAutofit', 'normAutofit', 'spAutoFit']);
@@ -183,11 +184,19 @@ const LINE_FILLS = new Set(['noFill', 'solidFill', 'gradFill', 'pattFill']);
 const GEOMETRIES = new Set(['prstGeom', 'custGeom']);
 const DASHES = new Set(['prstDash', 'custDash']);
 const JOINS = new Set(['round', 'bevel', 'miter']);
+const PICTURE_FILL_MODES = new Set(['stretch', 'tile']);
 
 /**
  * DrawingML children a shape's properties (`CT_ShapeProperties`) and its outline
  * (`CT_LineProperties`) hold once. Two people setting a shape's outline at once each give it an
  * `a:ln` when it had none, and two `a:ln` make the shape invalid.
+ *
+ * A picture holds its crop (`a:srcRect`, ECMA-376 Part 1 §20.1.8.55) once in `pic:blipFill`
+ * (`CT_BlipFillProperties`, §20.2.2.1), and its turn (`a:xfrm`, §20.1.7.6) once in `pic:spPr`
+ * (`CT_ShapeProperties`, §20.2.2.6). The first crop or turn of a picture can create the element.
+ *
+ * `wp:docPr` (`CT_NonVisualDrawingProps`, §20.4.2.5) holds one link, and
+ * `wp:cNvGraphicFramePr` (`CT_NonVisualGraphicFrameProperties`, §20.4.2.4) one set of locks.
  */
 const UNIQUE_DRAWINGML: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   [
@@ -195,6 +204,15 @@ const UNIQUE_DRAWINGML: ReadonlyMap<string, ReadonlySet<string>> = new Map([
     new Set(['xfrm', 'ln', 'effectLst', 'effectDag', 'scene3d', 'sp3d', 'extLst']),
   ],
   ['lineProperties', new Set(['headEnd', 'tailEnd', 'extLst'])],
+  ['pictureFill', new Set(['blip', 'srcRect'])],
+  ['drawingDocPr', new Set(['hlinkClick', 'hlinkHover', 'extLst'])],
+  ['drawingGraphicFramePr', new Set(['graphicFrameLocks', 'extLst'])],
+]);
+
+/** The rule names of a typed picture's elements. A picture in `mc:Choice` holds generic ones. */
+const TYPED_PICTURE_PARENTS: ReadonlyMap<string, string> = new Map([
+  ['pictureBlipFill', 'pictureFill'],
+  ['pictureShapeProperties', 'shapeProperties'],
 ]);
 
 const WP_NAMESPACE_URI = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
@@ -248,13 +266,18 @@ export function singletonParentKind(
   namespaceUri: string | undefined,
   localName: string | undefined
 ): string {
-  if (kind !== 'generic') return kind;
+  if (kind !== 'generic') return TYPED_PICTURE_PARENTS.get(kind) ?? kind;
   const drawing = drawingRuleKind(kind, namespaceUri, localName);
   if (drawing !== kind) return drawing;
   if (isSectionProperties(kind, namespaceUri, localName)) return SECTION_PROPERTIES;
   if (localName === 'spPr' && SHAPE_PROPERTY_NAMESPACES.has(namespaceUri ?? ''))
     return 'shapeProperties';
   if (localName === 'ln' && namespaceUri === DRAWINGML_NAMESPACE_URI) return 'lineProperties';
+  if (
+    localName === 'blipFill' &&
+    (namespaceUri === PIC_NAMESPACE_URI || namespaceUri === DRAWINGML_NAMESPACE_URI)
+  )
+    return 'pictureFill';
   if (localName === 'bodyPr' && namespaceUri === WPS_NAMESPACE_URI) return 'bodyProperties';
   if (localName === 'commentsEx' && namespaceUri === W15_NAMESPACE_URI) return 'commentThreads';
   return kind;
@@ -267,15 +290,14 @@ export type SingletonParent =
   | { readonly kind: string; readonly namespaceUri?: string; readonly localName?: string };
 
 function parentKindOf(parent: SingletonParent): string | null {
-  if (parent === null || typeof parent === 'string') return parent;
+  if (parent === null) return null;
+  if (typeof parent === 'string') return TYPED_PICTURE_PARENTS.get(parent) ?? parent;
   return singletonParentKind(parent.kind, parent.namespaceUri, parent.localName);
 }
 
-/** A DrawingML child's name in `names`, or null for any other child. */
+/** A DrawingML child's name in `names`, or null for any other child. A picture's are typed. */
 function drawingMlName(child: ChildShell, names: ReadonlySet<string>): string | null {
-  return child.kind === 'generic' &&
-    child.namespaceUri === DRAWINGML_NAMESPACE_URI &&
-    names.has(child.localName)
+  return child.namespaceUri === DRAWINGML_NAMESPACE_URI && names.has(child.localName)
     ? child.localName
     : null;
 }
@@ -303,6 +325,8 @@ const CHOICE_GROUPS: ReadonlyMap<string, (child: ChildShell) => string | null> =
         : drawingMlName(child, GEOMETRIES)
           ? 'choice:geometry'
           : null,
+    // `EG_FillModeProperties` in `CT_BlipFillProperties`.
+    pictureFill: (child) => (drawingMlName(child, PICTURE_FILL_MODES) ? 'choice:mode' : null),
     bodyProperties: (child) => (drawingMlName(child, AUTOFITS) ? 'choice:autofit' : null),
     lineProperties: (child) =>
       drawingMlName(child, LINE_FILLS)
