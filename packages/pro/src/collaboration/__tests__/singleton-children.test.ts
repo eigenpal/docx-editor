@@ -62,6 +62,33 @@ describe('singleton child layout', () => {
     ).toBeNull();
   });
 
+  // `CT_Anchor`, ECMA-376 Part 1 §20.4.2.3.
+  test('a drawing child that a participant wrote shows in schema order', () => {
+    const kinds = [
+      'drawingExtent',
+      'drawingWrapSquare',
+      'drawingDocPr',
+      'drawingGraphic',
+      'generic',
+      'drawingEffectExtent',
+    ];
+    const layout = (written: boolean) =>
+      singletonLayout(
+        'anchoredDrawing',
+        kinds.map((_, index) =>
+          written && index === 5 ? `lid:${'a'.repeat(32)}:5` : `file:${index}`
+        ),
+        (id) => {
+          const kind = kinds[Number(id.split(':').at(-1))]!;
+          return { kind, namespaceUri: 'urn:test', localName: kind };
+        }
+      );
+    // The unknown child stays after the graphic.
+    expect(layout(true)?.order).toEqual([0, 5, 1, 2, 3, 4]);
+    // The order that a file has stays as loaded.
+    expect(layout(false)).toBeNull();
+  });
+
   test('a list without conflicts needs no layout', () => {
     expect(singletonLayout('paragraph', [PPR_A, RUN], shellOf)).toBeNull();
     expect(singletonLayout('body', [PPR_A, PPR_B], shellOf)).toBeNull();
