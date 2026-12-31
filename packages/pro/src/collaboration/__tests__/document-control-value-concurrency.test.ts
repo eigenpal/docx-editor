@@ -233,6 +233,16 @@ for (const [place, build] of Object.entries(PLACES)) {
         expect(await reads(a, b)).toEqual({ text: '☐', attribute: '0' });
       });
 
+      test('a label typed beside a checkbox that another person checks stays', async () => {
+        const { a, b } = await two(build(CHECKBOX, '☐'), order);
+        set(a, 'true');
+        typeAt(b, place, 1, 'xy');
+        exchange(a, b);
+        const { text } = await reads(a, b);
+        expect(text).toEndWith('xy');
+        expect(text).toHaveLength(3);
+      });
+
       for (const [name, type] of [
         ['combo box', COMBO],
         ['plain text control', PLAIN],

@@ -17,7 +17,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *
  * An undo or redo can also put an old value back beside one another participant set. The
  * author of the value they set deletes the old one: nobody chose it again. Text that was part
- * of the value they set, and that somebody deleted since, returns to it.
+ * of the value they set, and that somebody deleted since, returns to it. Placeholder text
+ * removes only what the person who cleared the control had. Text they did not have replaces it.
  *
  * Text whose author already had the value is an edit of it, not another value, and stays. When
  * this replica cannot tell, both stay: showing two values is better than losing typed text.
@@ -26,6 +27,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * placeholder text goes, as it does beside a value.
  */
 import * as Y from 'yjs';
+import { isBaselineClient } from '../compact/layout.ts';
 import { controlTexts, isSplit, paragraphOfText, type ControlText } from './control-texts.ts';
 import { rememberWritten } from './control-value-attributes.ts';
 import { promptedHere, replacedHere, setHere, writtenAt } from './control-value-writes.ts';
@@ -86,17 +88,17 @@ class Losses {
 const MAX_SEEN = 1024;
 
 /**
- * Whether the writer of `copy` had the value that this replica set at `clock`. Yjs places text
+ * Whether the writer of `copy` had the value that `client` set at `clock`. Yjs places text
  * beside entries its writer had, and those beside entries that their own writers had. An entry
- * this replica wrote at `clock` or later is enough: whoever has it has the value too.
+ * `client` wrote at `clock` or later is enough: whoever has it has the value too.
  */
-function sawValue(doc: Y.Doc, copy: Copy, clock: number): boolean {
+function sawValue(doc: Y.Doc, copy: Copy, clock: number, client = doc.clientID): boolean {
   const seen = new Set<unknown>();
   const pending: (Y.ID | null)[] = [copy.items[0]!.origin, copy.items[0]!.rightOrigin];
   while (pending.length > 0 && seen.size < MAX_SEEN) {
     const id = pending.pop();
     if (!id) continue;
-    if (id.client === doc.clientID && id.clock >= clock) return true;
+    if (id.client === client && id.clock >= clock) return true;
     const item = structAt(doc, id);
     if (!item || seen.has(item)) continue;
     seen.add(item);
@@ -270,16 +272,30 @@ const hasArrived = (item: Y.Item, { beforeState }: Y.Transaction): boolean =>
 const isBlank = (text: Y.Text, copy: Copy): boolean =>
   copy.empty || copy.properties.prompt(copy.client) || promptedHere(text, copy.text);
 
+/** Whether an undo or redo put back a copy that its writer had not written. */
+const isReturned = (text: Y.Text, { items, client, putBack }: Copy): boolean =>
+  putBack && items.every((item) => identityOf(text, item)[0] !== client);
+
+/**
+ * Whether the participant who cleared the control had `old`, by the entries it first came from.
+ * Text they did not have is not what they cleared. Everybody has what the document opened with.
+ */
+const sawText = (text: Y.Text, doc: Y.Doc, cleared: Copy, old: Copy): boolean =>
+  old.items.every((item) => {
+    const [client, clock] = identityOf(text, item);
+    return isBaselineClient(client) || sawValue(doc, cleared, clock, client);
+  });
+
 /**
  * Whether `old`, which an undo or redo put back, gives way to `set`, which another participant
  * set. Text that two people set in a text control stays, as text they type does.
  */
-const givesWay = (text: Y.Text, old: Copy, set: Copy): boolean =>
-  old.putBack &&
-  !set.putBack &&
+function givesWay(text: Y.Text, doc: Y.Doc, old: Copy, set: Copy): boolean {
   // Empty text shows nothing beside a value, so there is nothing to choose between.
-  !set.empty &&
-  (old.properties.choice || isBlank(text, old) || isBlank(text, set));
+  if (!old.putBack || set.putBack || set.empty) return false;
+  if (isBlank(text, old)) return true;
+  return isBlank(text, set) ? sawText(text, doc, set, old) : old.properties.choice;
+}
 
 /**
  * What becomes of two copies of one control's value, seen by the author of `mine`:
@@ -305,11 +321,11 @@ function compare(
   if (mine.revision)
     return !theirs.empty && !theirs.struck && isBlank(text, theirs) ? 'value' : null;
   if (wasBeside(text, theirs, mine)) return null;
-  if (givesWay(text, mine, theirs)) return 'theirs';
+  if (givesWay(text, doc, mine, theirs)) return 'theirs';
   const clock = writtenAt(text, mine.text);
   // Text this replica typed inside the value is no choice, so the value stays with it.
   if (
-    givesWay(text, theirs, mine) &&
+    givesWay(text, doc, theirs, mine) &&
     (clock !== undefined ||
       setHere(
         text,
@@ -324,10 +340,10 @@ function compare(
     return mine.properties.bound && mine.client > theirs.client && !sawValue(doc, theirs, clock)
       ? 'repeat'
       : null;
-  if (replacedHere(text, theirs.text)) return 'choice';
-  if (sawValue(doc, theirs, clock)) return null;
   // A checkbox is set with a `w:sym`, so text beside its mark is a label that somebody typed.
   if (mine.properties.symbol && !isEmbedded(theirs)) return null;
+  if (replacedHere(text, theirs.text)) return 'choice';
+  if (sawValue(doc, theirs, clock)) return null;
   if (split() && !wroteWithout(text, doc, theirs, mine)) return null;
   return mine.client > theirs.client ? 'choice' : 'theirs';
 }
@@ -340,8 +356,16 @@ export function collapseControlValues(
   if (transaction.local || history.undoStack.length === 0) return;
   const doc = transaction.doc;
   const losses = new Losses();
-  const stepOf = (item: Y.Item): Step | undefined =>
-    history.undoStack.find((entry) => Y.isDeleted(entry.insertions, item.id));
+  const stepOf = (id: Y.ID): Step | undefined =>
+    history.undoStack.find((entry) => Y.isDeleted(entry.insertions, id));
+  /** The step that wrote a copy, by the entries it first came from when an undo put it back. */
+  function stepOfCopy(text: Y.Text, { items }: Copy): Step | undefined {
+    for (const item of items) {
+      const step = stepOf(item.id) ?? stepOf(Y.createID(...identityOf(text, item)));
+      if (step) return step;
+    }
+    return undefined;
+  }
   /** Copies of a text control that repeats a value: decided once every choice is known. */
   const repeats: { readonly step: Step; readonly text: Y.Text; readonly theirs: Copy }[] = [];
 
@@ -370,7 +394,7 @@ export function collapseControlValues(
           !(copy.revision && theirs.struck) &&
           !isBlank(text, copy)
       );
-      const step = mine && stepOf(mine.items[0]!);
+      const step = mine && stepOfCopy(text, mine);
       if (!step) continue;
       losses.drop(step, text, theirs);
       for (const flag of flags) losses.nodes.set(flag, step);
@@ -389,7 +413,7 @@ export function collapseControlValues(
     if (hidden.size > 0) dropHiddenPrompts(type, copies);
     for (const mine of copies) {
       if (mine.client !== doc.clientID) continue;
-      const step = stepOf(mine.items[0]!);
+      const step = stepOfCopy(type, mine);
       if (!step) continue;
       for (const theirs of copies) {
         if (theirs.control !== mine.control || theirs.text === mine.text) continue;
@@ -406,7 +430,13 @@ export function collapseControlValues(
         const { shared } = mine.properties;
         const values = shared && rememberWritten(registry, type, mine.text, mine.client, shared);
         if (shared) rememberWritten(registry, type, theirs.text, theirs.client, shared);
-        if (outcome === 'theirs') continue;
+        if (outcome === 'theirs') {
+          // The person who put back text they did not write has no step to delete this one in.
+          if (!isBlank(type, mine) || !isReturned(type, theirs)) continue;
+          losses.drop(step, type, mine);
+          for (const flag of flagsBy(mine.client, shared?.prompts)) losses.nodes.set(flag, step);
+          continue;
+        }
         losses.drop(step, type, theirs);
         if (outcome === 'choice') losses.choose(step, theirs.client);
         for (const [key, value] of values ?? [])
@@ -450,7 +480,7 @@ function storedValues(
   transaction: Y.Transaction,
   registry: DocumentRegistry,
   losses: Losses,
-  stepOf: (item: Y.Item) => Step | undefined
+  stepOf: (id: Y.ID) => Step | undefined
 ): void {
   for (const [type] of transaction.changed) {
     if (!(type instanceof Y.Array)) continue;
@@ -464,7 +494,7 @@ function storedValues(
       if (!own && !hasArrived(item, transaction)) continue;
       for (const id of item.content.getContent() as LogicalId[]) {
         if (typeof id !== 'string' || registry.kindOf(id) !== 'textValue') continue;
-        if (own) step ??= stepOf(item);
+        if (own) step ??= stepOf(item.id);
         else arrived.push({ id, client: item.id.client });
       }
     }
