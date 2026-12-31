@@ -224,7 +224,7 @@ export const TRACKED_CONTROL_OPEN_RANGE_REASON =
   'a suggested deletion cannot remove a content control that holds one end of a bookmark or other range';
 /**
  * The sentence for a tracked strike of a `w:fldSimple` whose result holds more than runs, such as
- * a link, a bookmark, or another field (`simpleFieldRefusesStrike`).
+ * a link or a bookmark (`simpleFieldRefusesStrike`).
  */
 export const TRACKED_SIMPLE_FIELD_REASON =
   'a suggested change cannot remove this field, because its result is more than plain text; switch to editing to change it';

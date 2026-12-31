@@ -148,14 +148,23 @@ export function simpleFieldRefusesStrike(node: OoxmlNode): boolean {
   );
 }
 
-/** Whether `[start, end)` covers a simple field that a tracked deletion refuses. */
+/**
+ * Whether `[start, end)` covers a simple field that a tracked deletion refuses, also one inside
+ * the result of another field that goes with it.
+ */
 export function rangeRefusesFieldStrike(
   paragraph: OoxmlParagraphNode,
   start: number,
   end: number
 ): boolean {
-  return paragraphOffsetIndex(paragraph).segments.some(
-    (segment) =>
-      segment.start >= start && segment.end <= end && simpleFieldRefusesStrike(segment.node)
-  );
+  const removed = new Set<string>();
+  for (const segment of paragraphOffsetIndex(paragraph).segments) {
+    if (segment.start < start || segment.end > end) continue;
+    for (const id of segment.removeNodeIds ?? []) removed.add(id);
+  }
+  if (removed.size === 0) return false;
+  const refuses = (node: OoxmlNode): boolean =>
+    node.kind !== 'textValue' &&
+    ((removed.has(node.id) && simpleFieldRefusesStrike(node)) || node.children.some(refuses));
+  return paragraph.children.some(refuses);
 }

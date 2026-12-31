@@ -232,6 +232,16 @@ describe('suggesting a replacement of a simple field that holds more than text',
     expect(xml()).toContain('dog');
   });
 
+  test('a simple field that goes with the field around it is checked too', () => {
+    const { editor, command, xml } = mount(complex(simple(RESULTS['a link'])));
+    suggest(editor);
+    const before = xml();
+    const can = editor.can(command);
+    expect(can.ok).toBe(false);
+    expect(editor.exec(command)).toEqual(can);
+    expect(xml()).toBe(before);
+  });
+
   test('a field that also holds an object names the object', () => {
     const { editor, command, xml } = mount(simple(run('cat') + OBJECTS.equation));
     suggest(editor);
