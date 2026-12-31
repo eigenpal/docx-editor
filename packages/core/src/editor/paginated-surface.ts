@@ -367,7 +367,7 @@ import {
   type LayoutDocumentViewOptions,
 } from '../layout/document-layout-coordinator.ts';
 import { applyPagesEditableChrome } from './surface-view-mode.ts';
-import { createSurfaceCaret } from './surface-caret.ts';
+import { createSurfaceCaret, typingCaretStyle } from './surface-caret.ts';
 import { createSurfaceBookmarks } from './surface-bookmarks.ts';
 import { storyCaretAt, storyCaretTop } from './surface-story-geometry.ts';
 import { historySelectionIn, storyCaretBand, type HistoryMark } from './surface-history-reveal.ts';
@@ -630,22 +630,7 @@ export function mountPaginatedSurface(
         measurer,
         ...(armedAtCaret()
           ? {
-              typingStyle: () => {
-                const typingFormat = format.formatting();
-                return typingFormat.fontSizeHalfPoints
-                  ? {
-                      fontSizePt: typingFormat.fontSizeHalfPoints / 2,
-                      fontFamily: typingFormat.fontFamily,
-                      bold: typingFormat.bold,
-                      italic: typingFormat.italic,
-                      verticalAlign: typingFormat.superscript
-                        ? ('superscript' as const)
-                        : typingFormat.subscript
-                          ? ('subscript' as const)
-                          : ('baseline' as const),
-                    }
-                  : null;
-              },
+              typingStyle: () => typingCaretStyle(format.formatting()),
             }
           : {}),
         scopedHost,

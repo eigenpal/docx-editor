@@ -53,6 +53,7 @@ import {
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { clipParagraphBox } from '../layout/paragraph-frame-clip.ts';
 import { selectionRunStyle } from './surface-formatting.ts';
+import type { SurfaceFormatting } from './paginated-surface-state.ts';
 import { hostTimers } from './host-realm.ts';
 import type { HighlightRect } from '../contracts/editor-highlights.ts';
 
@@ -68,6 +69,24 @@ interface CaretPlacement {
   readonly key: string;
 }
 
+/** The properties of the next character (`w:rPr`, 17.3.2.28) that size the caret. */
+type TypingCaretStyle = Pick<
+  ResolvedRunStyle,
+  'fontSizePt' | 'fontFamily' | 'bold' | 'italic' | 'verticalAlign'
+>;
+
+/** The caret style of an armed typing format, or null when the format has no one size. */
+export function typingCaretStyle(format: SurfaceFormatting): TypingCaretStyle | null {
+  if (!format.fontSizeHalfPoints) return null;
+  return {
+    fontSizePt: format.fontSizeHalfPoints / 2,
+    fontFamily: format.fontFamily,
+    bold: format.bold,
+    italic: format.italic,
+    verticalAlign: format.superscript ? 'superscript' : format.subscript ? 'subscript' : 'baseline',
+  };
+}
+
 /** What the caret reads at paint time. Both move independently of the caret itself. */
 export interface SurfaceCaretInput {
   readonly layout: SemanticLayout;
@@ -81,10 +100,7 @@ export interface SurfaceCaretInput {
    */
   readonly measurer?: TextMeasurer;
   /** Font metrics for an armed typing format that has no painted run yet. */
-  readonly typingStyle?: () => Pick<
-    ResolvedRunStyle,
-    'fontSizePt' | 'fontFamily' | 'bold' | 'italic' | 'verticalAlign'
-  > | null;
+  readonly typingStyle?: () => TypingCaretStyle | null;
   /** When true, hide the engine caret (range selection / IME still take precedence). */
   readonly suppress?: boolean;
   /**

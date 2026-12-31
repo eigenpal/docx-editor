@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The page surface computed the caret style of an armed typing format inline.",
+  "after": "The caret module computes the same style from the same formatting.",
+  "reason": "The caret is local to each participant. The code moves without a change to its result, so shared data and operations stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/surface-caret-frame.test.ts"
+  ],
+  "changeset": "surface-typing-caret-style",
+  "migration": null
+}
