@@ -42,6 +42,7 @@ import {
 } from '../store/store/custom-node-writes.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import { runObservedStoreTransaction } from '../store/package/canonical-primitive-capture.ts';
+import { ensurePersistentHyperlinkRelationship } from '../store/store/persistent-hyperlink.ts';
 import {
   ORIGIN_IDS,
   TreePackageStore,
@@ -53,7 +54,6 @@ import {
   resolveRelationship,
   ensureListDefinition,
   ensureNumberingLevel,
-  ensureHyperlinkRelationship,
   buildBookmarkIndex,
   relationshipTargetIn,
   normalizeParagraphIdentity,
@@ -972,25 +972,8 @@ export function openSession<Extension extends object>(
         // Package write, not a tree op: the story undo unit names the rId, while the
         // relationship itself is session-persistent across lifecycle package snapshots
         // (see `mergePersistentPackageShell`). Leftover rels are harmless; missing ones are not.
-        // The identity check compares the write's output against the SAME `before` instance
-        // handed to the write; `currentPackage()` being memoized only strengthens that.
         const part = packageStore.partFor(scope);
-        if (!part) return null;
-        // Capture is armed here, not left to the caller's tree transaction: the relationship is
-        // a PACKAGE write that lands before the op naming its rId, and outside a capture frame
-        // `recordPutRelationship` has nowhere to record. A peer then received a `w:hyperlink`
-        // whose rId resolved to nothing — the link painted inert on every screen but this one.
-        return runObservedStoreTransaction(
-          packageStore,
-          () => {
-            const before = currentPackage();
-            const ensured = ensureHyperlinkRelationship(before, url, part.name);
-            if (!ensured) return null;
-            if (ensured.pkg !== before) packageStore.replacePackageShell(ensured.pkg);
-            return ensured.relationshipId;
-          },
-          (relationshipId) => relationshipId !== null
-        );
+        return part && ensurePersistentHyperlinkRelationship(packageStore, part.name, url);
       },
 
       reviewItems() {

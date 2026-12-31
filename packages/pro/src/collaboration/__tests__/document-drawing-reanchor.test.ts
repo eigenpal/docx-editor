@@ -5,7 +5,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import {
+  createDocxEditor,
+  nudgedImagePosition,
+  selectedDrawingOverlayTargetOf,
+} from '@docx-editor.dev/core/editor';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
 import { mainPart, packageFingerprint, saveReopenDigest, walk } from './document-support.ts';
@@ -150,6 +154,52 @@ test('a nudge above wrapped text keeps its anchor across concurrent typing, undo
   converged();
   checkPosition(bob, 1);
   checkPosition(await join(), 1);
+});
+
+/** One shape whose two axes are alignments (`wp:align`, ECMA-376 Part 1, 20.4.2.1 and 20.4.2.2). */
+const ALIGNED_SHAPE =
+  '<w:p><w:r><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">' +
+  '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="margin"><wp:align>center</wp:align></wp:positionH>' +
+  '<wp:positionV relativeFrom="margin"><wp:align>center</wp:align></wp:positionV>' +
+  '<wp:extent cx="914400" cy="457200"/><wp:wrapNone/><wp:docPr id="1" name="Shape 1"/>' +
+  '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">' +
+  '<wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="914400" cy="457200"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="4472C4"/></a:solidFill></wps:spPr><wps:bodyPr/></wps:wsp>' +
+  '</a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p><w:sectPr/>';
+
+test('two people nudge an aligned shape at once, each on one axis, and both moves stay', async () => {
+  const { alice, bob, pause, resume, sync, converged, join } = await pair(
+    zipDocument(ALIGNED_SHAPE)
+  );
+  const start = firstFloat(alice)!;
+  const nudge = (editor: Editor, dx: number, dy: number) => {
+    const shape = firstFloat(editor)!;
+    expect(editor.surface!.selectDrawing(shape.drawingNodeId, shape.anchorParagraphId)).toBe(true);
+    const target = selectedDrawingOverlayTargetOf(editor.surface)!;
+    const position = nudgedImagePosition(target, dx, dy)!;
+    expect(editor.exec({ type: 'setImagePosition', ...position }).ok).toBe(true);
+  };
+  const shows = (editor: Editor, dx: number, dy: number) => {
+    const shape = firstFloat(editor)!;
+    expect(shape.x - start.x).toBeCloseTo(dx, 3);
+    expect(shape.y - start.y).toBeCloseTo(dy, 3);
+  };
+  pause();
+  nudge(alice, 1, 0);
+  nudge(bob, 0, 10);
+  sync();
+  resume();
+  converged();
+  for (const editor of [alice, bob, await join()]) shows(editor, 1, 10);
+  // Each undo restores the alignment of its own axis only.
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converged();
+  for (const editor of [alice, bob]) shows(editor, 0, 10);
+  expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+  converged();
+  for (const editor of [alice, bob]) shows(editor, 0, 0);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converged();
+  for (const editor of [alice, bob]) shows(editor, 1, 0);
 });
 
 for (const first of ['alice', 'bob'] as const) {

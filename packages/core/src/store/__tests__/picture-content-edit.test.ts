@@ -114,11 +114,13 @@ describe('a picture the page shows', () => {
         '<a:blip r:embed="rId9"/><a:srcRect b="20000" l="10000" r="0" t="0"/><a:stretch>'
       );
       expect(xml).toContain('<a:xfrm rot="5400000"><a:off x="0" y="0"/>');
-      // The copy that another application may show stays as the file has it.
+      // The copy that another application may show is the same picture.
       if (markup.includes('mc:Fallback')) {
         const copy = xml.slice(xml.indexOf('<mc:Fallback>'));
-        expect(copy).toBe(serializeOoxmlPart(part).slice(-copy.length));
-        expect(copy).toContain('r:embed="rId2"');
+        expect(copy).toContain(
+          '<a:blip r:embed="rId9"/><a:srcRect b="20000" l="10000" r="0" t="0"/><a:stretch>'
+        );
+        expect(copy).toContain('<a:xfrm rot="5400000"><a:off x="0" y="0"/>');
       }
     });
   }
@@ -131,7 +133,8 @@ describe('a picture the page shows', () => {
       const [shown, copy] = xml.split('<mc:Fallback>');
       expect(shown).toContain('<wp:extent cx="300" cy="400"/>');
       expect(shown).toContain('<a:ext cx="300" cy="400"/>');
-      if (copy) expect(copy).toContain('<a:ext cx="100" cy="200"/>');
+      if (copy) expect(copy).toContain('<a:ext cx="300" cy="400"/>');
+      if (copy?.includes('<wp:extent')) expect(copy).toContain('<wp:extent cx="300" cy="400"/>');
     });
   }
 

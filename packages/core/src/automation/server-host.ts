@@ -37,8 +37,7 @@ import {
   type OoxmlPackageRejection,
 } from '../store/package/ooxml-package.ts';
 import { runWithTransactionActor } from '../store/package/actor-scoped-ids.ts';
-import { ensureHyperlinkRelationship } from '../store/package/hyperlink-part.ts';
-import { runObservedStoreTransaction } from '../store/package/canonical-primitive-capture.ts';
+import { ensurePersistentHyperlinkRelationship } from '../store/store/persistent-hyperlink.ts';
 import { normalizeParagraphIdentity } from '../store/package/para-id.ts';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
 import { materializeGlossaryPlaceholders } from '../store/store/placeholder-materialize.ts';
@@ -335,19 +334,7 @@ function mintExternalTarget(
 ): string | null {
   const owner = store.partFor(scope);
   if (!owner) return null;
-  // Armed like the browser session's own mint: a shell write records no primitive effects on
-  // its own, so a server-side `insertHyperlink` used to publish an rId the peers never
-  // received a relationship for.
-  return runObservedStoreTransaction(
-    store,
-    () => {
-      const minted = ensureHyperlinkRelationship(store.currentPackage(), url, owner.name);
-      if (!minted) return null;
-      store.replacePackageShell(minted.pkg);
-      return minted.relationshipId;
-    },
-    (relationshipId) => relationshipId !== null
-  );
+  return ensurePersistentHyperlinkRelationship(store, owner.name, url);
 }
 
 /**
