@@ -1116,6 +1116,7 @@
     "errors": {
       "invalidDimensions": "Introduce valores positivos de ancho y alto.",
       "invalidCrop": "Los valores de recorte deben ser porcentajes de 0 a 100.",
+      "emptyCrop": "El recorte debe dejar visible una parte de la imagen.",
       "invalidPosition": "Introduce valores válidos de posición horizontal y vertical.",
       "refused": "No se pudieron aplicar estas propiedades."
     },

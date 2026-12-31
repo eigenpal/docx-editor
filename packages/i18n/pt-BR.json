@@ -1163,6 +1163,7 @@
     "cropTop": "Superior (%)",
     "errors": {
       "invalidCrop": "Os valores de corte devem ser porcentagens de 0 a 100.",
+      "emptyCrop": "O corte deve deixar parte da imagem visível.",
       "invalidDimensions": "Insira valores positivos de largura e altura.",
       "refused": "Não foi possível aplicar essas propriedades.",
       "invalidPosition": "Insira valores válidos de posição horizontal e vertical."

@@ -1116,6 +1116,7 @@
     "errors": {
       "invalidDimensions": "Enter positive width and height values.",
       "invalidCrop": "Crop values must be percentages from 0 to 100.",
+      "emptyCrop": "The crop must leave part of the picture visible.",
       "invalidPosition": "Enter valid horizontal and vertical position values.",
       "refused": "These properties could not be applied."
     },

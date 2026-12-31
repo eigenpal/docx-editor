@@ -1163,6 +1163,7 @@
     "cropTop": "Góra (%)",
     "errors": {
       "invalidCrop": "Wartości przycięcia muszą być procentami od 0 do 100.",
+      "emptyCrop": "Po przycięciu część obrazu musi pozostać widoczna.",
       "invalidDimensions": "Wprowadź dodatnie wartości szerokości i wysokości.",
       "refused": "Nie można zastosować tych właściwości.",
       "invalidPosition": "Wprowadź prawidłowe wartości położenia w poziomie i w pionie."

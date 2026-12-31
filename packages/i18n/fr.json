@@ -1163,6 +1163,7 @@
     "cropTop": "Haut (%)",
     "errors": {
       "invalidCrop": "Les valeurs de rognage doivent être des pourcentages compris entre 0 et 100.",
+      "emptyCrop": "Le rognage doit laisser visible une partie de l’image.",
       "invalidDimensions": "Entrez des valeurs de largeur et de hauteur positives.",
       "refused": "Ces propriétés n'ont pas pu être appliquées.",
       "invalidPosition": "Entrez des valeurs de position horizontale et verticale valides."

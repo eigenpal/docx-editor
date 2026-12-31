@@ -20,8 +20,10 @@ import {
 import {
   pictureContentEditable,
   withPictureCrop,
+  withPictureExtent,
   withPictureResource,
   withPictureTransform,
+  withTurnedEffectExtent,
   type PictureContentOp,
 } from './drawing-picture-edit.ts';
 // Canonical drawing mutations over the OOXML tree (typed-drawings-and-images task 11).
@@ -1346,9 +1348,16 @@ export function applyDrawingOp(
       if (typeof ctx === 'string') return { ok: false, reason: ctx };
       const { cx, cy } = op.extentEmu;
       const shape = holdsShapeGraphic(ctx.drawing);
-      // A shape, group or text box also stores its size in its own `a:xfrm/a:ext`.
+      // A shape, group, text box or picture also stores its size in its own `a:xfrm/a:ext`.
       const framed = updateExtent(ctx.anchor, cx, cy);
-      const resized = shape ? withShapeGeometryExtent(framed, cx, cy) : framed;
+      const resized = shape
+        ? withShapeGeometryExtent(framed, cx, cy)
+        : withTurnedEffectExtent(
+            withPictureExtent(part, framed, cx, cy),
+            ctx.projection.picture?.transform.rotationDegrees ?? 0,
+            ctx.projection.extentEmu,
+            op.extentEmu
+          );
       const updatedAnchor = op.textFit === 'release' ? releaseTextFit(resized, nextId) : resized;
       const alternate = shape ? alternateContentOf(part, ctx.drawing) : null;
       if (!alternate) return replaceDrawingAnchor(part, ctx.drawing, updatedAnchor, op, options);

@@ -1163,6 +1163,7 @@
     "cropTop": "Üst (%)",
     "errors": {
       "invalidCrop": "Kırpma değerleri 0 ile 100 arasında yüzde olmalıdır.",
+      "emptyCrop": "Kırpma, resmin bir bölümünü görünür bırakmalıdır.",
       "invalidDimensions": "Pozitif genişlik ve yükseklik değerleri girin.",
       "refused": "Bu özellikler uygulanamadı.",
       "invalidPosition": "Geçerli yatay ve dikey konum değerleri girin."

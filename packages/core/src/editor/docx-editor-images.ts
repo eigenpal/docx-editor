@@ -20,6 +20,7 @@ import {
 } from '../store/package/drawing-atom-projection.ts';
 import { commandProtectionRefusal } from './command-protection.ts';
 import * as member from './group-member-selection.ts';
+import { imageFrameChange } from './image-frame-change.ts';
 import { inlineToFloatingPosition } from './inline-wrap-placement.ts';
 import { reanchorMovedDrawing } from './drawing-reanchor.ts';
 import { reportCommandResult } from './command-reporting.ts';
@@ -382,14 +383,15 @@ function applyDrawingOps(
   return drawingOpsResult(surface.applyDrawingOps(ops));
 }
 
-function naturalExtentEmu(
+/** The frame `command` gives the selected image, or the refusal; `can()` and the write agree. */
+function frameChangeOf(
+  surface: PaginatedSurface,
+  command: Extract<EditorCommand, { type: 'setImageProperties' }>,
   image: SelectedImageState
-): { readonly cx: number; readonly cy: number } | null {
-  if (!image.intrinsic) return null;
-  const cx = Math.round((image.intrinsic.pixelWidth * 914_400) / image.intrinsic.dpiX);
-  const cy = Math.round((image.intrinsic.pixelHeight * 914_400) / image.intrinsic.dpiY);
-  if (!Number.isFinite(cx) || !Number.isFinite(cy) || cx <= 0 || cy <= 0) return null;
-  return { cx, cy };
+) {
+  const record = command.crop && resolveSelectedDrawingRecord(surface);
+  const projection = record ? projectDrawingForRecord(surface, record) : null;
+  return imageFrameChange(command, image, projection?.picture?.transform ?? null);
 }
 
 function positionInputFromCommand(
@@ -686,13 +688,6 @@ export function gateImageCommand(
           reason: 'setImageProperties requires at least one field',
         };
       }
-      if (command.resetToNaturalSize && !image.intrinsic) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: 'natural size is unavailable for this image',
-        };
-      }
       const sizeRefusal = imageSizeRefusal(command, image);
       if (sizeRefusal) return sizeRefusal;
       if (command.crop !== undefined && !validateImageCropPercent(command.crop)) {
@@ -701,6 +696,8 @@ export function gateImageCommand(
       if (command.crop !== undefined && !image.canCrop) {
         return { ok: false, code: 'locked', reason: 'crop cannot be changed on this drawing' };
       }
+      const frame = frameChangeOf(surface, command, image);
+      if ('ok' in frame) return frame;
       if (command.hyperlink !== undefined && command.hyperlink !== null) {
         const href = sanitizeHref(command.hyperlink);
         if (!href.ok) {
@@ -850,25 +847,16 @@ export function execImageCommand(
       const image = selectedImageStateOf(surface);
       if (!image) return { ok: false, code: 'notFound', reason: 'no drawing is selected' };
       const ops: DrawingTreeDocOp[] = [];
-      if (command.resetToNaturalSize) {
-        const natural = naturalExtentEmu(image);
-        if (!natural) {
-          return {
-            ok: false,
-            code: 'invalidArgs',
-            reason: 'natural size is unavailable for this image',
-          };
-        }
-        ops.push({ op: 'resizeDrawing', drawingNodeId: resolved.id, extentEmu: natural });
-      } else if (command.widthEmu !== undefined || command.heightEmu !== undefined) {
+      const frame = frameChangeOf(surface, command, image);
+      if ('ok' in frame) return frame;
+      if (frame.extentEmu) {
         ops.push({
           op: 'resizeDrawing',
           drawingNodeId: resolved.id,
-          extentEmu: {
-            cx: command.widthEmu ?? image.widthEmu,
-            cy: command.heightEmu ?? image.heightEmu,
-          },
-          ...textFitRelease(command.heightEmu, resolveSelectedDrawingRecord(surface)),
+          extentEmu: frame.extentEmu,
+          ...(command.resetToNaturalSize
+            ? {}
+            : textFitRelease(command.heightEmu, resolveSelectedDrawingRecord(surface))),
         });
       }
       if (command.crop !== undefined) {
@@ -892,9 +880,8 @@ export function execImageCommand(
         ops.push({ op: 'setDrawingWrap', drawingNodeId: resolved.id, wrap: command.wrap });
         ops.push(...keepPlaceWhenFloated(surface, resolved.id, command.wrap, ops));
       }
-      if (propertiesCommandHasPositionFields(command)) {
-        const position = positionInputFromPropertiesCommand(command, image);
-        ops.push({ op: 'positionDrawing', drawingNodeId: resolved.id, position });
+      if (frame.position) {
+        ops.push({ op: 'positionDrawing', drawingNodeId: resolved.id, position: frame.position });
       }
       if (command.hyperlink !== undefined) {
         const result = surface.applyImageProperties({

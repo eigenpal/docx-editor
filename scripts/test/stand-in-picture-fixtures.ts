@@ -1,4 +1,4 @@
-// A document with one inline picture, which can stand in for an object the editor does not draw
+// A document with one picture, which can stand in for an object the editor does not draw
 // (`mc:Fallback`, ECMA-376 Part 3, 7.7). The React and Vue image dialog tests share it.
 import { strToU8, zipSync } from 'fflate';
 import {
@@ -18,8 +18,26 @@ const PNG = Uint8Array.from(
   (char) => char.charCodeAt(0)
 );
 
-/** Text, a one inch picture, and text. With `standsIn`, the picture comes from `mc:Fallback`. */
-export function pictureDocument(standsIn: boolean): Uint8Array {
+/**
+ * Text, a one inch picture, and text. With `standsIn`, the picture comes from `mc:Fallback`.
+ * `sizeEmu` is another width and height. With `floating`, the picture is 100 points from the left
+ * and 50 points from the top of the page.
+ */
+export function pictureDocument(
+  standsIn: boolean,
+  sizeEmu = 914_400,
+  floating = false
+): Uint8Array {
+  const [start, wrap, end] = floating
+    ? [
+        '<wp:anchor behindDoc="0" simplePos="0" relativeHeight="1" locked="0" layoutInCell="1" ' +
+          'allowOverlap="1"><wp:simplePos x="0" y="0"/>' +
+          '<wp:positionH relativeFrom="page"><wp:posOffset>1270000</wp:posOffset></wp:positionH>' +
+          '<wp:positionV relativeFrom="page"><wp:posOffset>635000</wp:posOffset></wp:positionV>',
+        '<wp:wrapNone/>',
+        '</wp:anchor>',
+      ]
+    : ['<wp:inline>', '', '</wp:inline>'];
   const picture =
     '<pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>' +
     '<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
@@ -49,10 +67,12 @@ export function pictureDocument(standsIn: boolean): Uint8Array {
         `xmlns:pic="${DRAWING}/picture" xmlns:r="${OFFICE}" ` +
         'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
         'xmlns:am3d="http://schemas.microsoft.com/office/drawing/2017/model3d"><w:body><w:p>' +
-        '<w:r><w:t>before</w:t></w:r><w:r><w:drawing><wp:inline>' +
-        '<wp:extent cx="914400" cy="914400"/><wp:docPr id="1" name="Picture"/>' +
+        '<w:r><w:t>before</w:t></w:r><w:r><w:drawing>' +
+        `${start}<wp:extent cx="${sizeEmu}" cy="${sizeEmu}"/>${wrap}` +
+        '<wp:docPr id="1" name="Picture"/>' +
         `<a:graphic><a:graphicData uri="${DRAWING}/picture">${graphic}</a:graphicData></a:graphic>` +
-        '</wp:inline></w:drawing></w:r><w:r><w:t>after</w:t></w:r></w:p></w:body></w:document>'
+        `${end}</w:drawing></w:r>` +
+        '<w:r><w:t>after</w:t></w:r></w:p></w:body></w:document>'
     ),
   });
 }
@@ -74,6 +94,8 @@ export async function selectPicture(current: () => DocxEditorInstance | undefine
   const editor = current()!;
   const at = { paragraphId: editor.surface!.session.paragraphIds()[0]!, offset: 6 };
   editor.surface!.setSelection({ anchor: at, head: at });
+  const floating = editor.surface!.layout().pages[0]!.anchoredDrawings?.[0];
+  if (floating) editor.surface!.selectDrawing(floating.drawingNodeId, floating.anchorParagraphId);
   for (let attempt = 0; attempt < 50 && !editor.getSelectedImage()?.intrinsic; attempt++) {
     editor.surface!.layout();
     await tick();
