@@ -277,7 +277,7 @@
   },
   "Word.Field#updateResult": {
     "status": "partial",
-    "notes": "Computes PAGE/NUMPAGES cached text from actual semantic pagination, including section page numbering formats. Headless runtimes require explicit pagination measurement options; browser runtimes use the current surface layout. Missing pagination, unsupported instructions or non-rewritable results refuse with NotSupported. Multiple result updates can share one sync, including one paragraph; mixing with other writes refuses atomically. Save/reopen retains computed cache text. Synthetic fixed measurers are used only in deterministic tests, not as a default capability claim. A field inside a pending insertion is listed and its code reads, but this write refuses until the insertion is accepted."
+    "notes": "Computes PAGE/NUMPAGES cached text from actual semantic pagination, including section page numbering formats. Headless runtimes require explicit pagination measurement options. Browser runtimes use print layout even when the editor shows virtual pages. Missing pagination, unsupported instructions or non-rewritable results refuse with NotSupported. Multiple result updates can share one sync, including one paragraph; mixing with other writes refuses atomically. Save/reopen retains computed cache text. Synthetic fixed measurers are used only in deterministic tests, not as a default capability claim. A field inside a pending insertion is listed and its code reads, but this write refuses until the insertion is accepted."
   },
   "Word.Field#delete": {
     "status": "partial",
@@ -1089,7 +1089,7 @@
   },
   "Word.TableOfContents#updatePageNumbers": {
     "status": "partial",
-    "notes": "Rewrites the page number of each row from the pagination the host lays out for the sync, in one pass. Other page updates can share the sync; any other edit refuses with ConflictingChanges. The rows stay, so a table with no rows stays empty, and a row whose heading the engine cannot find keeps its number. A server runtime needs the pagination option; without it the call refuses with NotSupported. Instructions with switches the engine cannot read, such as \\p or \\t, and \\n with a level range refuse with NotSupported. TrackMineOnly refuses with NotSupported. With \\n and no level range, nothing changes. Each update reads the layout from before the sync, so when new numbers move headings to other pages, call it again in a new sync."
+    "notes": "Rewrites each row’s page number in one pass from the pagination measured for the sync. Browser updates use print layout even on virtual pages. Other page updates can share the sync; any other edit refuses with ConflictingChanges. The rows stay, so a table with no rows stays empty, and a row whose heading the engine cannot find keeps its number. A server runtime needs the pagination option; without it the call refuses with NotSupported. Instructions with switches the engine cannot read, such as \\p or \\t, and \\n with a level range refuse with NotSupported. TrackMineOnly refuses with NotSupported. With \\n and no level range, nothing changes. Each update reads the layout from before the sync, so when new numbers move headings to other pages, call it again in a new sync."
   },
   "Word.TableOfContents#upperHeadingLevel": {
     "status": "partial",

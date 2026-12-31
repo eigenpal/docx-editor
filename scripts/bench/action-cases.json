@@ -47,6 +47,18 @@
       "checks": ["highlights-2", "highlights-128"],
       "callers": ["packages/core/src/editor/paragraph-highlights.ts:subscribe:selectionChange"]
     },
+    "searchSelection": {
+      "runner": "reads",
+      "fixture": "One matching paragraph among 8 or 1024 paragraphs.",
+      "expected": "Move the caret before Find, with an active search and watched highlight, and after clearing both.",
+      "limits": "Keep one result while active. Do not repeat the search or visit the paragraph list on a caret move.",
+      "routes": ["command:setSelection"],
+      "checks": ["search-selection-8", "search-selection-1024"],
+      "callers": [
+        "packages/core/src/editor/document-search.ts:subscribe:selectionChange",
+        "packages/core/src/editor/watch-highlights.ts:subscribe:selectionChange"
+      ]
+    },
     "bookmarks": {
       "runner": "reads",
       "fixture": "One bookmark in 8 and 1024 paragraphs",

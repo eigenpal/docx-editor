@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Readers ignored saved page dimensions, text scale, page boundaries, and content revision visibility.",
+  "after": "Each reader opens the saved view and can select a local review mode.",
+  "reason": "All peers use the same text positions and operations. Page display and review controls stay local.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/saved-page-view.test.ts",
+    "packages/core/src/editor/__tests__/saved-page-view.test.ts",
+    "packages/core/src/editor/__tests__/revision-display-mode.test.ts"
+  ],
+  "changeset": "saved-page-view",
+  "migration": null
+}

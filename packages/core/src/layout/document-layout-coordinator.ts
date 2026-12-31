@@ -1,6 +1,6 @@
 // Canonical document-view composition root shared by browser and exporter hosts.
 
-import { pageMarginSettingsFrom } from './page-margin-settings.ts';
+import { pageSettingsForLayout } from './page-margin-settings.ts';
 import type { HeadlessDocumentView, OoxmlNode } from '@docx-editor.dev/core/store';
 import type { FieldResultsMode } from '../store/package/field-result-mode.ts';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
@@ -247,12 +247,13 @@ function* layoutDocumentViewInModeSteps(
     revisionAuthorFilter: options.revisionAuthorFilter,
     bodyBlockLimit: options.bodyBlockLimit,
   } satisfies Record<CoordinatorInputsFor<'semantic-layout'>, unknown>;
+  const styles = semanticInputs.styleCascade?.();
   const semanticOptions = {
     measurer: semanticInputs.measurer,
     cache: semanticInputs.cache,
     session: semanticInputs.session,
     producer: semanticInputs.producer,
-    styleCascade: semanticInputs.styleCascade?.(),
+    styleCascade: styles,
     defaultTabStopPt: semanticInputs.defaultTabStopPt,
     compatibilityMode: semanticInputs.compatibilityMode?.(),
     numberingIndex: semanticInputs.numberingIndex?.(),
@@ -260,7 +261,10 @@ function* layoutDocumentViewInModeSteps(
     // A settings.xml flag: every section's resolved parts carry the same value.
     evenAndOddHeaders:
       semanticInputs.view.headerFooterPartsBySection()[0]?.evenAndOddHeaders === true,
-    pageMarginSettings: pageMarginSettingsFrom(semanticInputs.view.settingsRoot()),
+    pageMarginSettings: pageSettingsForLayout(
+      semanticInputs.view.settingsRoot(),
+      styles?.readingPage
+    ),
     projectLink: semanticInputs.linkProjectors.projectLink,
     projectFieldLink: semanticInputs.projectFieldLink,
     showFieldCodes: semanticInputs.showFieldCodes,

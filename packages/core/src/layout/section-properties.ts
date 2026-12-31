@@ -159,6 +159,8 @@ export interface SectionProperties {
 export interface PageMarginSettings {
   /** `w:mirrorMargins` (ECMA-376 Part 1 §17.15.1.57). */
   readonly mirrorMargins?: boolean;
+  /** Optional virtual page dimensions in points, for screen layout only. @internal */
+  readonly readingPage?: { readonly width: number; readonly height: number };
   /** `w:gutterAtTop` (§17.15.1.50). */
   readonly gutterAtTop?: boolean;
   /** `w:evenAndOddHeaders` (§17.10.1). */
@@ -856,8 +858,9 @@ export function geometryOfSection(
   settings?: PageMarginSettings
 ): PageGeometry {
   const { leftTwips, rightTwips, topTwips, gutterTwips } = section.margins;
-  const width = twipsToPoints(asTwips(section.pageSize.widthTwips));
-  const height = twipsToPoints(asTwips(section.pageSize.heightTwips));
+  const width = settings?.readingPage?.width ?? twipsToPoints(asTwips(section.pageSize.widthTwips));
+  const height =
+    settings?.readingPage?.height ?? twipsToPoints(asTwips(section.pageSize.heightTwips));
   const atTop = settings?.gutterAtTop === true;
   const sideGutter = atTop ? 0 : gutterTwips;
   const mirrored = !atTop && settings?.mirrorMargins === true;
@@ -881,6 +884,17 @@ export function geometryOfSection(
   // lay out into it. Top and bottom margins that together pass the sheet height stay as
   // authored (§17.6.11): the body starts at the top margin and the content box keeps one
   // point of column there (`page-furniture-insets.ts`), so each page holds one line.
+  // The printed margins can consume an entire virtual sheet. Leave room for its text.
+  if (
+    settings?.readingPage &&
+    (width <= left + right || height <= Math.abs(top) + Math.abs(bottom))
+  ) {
+    return {
+      width,
+      height,
+      margin: { left: width / 8, right: width / 8, top: height / 8, bottom: height / 8 },
+    };
+  }
   if (width - left - right <= 0) return DEFAULT_PAGE_GEOMETRY;
   return {
     width,

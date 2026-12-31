@@ -991,7 +991,7 @@
     },
     {
       "uid": "Word.Field#updateResult",
-      "note": "Computes PAGE/NUMPAGES cached text from actual semantic pagination, including section page numbering formats. Headless runtimes require explicit pagination measurement options; browser runtimes use the current surface layout. Missing pagination, unsupported instructions or non-rewritable results refuse with NotSupported. Multiple result updates can share one sync, including one paragraph; mixing with other writes refuses atomically. Save/reopen retains computed cache text. Synthetic fixed measurers are used only in deterministic tests, not as a default capability claim. A field inside a pending insertion is listed and its code reads, but this write refuses until the insertion is accepted."
+      "note": "Computes PAGE/NUMPAGES cached text from actual semantic pagination, including section page numbering formats. Headless runtimes require explicit pagination measurement options. Browser runtimes use print layout even when the editor shows virtual pages. Missing pagination, unsupported instructions or non-rewritable results refuse with NotSupported. Multiple result updates can share one sync, including one paragraph; mixing with other writes refuses atomically. Save/reopen retains computed cache text. Synthetic fixed measurers are used only in deterministic tests, not as a default capability claim. A field inside a pending insertion is listed and its code reads, but this write refuses until the insertion is accepted."
     },
     {
       "uid": "Word.Field#delete",

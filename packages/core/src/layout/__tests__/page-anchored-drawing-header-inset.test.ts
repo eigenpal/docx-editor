@@ -19,6 +19,7 @@ import {
 } from '../../store/package/drawing-projection.ts';
 import type { ImageResourceState } from '../../store/package/image-resources.ts';
 import type { InlineDrawingLayoutContext } from '../drawing-layout.ts';
+import { createCompactPages } from '../compact-pages.ts';
 import { layoutHeaderFooterStory } from '../hf-layout.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import type { PageFurniture, PageGeometry, SemanticLayout } from '../semantic-records.ts';
@@ -329,4 +330,17 @@ describe('the margin frames are page-setup landmarks, not furniture-relative', (
       3
     );
   });
+});
+
+test('a compact page keeps the top and bottom of body pictures in the margins', () => {
+  for (const anchor of [{ frame: 'page' }, { frame: 'page', align: 'bottom' }] as const) {
+    const source = lay(anchor, { geometry: ROOMY });
+    const pages = createCompactPages();
+    const compact = pages.display(source, false);
+    const { page, drawing } = firstDrawing(compact);
+    expect(sheetTop(compact)).toBeGreaterThanOrEqual(0);
+    expect(sheetTop(compact) + drawing.paintBounds.height).toBeLessThanOrEqual(page.box.height);
+    expect(pages.full(compact)).toBe(source);
+    expect(pages.display(source, false)).toBe(compact);
+  }
 });

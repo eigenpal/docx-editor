@@ -80,7 +80,7 @@ import {
   tocOfTabControl,
   tocRefusesCaret,
 } from './surface-toc-caret.ts';
-import { tocBoundaryForLayout, controlStartPage } from './surface-toc-boundary.ts';
+import { tocBoundaryForLayout, controlStartPage, printedTocWidth } from './surface-toc-boundary.ts';
 import { tocTabUnderPointer } from './surface-toc-empty.ts';
 import { createSurfaceInsertBlocks } from './surface-insert-blocks.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
@@ -341,6 +341,7 @@ import { createNextStyleWrites, createSplitFaceReader } from './surface-next-sty
 import {
   createFurnitureSource,
   createSurfaceStyleDeps,
+  type LayoutDocumentContext,
   applyPageOffsets,
   equalPageSets,
   equalSurfaceExtents,
@@ -391,6 +392,7 @@ import {
   withinOpenNote,
 } from './surface-note-story.ts';
 import { absorbAtomicControls } from './surface-atomic-controls.ts';
+import { createSurfacePageView, fullLayoutOf, type SurfacePageRead } from './surface-page-view.ts';
 import { createReviewViewState, type RevisionFilterRead } from './surface-review-view.ts';
 import { paragraphElements, selectionsEqual } from './dom-selection.ts';
 import { createSurfaceSelectionSync } from './surface-selection-sync.ts';
@@ -630,7 +632,7 @@ export function mountPaginatedSurface(
         measurer,
         ...(armedAtCaret()
           ? {
-              typingStyle: () => typingCaretStyle(format.formatting()),
+              typingStyle: () => typingCaretStyle(format.formatting(), pageView.textScale),
             }
           : {}),
         scopedHost,
@@ -988,6 +990,10 @@ export function mountPaginatedSurface(
   // Style and numbering indexes are identity-memoized and shared by every story.
   const { styleCascade, numberingIndex, defaultTabStopPt, compatibilityMode } =
     createSurfaceStyleDeps(session, { defaultLanguage: runtimeOptions.defaultLanguage });
+  const pageView = createSurfacePageView(session.settingsRoot(), styleCascade);
+  const displayPages = (layout: SemanticLayout) =>
+    pageView.pages?.display(layout, !!hfScope?.getActive()) ?? layout;
+  const fullPages = () => pageView.pages?.full(currentLayout) ?? currentLayout;
   // The "style for following paragraph". Its own lane, because it is a question about
   // `styles.xml` rather than about the selection an Enter is standing in.
   const nextStyle = createNextStyleWrites({
@@ -1034,11 +1040,11 @@ export function mountPaginatedSurface(
   const reviewView = createReviewViewState(
     options.revisionDisplayMode,
     !!options.reviewModel,
-    (mode) => surface.setRevisionDisplayMode(mode)
+    (mode) => surface.setRevisionDisplayMode(mode),
+    pageView,
+    session
   );
-  const reviewDisplayMode = reviewView.view;
   const revisionDisplayMode = reviewView.projection;
-  const changeBarsMode = reviewView.changeBars;
   const revisionAuthorVisibility =
     runtimeOptions.revisionAuthorVisibility ??
     createRevisionAuthorVisibility(options.hiddenRevisionAuthors);
@@ -1102,17 +1108,16 @@ export function mountPaginatedSurface(
   const furnitureFilters = createFurnitureFilterMemo();
   const createCurrentFurnitureSource = (
     authorFilter?: RevisionAuthorFilter,
-    fieldCodes = showFieldCodes
+    fieldCodes = showFieldCodes,
+    cascade = pageView.styleCascade
   ): ReturnType<typeof createFurnitureSource> => {
     const source = createFurnitureSource({
       session: unsupportedProjection.view(session),
       measurer,
       producer,
       cache: layoutCache,
-      ...{ styleCascade, numberingIndex, defaultTabStopPt, compatibilityMode },
-      // Furniture answers the document's display mode, like the body does — and it is named
-      // even when it is the default, because a lane that says nothing is treated as saying
-      // "not All Markup", which is what keeps markup out of the resolved views.
+      ...{ styleCascade: cascade, numberingIndex, defaultTabStopPt, compatibilityMode },
+      // Running stories need the same explicit projection as the body, even for All Markup.
       displayMode: revisionDisplayMode(),
       showFieldCodes: fieldCodes,
       revisionAuthorFilter: authorFilter,
@@ -1127,14 +1132,6 @@ export function mountPaginatedSurface(
     return source;
   };
   furnitureSource = createCurrentFurnitureSource(revisionFilter());
-
-  interface LayoutDocumentContext {
-    readonly authorFilter?: RevisionAuthorFilter;
-    readonly layoutSession: ReturnType<typeof createLayoutSession>;
-    readonly furnitureSource: ReturnType<typeof createCurrentFurnitureSource>;
-    readonly body?: OoxmlPart;
-    readonly live?: boolean; // Lays out as the live session does, not for a save.
-  }
 
   // Formatting, breaks, lists and IME can call applyTreeOps directly. Enforce
   // read-only and suggestion rules on the shared session so each uses the same gate.
@@ -1173,7 +1170,7 @@ export function mountPaginatedSurface(
     now,
     view: () => hostWindowOf(pagesLayer),
     pageAfterView: bodySelection.pageAfterView,
-    current: () => currentLayout,
+    current: fullPages,
     selection: () => selection,
     partial: () => openingBlockLimit !== null,
     stablePositions: stablePositions.stableAt,
@@ -1187,7 +1184,7 @@ export function mountPaginatedSurface(
   let openingBlockLimit: number | null = runtimeOptions.progressiveOpen
     ? firstOpeningLimit(session)
     : null;
-  let currentLayout = layoutOnce();
+  let currentLayout: SemanticLayout = displayPages(layoutOnce());
   stablePositions.noteLayout(currentLayout, openingBlockLimit === null);
   // Declared before the first paint can run — `render` reads it.
   let revisionStyles = options.revisionStyles;
@@ -1600,26 +1597,17 @@ export function mountPaginatedSurface(
   const controlHover = createContentControlHover(pagesLayer);
   const column: { x: number | null } = { x: null };
   function previewBody(body: OoxmlPart) {
-    return drainLayoutSteps(
-      layoutDocumentSteps(session.packageRevision(), undefined, {
-        body,
-        layoutSession: createLayoutSession(),
-        furnitureSource,
-        live: true,
-        authorFilter: revisionFilter(),
-      })
+    return displayPages(
+      drainLayoutSteps(
+        layoutDocumentSteps(session.packageRevision(), undefined, {
+          body,
+          layoutSession: createLayoutSession(),
+          furnitureSource,
+          live: true,
+          authorFilter: revisionFilter(),
+        })
+      )
     );
-  }
-
-  function layoutDocument(
-    revision: number,
-    scope?: LayoutScope,
-    context?: LayoutDocumentContext,
-    bodyBlockLimit?: number
-  ): SemanticLayout {
-    finishOpeningPass();
-    deferredLayout.finish();
-    return drainLayoutSteps(layoutDocumentSteps(revision, scope, context, bodyBlockLimit));
   }
 
   function* layoutDocumentSteps(
@@ -1646,7 +1634,7 @@ export function mountPaginatedSurface(
       cache: layoutCache,
       session: activeLayoutSession,
       producer,
-      styleCascade,
+      styleCascade: context && !context.live ? styleCascade : pageView.styleCascade,
       defaultTabStopPt,
       numberingIndex,
       furniture: activeFurnitureSource,
@@ -1673,12 +1661,16 @@ export function mountPaginatedSurface(
     } satisfies LayoutDocumentViewOptions & Record<keyof LayoutDocumentViewOptions, unknown>);
   }
 
-  /** Build save-time PAGEREF numbers without mutating the active filtered layout. */
+  /** Read field results on printed pages without mutating the active layout. */
   function canonicalUnfilteredLayoutForSave(): SemanticLayout {
-    return layoutDocument(session.packageRevision(), undefined, {
-      layoutSession: createLayoutSession(),
-      furnitureSource: createCurrentFurnitureSource(undefined, false),
-    });
+    finishOpeningPass();
+    deferredLayout.finish();
+    return drainLayoutSteps(
+      layoutDocumentSteps(session.packageRevision(), undefined, {
+        layoutSession: createLayoutSession(),
+        furnitureSource: createCurrentFurnitureSource(undefined, false, styleCascade),
+      })
+    );
   }
 
   function layoutOnce(): SemanticLayout {
@@ -1965,11 +1957,14 @@ export function mountPaginatedSurface(
     // `layout: null` means "recompute on the next read" while keeping the map, which that read
     // compares against to decide whether the author set moved. The review queue goes with it.
     reviewAuthors.releaseLayout();
-    currentLayout = layout;
+    currentLayout = displayPages(layout);
     formatBatch.resume();
-    stablePositions.noteLayout(layout, !deferredLayout.pending() && openingBlockLimit === null);
+    stablePositions.noteLayout(
+      currentLayout,
+      !deferredLayout.pending() && openingBlockLimit === null
+    );
     // A peer's edit can delete selected cells: the rectangle keeps the cells left, or ends.
-    cellSelection = remapCellSelection(layout, cellSelection);
+    cellSelection = remapCellSelection(currentLayout, cellSelection);
     // An end that names no paragraph stays as it is. Moving that end alone to another paragraph
     // makes a range that nobody selected, and the next key replaces that range.
     const mapped = remoteCaret.map(selection);
@@ -1996,7 +1991,7 @@ export function mountPaginatedSurface(
       timers.clearTimeout.bind(null, timers.setTimeout(fieldScope.wrap(run), delayMs)),
     revision: () => session.packageRevision(),
     live: () => layoutSession,
-    current: () => currentLayout,
+    current: fullPages,
     busy: () => deferredLayout.pending() || openingBlockLimit !== null,
     pass: (revision, fresh) =>
       layoutDocumentSteps(revision, undefined, {
@@ -2192,6 +2187,15 @@ export function mountPaginatedSurface(
 
   function tocControlIdOf(toc: ReturnType<typeof detectBodyTocs>[number]): string {
     return tocControlId(toc, session.part());
+  }
+
+  function tocWidth(toc: ReturnType<typeof detectBodyTocs>[number]) {
+    if (pageView.virtual) {
+      const section = structure.sectionPropertiesAt(toc.beginParagraphId);
+      return printedTocWidth(section, session.settingsRoot());
+    }
+    const start = controlStartPage(currentLayout, tocControlIdOf(toc));
+    return start == null ? undefined : currentLayout.pages[start]?.contentBox.width;
   }
 
   function applyTocHoverChrome(): void {
@@ -2631,14 +2635,13 @@ export function mountPaginatedSurface(
       const allowed = () =>
         editingMode === 'edit' && !options.tocRefresh?.refusal(toc.id) && canRefreshToc(toc.id);
       if (!allowed()) return;
-      const page = currentLayout.pages[controlStartPage(currentLayout, controlId) ?? 0];
       const popup = tocPopup(
         {
           layer: pagesLayer,
           controlId,
           toc,
           translate,
-          width: page?.contentBox.width || 468,
+          width: tocWidth(toc) || currentLayout.pages[0]?.contentBox.width || 468,
           shared: !!collaborationSession,
           session,
           update: (mode) => {
@@ -2993,7 +2996,7 @@ export function mountPaginatedSurface(
         shadeFormFields: shadeFormFields(),
         pageColor: pageColor(),
         showParagraphMarks: paragraphMarks.get(),
-        changeBars: changeBarsMode(),
+        changeBars: reviewView.changeBars(),
         changeBarsToggle: !!options.reviewModel,
         ...(paintImageUrlPort ? { imageUrlPort: paintImageUrlPort } : {}),
         ...(activeHf
@@ -3186,8 +3189,7 @@ export function mountPaginatedSurface(
     defaultScope: () => storyScope(),
     tocWidth: (id) => {
       const toc = targetToc(id);
-      const start = toc && controlStartPage(currentLayout, tocControlIdOf(toc));
-      return start == null ? undefined : currentLayout.pages[start]?.contentBox.width;
+      return toc ? tocWidth(toc) : undefined;
     },
     canRepair: () => !destroyed && editingMode !== 'view' && session.editable,
     later: (task) => timers.setTimeout(fieldScope.wrap(task), 0),
@@ -3666,7 +3668,7 @@ export function mountPaginatedSurface(
 
   hfScope = createHeaderFooterScopeController({
     session,
-    layout: () => currentLayout,
+    layout: fullPages,
     sectionAtPage,
     revisionDisplayMode,
     revisionAuthorFilter: revisionFilter,
@@ -3688,7 +3690,10 @@ export function mountPaginatedSurface(
       publishLocalCollaborationSelection();
     },
     noteModelMoved: () => selectionSync.noteModelMoved(),
-    render: () => render(),
+    render: () => {
+      currentLayout = displayPages(currentLayout);
+      render();
+    },
     mirrorToDom: () => selectionSync.mirrorToDom(),
     notify: () => options.onChange?.(currentState()),
     materializedPages: () => materializedSet,
@@ -4131,17 +4136,20 @@ export function mountPaginatedSurface(
       refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
     });
 
+  // Finish printed pages on each TOC (§17.16.5.68) pass before writing w:t (CT_Text,
+  // §17.3.3.31). See w:instrText (CT_Text, §17.16.23) and w:fldSimple (CT_SimpleField,
+  // §17.16.19) for DOCPROPERTY (§17.16.5.14), NUMPAGES (§17.16.5.42) and PAGEREF (§17.16.5.45).
+  function fieldLayout() {
+    flushPendingInputAndLayout();
+    if (pageView.virtual) return canonicalUnfilteredLayoutForSave();
+    deferredLayout.finish();
+    return fullPages();
+  }
+
   const { refreshToc } = createTocRefresh({
     session,
     beginSelectionHistory: historyStep.beginHistoryEntry,
-    // Each TOC pass (ECMA-376 Part 1 §17.16.5.68, w:instrText, CT_Text,
-    // §17.16.23) can move headings beyond the viewport. Finish those pages
-    // before writing their numbers to w:t (CT_Text, §17.3.3.31).
-    layout: () => {
-      flushPendingInputAndLayout();
-      deferredLayout.finish();
-      return currentLayout;
-    },
+    layout: fieldLayout,
     completeOpen: () => completeProgressiveOpen(surface),
     target: targetToc,
     canRefresh: canRefreshToc,
@@ -4171,7 +4179,7 @@ export function mountPaginatedSurface(
     storyScope,
     lineFirst: (position) => hiddenMarks.lineFirst(position),
     sectionPropertiesAt: (paragraphId) => structure.sectionPropertiesAt(paragraphId),
-    layout: () => surface.layout(),
+    layout: fieldLayout,
     selectionTouchesToc: () => selectionTouchesToc(),
     opTouchesToc,
     actorId: () => collaborationSession?.identity.actorId,
@@ -4187,29 +4195,14 @@ export function mountPaginatedSurface(
     hasTableOfContents: () => hasTableOfContents(),
   });
 
-  /**
-   * Rewrite stale REF field results in the body and note stories, so a save exports what
-   * the pages paint. Planning is read-only — the note parts are read from the package,
-   * never through `partFor`, which would durably open a notes store — so a document whose
-   * results are already fresh commits no transaction, bumps no revision and adds no undo
-   * entry. Every stale story commits together as ONE transaction (`applyTreeOpsAtomic`): a
-   * refusal anywhere rolls the whole refresh back, so the saved file can never mix refreshed
-   * and stale values. The refresh records NO undo entry: a save is not an edit, so undo after
-   * a save reverses the user's last edit. Viewing and a non-editable session write nothing.
-   *
-   * In a collaboration session the refresh commits through the session gate with the
-   * participant's actor, so it replicates: every peer, the saved file, and a later joiner
-   * read the same results. A refused gate keeps the cached results, and the `false` return
-   * says so rather than claiming freshness.
-   */
   function refreshRefFieldResults(): boolean {
     completeProgressiveOpen(surface); // PAGEREF results read the whole pagination.
     return refreshSurfaceRefFieldResults({
       session,
       editingMode,
       collaboration: collaborationSession,
-      reviewerFilterActive: revisionAuthorVisibility.filterForSession(session) !== undefined,
-      layout: surface.layout(),
+      needsPrintLayout: pageView.virtual || revisionFilterSelects(revisionFilter()),
+      layout: fullLayoutOf(surface),
       canonicalUnfilteredLayout: canonicalUnfilteredLayoutForSave,
       styleCascade: styleCascade(),
       numberingIndex: numberingIndex(),
@@ -4276,7 +4269,7 @@ export function mountPaginatedSurface(
     notice: documentSelectionHistory.fieldUpdateNotice,
     fieldDate: fieldScope.layout.fieldDate,
     flushPendingInput: flushPendingInputAndLayout,
-    layout: () => surface.layout(),
+    layout: fieldLayout,
     completeOpen: () => completeProgressiveOpen(surface),
     refreshOptions: () => ({
       package: session.currentPackage(),
@@ -4510,8 +4503,12 @@ export function mountPaginatedSurface(
   }
 
   let destroyed = false;
-  const surface: ScaleMutableSurface & RevisionFilterRead = {
+  const surface: ScaleMutableSurface & RevisionFilterRead & SurfacePageRead = {
     session,
+    fullPageLayout: pageView.pages?.full,
+    printedPages: pageView.virtual ? fieldLayout : undefined,
+    hidesContentChanges: () =>
+      reviewView.hidesContentChanges() && !revisionAuthorVisibility.rejectsContent,
     // The internal gated write, as the control's own menu writes: suggesting mode proposes the
     // value (`w:ins`, ECMA-376 Part 1 §17.13.5.18). The command names its target, not a selection.
     applyGatedTreeOps: (ops, before, after, scope) =>
@@ -5048,7 +5045,7 @@ export function mountPaginatedSurface(
       return refusal;
     },
 
-    revisionDisplayMode: reviewDisplayMode,
+    revisionDisplayMode: reviewView.view,
     replacementLanding,
     applyAutomationOps: (staged, scope, packageEdits, requiresReview = false, carry) => {
       // Automation shares edit gates and repainting but retains its capture policy.
@@ -5210,9 +5207,10 @@ export function mountPaginatedSurface(
 
     revisionAuthors: () => reviewAuthors.get().value,
     setRevisionDisplayMode(mode) {
-      if (destroyed || mode === reviewView.view()) return;
+      if (destroyed || reviewView.unchanged(mode)) return;
       flushPendingInputAndLayout();
       reviewView.set(mode);
+      runtimeOptions.onReviewModeChoice?.(mode);
       applyRevisionAuthorVisibility(true);
     },
     hiddenRevisionAuthors: () => revisionAuthorVisibility.hiddenAuthors,

@@ -2,6 +2,8 @@
 // (`v:textbox`, ECMA-376 Part 4, 19.1.2.22) set to the height the pages show it at.
 // `store/package/vml-fit-height-export.ts` holds the package rule; this reads the layout.
 
+import type { SemanticLayout } from '../layout/semantic-records.ts';
+import { fullLayoutOf, type SurfacePageRead } from './surface-page-view.ts';
 import { forEachSemanticDrawing } from '../layout/semantic-record-queries.ts';
 import { writeOoxmlPackageSteps } from '../store/package/ooxml-package.ts';
 import {
@@ -24,10 +26,13 @@ export function registerFinalLayout(surface: PaginatedSurface, isFinal: () => bo
 }
 
 /** Each laid-out text box that took its text's height, with the part that holds it. */
-function laidOutTextboxHeights(surface: PaginatedSurface): LaidOutVmlTextboxHeight[] {
+function laidOutTextboxHeights(
+  surface: PaginatedSurface,
+  layout: SemanticLayout
+): LaidOutVmlTextboxHeight[] {
   const heights: LaidOutVmlTextboxHeight[] = [];
   const seen = new Set<string>();
-  forEachSemanticDrawing(surface.layout(), ({ drawing }) => {
+  forEachSemanticDrawing(layout, ({ drawing }) => {
     // `extentHeight` is set only when the box fitted its height to its text.
     const heightPt = drawing.textboxStory?.extentHeight;
     if (heightPt === undefined || seen.has(drawing.drawingNodeId)) return;
@@ -44,10 +49,18 @@ function laidOutTextboxHeights(surface: PaginatedSurface): LaidOutVmlTextboxHeig
  * session's own writer, which reuses the bytes of an unchanged package. So does a save before
  * the layout is final: the authored heights stay.
  */
-export function surfaceSaveSteps(surface: PaginatedSurface): Generator<void, Uint8Array> {
+export function surfaceSaveSteps(
+  surface: PaginatedSurface & SurfacePageRead
+): Generator<void, Uint8Array> {
   const pkg = surface.session.currentPackage();
   if (!(finalLayout.get(surface)?.() ?? true)) return surface.session.saveSteps();
-  const fitted = withFittedVmlTextboxHeights(pkg, laidOutTextboxHeights(surface));
+  // v:textbox (CT_Textbox, Part 4 §19.1.2.22) inside v:rect (CT_Rect, §19.1.2.16)
+  // needs its printed height. Reflow a virtual document only if it has fitted boxes.
+  let heights = laidOutTextboxHeights(surface, fullLayoutOf(surface));
+  if (heights.length > 0 && surface.printedPages) {
+    heights = laidOutTextboxHeights(surface, surface.printedPages());
+  }
+  const fitted = withFittedVmlTextboxHeights(pkg, heights);
   return fitted === pkg ? surface.session.saveSteps() : writeOoxmlPackageSteps(fitted);
 }
 
