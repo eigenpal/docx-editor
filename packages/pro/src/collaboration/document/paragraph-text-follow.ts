@@ -921,6 +921,7 @@ export class TextFollow {
       if (anchor.before && live && !this.isGone(source)) continue;
       const target = this.shownCopy(anchor.identity);
       if (target === null) continue;
+      if (anchor.putBack && this.shownMovedCopy(anchor.identity) !== null) return undefined;
       if (target !== source) return anchor;
       if (this.shownMovedCopy(anchor.identity) === source) return undefined;
     }
