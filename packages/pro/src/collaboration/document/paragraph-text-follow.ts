@@ -26,7 +26,9 @@ import { parseClientClock, type LogicalId } from './identity.ts';
 import { IdentityIndex, identityRuns, type IdentityRun } from './paragraph-identity-index.ts';
 import {
   isCopyAt,
+  standsBehindLeft,
   textIdentities,
+  typedRightAfter,
   type Identity,
   type TextIdentities,
 } from './paragraph-text-identity.ts';
@@ -664,8 +666,7 @@ export class TextFollow {
         }
       }
     }
-    // A deleted source passes nothing on (`outgoingOf`), and can follow elsewhere with any other
-    // placement. A live one hides what it passes on.
+    // A deleted source passes nothing on (`outgoingOf`). A live one hides what it passes on.
     placeAfterFollowing(waiting, this.incomingOf, (entry, following, target) => {
       const { source, identities } = entry;
       if (entry.before) this.readsOtherSources.add(source);
@@ -775,19 +776,19 @@ export class TextFollow {
       const live = asLive ?? !this.isDeleted(source);
       // The rest of an item, and an item typed right after following text, come along. Text
       // that only may follow (`chain`) does not take along an item with anchors of its own.
-      const continues: boolean =
+      const adjoins: boolean =
         open !== null &&
         (!identities.starts[position] ||
-          (position > 0 &&
-            identities.lefts[position] === identities.ids[position - 1] &&
+          (standsBehindLeft(identities, position) &&
             !(open.chain && identities.anchors[position])));
+      // Behind a picture it was not typed after, it goes along only without a place of its own.
+      const continues: boolean = adjoins && typedRightAfter(identities, position);
       const anchor: Placement | undefined =
         this.leadingAnchor(source, live, identities.anchors[position]) ??
         (live || continues
           ? undefined
           : this.movedAfter(source, identities, position, into, anchored));
-      // Text whose anchors have no shown copy elsewhere can still follow one of them that shows
-      // as following text (`chainAnchorsOf`).
+      // Its anchors can also show only as following text (`chainAnchorsOf`).
       const anchors = identities.anchors[position];
       const chain: readonly Identity[] | undefined =
         anchor || continues || !anchors?.length
@@ -818,7 +819,7 @@ export class TextFollow {
         out.push(open);
         continue;
       }
-      if (open && continues) {
+      if (open && adjoins) {
         open.positions.push(position);
         open.identities.push(id);
         open.items.push(identities.items[position]!);

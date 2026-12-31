@@ -602,6 +602,8 @@ export class InlineIndex {
    */
   subtreeChanged(nodeId: LogicalId, childrenOf: (id: LogicalId) => readonly LogicalId[]): void {
     if (!this.built) return;
+    // A picture that an undo restores can show in a text of another paragraph.
+    for (const holder of this.holders.get(nodeId) ?? []) this.holderAffected(holder);
     const seen = new Set<LogicalId>();
     const stack = [...childrenOf(nodeId)];
     while (stack.length > 0 && seen.size < this.limits.maxNodes) {

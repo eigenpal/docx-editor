@@ -82,6 +82,11 @@ export interface TextIdentities {
    */
   readonly lefts: readonly (Identity | null)[];
   /**
+   * For the first character of each item, the Yjs item ID (`items` form) of what `lefts` names,
+   * or of the embed there, which has no identity. Null when nothing it was typed after is left.
+   */
+  readonly leftItems: readonly (string | null)[];
+  /**
    * For the first character of each copy, the characters it went in after, nearest first:
    * the deleted ones, then the nearest one still in this text. Null everywhere else.
    */
@@ -147,6 +152,8 @@ function originOfClock(item: Y.Item, clock: number): ItemId | null {
 interface LeftWalk {
   /** The nearest character still in the text, or null. */
   readonly live: Identity | null;
+  /** The Yjs item ID of what the walk stopped at: that character, or an embed. */
+  readonly item: string | null;
   /** Deleted characters passed on the way, nearest first, when the walk passed any. */
   readonly deleted: readonly Identity[];
 }
@@ -174,7 +181,8 @@ function walkLeft(
     left.id.client === start.origin.client &&
     left.id.clock + left.length - 1 === start.origin.clock
   ) {
-    return { live: identityAt(left, start.origin.clock), deleted };
+    const { client, clock } = start.origin;
+    return { live: identityAt(left, clock), item: `${client}:${clock}`, deleted };
   }
   return walkLeftFrom(doc, start.origin, identityAt);
 }
@@ -195,13 +203,13 @@ function walkLeftFrom(
         at = originOfClock(item, at.clock);
         continue;
       }
-      return { live: identityAt(item, at.clock), deleted };
+      return { live: identityAt(item, at.clock), item: `${item.id.client}:${at.clock}`, deleted };
     }
     const identity = identityAt(item, at.clock);
     if (identity) deleted.push(identity);
     at = originOfClock(item, at.clock);
   }
-  return { live: null, deleted };
+  return { live: null, item: null, deleted };
 }
 
 /** How many characters before a deleted anchor its text can follow (`anchorsBehind`). */
@@ -312,6 +320,21 @@ function offeredIdentity(marks: MarkLookup, item: Y.Item, clock: number): Identi
     : null;
 }
 
+/** Whether what the item at `position` was typed after can be what stands before it. */
+export function standsBehindLeft(identities: TextIdentities, position: number): boolean {
+  return position > 0 && identities.lefts[position] === identities.ids[position - 1];
+}
+
+/**
+ * Whether the item at `position`, for which {@link standsBehindLeft} holds, was typed after
+ * what stands before it. An embed has no identity, and neither has the start of the text, so
+ * only the item IDs tell text typed after a picture from text a picture was put in front of.
+ */
+export function typedRightAfter(identities: TextIdentities, position: number): boolean {
+  if (!identities.starts[position] || identities.lefts[position] !== null) return true;
+  return identities.leftItems[position] === identities.items[position - 1];
+}
+
 /** Whether the character at `position` is a copy a move wrote, not one an undo put back. */
 export function movedCopyAt(identities: TextIdentities, position: number): boolean {
   return identities.moved[position] === true && identities.restored[position] !== true;
@@ -387,6 +410,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
   const behind: (readonly FollowAnchor[] | null)[] = [];
   const starts: boolean[] = [];
   const lefts: (Identity | null)[] = [];
+  const leftItems: (string | null)[] = [];
   const copiedAfter: (readonly Identity[] | null)[] = [];
   let hasAnchors = false;
   let hasLeadingAnchors = false;
@@ -436,7 +460,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
         ? structAt(doc, { client: retyped[0], clock: retyped[1] })
         : null;
     const walk = !doc
-      ? { live: null, deleted: [] }
+      ? { live: null, item: null, deleted: [] }
       : original instanceof Y.Item
         ? walkLeftFrom(doc, originOfClock(original, retyped![1]), identityAt)
         : walkLeft(doc, item, identityAt);
@@ -520,6 +544,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
       );
       starts.push(offset === 0);
       lefts.push(offset === 0 ? walk.live : null);
+      leftItems.push(offset === 0 ? walk.item : null);
       copiedAfter.push(offset === 0 ? after : null);
       anchors.push(offset === 0 ? anchor : null);
       behind.push(offset === 0 && fallback && fallback.length > 0 ? fallback : null);
@@ -541,6 +566,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     hasLeadingAnchors,
     starts,
     lefts,
+    leftItems,
     copiedAfter,
   };
 }

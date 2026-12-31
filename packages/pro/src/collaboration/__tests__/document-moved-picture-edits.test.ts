@@ -452,6 +452,50 @@ for (const { label, ids } of ORDERS) {
       expectLines(['One', 'Two', joined], await room.harness.join(bob, 'carol'));
     });
 
+    test('the picture goes in front of text that a join brought', async () => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, join, move } = room;
+      room.pause();
+      join(alice, 2);
+      move(alice, 'ThreeFour', 5);
+      join(bob, 1);
+      room.resume();
+      expectLines(['One', 'TwoThree*Four', 'Five'], await room.harness.join(bob, 'carol'));
+    });
+
+    test.each([
+      { at: 0, joined: 'Three*FourFive' },
+      { at: 2, joined: 'ThreeFo*urFive' },
+      { at: 4, joined: 'ThreeFour*Five' },
+    ])('a join behind the picture keeps its order, offset $at', async ({ at, joined }) => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, join, move } = room;
+      room.pause();
+      move(alice, 'Four', at);
+      join(alice, 3);
+      join(bob, 2);
+      room.resume();
+      expectLines(['One', 'Two', joined], await room.harness.join(bob, 'carol'));
+    });
+
+    test.each([0, 2])('undo of a deletion that took the picture, offset %d', async (offset) => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, apply, paragraph, join, move } = room;
+      const three = `${'Three'.slice(0, offset)}*${'Three'.slice(offset)}`;
+      room.pause();
+      move(alice, 'Three', offset);
+      join(bob, 1);
+      (bob.room.session as unknown as { undoManager: Y.UndoManager }).undoManager.stopCapturing();
+      apply(bob, { op: 'deleteBlock', blockId: paragraph(bob, 'One') });
+      room.resume();
+      bob.room.session.undo();
+      expectLines(['One', `Two${three}`, 'Four', 'Five']);
+      const paragraphId = paragraph(bob, 'TwoThree');
+      apply(bob, { op: 'splitParagraph', paragraphId, offset: 3 });
+      room.harness.expectConverged(alice, bob);
+      expect(linesOf(room.harness.packageOf(bob), 'long').join('').split('*')).toHaveLength(2);
+    });
+
     test('one of two moves of the picture goes to a paragraph that is joined', async () => {
       const room = await openRoom(ids, 'long');
       const { alice, bob, expectLines, apply, paragraph, join, move } = room;

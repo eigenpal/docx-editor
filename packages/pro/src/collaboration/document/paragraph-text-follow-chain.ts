@@ -42,7 +42,7 @@ export interface WaitingPiece {
  * Place each waiting piece after the nearest character it went in after that another
  * source's piece shows, in the paragraph that shows that piece, read from `incoming` once
  * every other piece is placed, by another source's piece unless the waiting piece takes its
- * own source's (`ownSource`). A piece placed this way can hold such a character for another
+ * own source's (`ownSource`) or stood in front of the character. A piece placed this way can hold such a character for another
  * piece, so this repeats, at most {@link MAX_FOLLOW_NESTING} times. When two paragraphs show
  * one character, the one with the lower ID takes the piece, and of two sources the one with
  * the lower ID counts, on every replica. A piece none of whose characters shows is not
@@ -75,9 +75,10 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
     const next: Entry[] = [];
     for (const entry of left) {
       const { source } = entry.following;
-      const at = entry.after.findIndex((identity) => {
+      const at = entry.after.findIndex((identity, index) => {
         const shown = shownIn.get(identity);
-        return shown !== undefined && (entry.ownSource === true || shown.source !== source);
+        if (shown === undefined) return false;
+        return entry.ownSource === true || shown.source !== source || !!entry.before?.(index);
       });
       const after = entry.after[at];
       if (after === undefined) next.push(entry);
