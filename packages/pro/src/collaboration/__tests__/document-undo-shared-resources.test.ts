@@ -10,6 +10,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // picture or a style, the document holds none, as before the paste.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
+import * as Y from 'yjs';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { readOoxmlPackage, writeOoxmlPackage } from '@docx-editor.dev/core/store';
 import type { OoxmlPackage } from '@docx-editor.dev/core/store';
@@ -339,6 +340,25 @@ describe('after the undo of a paste, new content', () => {
     expectFiles([OTHER_PNG, PNG], alice, bob);
   });
 
+  test('does not take the name from the redo when both arrived in one update', async () => {
+    const { alice } = await harness.pair(HOST);
+    const carol = await harness.joinDetached(alice, 'carol');
+    const send = (from: Peer, to: Peer) =>
+      Y.applyUpdate(
+        to.ydoc,
+        Y.encodeStateAsUpdate(from.ydoc, Y.encodeStateVector(to.ydoc)),
+        'relay'
+      );
+    paste(alice, PICTURE, 0);
+    undo(alice);
+    send(alice, carol);
+    paste(carol, OTHER_PICTURE, 1);
+    send(carol, alice);
+    redo(alice);
+    send(alice, carol);
+    expectFiles([PNG, OTHER_PNG], alice, carol);
+  });
+
   test('does not bring the picture file back', async () => {
     const { alice, bob } = await harness.pair(STYLE_HOST);
     paste(alice, PICTURE, 0);
@@ -437,6 +457,29 @@ describe.each(['footnote', 'endnote'] as const)('a %s that two participants past
     resume();
     expectNotes(1, alice, bob);
   });
+});
+
+test('three participants who each paste a first footnote read the notes in one order', async () => {
+  const { alice } = await harness.pair(HOST);
+  const others = [
+    await harness.joinDetached(alice, 'carol'),
+    await harness.joinDetached(alice, 'dave'),
+  ];
+  const peers = [alice, ...others];
+  peers.forEach((peer, index) => paste(peer, noteFragment('footnote', `n${index}`), index));
+  undo(alice);
+  const updates = peers.map((peer) => Y.encodeStateAsUpdate(peer.ydoc));
+  peers.forEach((peer, index) => {
+    // Each participant receives the others in another order.
+    for (let step = 1; step < peers.length; step += 1) {
+      Y.applyUpdate(peer.ydoc, updates[(index + step) % peers.length]!, 'relay');
+    }
+  });
+  for (const pkg of views(...peers)) {
+    const used = values(pkg, BODY_PART, 'footnoteReference', 'id');
+    expect(used).toHaveLength(2);
+    expect(values(pkg, '/word/footnotes.xml', 'footnote', 'id').slice(0, 2)).toEqual(['-1', '0']);
+  }
 });
 
 describe.each([

@@ -91,15 +91,20 @@ function relationshipsEqual(
   if (left.size !== right.size) return false;
   for (const [owner, records] of left) {
     const other = right.get(owner);
-    if (!other || other.length !== records.length) return false;
-    if (
-      other !== records &&
-      records.some((record, index) => !relationshipEqual(record, other[index]!))
-    ) {
-      return false;
-    }
+    if (!other || !recordsEqual(records, other)) return false;
   }
   return true;
+}
+
+function recordsEqual(
+  left: readonly RelationshipRecord[],
+  right: readonly RelationshipRecord[]
+): boolean {
+  if (left === right) return true;
+  return (
+    left.length === right.length &&
+    left.every((record, index) => relationshipEqual(record, right[index]!))
+  );
 }
 
 function externalTargetsEqual(
@@ -196,6 +201,8 @@ export function remotePackageDelta(next: OoxmlPackage, current: OoxmlPackage): R
     next.parts.size !== current.parts.size ||
     !partBytesEqual(next.partBytes, current.partBytes) ||
     !relationshipsEqual(next.relationships, current.relationships) ||
+    // Nothing shows them, but a new relationship must not take the ID or the file name of one.
+    !recordsEqual(next.hiddenRelationships ?? [], current.hiddenRelationships ?? []) ||
     !externalTargetsEqual(next.externalTargets, current.externalTargets) ||
     !contentTypesEqual(next, current)
   ) {
