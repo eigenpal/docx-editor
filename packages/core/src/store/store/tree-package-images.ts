@@ -20,8 +20,7 @@ import {
   packageTransactionPublished,
   runObservedStoreTransaction,
 } from '../package/canonical-primitive-capture.ts';
-import { carryIndexToHistoryRoot, findNode, replaceNode } from '../package/ooxml-edit.ts';
-import { withPart } from '../package/ooxml-package.ts';
+import { carryIndexToHistoryRoot, findNode } from '../package/ooxml-edit.ts';
 import { isRunLevelMcAlternateContent } from '../package/drawing-projection.ts';
 import {
   buildInlinePictureDrawing,
@@ -32,19 +31,11 @@ import {
   withEmbeddedImage,
   type ExternalImageFetchPort,
 } from '../package/drawing-package-edit.ts';
-import {
-  ensureHyperlinkRelationship,
-  cleanupOrphanDrawingHyperlinkRelationship,
-} from '../package/hyperlink-part.ts';
+import { ensureHyperlinkRelationship } from '../package/hyperlink-part.ts';
 import { resolveImageRelationship } from '../package/relationships.ts';
 import type { ImageDecodePort, SupportedImageMime } from '../package/image-resources.ts';
-import type {
-  OoxmlDrawingNode,
-  OoxmlElement,
-  OoxmlNode,
-  OoxmlPart,
-} from '../package/ooxml-tree.ts';
-import { docPrHyperlinkRelationshipId, setDocPrHyperlinkRelationship } from './tree-op-drawings.ts';
+import type { OoxmlDrawingNode, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import { applyDrawingHyperlinkRel } from './drawing-hyperlink.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import { parentOf } from './tree-op-nodes.ts';
 import { readEmbeddedObjectMarkup } from '../package/embedded-object.ts';
@@ -114,15 +105,6 @@ function imageIntentBlockedDuringComposition(
     return { ok: false, reason: 'invalidArgs', detail: 'ime-composition-active' };
   }
   return null;
-}
-
-function drawingAnchorOf(part: OoxmlPart, drawingNodeId: string): OoxmlElement | null {
-  const drawing = findNode(part, drawingNodeId);
-  if (!drawing || drawing.kind !== 'drawing') return null;
-  const anchor = drawing.children.find(
-    (child) => child.kind === 'inlineDrawing' || child.kind === 'anchoredDrawing'
-  );
-  return anchor ?? null;
 }
 
 function drawingProjection(
@@ -282,54 +264,6 @@ function commitPackageImage(
     ok: true,
     change,
     ...(drawingNodeId ? { drawingNodeId } : {}),
-  };
-}
-
-function drawingHyperlinkRelationshipId(
-  pkg: ReturnType<TreePackageStore['currentPackage']>,
-  ownerPartName: string,
-  drawingNodeId: string
-): string | null {
-  const targetPart = pkg.parts.get(ownerPartName);
-  if (!targetPart) return null;
-  const anchor = drawingAnchorOf(targetPart, drawingNodeId);
-  if (!anchor) return null;
-  return docPrHyperlinkRelationshipId(anchor);
-}
-
-function applyDrawingHyperlinkRel(
-  ctx: TransactionContext,
-  ownerPartName: string,
-  drawingNodeId: string,
-  relationshipId: string | null
-): boolean {
-  let ok = false;
-  ctx.applyPackage((pkg) => {
-    const part = pkg.parts.get(ownerPartName);
-    if (!part) return pkg;
-    const drawing = findNode(part, drawingNodeId);
-    if (!drawing || drawing.kind !== 'drawing') return pkg;
-    const anchor = drawingAnchorOf(part, drawingNodeId);
-    if (!anchor) return pkg;
-    const updatedAnchor = setDocPrHyperlinkRelationship(anchor, relationshipId);
-    const updatedDrawing = replaceNodeShallowDrawing(drawing as OoxmlDrawingNode, updatedAnchor);
-    const replaced = replaceNode(part, drawing.id, updatedDrawing, { deferValidation: true });
-    if (!replaced.ok) return pkg;
-    ok = true;
-    return withPart(pkg, replaced.part);
-  });
-  return ok;
-}
-
-function replaceNodeShallowDrawing(
-  drawing: OoxmlDrawingNode,
-  updatedAnchor: OoxmlElement
-): OoxmlDrawingNode {
-  return {
-    ...drawing,
-    children: drawing.children.map((child) =>
-      child.id === updatedAnchor.id ? updatedAnchor : child
-    ) as OoxmlDrawingNode['children'],
   };
 }
 
@@ -856,11 +790,6 @@ export function setDrawingMetadataWithHyperlink(
   if (blocked) return blocked;
 
   return transactPackageImage(store, scope, (ctx, owner) => {
-    const previousHyperlinkRelId = drawingHyperlinkRelationshipId(
-      store.currentPackage(),
-      owner,
-      drawingNodeId
-    );
     let hyperlinkRelationshipId: string | null = null;
     if (hyperlink !== null) {
       const ensured = ensureHyperlinkRelationship(store.currentPackage(), hyperlink, owner);
@@ -887,21 +816,6 @@ export function setDrawingMetadataWithHyperlink(
     } else if (hyperlink === null) {
       if (!applyDrawingHyperlinkRel(ctx, owner, drawingNodeId, null)) return null;
     }
-
-    let cleanupFailed = false;
-    ctx.applyPackage((current) => {
-      const cleaned = cleanupOrphanDrawingHyperlinkRelationship(
-        current,
-        owner,
-        previousHyperlinkRelId
-      );
-      if (cleaned === null) {
-        cleanupFailed = true;
-        return current;
-      }
-      return cleaned;
-    });
-    if (cleanupFailed) return null;
 
     return drawingNodeId;
   });
@@ -932,11 +846,6 @@ export function applyImagePropertiesIntent(
 
   let rescaleRefused = false;
   const outcome = transactPackageImage(store, scope, (ctx, owner) => {
-    const previousHyperlinkRelId = drawingHyperlinkRelationshipId(
-      store.currentPackage(),
-      owner,
-      input.drawingNodeId
-    );
     let hyperlinkRelationshipId: string | null = null;
     if (input.hyperlink !== null) {
       const ensured = ensureHyperlinkRelationship(store.currentPackage(), input.hyperlink, owner);
@@ -964,21 +873,6 @@ export function applyImagePropertiesIntent(
     ) {
       return null;
     }
-
-    let cleanupFailed = false;
-    ctx.applyPackage((current) => {
-      const cleaned = cleanupOrphanDrawingHyperlinkRelationship(
-        current,
-        owner,
-        previousHyperlinkRelId
-      );
-      if (cleaned === null) {
-        cleanupFailed = true;
-        return current;
-      }
-      return cleaned;
-    });
-    if (cleanupFailed) return null;
 
     return input.drawingNodeId;
   });

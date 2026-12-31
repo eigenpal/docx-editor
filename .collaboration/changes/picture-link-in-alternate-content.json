@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A link edit of a picture in alternate content was refused or wrote a:hlinkClick without its namespace prefix. An edit that changed or removed a picture link also removed the old relationship without a record of the removal, so a shared session dropped the edit.",
+  "after": "The link edit writes a:hlinkClick first in wp:docPr with the prefixes that it needs, also in alternate content. The old relationship stays in the package, as it does for a text link, so the edit reaches every participant.",
+  "reason": "The edit uses the existing records for a changed node and an added relationship. No shared field, operation, snapshot, or protocol message changes, and an older participant applies the same records.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-picture-link.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-concurrent-picture-elements.test.ts"
+  ],
+  "changeset": "picture-link-in-alternate-content",
+  "migration": null
+}

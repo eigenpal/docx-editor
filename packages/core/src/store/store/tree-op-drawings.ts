@@ -11,12 +11,7 @@ import {
 import { atomProjectionForEdit } from '../package/drawing-atom-choice.ts';
 import { namespaceScopeForNode } from '../package/drawing-projection-walk.ts';
 import { outerNamespaceScope } from '../package/omml-align-ids.ts';
-import {
-  attr,
-  relAttr,
-  setRelationshipAttribute,
-  setSchemaAttribute,
-} from './drawing-attributes.ts';
+import { attr, setSchemaAttribute } from './drawing-attributes.ts';
 import {
   pictureContentEditable,
   withPictureCrop,
@@ -57,7 +52,6 @@ import { ST_POSITIVE_COORDINATE_MAX } from '../package/ooxml-drawing-rules.ts';
 import { sanitizeHref } from '../package/sinks.ts';
 import {
   DRAWINGML_MAIN_NAMESPACE_URI,
-  RELATIONSHIPS_NAMESPACE_URI,
   WP_NAMESPACE_URI,
   type OoxmlAttribute,
   type OoxmlDrawingNode,
@@ -375,6 +369,18 @@ function drawingContext(
   return { drawing, anchor, projection };
 }
 
+/**
+ * The drawing that an alt text edit of `drawingNodeId` changes, and its anchor. It includes a
+ * drawing in `mc:Choice`, which is stored generic. Null when the edit is refused.
+ */
+export function describedDrawingOf(
+  part: OoxmlPart,
+  drawingNodeId: string
+): { readonly drawing: OoxmlDrawingNode; readonly anchor: OoxmlElement } | null {
+  const context = drawingContext(part, drawingNodeId, 'setDrawingMetadata');
+  return typeof context === 'string' ? null : context;
+}
+
 /** The refusal of an edit inside the frame, when the page shows no picture that it can change. */
 function pictureContentRejection(
   part: OoxmlPart,
@@ -573,78 +579,6 @@ function updateDocPrMetadata(
     );
   }
   const updatedDocPr = replaceNodeShallow(docPr, { attributes: attrs, children });
-  return replaceNodeShallow(anchor, {
-    children: anchor.children.map((child) => (child.id === docPr.id ? updatedDocPr : child)),
-  });
-}
-
-/** Read the current `a:hlinkClick/@r:id` on a drawing anchor, if any. */
-export function docPrHyperlinkRelationshipId(anchor: OoxmlElement): string | null {
-  const docPr =
-    findDirectChild(anchor.children, { kind: 'drawingDocPr' }) ??
-    findDirectChild(anchor.children, { namespaceUri: WP_NAMESPACE_URI, localName: 'docPr' });
-  if (!docPr) return null;
-  const hlinkClick = docPr.children.find(
-    (child) =>
-      isElement(child) &&
-      child.namespaceUri === DRAWINGML_MAIN_NAMESPACE_URI &&
-      child.localName === 'hlinkClick'
-  );
-  if (!hlinkClick || !isElement(hlinkClick)) return null;
-  for (const attribute of hlinkClick.attributes) {
-    if (attribute.localName !== 'id') continue;
-    if (attribute.namespaceUri !== RELATIONSHIPS_NAMESPACE_URI) continue;
-    return attribute.value;
-  }
-  return null;
-}
-
-/** Package-transaction helper: set or clear `a:hlinkClick/@r:id` on `wp:docPr`. */
-export function setDocPrHyperlinkRelationship(
-  anchor: OoxmlElement,
-  relationshipId: string | null
-): OoxmlElement {
-  const docPr =
-    findDirectChild(anchor.children, { kind: 'drawingDocPr' }) ??
-    findDirectChild(anchor.children, { namespaceUri: WP_NAMESPACE_URI, localName: 'docPr' });
-  if (!docPr) return anchor;
-  let children = [...docPr.children];
-  if (relationshipId === null) {
-    children = children.filter(
-      (child) =>
-        !(
-          isElement(child) &&
-          child.namespaceUri === DRAWINGML_MAIN_NAMESPACE_URI &&
-          child.localName === 'hlinkClick'
-        )
-    );
-  } else {
-    const existing = children.find(
-      (child) =>
-        isElement(child) &&
-        child.namespaceUri === DRAWINGML_MAIN_NAMESPACE_URI &&
-        child.localName === 'hlinkClick'
-    ) as OoxmlElement | undefined;
-    if (existing) {
-      const updated = replaceNodeShallow(existing, {
-        attributes: setRelationshipAttribute(existing.attributes, 'id', relationshipId),
-      });
-      children = children.map((child) => (child.id === existing.id ? updated : child));
-    } else {
-      children.push({
-        id: `${docPr.id}#hlink`,
-        kind: 'generic',
-        namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI,
-        localName: 'hlinkClick',
-        prefix: 'a',
-        // Declared here: a story often binds `a:` only on `a:graphic`, which docPr precedes.
-        namespaceBindings: [{ prefix: 'a', namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI }],
-        attributes: [relAttr('id', relationshipId)],
-        children: [],
-      } as OoxmlElement);
-    }
-  }
-  const updatedDocPr = replaceNodeShallow(docPr, { children });
   return replaceNodeShallow(anchor, {
     children: anchor.children.map((child) => (child.id === docPr.id ? updatedDocPr : child)),
   });
@@ -1237,7 +1171,7 @@ export function drawingWithPosition(
 }
 
 /** `drawing` with its anchor replaced by `anchor`, which keeps the anchor's id. */
-function withAnchor(drawing: OoxmlDrawingNode, anchor: OoxmlElement): OoxmlDrawingNode {
+export function withAnchor(drawing: OoxmlDrawingNode, anchor: OoxmlElement): OoxmlDrawingNode {
   return replaceNodeShallow(drawing, {
     children: drawing.children.map((child) =>
       child.id === anchor.id ? anchor : child
