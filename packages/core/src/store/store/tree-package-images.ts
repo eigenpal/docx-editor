@@ -39,6 +39,7 @@ import { applyDrawingHyperlinkRel } from './drawing-hyperlink.ts';
 import { ensurePersistentHyperlinkRelationship } from './persistent-hyperlink.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import { parentOf } from './tree-op-nodes.ts';
+import { isValidXmlMetadata } from './tree-op-drawing-kinds.ts';
 import { readEmbeddedObjectMarkup } from '../package/embedded-object.ts';
 import { insertionAuthor } from './tree-op-retraction.ts';
 import type { DrawingTreeDocOp, RevisionAttributionInput, TreeDocOp } from './tree-op-types.ts';
@@ -113,6 +114,13 @@ const UNWRITABLE_LINK: ImageIntentResult = {
   ok: false,
   reason: 'invalidArgs',
   detail: 'invalid-hyperlink',
+};
+
+/** Checked before the relationship of a link, which a refused edit would leave behind. */
+const UNWRITABLE_TEXT: ImageIntentResult = {
+  ok: false,
+  reason: 'invalidArgs',
+  detail: 'invalid-drawing-value',
 };
 
 function drawingProjection(
@@ -801,6 +809,7 @@ export function setDrawingMetadataWithHyperlink(
   const blocked = imageIntentBlockedDuringComposition(store, resolved.store);
   if (blocked) return blocked;
 
+  if (!isValidXmlMetadata(title) || !isValidXmlMetadata(description)) return UNWRITABLE_TEXT;
   const relationshipId =
     hyperlink === null
       ? null
@@ -852,6 +861,12 @@ export function applyImagePropertiesIntent(
   const blocked = imageIntentBlockedDuringComposition(store, resolved.store);
   if (blocked) return blocked;
 
+  for (const op of input.ops) {
+    if (op.op !== 'setDrawingMetadata') continue;
+    if (!isValidXmlMetadata(op.title) || !isValidXmlMetadata(op.description)) {
+      return UNWRITABLE_TEXT;
+    }
+  }
   const relationshipId =
     input.hyperlink === null
       ? null

@@ -156,3 +156,14 @@ for (const address of ['', 'example', '#place', 'javascript:alert(1)', TOO_LONG]
     expect(link(editor, address)).toMatchObject(refusal);
   });
 }
+
+test('a refused edit leaves no relationship for its link', () => {
+  const editor = mount(pictureDocx());
+  selectPicture(editor);
+  const relationships = () =>
+    editor.surface!.session.currentPackage().relationships.get('/word/document.xml');
+  const before = relationships();
+  const edit = { type: 'setImageProperties', hyperlink: 'https://example.com/', alt: 'a\u0001' };
+  expect(editor.exec(edit as Parameters<typeof editor.exec>[0]).ok).toBe(false);
+  expect(relationships()).toEqual(before!);
+});

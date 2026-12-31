@@ -29,6 +29,7 @@ import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { resizesDiagram } from '../store/store/tree-package-diagram-frame.ts';
 import { objectFrameLocks } from './inline-object-resize.ts';
 import { partOfNodeId } from './surface-scope.ts';
+import { runWithTransactionActor } from '../store/package/actor-scoped-ids.ts';
 import { currentFieldResultsMode } from '../store/package/field-result-mode.ts';
 import {
   createEmbeddedObjectOps,
@@ -256,7 +257,10 @@ export function createImageOps(deps: {
       // Direct in suggesting too, for the same reason as `applyDrawingOps`.
       let result: ImageIntentResult = { ok: false, reason: 'invalidArgs' };
       deps.commit(() => {
-        result = deps.session.applyImageProperties(deps.storyScope(), input);
+        // The relationship of a link takes its id from the participant, as for a text link.
+        result = runWithTransactionActor(deps.actorId(), () =>
+          deps.session.applyImageProperties(deps.storyScope(), input)
+        );
         return {
           committed: result.ok,
           rejected: !result.ok,
