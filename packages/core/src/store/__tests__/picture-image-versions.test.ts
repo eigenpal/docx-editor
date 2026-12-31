@@ -58,6 +58,10 @@ const picture = (extensions: string, id = 'rPng') =>
 const list = (...extensions: string[]) => `<a:extLst>${extensions.join('')}</a:extLst>`;
 const paragraph = (content: string) => `<w:p><w:r>${content}</w:r></w:p>`;
 
+const alternate = (choice: string, fallback: string) =>
+  `<mc:AlternateContent><mc:Choice Requires="wps">${choice}</mc:Choice>` +
+  `<mc:Fallback>${fallback}</mc:Fallback></mc:AlternateContent>`;
+
 const FILES = {
   'word/media/image1.png': PNG,
   'word/media/image2.svg': strToU8('<svg xmlns="http://www.w3.org/2000/svg"/>'),
@@ -167,19 +171,31 @@ describe('a new image', () => {
     expect(media).toContain('/word/media/image2.svg');
   });
 
-  test('changes the shown picture and keeps the copy in mc:Fallback', async () => {
-    const store = open(
-      paragraph(
-        `<mc:AlternateContent><mc:Choice Requires="wps">${picture(list(svg))}</mc:Choice>` +
-          `<mc:Fallback>${picture('', 'rCopy')}</mc:Fallback></mc:AlternateContent>`
-      )
-    );
+  test('takes the image of the copy in mc:Fallback away', async () => {
+    const store = open(paragraph(alternate(picture(list(svg)), picture('', 'rCopy'))));
+    const before = savedOf(store);
     await replaceFirst(store);
-    const { xml, ids } = savedOf(store);
-    expect(xml).not.toContain('svgBlip');
+    const after = savedOf(store);
+    expect(after.xml).not.toContain('svgBlip');
+    const embeds = [...after.xml.matchAll(/r:embed="([^"]+)"/g)].map((match) => match[1]!);
+    expect(embeds).toHaveLength(2);
+    expect(new Set(embeds).size).toBe(1);
+    expect(after.ids).toContain(embeds[0]!);
+    for (const id of ['rPng', 'rSvg', 'rCopy']) expect(after.ids).not.toContain(id);
+    expect(after.media).not.toContain('/word/media/image3.png');
+    expect(store.undo()).not.toBeNull();
+    expect(savedOf(store)).toEqual(before);
+  });
+
+  test('keeps the image of another picture in mc:Fallback', async () => {
+    const cropped = picture('', 'rCopy').replace('</a:blip>', '</a:blip><a:srcRect l="5000"/>');
+    const store = open(paragraph(alternate(picture(list(svg)), cropped)));
+    await replaceFirst(store);
+    const { xml, ids, media } = savedOf(store);
     expect(xml).toContain('r:embed="rCopy"');
     expect(ids).toContain('rCopy');
     expect(ids).not.toContain('rSvg');
+    expect(media).toContain('/word/media/image3.png');
   });
 });
 
@@ -188,6 +204,17 @@ describe('a deleted picture', () => {
     const store = open(paragraph(picture(list(svg, effect))));
     expect(store.deleteImage(BODY, atomOf(store)).ok).toBe(true);
     expect(savedOf(store)).toMatchObject({ media: ['/word/media/image3.png'], ids: ['rCopy'] });
+  });
+
+  test('takes the image of the copy in mc:Fallback with it', () => {
+    const store = open(paragraph(alternate(picture(list(svg)), picture('', 'rCopy'))));
+    const before = savedOf(store);
+    expect(store.deleteImage(BODY, atomOf(store)).ok).toBe(true);
+    const { ids, media, xml } = savedOf(store);
+    expect({ ids, media }).toEqual({ ids: ['rPhoto'], media: ['/word/media/hdphoto1.wdp'] });
+    expect(xml).not.toContain('AlternateContent');
+    expect(store.undo()).not.toBeNull();
+    expect(savedOf(store)).toEqual(before);
   });
 
   test('keeps an SVG that another picture shows', () => {

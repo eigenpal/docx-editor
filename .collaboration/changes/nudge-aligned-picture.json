@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An arrow key on a floating picture with an alignment wrote no position, so there was no edit to share.",
+  "after": "The key replaces the alignment of the axis that it moves with an offset. The other axis keeps its alignment.",
+  "reason": "The key now sends the same position operation that a drag already sends. No shared field, operation, snapshot, or protocol message changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-drawing-reanchor.test.ts"
+  ],
+  "changeset": "nudge-aligned-picture",
+  "migration": null
+}
