@@ -371,28 +371,31 @@ test('two values suggested in one commented control at once keep the comment onc
   }
 });
 
-test("a peer's comment on a suggested value covers the value that replaces it", async () => {
-  const { alice, bob, converge } = await peers(PROMPTED_BLOCK, [reviewModule()]);
-  caret(alice, 0, 1);
-  const set = (value: string) => alice.exec({ type: 'setContentControlValue', value });
-  expect(set('First').ok).toBe(true);
-  converge();
-  const paragraphId = bob.surface!.session.paragraphIds()[0]!;
-  const from = 'Type here'.length;
-  bob.surface!.setSelection({
-    anchor: { paragraphId, offset: from },
-    head: { paragraphId, offset: from + 'First'.length },
-  });
-  expect(bob.exec({ type: 'addComment', text: 'Check this.', author: 'Bob' }).ok).toBe(true);
-  converge();
-  const covered = async (editor: typeof alice) =>
-    (await xml(editor)).match(/<w:commentRangeStart [^>]*>(.*)<w:commentRangeEnd /s)![1];
-  expect(await covered(alice)).toContain('First');
-  caret(alice, 0, 1);
-  expect(set('Second').ok).toBe(true);
-  converge();
-  for (const editor of [alice, bob]) expect(await covered(editor)).toContain('Second');
-  expect(bob.surface!.session.applyTreeOps([{ op: 'acceptAllRevisions' }]).committed).toBe(true);
-  converge();
-  expect(await covered(alice)).toContain('Second');
-});
+test.each(['First one', 'First', 'st o'])(
+  "a peer's comment on '%s' of a suggested value covers the value that replaces it",
+  async (words) => {
+    const { alice, bob, converge } = await peers(PROMPTED_BLOCK, [reviewModule()]);
+    caret(alice, 0, 1);
+    const set = (value: string) => alice.exec({ type: 'setContentControlValue', value });
+    expect(set('First one').ok).toBe(true);
+    converge();
+    const paragraphId = bob.surface!.session.paragraphIds()[0]!;
+    const from = 'Type here'.length + 'First one'.indexOf(words);
+    bob.surface!.setSelection({
+      anchor: { paragraphId, offset: from },
+      head: { paragraphId, offset: from + words.length },
+    });
+    expect(bob.exec({ type: 'addComment', text: 'Check this.', author: 'Bob' }).ok).toBe(true);
+    converge();
+    const covered = async (editor: typeof alice) =>
+      (await xml(editor)).match(/<w:commentRangeStart [^>]*>(.*)<w:commentRangeEnd /s)![1];
+    expect(await covered(alice)).toContain(words);
+    caret(alice, 0, 1);
+    expect(set('Second').ok).toBe(true);
+    converge();
+    for (const editor of [alice, bob]) expect(await covered(editor)).toContain('Second');
+    expect(bob.surface!.session.applyTreeOps([{ op: 'acceptAllRevisions' }]).committed).toBe(true);
+    converge();
+    expect(await covered(alice)).toContain('Second');
+  }
+);

@@ -385,6 +385,46 @@ describe('a control that holds a comment', () => {
         expect(await partOf(editor, 'word/comments.xml')).toContain('Note');
       });
 
+  // A comment on part of a pending value puts its markers inside the insertion.
+  const END_AND_REFERENCE = END + REFERENCE;
+  const parts = {
+    'the first word': ['', START + run('First') + END_AND_REFERENCE + run(' one')],
+    'the middle': ['', run('Fir') + START + run('st o') + END_AND_REFERENCE + run('ne')],
+    'the last word': ['', run('First ') + START + run('one') + END_AND_REFERENCE],
+    'text before the control and the first word': [
+      START + run('text '),
+      run('First') + END_AND_REFERENCE + run(' one'),
+    ],
+  } as const;
+  for (const [name, [lead, inserted]] of Object.entries(parts))
+    for (const author of ['Ada', 'Bea'])
+      for (const place of lead ? ['inline'] : Object.keys(PLACES))
+        test(`${place}: a comment on ${name} of a value by ${author} covers the next value`, async () => {
+          const content =
+            '<w:del w:id="8" w:author="Bea" w:date="2026-01-02T03:04:05Z"><w:r><w:delText>Old</w:delText></w:r></w:del>' +
+            `<w:ins w:id="9" w:author="${author}" w:date="2026-01-02T03:04:05Z">${inserted}</w:ins>`;
+          const body =
+            place === 'block'
+              ? control('<w:text/>', `<w:p>${content}</w:p>`)
+              : `<w:p>${lead}${control('<w:text/>', content)}</w:p>`;
+          const editor = mount(body, commented(body));
+          const paragraphId = editor.surface!.session.paragraphIds()[0]!;
+          const point = { paragraphId, offset: lead ? 9 : 4 };
+          editor.surface!.setSelection({ anchor: point, head: point });
+          set(editor, 'Second');
+          const suggested = await xmlOf(editor);
+          decide(editor, 'acceptAllRevisions');
+          for (const xml of [suggested, await xmlOf(editor)]) {
+            const from = xml.indexOf('<w:commentRangeStart');
+            const to = xml.indexOf('<w:commentRangeEnd');
+            expect(xml.slice(from, to)).toContain('Second');
+            for (const marker of ['commentRangeStart ', 'commentRangeEnd ', 'commentReference '])
+              expect(xml.split(`<w:${marker}`)).toHaveLength(2);
+            expect(xml).not.toContain('<w:ins w:id="9" w:author="Ada"');
+          }
+          expect(await partOf(editor, 'word/comments.xml')).toContain('Note');
+        });
+
   // `[` and `]` are the edges of the control. The range covers none of the control's text.
   const crossing = {
     'S[ER Old]': [START, END + REFERENCE + run('Old'), ''],

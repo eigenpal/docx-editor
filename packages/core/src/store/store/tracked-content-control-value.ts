@@ -242,6 +242,11 @@ function coveringMarkers(children: readonly OoxmlNode[]): ReadonlySet<string> {
   return covering;
 }
 
+/** Whether the node holds only struck text: a deletion, or an insertion that is struck whole. */
+const isStruck = (node: OoxmlNode): boolean =>
+  node.kind === 'revisionDelete' ||
+  (node.kind === 'revisionInsert' && node.children.length > 0 && node.children.every(isStruck));
+
 /**
  * `children` with `node` last, but before the range ends and comment anchors that nothing except
  * struck text follows. A direct write puts the value in the same place. The range then still
@@ -263,7 +268,7 @@ function beforeTrailingRangeEnds(
     const child = children[index]!;
     const marker = markerKey(child);
     if (!marker) {
-      if (child.kind !== 'revisionDelete') trailing = false;
+      if (!isStruck(child)) trailing = false;
     } else if (covering.has(markerName(marker))) {
       if (marker.end === 'start') trailing = false;
       else if (trailing) at = index;
@@ -274,6 +279,48 @@ function beforeTrailingRangeEnds(
   for (const { key, index } of emptyStarts)
     if (index < at && (emptyEnds.get(key) ?? at) >= at) at = index;
   return [...children.slice(0, at), node, ...children.slice(at)];
+}
+
+/**
+ * The control's content with the range markers and comment anchors of its pending insertions
+ * beside those insertions. A comment on part of a pending value puts them inside its `w:ins`
+ * (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.18), where the strike leaves them behind the new
+ * value. The insertion splits at each marker, and its parts keep one attribution, so they are
+ * still one change.
+ */
+function withMarkersBesideInsertions(
+  part: OoxmlPart,
+  container: OoxmlElement,
+  options: EditOptions | undefined
+): OoxmlPart | null {
+  const isMarker = (node: OoxmlNode) => isRangeMarker(node) || isCommentAnchorRun(node);
+  const holdsMarker = (node: OoxmlNode): node is OoxmlElement =>
+    node.kind === 'revisionInsert' && node.children.some(isMarker);
+  if (!container.children.some(holdsMarker)) return part;
+  const mint = createNodeIdAllocator(part);
+  const split = (insertion: OoxmlElement): OoxmlNode[] => {
+    const pieces: OoxmlNode[] = [];
+    let held: OoxmlNode[] = [];
+    let id: string | null = insertion.id;
+    const close = () => {
+      if (held.length === 0) return;
+      pieces.push({ ...insertion, id: id ?? mint(), children: held } as OoxmlNode);
+      id = null;
+      held = [];
+    };
+    for (const child of insertion.children) {
+      if (!isMarker(child)) held.push(child);
+      else {
+        close();
+        pieces.push(child);
+      }
+    }
+    close();
+    return pieces;
+  };
+  const next = container.children.flatMap((child) => (holdsMarker(child) ? split(child) : [child]));
+  const moved = replaceChildren(part, container.id, next, options);
+  return moved.ok ? moved.part : null;
 }
 
 function applyTrackedValue(
@@ -307,9 +354,13 @@ function applyTrackedValue(
   // nothing to restore, so the control came back empty; struck, it comes back exactly as it
   // was, and the decision shows it as the prompt again (`content-control-decision-state.ts`).
   const heldIds = idsUnder(contentControlPropertiesOf(control)!);
-  let current = withoutPromptFlag(part, control, options);
-  if (!current) return { ok: false, reason: 'unsupported' };
-  const site = contentSite(part, control)!;
+  const unflagged = withoutPromptFlag(part, control, options);
+  let current =
+    unflagged &&
+    withMarkersBesideInsertions(unflagged, contentSite(part, control)!.container, options);
+  const shown = current && findNode(current, controlId);
+  const site = current && shown && contentSite(current, shown);
+  if (!current || !site) return { ok: false, reason: 'unsupported' };
   // Read before the strike, which removes the author's own pending value completely.
   const covering = coveringMarkers(site.container.children);
   if (site.end > site.start) {

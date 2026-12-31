@@ -244,17 +244,24 @@ describe('a value that suggesting cannot take', () => {
   });
 });
 
-test('a bookmark around the one paragraph of a control does not refuse the value', async () => {
-  const marked = `<w:bookmarkStart w:id="7" w:name="b"/>${paragraph('Old')}<w:bookmarkEnd w:id="7"/>`;
-  for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const) {
-    const editor = mount(control('<w:text/>', marked));
-    const before = await xmlOf(editor);
-    const command = { type: 'setContentControlValue', value: 'New' } as const;
-    expect(editor.can(command)).toEqual({ ok: true });
-    expect(editor.exec(command)).toEqual({ ok: true, changed: true });
-    expect(editor.surface!.session.applyTreeOps([{ op }]).committed).toBe(true);
-    const decided = await xmlOf(editor);
-    if (op === 'rejectAllRevisions') expect(decided).toBe(before);
-    else expect(shownIn(decided)).toBe(shownIn(before).replace('Old', 'New'));
+const MARKS_AROUND = {
+  'a bookmark': ['<w:bookmarkStart w:id="7" w:name="b"/>', '<w:bookmarkEnd w:id="7"/>'],
+  'a proofing mark': ['<w:proofErr w:type="spellStart"/>', '<w:proofErr w:type="spellEnd"/>'],
+} as const;
+test.each(Object.entries(MARKS_AROUND))(
+  '%s around the one paragraph of a control does not refuse the value',
+  async (_, [start, end]) => {
+    const marked = start + paragraph('Old') + end;
+    for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const) {
+      const editor = mount(control('<w:text/>', marked));
+      const before = await xmlOf(editor);
+      const command = { type: 'setContentControlValue', value: 'New' } as const;
+      expect(editor.can(command)).toEqual({ ok: true });
+      expect(editor.exec(command)).toEqual({ ok: true, changed: true });
+      expect(editor.surface!.session.applyTreeOps([{ op }]).committed).toBe(true);
+      const decided = await xmlOf(editor);
+      if (op === 'rejectAllRevisions') expect(decided).toBe(before);
+      else expect(shownIn(decided)).toBe(shownIn(before).replace('Old', 'New'));
+    }
   }
-});
+);

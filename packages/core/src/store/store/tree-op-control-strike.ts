@@ -28,11 +28,6 @@ export function isRangeMarker(node: OoxmlNode): boolean {
   );
 }
 
-/** Whether the node is a WordprocessingML range end marker. */
-export function isRangeEnd(node: OoxmlNode): boolean {
-  return isRangeMarker(node) && node.kind !== 'textValue' && node.localName.endsWith('End');
-}
-
 /**
  * Whether the control holds one end of a range whose other end lies outside it. A whole strike
  * puts the control inside one `w:del` (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.14), so

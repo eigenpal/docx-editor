@@ -376,11 +376,14 @@ export function valueContentWritable(content: OoxmlElement | undefined, inline: 
  * The one paragraph a block control wraps (`w:sdtContent`, CT_SdtContentBlock, ECMA-376 Part 1
  * §17.5.2.34), or null for any other content. A suggested value strikes and inserts text in one
  * paragraph, so other content takes a value only directly. Range markers beside the paragraph
- * (`EG_RangeMarkupElements`, §17.13.2) hold no content and do not count.
+ * (`EG_RangeMarkupElements`, §17.13.2) and proofing marks (`w:proofErr`, §17.13.8.1) hold no
+ * content and do not count.
  */
 export function soleParagraphOf(content: OoxmlElement | undefined): OoxmlParagraphNode | null {
   const blocks =
-    content?.children.filter((child) => child.kind !== 'textValue' && !isRangeMarker(child)) ?? [];
+    content?.children.filter(
+      (child) => child.kind !== 'textValue' && !isRangeMarker(child) && !isWml(child, 'proofErr')
+    ) ?? [];
   const only = blocks[0];
   return blocks.length === 1 && only?.kind === 'paragraph' ? only : null;
 }
