@@ -848,7 +848,7 @@ export class DocumentRegistry {
           this.splitTextSources.noteChanged(keyId(key));
           for (const childId of this.syncChildListings(keyId(key))) changed.add(childId);
           this.inline.paragraphChanged(keyId(key));
-          this.inline.recordArrived(keyId(key));
+          this.inline.recordArrived(keyId(key), event.transaction);
           // A record can arrive already joined into another; its survivor adopts from it.
           if (change.action === 'add' && this.isTombstoned(keyId(key)))
             this.adoption.sync(keyId(key));

@@ -70,7 +70,7 @@ export interface TextIdentities {
    * them only when no other rule places it: a participant deleted its anchor. Null elsewhere.
    */
   readonly behind: readonly (readonly FollowAnchor[] | null)[];
-  /** Whether any position has anchors. */
+  /** Whether any position has an anchor it was typed after. */
   readonly hasAnchors: boolean;
   /** Whether any position has an anchor it was typed in front of (`FollowAnchor.before`). */
   readonly hasLeadingAnchors: boolean;
@@ -81,6 +81,11 @@ export interface TextIdentities {
    * after that is still in this text.
    */
   readonly lefts: readonly (Identity | null)[];
+  /**
+   * For the first character of each item, the Yjs item ID (`items` form) of what `lefts` names,
+   * or of the embed there, which has no identity. Null when nothing it was typed after is left.
+   */
+  readonly leftItems: readonly (string | null)[];
   /**
    * For the first character of each copy, the characters it went in after, nearest first:
    * the deleted ones, then the nearest one still in this text. Null everywhere else.
@@ -147,6 +152,8 @@ function originOfClock(item: Y.Item, clock: number): ItemId | null {
 interface LeftWalk {
   /** The nearest character still in the text, or null. */
   readonly live: Identity | null;
+  /** The Yjs item ID of what the walk stopped at: that character, or an embed. */
+  readonly item: string | null;
   /** Deleted characters passed on the way, nearest first, when the walk passed any. */
   readonly deleted: readonly Identity[];
 }
@@ -174,7 +181,8 @@ function walkLeft(
     left.id.client === start.origin.client &&
     left.id.clock + left.length - 1 === start.origin.clock
   ) {
-    return { live: identityAt(left, start.origin.clock), deleted };
+    const { client, clock } = start.origin;
+    return { live: identityAt(left, clock), item: `${client}:${clock}`, deleted };
   }
   return walkLeftFrom(doc, start.origin, identityAt);
 }
@@ -195,13 +203,13 @@ function walkLeftFrom(
         at = originOfClock(item, at.clock);
         continue;
       }
-      return { live: identityAt(item, at.clock), deleted };
+      return { live: identityAt(item, at.clock), item: `${item.id.client}:${at.clock}`, deleted };
     }
     const identity = identityAt(item, at.clock);
     if (identity) deleted.push(identity);
     at = originOfClock(item, at.clock);
   }
-  return { live: null, deleted };
+  return { live: null, item: null, deleted };
 }
 
 /** How many characters before a deleted anchor its text can follow (`anchorsBehind`). */
@@ -266,6 +274,41 @@ function typedInFrontOf(
 }
 
 /**
+ * The anchor in front of the character that the embed `item` stands before, in its stored form,
+ * when no character of `text` stands before the embed. Otherwise null.
+ *
+ * Yjs keeps the item on the right of an insert as its right origin. For typed text that is a
+ * character. An embed, such as a picture (`w:drawing`, CT_Drawing, ECMA-376 Part 1 §17.3.3.9),
+ * has a run of its own, so it is a formatting marker, which names no character once a join
+ * deletes it. So the writer marks the embed with this character (`FollowAnchor.before`).
+ */
+export function embedStandsBefore(text: Y.Text, item: Y.Item): string | null {
+  const marks = marksOfText(text);
+  const identityAt = (at: Y.Item, clock: number): Identity | null =>
+    offeredIdentity(marks, at, clock);
+  if (!text.doc || walkLeft(text.doc, item, identityAt).live !== null) return null;
+  let next = item.right;
+  while (next && (next.deleted || !next.countable)) next = next.right;
+  const identity = next && identityAt(next, next.id.clock);
+  return identity && `^${identity}`;
+}
+
+/**
+ * The embed that an undo or redo first wrote `item` for. Each step puts an embed back as a new
+ * item in front of the old one, and marks it with the ID of that one (`markRestoredText`).
+ */
+function firstWrite(doc: Y.Doc, marks: MarkLookup, item: Y.Item): Y.Item {
+  let first = item;
+  for (let steps = 0; steps < MAX_ORIGIN_STEPS; steps += 1) {
+    const replaced = marks.origin('replace', first.id.client, first.id.clock);
+    const before = replaced && structAt(doc, replaced);
+    if (!before || before.parent !== item.parent) break;
+    first = before;
+  }
+  return first;
+}
+
+/**
  * The identity a walk offers for one clock: a live character's, or any deleted item's. A
  * deleted marker or embed is offered too, although it never has a copy, because garbage
  * collection turns it into an item that cannot be told from a deleted character. Offering
@@ -275,6 +318,21 @@ function offeredIdentity(marks: MarkLookup, item: Y.Item, clock: number): Identi
   return item.deleted || item.content instanceof Y.ContentString
     ? identityIn(marks, item.id.client, clock)
     : null;
+}
+
+/** Whether what the item at `position` was typed after can be what stands before it. */
+export function standsBehindLeft(identities: TextIdentities, position: number): boolean {
+  return position > 0 && identities.lefts[position] === identities.ids[position - 1];
+}
+
+/**
+ * Whether the item at `position`, for which {@link standsBehindLeft} holds, was typed after
+ * what stands before it. An embed has no identity, and neither has the start of the text, so
+ * only the item IDs tell text typed after a picture from text a picture was put in front of.
+ */
+export function typedRightAfter(identities: TextIdentities, position: number): boolean {
+  if (!identities.starts[position] || identities.lefts[position] !== null) return true;
+  return identities.leftItems[position] === identities.items[position - 1];
 }
 
 /** Whether the character at `position` is a copy a move wrote, not one an undo put back. */
@@ -352,6 +410,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
   const behind: (readonly FollowAnchor[] | null)[] = [];
   const starts: boolean[] = [];
   const lefts: (Identity | null)[] = [];
+  const leftItems: (string | null)[] = [];
   const copiedAfter: (readonly Identity[] | null)[] = [];
   let hasAnchors = false;
   let hasLeadingAnchors = false;
@@ -401,7 +460,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
         ? structAt(doc, { client: retyped[0], clock: retyped[1] })
         : null;
     const walk = !doc
-      ? { live: null, deleted: [] }
+      ? { live: null, item: null, deleted: [] }
       : original instanceof Y.Item
         ? walkLeftFrom(doc, originOfClock(original, retyped![1]), identityAt)
         : walkLeft(doc, item, identityAt);
@@ -418,7 +477,9 @@ export function textIdentities(text: Y.Text): TextIdentities {
     } else if (typed && walk.deleted.length > 0) {
       anchor = walk.deleted.map((identity) => ({ identity, before: false }));
     }
-    if (anchor) hasAnchors = true;
+    // Only a paragraph that is gone reads what text was typed in front of, stored or not.
+    if (anchor?.[0]?.before) hasLeadingAnchors = true;
+    else if (anchor) hasAnchors = true;
     // Text typed at the start of a paragraph was typed after nothing, or after formatting
     // markers that never have copies, so it can also follow what it was typed in front of:
     // only out of a paragraph that is gone, as a peer's join into the paragraph before it
@@ -426,8 +487,14 @@ export function textIdentities(text: Y.Text): TextIdentities {
     // the document never reads these anchors, so they do not make it a source. An undo or redo
     // writes the typing again; its copy was typed in front of what the typing was.
     if (placed && (!isCopy || retyped !== null) && !stored && walk.live === null && doc) {
-      const original = retyped ? structAt(doc, { client: retyped[0], clock: retyped[1] }) : null;
-      const right = typedInFrontOf(doc, original instanceof Y.Item ? original : item, identityAt);
+      const first = retyped ? structAt(doc, { client: retyped[0], clock: retyped[1] }) : null;
+      const written =
+        first instanceof Y.Item ? first : isText ? item : firstWrite(doc, marks, item);
+      const marked = written === item ? null : marks.follow(written.id.client, written.id.clock);
+      const right =
+        !isText && marked?.before
+          ? resolvedIdentity(marks, marked.identity)
+          : typedInFrontOf(doc, written, identityAt);
       if (right) {
         anchor = [...(anchor ?? []), { identity: right, before: true }];
         hasLeadingAnchors = true;
@@ -477,6 +544,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
       );
       starts.push(offset === 0);
       lefts.push(offset === 0 ? walk.live : null);
+      leftItems.push(offset === 0 ? walk.item : null);
       copiedAfter.push(offset === 0 ? after : null);
       anchors.push(offset === 0 ? anchor : null);
       behind.push(offset === 0 && fallback && fallback.length > 0 ? fallback : null);
@@ -498,6 +566,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     hasLeadingAnchors,
     starts,
     lefts,
+    leftItems,
     copiedAfter,
   };
 }

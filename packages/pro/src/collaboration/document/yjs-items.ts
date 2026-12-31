@@ -242,6 +242,15 @@ export function embedItemAt(text: Y.Text, index: number): Y.Item | null {
   return null;
 }
 
+/** Whether the visible character at `index` is an embed that names a registry node. */
+export function namesNode(text: Y.Text | null, index: number): boolean {
+  const content = text && embedItemAt(text, index)?.content;
+  return (
+    content instanceof Y.ContentEmbed &&
+    typeof (content.embed as { n?: unknown } | null)?.n === 'string'
+  );
+}
+
 /** Where a live item stands in a text's visible content, or null when it is not there. */
 export function positionOfItem(text: Y.Text, target: Y.Item): number | null {
   let at = 0;
