@@ -417,7 +417,8 @@ function besideReturned(
     // A redo writes the text once more, under the identity of the first write.
     const [author, first] = numbersOf(identity);
     if (author === doc.clientID && first! >= returned.from && first! < returned.to) {
-      step ??= stepOf(Y.createID(client, clock));
+      // An undo of another participant can put it back too, as text of theirs.
+      step ??= stepOf(Y.createID(client, clock)) ?? stepOf(Y.createID(author, first!));
       continue;
     }
     if (keptHere.has(identity)) again.push(identity);

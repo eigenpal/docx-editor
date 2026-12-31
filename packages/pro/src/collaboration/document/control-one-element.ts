@@ -190,7 +190,9 @@ function encloseMarks(items: readonly LinearItem[]): readonly LinearItem[] {
       const last = ended.get(shell.id);
       if (last !== undefined && last < at - 1) {
         const around = (next ??= items.slice())[last]!.attributes;
-        const inside = next.slice(last + 1, at).map((mark) => withControl(mark, around, shell.id));
+        const inside = next
+          .slice(last + 1, at)
+          .map((mark) => withControl(mark, around, wrap, shell.id));
         if (inside.every((mark) => mark !== null)) next.splice(last + 1, inside.length, ...inside);
       }
       ended.set(shell.id, at);
@@ -200,19 +202,33 @@ function encloseMarks(items: readonly LinearItem[]): readonly LinearItem[] {
   return next ?? items;
 }
 
-/** `item` in the control `id` that `around` stands in, or null when other elements hold it. */
-function withControl(item: LinearItem, around: LinearAttributes, id: string): LinearItem | null {
+/**
+ * `item` in the control `id` that both `around` and `after` stand in, or null when another
+ * element holds it. An element that holds the whole control, such as a link (`w:hyperlink`,
+ * CT_Hyperlink, §17.16.22), holds the mark too.
+ */
+function withControl(
+  item: LinearItem,
+  around: LinearAttributes,
+  after: readonly ElementShell[],
+  id: string
+): LinearItem | null {
   const { attributes } = item;
-  const index = controlAt(around.wrap, id);
-  const count = contentAt(around, index + 1) ? 2 : 1;
   const { wrap, wrapSignatures } = attributes;
   if (!wrapSignatures || !around.wrapSignatures) return null;
-  if (around.wrap.slice(0, index).some((shell, at) => shell.id !== wrap[at]?.id)) return null;
+  const index = controlAt(around.wrap, id);
+  const count = contentAt(around, index + 1) ? 2 : 1;
+  let shared = 0;
+  while (shared < index && wrap[shared]?.id === around.wrap[shared]!.id) shared += 1;
+  if (shared < index) {
+    if (wrap.length > shared) return null;
+    if (around.wrap.slice(0, index).some((shell, at) => shell.id !== after[at]?.id)) return null;
+  }
   const put = <T>(own: readonly T[], from: readonly T[]): readonly T[] =>
     Object.freeze([
-      ...own.slice(0, index),
-      ...from.slice(index, index + count),
-      ...own.slice(index),
+      ...own.slice(0, shared),
+      ...from.slice(shared, index + count),
+      ...own.slice(shared),
     ]);
   return {
     ...item,

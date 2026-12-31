@@ -46,6 +46,15 @@ const PLACES = {
   'around a paragraph': (type: string, value: string) =>
     zipDocument(control(type, para(run(value))) + para(run('end'))),
 };
+/** A control that a link (`w:hyperlink`, §17.16.22) holds, in the same line. */
+const inLink = (type: string, value: string) =>
+  zipDocument(
+    para(
+      run('A ') +
+        `<w:hyperlink w:anchor="mark">${control(type, run(value))}</w:hyperlink>` +
+        run(' Z')
+    ) + para(run('end'))
+  );
 const ORDERS = [
   [11, 22],
   [22, 11],
@@ -194,8 +203,13 @@ for (const order of ORDERS)
   });
 
 for (const order of ORDERS)
-  for (const mode of ['editing', 'suggesting'] as const)
-    test(`marks between two parts of a control stay in it while ${mode}, clients ${order.join(' and ')}`, async () => {
+  for (const [mode, place, build] of [
+    ['editing', 'in a line', PLACES['in a line']],
+    ['suggesting', 'in a line', PLACES['in a line']],
+    ['editing', 'in a link', inLink],
+    ['suggesting', 'in a link', inLink],
+  ] as const)
+    test(`marks between two parts of a control ${place} stay in it while ${mode}, clients ${order.join(' and ')}`, async () => {
       // The comment on the old value and the new value arrive at the same time, so a mark that
       // the commenter put at the edge of the control can stand between the two values.
       for (const [from, to] of [
@@ -205,7 +219,7 @@ for (const order of ORDERS)
         [3, 5],
       ] as const)
         for (const then of ['nothing', 'set', 'undo'] as const) {
-          const { a, b } = await two(PLACES['in a line'](DROPDOWN, 'Ann'), order);
+          const { a, b } = await two(build(DROPDOWN, 'Ann'), order);
           const surface = a.editor.surface!;
           const paragraphId = surface.session.paragraphIds()[0]!;
           surface.setSelection({
@@ -343,6 +357,31 @@ for (const [place, build] of Object.entries(PLACES)) {
             order[0] > order[1] ? [old, mine, mine, mine] : [old, old, mine, old]
           );
         });
+
+        for (const set of ['the one who accepted', 'the one who rejected'])
+          test(`undoing a value that ${set} set for a ${name} leaves one value`, async () => {
+            const { a, b } = await two(build(type, old), order);
+            suggest(a, mine);
+            exchange(a, b);
+            decideAll(a, 'acceptAllRevisions');
+            decideAll(b, 'rejectAllRevisions');
+            exchange(a, b);
+            const setter = set === 'the one who accepted' ? a : b;
+            expect(setter.editor.exec({ type: 'setEditingMode', mode: 'editing' }).ok).toBe(true);
+            stopCapturing(setter);
+            const surface = setter.editor.surface!;
+            const [first] = surface.layout().contentControls!;
+            expect(surface.contentControls.setValue(first!.id, theirs)).toBe(true);
+            exchange(a, b);
+            expect((await reads(a, b)).text).toBe(theirs);
+            // The second undo takes back the decision: either value can return, and the
+            // suggested one is a suggestion again when its rejection goes.
+            for (const type of ['undo', 'undo', 'redo'] as const) {
+              step(setter, type);
+              exchange(a, b);
+              expect([old, mine, `{+${mine}}`]).toContain((await reads(a, b)).text);
+            }
+          });
 
         test(`two people who accept different values of a ${name} keep one`, async () => {
           const { a, b } = await two(build(type, old), order);
