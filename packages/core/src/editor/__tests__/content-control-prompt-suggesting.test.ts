@@ -358,6 +358,60 @@ describe('a control that holds a comment', () => {
         if (op === 'rejectAllRevisions' && old) expect(decided).toBe(before);
       }
     });
+
+  // The strike removes the author's own pending value, so the range has no text for a moment.
+  const pending = (range: string) =>
+    '<w:del w:id="8" w:author="Ada" w:date="2026-01-02T03:04:05Z"><w:r><w:delText>Old</w:delText>' +
+    `</w:r></w:del>${range}`;
+  const first =
+    '<w:ins w:id="9" w:author="Ada" w:date="2026-01-02T03:04:05Z"><w:r><w:t>First</w:t></w:r></w:ins>';
+  for (const [place, wrap] of Object.entries(PLACES))
+    for (const [name, content] of [
+      ['a struck value', pending(START + first + END + REFERENCE)],
+      ['nothing', START + first + END + REFERENCE],
+    ] as const)
+      test(`${place}: a comment on a pending value over ${name} covers the next value`, async () => {
+        const body = wrap(
+          control('<w:text/>', place === 'block' ? `<w:p>${content}</w:p>` : content)
+        );
+        const editor = mount(body, commented(body));
+        set(editor, 'Second');
+        const covered = (xml: string) =>
+          xml.slice(xml.indexOf('<w:commentRangeStart'), xml.indexOf('<w:commentRangeEnd'));
+        expect(covered(await xmlOf(editor))).toContain('Second');
+        expect(await xmlOf(editor)).not.toContain('First');
+        decide(editor, 'acceptAllRevisions');
+        expect(covered(await xmlOf(editor))).toContain('Second');
+        expect(await partOf(editor, 'word/comments.xml')).toContain('Note');
+      });
+
+  // `[` and `]` are the edges of the control. The range covers none of the control's text.
+  const crossing = {
+    'S[ER Old]': [START, END + REFERENCE + run('Old'), ''],
+    'S[E Old]R': [START, END + run('Old'), REFERENCE],
+    'S[E Old R]': [START, END + run('Old') + REFERENCE, ''],
+    '[Old S]ER': ['', run('Old') + START, END + REFERENCE],
+    'S text [E Old]R': [START + run('text '), END + run('Old'), REFERENCE],
+    '[Old S] text ER': ['', run('Old') + START, run(' text') + END + REFERENCE],
+  } as const;
+  for (const [name, [lead, content, tail]] of Object.entries(crossing))
+    test(`a comment that only touches the control stays as it is: ${name}`, async () => {
+      const body = `<w:p>${lead}${control('<w:text/>', content)}${tail}</w:p>`;
+      for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const) {
+        const editor = mount(body, commented(body));
+        const offset = lead.includes('text') ? 6 : 0;
+        const paragraphId = editor.surface!.session.paragraphIds()[0]!;
+        const point = { paragraphId, offset };
+        editor.surface!.setSelection({ anchor: point, head: point });
+        const before = await xmlOf(editor);
+        set(editor, 'New');
+        decide(editor, op);
+        const expected = op === 'rejectAllRevisions' ? before : before.replace('Old', 'New');
+        const textOnly = (xml: string) => xml.replace(/ xml:space="preserve"/g, '');
+        expect(textOnly(await xmlOf(editor))).toBe(textOnly(expected));
+        expect(await partOf(editor, 'word/comments.xml')).toContain('Note');
+      }
+    });
 });
 
 describe('a value that reads as the prompt does', () => {

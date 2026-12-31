@@ -34,7 +34,7 @@ import { contentControlContentOf, contentControlPropertiesOf, fromEdit } from '.
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { paragraphLength, paragraphOffsetIndex } from './tree-op-segments.ts';
 import { isCommentAnchorRun, markerKey } from './retained-range-markers.ts';
-import { isRangeEnd, isRangeMarker } from './tree-op-control-strike.ts';
+import { isRangeMarker } from './tree-op-control-strike.ts';
 import { applyDeleteTracked } from './tree-op-tracked-delete.ts';
 import { build, copy, insertedRunProperties, revisionAttributes } from './tree-op-tracked.ts';
 import { sameEditingMoment } from './tree-op-tracked-adjacency.ts';
@@ -212,45 +212,67 @@ function withoutPromptFlag(
   return cleared.ok ? cleared.part : null;
 }
 
+/** One end of a range, or the anchor of a comment, as a key that a strike does not change. */
+const markerName = (marker: { key: string; end: string }) => `${marker.key}/${marker.end}`;
+
 /**
- * Per child: where the range starts that this end or comment anchor closes, when only other
- * markers sit between the two. Such a range held no content before the write.
+ * The markers in `children` whose range covers content there, by `markerName`. A range that
+ * starts before the children covers them from the first one, and a range that ends after them
+ * covers them to the last one.
  */
-function emptyRangeStarts(children: readonly OoxmlNode[]): readonly (number | undefined)[] {
+function coveringMarkers(children: readonly OoxmlNode[]): ReadonlySet<string> {
+  const covering = new Set<string>();
   const open = new Map<string, number>();
-  return children.map((child, index) => {
+  let content = 0;
+  for (const child of children) {
     const marker = markerKey(child);
-    if (!marker) open.clear();
-    else if (marker.end === 'start') open.set(marker.key, index);
-    else return open.get(marker.key);
-    return undefined;
-  });
+    if (!marker) {
+      if (child.kind !== 'paragraphProperties' && child.kind !== 'textValue') content += 1;
+    } else if (marker.end === 'start') open.set(marker.key, content);
+    else {
+      const covers = content > (open.get(marker.key) ?? 0);
+      if (covers) covering.add(markerName(marker));
+      if (marker.end === 'anchor') continue;
+      if (covers) covering.add(markerName({ ...marker, end: 'start' }));
+      open.delete(marker.key);
+    }
+  }
+  for (const [key, from] of open)
+    if (content > from) covering.add(markerName({ key, end: 'start' }));
+  return covering;
 }
 
 /**
  * `children` with `node` last, but before the range ends and comment anchors that nothing except
  * struck text follows. A direct write puts the value in the same place. The range then still
- * holds the value when the struck text goes, so its comment stays. A range without content does
- * not take the value: a rejection would then remove the range with the text it held.
+ * holds the value when the struck text goes, so its comment stays. Only the markers in
+ * `covering`, which covered content before the strike, take the value: a range without content
+ * would go with the value that a rejection removes.
  */
 function beforeTrailingRangeEnds(
   children: readonly OoxmlNode[],
-  node: OoxmlNode
+  node: OoxmlNode,
+  covering: ReadonlySet<string>
 ): readonly OoxmlNode[] {
-  const emptyFrom = emptyRangeStarts(children);
-  const emptyStarts = new Set(emptyFrom);
   let at = children.length;
+  /** Where each range that covers nothing ends. One that ends outside the children has no entry. */
+  const emptyEnds = new Map<string, number>();
+  const emptyStarts: { key: string; index: number }[] = [];
+  let trailing = true;
   for (let index = children.length - 1; index >= 0; index--) {
     const child = children[index]!;
-    if (isRangeEnd(child) || isCommentAnchorRun(child)) {
-      if (emptyFrom[index] === undefined) at = index;
-    } else if (child.kind !== 'revisionDelete' && !emptyStarts.has(index)) break;
+    const marker = markerKey(child);
+    if (!marker) {
+      if (child.kind !== 'revisionDelete') trailing = false;
+    } else if (covering.has(markerName(marker))) {
+      if (marker.end === 'start') trailing = false;
+      else if (trailing) at = index;
+    } else if (marker.end === 'start') emptyStarts.push({ key: marker.key, index });
+    else if (marker.end === 'end') emptyEnds.set(marker.key, index);
   }
-  // The place found can still sit inside an empty range that overlaps another one's end.
-  for (let index = children.length - 1; index >= at; index--) {
-    const start = emptyFrom[index];
-    if (start !== undefined && start < at) at = start;
-  }
+  // The place found can still sit inside a range that covered nothing. Last start first.
+  for (const { key, index } of emptyStarts)
+    if (index < at && (emptyEnds.get(key) ?? at) >= at) at = index;
   return [...children.slice(0, at), node, ...children.slice(at)];
 }
 
@@ -288,6 +310,8 @@ function applyTrackedValue(
   let current = withoutPromptFlag(part, control, options);
   if (!current) return { ok: false, reason: 'unsupported' };
   const site = contentSite(part, control)!;
+  // Read before the strike, which removes the author's own pending value completely.
+  const covering = coveringMarkers(site.container.children);
   if (site.end > site.start) {
     const paragraph = findNode(current, site.paragraphId);
     if (!paragraph || paragraph.kind !== 'paragraph') return { ok: false, reason: 'unsupported' };
@@ -311,7 +335,7 @@ function applyTrackedValue(
   const inserted = replaceChildren(
     current,
     after.container.id,
-    beforeTrailingRangeEnds(after.container.children, insertion),
+    beforeTrailingRangeEnds(after.container.children, insertion, covering),
     options
   );
   if (!inserted.ok) return fromEdit(inserted, contentControlEffect(controlId, 'flow-structural'));

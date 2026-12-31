@@ -774,7 +774,7 @@ function suggestedValueReason(part: OoxmlPart, controlId: string): string {
   // `w:temporary` (CT_OnOff, ECMA-376 Part 1, 17.5.2.43).
   return control && readControlProperties(control).temporary
     ? 'suggesting cannot set a content control that is removed when it is filled in'
-    : 'suggesting can set only a content control that holds one paragraph or part of one';
+    : 'suggesting can set only a content control whose content is one paragraph or text in one';
 }
 
 /**

@@ -208,7 +208,12 @@ describe('a value that suggesting cannot take', () => {
     [
       'a control around two paragraphs',
       control('', paragraph('Old') + paragraph('More')),
-      'suggesting can set only a content control that holds one paragraph or part of one',
+      'suggesting can set only a content control whose content is one paragraph or text in one',
+    ],
+    [
+      'a control around a table cell',
+      `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr>${control('', `<w:tc><w:tcPr/>${paragraph('Old')}</w:tc>`)}</w:tr></w:tbl>`,
+      'suggesting can set only a content control whose content is one paragraph or text in one',
     ],
   ] as const)
     test(`${name} is refused by both, and takes the value in editing mode`, async () => {
@@ -227,4 +232,29 @@ describe('a value that suggesting cannot take', () => {
       expect(editor.can(command)).toEqual({ ok: true });
       expect(editor.exec(command)).toEqual({ ok: true, changed: true });
     });
+
+  test('a value the control cannot hold is refused for that, not for the mode', async () => {
+    const list = `<w:temporary/><w:dropDownList>${ITEMS}</w:dropDownList>`;
+    const editor = mount(inLine(list, 'One'));
+    const command = { type: 'setContentControlValue', value: 'missing' } as const;
+    const suggesting = editor.can(command);
+    editor.setEditingMode('editing');
+    expect(suggesting).toEqual(editor.can(command));
+    expect(suggesting).toMatchObject({ ok: false, code: 'invalidArgs' });
+  });
+});
+
+test('a bookmark around the one paragraph of a control does not refuse the value', async () => {
+  const marked = `<w:bookmarkStart w:id="7" w:name="b"/>${paragraph('Old')}<w:bookmarkEnd w:id="7"/>`;
+  for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const) {
+    const editor = mount(control('<w:text/>', marked));
+    const before = await xmlOf(editor);
+    const command = { type: 'setContentControlValue', value: 'New' } as const;
+    expect(editor.can(command)).toEqual({ ok: true });
+    expect(editor.exec(command)).toEqual({ ok: true, changed: true });
+    expect(editor.surface!.session.applyTreeOps([{ op }]).committed).toBe(true);
+    const decided = await xmlOf(editor);
+    if (op === 'rejectAllRevisions') expect(decided).toBe(before);
+    else expect(shownIn(decided)).toBe(shownIn(before).replace('Old', 'New'));
+  }
 });

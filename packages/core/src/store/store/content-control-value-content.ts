@@ -12,7 +12,11 @@ import {
   runContentOf,
   withoutPlaceholderStyle,
 } from './content-control-checkbox.ts';
-import { isCommentAnchorRun, retainedRangeMarkers } from './retained-range-markers.ts';
+import {
+  isCommentAnchorRun,
+  isRangeMarker,
+  retainedRangeMarkers,
+} from './retained-range-markers.ts';
 import { runPropertiesNodeOf } from './tree-op-nodes.ts';
 import type { TreeOpEffect } from './tree-op-types.ts';
 
@@ -371,10 +375,12 @@ export function valueContentWritable(content: OoxmlElement | undefined, inline: 
 /**
  * The one paragraph a block control wraps (`w:sdtContent`, CT_SdtContentBlock, ECMA-376 Part 1
  * §17.5.2.34), or null for any other content. A suggested value strikes and inserts text in one
- * paragraph, so other content takes a value only directly.
+ * paragraph, so other content takes a value only directly. Range markers beside the paragraph
+ * (`EG_RangeMarkupElements`, §17.13.2) hold no content and do not count.
  */
 export function soleParagraphOf(content: OoxmlElement | undefined): OoxmlParagraphNode | null {
-  const blocks = content?.children.filter((child) => child.kind !== 'textValue') ?? [];
+  const blocks =
+    content?.children.filter((child) => child.kind !== 'textValue' && !isRangeMarker(child)) ?? [];
   const only = blocks[0];
   return blocks.length === 1 && only?.kind === 'paragraph' ? only : null;
 }

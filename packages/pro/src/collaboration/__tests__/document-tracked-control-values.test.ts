@@ -11,7 +11,8 @@ import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { strFromU8, unzipSync } from 'fflate';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
-import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { createDocxEditor, type EditorModule } from '@docx-editor.dev/core/editor';
+import { reviewModule } from '../../review/review-module.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
@@ -37,14 +38,14 @@ const BODY =
   '<w:sdtContent><w:r><w:t>☐</w:t></w:r></w:sdtContent></w:sdt></w:p>' +
   '<w:p><w:r><w:t>other</w:t></w:r></w:p>';
 
-async function peers(body = BODY) {
+async function peers(body = BODY, extra: readonly EditorModule[] = []) {
   const pair = await harness.pair(zipDocument(body));
   const [alice, bob] = [pair.alice, pair.bob].map((peer) => {
     peer.detach();
     const editor = createDocxEditor({
       container: document.createElement('div'),
       document: peer.room.document,
-      modules: [collaborationModule({ session: peer.room.session })],
+      modules: [collaborationModule({ session: peer.room.session }), ...extra],
     });
     editors.push(editor);
     return editor;
@@ -368,4 +369,30 @@ test('two values suggested in one commented control at once keep the comment onc
     if (op === 'rejectAllRevisions') expect(decided).toBe(before);
     else expect(decided).toMatch(/<w:sdtContent>.*(Ann|Ben).*<\/w:sdtContent>/);
   }
+});
+
+test("a peer's comment on a suggested value covers the value that replaces it", async () => {
+  const { alice, bob, converge } = await peers(PROMPTED_BLOCK, [reviewModule()]);
+  caret(alice, 0, 1);
+  const set = (value: string) => alice.exec({ type: 'setContentControlValue', value });
+  expect(set('First').ok).toBe(true);
+  converge();
+  const paragraphId = bob.surface!.session.paragraphIds()[0]!;
+  const from = 'Type here'.length;
+  bob.surface!.setSelection({
+    anchor: { paragraphId, offset: from },
+    head: { paragraphId, offset: from + 'First'.length },
+  });
+  expect(bob.exec({ type: 'addComment', text: 'Check this.', author: 'Bob' }).ok).toBe(true);
+  converge();
+  const covered = async (editor: typeof alice) =>
+    (await xml(editor)).match(/<w:commentRangeStart [^>]*>(.*)<w:commentRangeEnd /s)![1];
+  expect(await covered(alice)).toContain('First');
+  caret(alice, 0, 1);
+  expect(set('Second').ok).toBe(true);
+  converge();
+  for (const editor of [alice, bob]) expect(await covered(editor)).toContain('Second');
+  expect(bob.surface!.session.applyTreeOps([{ op: 'acceptAllRevisions' }]).committed).toBe(true);
+  converge();
+  expect(await covered(alice)).toContain('Second');
 });
