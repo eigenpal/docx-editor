@@ -158,3 +158,22 @@ for (const [name, field] of Object.entries(FIELDS)) {
     expect(agreed()).toBe('One [cat the mid] end.|');
   });
 }
+
+test('a deleted field in the result of another field takes its bookmark with it', async () => {
+  const inner = FIELDS.simple(run('cat'));
+  const { alice, bob, agreed, apart } = await room(
+    `<w:p>${run('One ')}${FIELDS.complex(run('the ') + START + inner + END)}${run(' end.')}</w:p>`
+  );
+  const text = apart(() => {
+    const { blockId: paragraphId, start, length } = at(alice, 'cat');
+    alice.surface!.setSelection({
+      anchor: { paragraphId, offset: start },
+      head: { paragraphId, offset: start + length },
+    });
+    expect(alice.surface!.deleteSelection()).toBe(true);
+    type(bob, 'end', 'very ');
+  });
+  expect(text).toBe('One the  very end.|');
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  expect(agreed()).toBe('One the [cat] very end.|');
+});

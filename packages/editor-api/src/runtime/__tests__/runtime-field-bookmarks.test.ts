@@ -14,8 +14,9 @@ import { docx } from './support/docx.ts';
 const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const mark = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
 const RESULT = `<w:bookmarkStart w:id="1" w:name="Client"/>${run('cat')}<w:bookmarkEnd w:id="1"/>`;
+const SIMPLE = `<w:fldSimple w:instr=" DOCPROPERTY Client ">${RESULT}</w:fldSimple>`;
 const FIELDS = {
-  simple: `<w:fldSimple w:instr=" DOCPROPERTY Client ">${RESULT}</w:fldSimple>`,
+  simple: SIMPLE,
   complex:
     `${mark('begin')}<w:r><w:instrText> DOCPROPERTY Client </w:instrText></w:r>` +
     `${mark('separate')}${RESULT}${mark('end')}`,
@@ -49,4 +50,33 @@ describe('the range of a bookmark in a field', () => {
       }
     });
   }
+
+  test('is the simple field in the result of a complex field, not the complex field', async () => {
+    const quote =
+      `${mark('begin')}<w:r><w:instrText> QUOTE </w:instrText></w:r>` +
+      `${mark('separate')}${run('the ')}${SIMPLE}${mark('end')}`;
+    const runtime = await DocxEditor.createServer(
+      docx(`<w:p>${run('One ')}${quote}${run(' end.')}</w:p>`),
+      { author: 'Agent' }
+    );
+    try {
+      const text = await runtime.run(async (context) => {
+        const range = context.document.getBookmarkRange('Client');
+        range.load('text');
+        await context.sync();
+        const before = range.text;
+        range.delete();
+        await context.sync();
+        return before;
+      });
+      expect(text).toBe('cat');
+      const xml = strFromU8(unzipSync(await runtime.save())['word/document.xml']!);
+      expect(xml).toContain('QUOTE');
+      expect(xml).toContain('the ');
+      expect(xml).not.toContain('cat');
+      expect(xml).not.toContain('w:bookmark');
+    } finally {
+      await runtime.dispose();
+    }
+  });
 });

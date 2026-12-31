@@ -21,30 +21,64 @@ import {
   type OoxmlEditResult,
 } from '../package/ooxml-edit.ts';
 import { MAX_INLINE_CONTAINER_DEPTH } from '../package/ooxml-shared.ts';
-import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import {
+  WML_NAMESPACE_URI,
+  type OoxmlElement,
+  type OoxmlNode,
+  type OoxmlParagraphNode,
+  type OoxmlPart,
+} from '../package/ooxml-tree.ts';
 import { isCommentAnchorRun, isRangeMarker } from './retained-range-markers.ts';
+import { wmlAttribute } from './revision-address.ts';
 import { paragraphOffsetIndex, type Segment } from './tree-op-segments.ts';
 
-/** A field that is one character, or null for text, a picture, and a note reference. */
+/** Whether a segment is a field: not text, a picture, or a note reference. */
 const isFieldSegment = (segment: Segment): boolean =>
   segment.removeNodeIds !== undefined &&
   (isFldSimple(segment.node) || isFldChar(segment.node, 'begin'));
 
 /** The range markers in one field, each with the number of result parts before it. */
 interface OpenField {
-  readonly start: number;
+  readonly segment: Segment;
   /** The node that ends the field: its `end` character, or the `w:fldSimple` itself. */
   readonly endId: string;
-  readonly markers: { readonly id: string; readonly partsBefore: number }[];
+  readonly markers: { readonly node: OoxmlElement; readonly partsBefore: number }[];
+  /**
+   * The parts of the result. A `w:fldSimple` in the result of a `w:fldChar` field is a character
+   * of its own, so it is its segment here. Every other part belongs to the field: null.
+   */
+  readonly parts: (Segment | null)[];
+  /** The field that holds this one, when this one is a character of its own in it. */
+  readonly outer: OpenField | null;
   nesting: number;
   inResult: boolean;
-  parts: number;
+}
+
+/** Give the markers of a field that ended their offsets. */
+function placeMarkers(field: OpenField, offsets: Map<string, number>): void {
+  const { segment, parts, markers } = field;
+  const starts = new Map<string, number>();
+  for (const { node, partsBefore } of markers) {
+    const inside = partsBefore === 0 ? 0 : partsBefore === parts.length ? 1 : 0.5;
+    const id = wmlAttribute(node, 'id');
+    let offset = segment.start + inside;
+    if (node.kind === 'bookmarkStart') {
+      offset = parts[partsBefore]?.start ?? offset;
+      if (id !== undefined) starts.set(id, offset);
+    } else {
+      offset = parts.slice(0, partsBefore).reduce((end, part) => part?.end ?? end, offset);
+      // A bookmark does not end before its start.
+      if (id !== undefined) offset = Math.max(offset, starts.get(id) ?? offset);
+    }
+    offsets.set(node.id, offset);
+  }
 }
 
 /**
  * The offset of each range marker inside a field that is one character. A marker before the
  * result has the field's start and a marker after it has the field's end. A marker between two
  * parts of the result has the middle of the character, so an edit of the whole field encloses it.
+ * A marker beside a field in the result that is a character of its own has that field's edge.
  */
 export function fieldMarkerOffsets(paragraph: OoxmlParagraphNode): ReadonlyMap<string, number> {
   let offsets = markerOffsets.get(paragraph);
@@ -55,6 +89,13 @@ export function fieldMarkerOffsets(paragraph: OoxmlParagraphNode): ReadonlyMap<s
 /** A paragraph node never changes, so its offsets are read once for each field results mode. */
 const markerOffsets = new FieldResultsModeMemo<OoxmlParagraphNode, ReadonlyMap<string, number>>();
 
+/** Whether a node in a run is not content: the run's properties and a saved page position. */
+const showsNothing = (node: OoxmlNode): boolean =>
+  node.kind === 'runProperties' ||
+  (node.kind !== 'textValue' &&
+    node.namespaceUri === WML_NAMESPACE_URI &&
+    node.localName === 'lastRenderedPageBreak');
+
 function readFieldMarkerOffsets(paragraph: OoxmlParagraphNode): ReadonlyMap<string, number> {
   const offsets = new Map<string, number>();
   const fields = new Map(
@@ -64,31 +105,26 @@ function readFieldMarkerOffsets(paragraph: OoxmlParagraphNode): ReadonlyMap<stri
   );
   if (fields.size === 0) return offsets;
   let open: OpenField | null = null;
-  const close = (field: OpenField): void => {
-    for (const { id, partsBefore } of field.markers) {
-      const inside = partsBefore === 0 ? 0 : partsBefore === field.parts ? 1 : 0.5;
-      offsets.set(id, field.start + inside);
-    }
-    open = null;
-  };
   const visit = (node: OoxmlNode, inRun: boolean, depth: number): void => {
     // A text box's paragraphs measure their own text.
     if (node.kind === 'textValue' || node.kind === 'paragraph') return;
     if (depth > MAX_INLINE_CONTAINER_DEPTH) return;
-    const field = open === null ? fields.get(node.id) : undefined;
-    const simple = field !== undefined && isFldSimple(node);
-    if (field) {
+    const segment = fields.get(node.id);
+    if (segment) {
+      const simple = isFldSimple(node);
+      if (open?.inResult) open.parts.push(segment);
       open = {
-        start: field.start,
-        endId: simple ? node.id : field.removeNodeIds!.at(-1)!,
+        segment,
+        endId: simple ? node.id : segment.removeNodeIds!.at(-1)!,
         markers: [],
+        parts: [],
+        outer: open,
         nesting: 0,
         inResult: simple,
-        parts: 0,
       };
     }
     if (open && isRangeMarker(node)) {
-      open.markers.push({ id: node.id, partsBefore: open.parts });
+      open.markers.push({ node, partsBefore: open.parts.length });
       return;
     }
     if (inRun) {
@@ -97,11 +133,14 @@ function readFieldMarkerOffsets(paragraph: OoxmlParagraphNode): ReadonlyMap<stri
         if (isFldChar(node, 'begin')) open.nesting += 1;
         else if (isFldChar(node, 'end')) open.nesting -= 1;
         else if (open.nesting === 1 && isFldChar(node, 'separate')) open.inResult = true;
-      } else if (open.inResult && node.kind !== 'runProperties') open.parts += 1;
+      } else if (open.inResult && !showsNothing(node)) open.parts.push(null);
     } else if (!isCommentAnchorRun(node)) {
       for (const child of node.children) visit(child, node.kind === 'run', depth + 1);
     }
-    if (open?.endId === node.id) close(open);
+    if (open?.endId === node.id) {
+      placeMarkers(open, offsets);
+      open = open.outer;
+    }
   };
   for (const child of paragraph.children) visit(child, false, 1);
   return offsets;

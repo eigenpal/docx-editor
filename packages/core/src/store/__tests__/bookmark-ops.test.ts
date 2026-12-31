@@ -490,4 +490,49 @@ describe('the listed position of a bookmark in the result of a field', () => {
       });
     });
   }
+
+  // A `w:fldSimple` in the result of a `w:fldChar` field is a character after that field.
+  const TEXT = (text: string) => `<w:r><w:t>${text}</w:t></w:r>`;
+  const nested = (result: string) =>
+    [...result.matchAll(/[[\]<>]|[^[\]<>]+/g)]
+      .map(([piece]) => {
+        if (piece === '[') return '<w:bookmarkStart w:id="1" w:name="rng"/>';
+        if (piece === ']') return '<w:bookmarkEnd w:id="1"/>';
+        if (piece === '<') return '<w:fldSimple w:instr=" TITLE ">';
+        return piece === '>' ? '</w:fldSimple>' : TEXT(piece);
+      })
+      .join('');
+  for (const [shape, start, end] of [
+    ['[<cat>]', 4, 5],
+    ['<[cat]>', 4, 5],
+    ['x[<cat>]', 4, 5],
+    ['x[<cat>]y', 4, 5],
+    ['x<[cat]>y', 4, 5],
+    ['x<c[at>]y', 4, 5],
+    ['x[<cat>y]', 4, 5],
+    ['[x<cat>]', 3, 5],
+    ['[x<cat>y]', 3, 5],
+    ['[x]<cat>', 3, 4],
+    ['[x]<cat>y', 3, 4],
+    ['[]<cat>y', 4, 4],
+    ['x[]<cat>', 4, 4],
+  ] as const) {
+    test(`covers the content of ${shape} in the result of a w:fldChar field`, () => {
+      const part = load(
+        `<w:p>${TEXT('AAA')}${CHAR('begin')}<w:r><w:instrText> QUOTE </w:instrText></w:r>` +
+          `${CHAR('separate')}${nested(shape)}${CHAR('end')}${TEXT('CCC')}</w:p>`
+      );
+      expect(listBookmarkPairs(part)).toMatchObject([
+        { start: { paragraphId: P, offset: start }, end: { paragraphId: P, offset: end } },
+      ]);
+    });
+  }
+
+  test('ignores a saved page position before the bookmark', () => {
+    const part = load(
+      `<w:p>${TEXT('AAA')}${FIELDS['w:fldSimple'].replace('><', '><w:r><w:lastRenderedPageBreak/></w:r><')}</w:p>`
+    );
+    const next = applyTreeOp(part, { op: 'deleteText', paragraphId: P, start: 3, end: 4 });
+    expect(next.ok && serializeOoxmlPart(next.part)).not.toContain('w:bookmark');
+  });
 });

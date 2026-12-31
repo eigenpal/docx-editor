@@ -30,8 +30,13 @@ const HOLDERS = {
   'complex field': (result: string) =>
     `${mark('begin')}<w:r><w:instrText> DOCPROPERTY Client </w:instrText></w:r>` +
     `${mark('separate')}${result}${mark('end')}`,
+  'simple field in a complex field': (result: string) =>
+    `${mark('begin')}<w:r><w:instrText> QUOTE </w:instrText></w:r>${mark('separate')}` +
+    `<w:fldSimple w:instr=" DOCPROPERTY Client ">${result}</w:fldSimple>${mark('end')}`,
 } as const;
 type Holder = keyof typeof HOLDERS;
+/** No text can go in the place of this field, because that place is in the outer result. */
+const NESTED: Holder = 'simple field in a complex field';
 
 /** `[` is the start of the bookmark and `]` is the end. `{` and `}` hold the field. */
 function paragraph(shape: string, holder: Holder): string {
@@ -99,8 +104,11 @@ function mount(body: string): DocxEditorInstance {
 for (const holder of Object.keys(HOLDERS) as Holder[]) {
   describe(`a bookmark in ${holder}`, () => {
     for (const [shape, results] of Object.entries(SHAPES)) {
+      // This bookmark is around the outer field, which stays.
+      if (holder === NESTED && shape === 'a [{cat}] z') continue;
       test(shape, async () => {
         for (const edit of Object.keys(EDITS) as (keyof typeof EDITS)[]) {
+          if (holder === NESTED && edit === 'replace') continue;
           const editor = mount(paragraph(shape, holder));
           const before = serializeOoxmlPart(editor.surface!.session.part());
           EDITS[edit](editor);
@@ -114,6 +122,7 @@ for (const holder of Object.keys(HOLDERS) as Holder[]) {
       });
     }
 
+    if (holder === NESTED) return;
     test('text typed beside it leaves the markers where they are', () => {
       const editor = mount(paragraph('a {[cat]} z', holder));
       const { blockId: paragraphId, start, length } = editor.findMatches('cat')[0]!;
