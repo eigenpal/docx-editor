@@ -240,3 +240,38 @@ test('picture replacement inside a locked control refuses without allocating med
   ).toBe(false);
   runtime.dispose();
 });
+
+// A document without a compatibility mode gives the picture only its extent on the line, so the
+// room of its turn is in `wp:effectExtent` (CT_EffectExtent, ECMA-376 Part 1, 20.4.2.6).
+test('a new size of a turned picture keeps the room of its turn', async () => {
+  const inserted = await serverRuntime(FIXTURE);
+  await inserted.run(async (context) => {
+    const hits = context.document.body.search('anchor');
+    hits.load('items');
+    await context.sync();
+    hits.items[0]!.insertInlinePictureFromBase64(PNG, 'After');
+    await context.sync();
+  });
+  const parts = unzipSync(await inserted.save());
+  const xml = strFromU8(parts['word/document.xml']!);
+  expect(xml).toContain('<a:xfrm>');
+  // A turn of a square in the editor writes the element with sides of 0.
+  parts['word/document.xml'] = strToU8(
+    xml
+      .replace('<a:xfrm>', '<a:xfrm rot="5400000">')
+      .replace(/(<wp:extent [^>]*>)/, '$1<wp:effectExtent l="0" t="0" r="0" b="0"/>')
+  );
+  const runtime = await serverRuntime(zipSync(parts));
+  await runtime.run(async (context) => {
+    const picture = context.document.body.inlinePictures.getFirst();
+    picture.lockAspectRatio = false;
+    picture.width = 100;
+    picture.height = 60;
+    await context.sync();
+  });
+  // 100 by 60 pt turned a quarter reaches 20 pt past the top and the bottom.
+  const effect = /<wp:effectExtent [^>]*>/.exec(await mainXmlOf(runtime))?.[0];
+  for (const side of ['l="0"', 't="254000"', 'r="0"', 'b="254000"']) expect(effect).toContain(side);
+  runtime.dispose();
+  inserted.dispose();
+});

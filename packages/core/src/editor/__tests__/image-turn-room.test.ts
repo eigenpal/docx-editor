@@ -166,11 +166,39 @@ for (const mode of [12, undefined]) {
       expect(shown(editor)).toBeCloseTo(100, 4);
     });
 
-    test('of a floating picture leaves its effect as it is', async () => {
+    test('of a floating picture leaves its effect as it is until the picture is in line', async () => {
       const editor = await select(PICTURE, mode);
       const before = await effect(editor);
       turn(editor);
       expect(await effect(editor)).toEqual(before);
+      const floating = await saved(editor);
+      run(editor, { type: 'setImageWrapType', target: 'inline' });
+      expect(await effect(editor)).toEqual(QUARTER);
+      expect(shown(editor)).toBeCloseTo(100, 4);
+      editor.exec({ type: 'undo' });
+      expect(await saved(editor)).toBe(floating);
+    });
+
+    test('of a picture that then floats leaves no room behind', async () => {
+      const editor = await select(INLINE_PICTURE, mode);
+      turn(editor);
+      run(editor, { type: 'setImageProperties', wrap: 'square' });
+      expect(await effect(editor)).toEqual(NONE);
+      run(editor, { type: 'setImageWrapType', target: 'topAndBottom' });
+      turn(editor);
+      run(editor, { type: 'setImageProperties', wrap: 'inline' });
+      expect(await effect(editor)).toEqual(NONE);
+      turn(editor);
+      expect(await effect(editor)).toEqual(QUARTER);
+    });
+
+    test('keeps its room through a wrap change and a size in one edit', async () => {
+      const editor = await select(PICTURE, mode);
+      turn(editor);
+      const size = { widthEmu: 120 * EMU, heightEmu: 60 * EMU };
+      run(editor, { type: 'setImageProperties', wrap: 'inline', ...size });
+      expect(await effect(editor)).toEqual({ l: 0, t: 30, r: 0, b: 30 });
+      expect(shown(editor)).toBeCloseTo(120, 4);
     });
   });
 }
@@ -182,6 +210,15 @@ for (const mode of [11, 14, 15]) {
     expect(await effect(editor)).toBeNull();
     expect(shown(editor)).toBeCloseTo(100, 4);
     expect(line(editor).box.height).toBeGreaterThanOrEqual(100);
+  });
+
+  test(`in mode ${mode}, a turned picture that enters the line keeps its effect`, async () => {
+    const editor = await select(PICTURE, mode);
+    const before = await effect(editor);
+    turn(editor);
+    run(editor, { type: 'setImageWrapType', target: 'inline' });
+    expect(await effect(editor)).toEqual(before);
+    expect(shown(editor)).toBeCloseTo(100, 4);
   });
 
   // A square has the same frame with and without the turn, so the file no longer shows that its

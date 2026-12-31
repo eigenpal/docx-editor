@@ -20,6 +20,7 @@ import {
 import {
   pictureContentEditable,
   withPictureCrop,
+  degreesAfter,
   withPictureExtent,
   withPictureResource,
   withPictureTransform,
@@ -1391,7 +1392,15 @@ export function applyDrawingOp(
     case 'setDrawingWrap': {
       const ctx = drawingContext(part, op.drawingNodeId, op.op);
       if (typeof ctx === 'string') return { ok: false, reason: ctx };
-      const converted = convertWrap(ctx.drawing, ctx.anchor, ctx.projection, op.wrap, nextId);
+      const { extentEmu, kind, picture } = ctx.projection;
+      const inline = op.wrap === 'inline';
+      let anchor = ctx.anchor;
+      // Only a line needs the room of the turn. The wrap of a floating picture follows its turn.
+      if (op.turnRoom === 'effect' && picture && inline !== (kind === 'inline')) {
+        const degrees = picture.transform.rotationDegrees;
+        anchor = withTurnRoom(anchor, extentEmu, degrees, inline ? degrees : 0, nextId);
+      }
+      const converted = convertWrap(ctx.drawing, anchor, ctx.projection, op.wrap, nextId);
       // A drawing in `mc:Choice` is stored generic, so the nodes the edit writes are too.
       const updatedDrawing =
         ctx.drawing.kind === 'drawing'
@@ -1426,9 +1435,11 @@ export function applyDrawingOp(
         op.action,
         nextId
       );
+      const degrees = picture.transform.rotationDegrees;
+      const next = degreesAfter(degrees, op.action);
       const updatedAnchor =
-        op.turnRoom === 'effect' && kind === 'inline'
-          ? withTurnRoom(turned, extentEmu, picture.transform.rotationDegrees, op.action, nextId)
+        op.turnRoom === 'effect' && kind === 'inline' && next !== degrees
+          ? withTurnRoom(turned, extentEmu, degrees, next, nextId)
           : turned;
       return replaceDrawingAnchor(part, ctx.drawing, updatedAnchor, op, options);
     }

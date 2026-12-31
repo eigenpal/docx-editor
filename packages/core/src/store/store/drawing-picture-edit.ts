@@ -276,8 +276,8 @@ function turnOverhang({ cx, cy }: Extent, rotationDegrees: number) {
 const EFFECT_ROUNDING_EMU = 25_400;
 
 /**
- * Whether the sides of a `wp:effectExtent` count the `overhang` of a turned picture. A turn in
- * the editor leaves the sides as they are, and so do some applications. A frame without
+ * Whether the sides of a `wp:effectExtent` count the `overhang` of a turned picture. A turn
+ * without `turnRoom` leaves the sides as they are, and so do some applications. A frame without
  * overhang, such as a square with a quarter turn, does not tell, so it counts as no. A frame
  * near a square has little overhang, so the room of an effect can count as the turn there.
  */
@@ -355,27 +355,25 @@ export function withTurnedEffectExtent(
 }
 
 /** The turn of a picture in degrees after `action`, from a turn of `degrees`. */
-function degreesAfter(degrees: number, action: PictureTurn): number {
+export function degreesAfter(degrees: number, action: PictureTurn): number {
   return (degrees + (action === 'rotateCW' ? 90 : action === 'rotateCCW' ? 270 : 0)) % 360;
 }
 
 /**
- * The inline `anchor` whose `wp:effectExtent` holds the room of its picture after `action` turns
- * it from `degrees`: the overhang of the old turn goes, if the sides count it, and that of the
- * new turn comes. The rest of each side stays. An anchor without the element gets one after its
+ * `anchor` whose `wp:effectExtent` holds the room of its picture at `to` degrees instead of `from`:
+ * the overhang of the old turn goes, if the sides count it, and that of the new turn comes. The
+ * rest of each side stays. An anchor without the element gets one after its
  * `wp:extent` (CT_Inline, 20.4.2.8), with sides of 0 for a square, so that a resize finds it.
  */
 export function withTurnRoom(
   anchor: OoxmlElement,
   extentEmu: Extent,
-  degrees: number,
-  action: PictureTurn,
+  from: number,
+  to: number,
   nextId: () => string
 ): OoxmlElement {
-  const next = degreesAfter(degrees, action);
-  if (next === degrees) return anchor;
-  const before = turnOverhang(extentEmu, degrees);
-  const after = turnOverhang(extentEmu, next);
+  const before = turnOverhang(extentEmu, from);
+  const after = turnOverhang(extentEmu, to);
   const wp = { namespaceUri: WP_NAMESPACE_URI };
   const effect = findDirectChild(anchor.children, {
     ...wp,
@@ -401,7 +399,7 @@ export function withTurnRoom(
     typedKind: 'drawingExtent',
     localName: 'extent',
   });
-  if (!extent || next % 180 === 0) return anchor;
+  if (!extent || to % 180 === 0) return anchor;
   const created = {
     ...extent,
     id: nextId(),
