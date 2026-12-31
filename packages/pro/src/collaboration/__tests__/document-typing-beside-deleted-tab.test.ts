@@ -9,7 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // to the one before it. A join moves a tab and leaves the same trace as a deletion, so a
 // moved tab names the one it was. The typed text stays on its side of the tabs that remain.
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import * as Y from 'yjs';
 import {
   readOoxmlPackage,
@@ -27,7 +27,15 @@ import {
 } from './document-peer-support.ts';
 
 const cleanups: (() => void)[] = [];
-afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
+afterEach(() => {
+  cleanups.splice(0).forEach((cleanup) => cleanup());
+  setSystemTime();
+});
+
+/** Move past the undo capture window, so the next edit is its own undo step. */
+const newUndoStep = (): void => {
+  setSystemTime(new Date(Date.now() + 2_000));
+};
 
 const ORDERS = [
   { label: 'ascending client IDs', ids: { alice: 10, bob: 20, carol: 30 } },
@@ -232,6 +240,40 @@ for (const { label, ids } of ORDERS) {
       join(bob, 0);
       room.resume();
       expectLines(['Onex>R>Two', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    // Alice splits `0` from `efgh` while Bob joins and splits the same text. So the paragraph in
+    // front of `0e` holds only text from splits, and `0e` then joins behind it. With `undone`, a
+    // first join is undone, which leaves deleted copies that replicas collect at different times.
+    test.each([
+      { undone: false, at: 1, joined: 'fgh0Ze' },
+      { undone: false, at: 2, joined: 'fgh0eZ' },
+      { undone: true, at: 1, joined: 'fgh0Ze' },
+      { undone: true, at: 0, joined: 'fghZ0e' },
+    ])('typing at $at in a paragraph joined to split text, undone: $undone', async (content) => {
+      for (const aliceJoins of [true, false]) {
+        const room = await openRoom(ids, ['abcd', 'efgh', 'end']);
+        const { alice, bob, type, join, split, expectLines } = room;
+        const [joiner, typist] = aliceJoins ? [alice, bob] : [bob, alice];
+        room.pause();
+        type(alice, 1, 0, '0');
+        split(alice, 1, 1);
+        join(bob, 0);
+        split(bob, 0, 5);
+        room.resume();
+        expectLines(['abcd', 'fgh', '0e', 'end']);
+        if (content.undone) {
+          newUndoStep();
+          join(joiner, 1);
+          expect(joiner.room.session.undo()).toBe(true);
+          expectLines(['abcd', 'fgh', '0e', 'end']);
+        }
+        room.pause();
+        join(joiner, 1);
+        type(typist, 2, content.at, 'Z');
+        room.resume();
+        expectLines(['abcd', content.joined, 'end'], await room.harness.join(bob, 'carol'));
+      }
     });
 
     // Two joins leave one tab in two paragraphs. The next edits must not delete both of them.

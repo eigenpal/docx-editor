@@ -79,19 +79,23 @@ function findNeighbor(
   return undefined;
 }
 
-function identitiesHeld(text: Y.Text): ReadonlySet<Identity> {
-  const held = new Set<Identity>();
+/** Where each identity a text holds stands first. */
+function placesHeld(text: Y.Text): ReadonlyMap<Identity, number> {
+  const held = new Map<Identity, number>();
+  let place = 0;
   for (let item = firstItem(text); item; item = item.right) {
-    for (let offset = 0; offset < item.length; offset += 1)
-      held.add(itemIdentity(text, item, offset));
+    for (let offset = 0; offset < item.length; offset += 1, place += 1) {
+      const identity = itemIdentity(text, item, offset);
+      if (!held.has(identity)) held.set(identity, place);
+    }
   }
   return held;
 }
 
 /** What the searches in one read of a source share, so each text is read once for all. */
 interface SplitParts {
-  /** The identities the source holds. */
-  held?: ReadonlySet<Identity>;
+  /** Where the identities the source holds stand. */
+  held?: ReadonlyMap<Identity, number>;
   /** Where each character of a target stands first. */
   readonly positions: Map<LogicalId, ReadonlyMap<Identity, number>>;
   /** Whether the copies an item holds came with a split (`isSplitOff`). */
@@ -263,8 +267,10 @@ export class ShownNeighbors {
     let splitOff = parts.splitOff.get(item);
     if (splitOff === undefined) {
       const first = this.firstCopyBehind(text, itemId, reads);
-      parts.held ??= identitiesHeld(sourceText);
-      splitOff = first !== null && parts.held.has(first);
+      const places = (parts.held ??= placesHeld(sourceText));
+      // A split takes the text behind one point. Text that stood in front of it came by a join.
+      const from = first === null ? undefined : places.get(first);
+      splitOff = from !== undefined && (places.get(identity) ?? from) >= from;
       parts.splitOff.set(item, splitOff);
     }
     parts.last = { target, at, splitOff };
@@ -285,20 +291,17 @@ export class ShownNeighbors {
       const item = structAt(doc, id);
       if (!item) break;
       const { client, clock: start } = item.id;
-      const end = id.clock + 1;
-      if (marks.origin('move', client, start) ?? marks.origin('restore', client, start)) {
-        first = itemIdentity(text, item, 0);
-      } else {
-        reads.push({ client, start, end, kind: 'original' });
-        if (
+      reads.push({ client, start, end: id.clock + 1, kind: 'original' });
+      // Collection merges deleted items, so an item says nothing of its characters together.
+      for (let clock = id.clock; clock >= start; clock -= 1) {
+        if (marks.origin('move', client, clock) ?? marks.origin('restore', client, clock)) {
+          first = itemIdentity(text, item, clock - start);
+        } else if (
           item.content instanceof Y.ContentString ||
-          this.document.holdsCopyIn(client, start, end)
-        )
+          this.document.holdsCopyIn(client, clock, clock + 1) ||
+          (item.deleted && textDeletionsOf(doc).isDeleted(client, clock))
+        ) {
           return null;
-        if (item.deleted) {
-          const deletions = textDeletionsOf(doc);
-          for (let clock = start; clock < end; clock += 1)
-            if (deletions.isDeleted(client, clock)) return null;
         }
       }
       id = item.origin;
