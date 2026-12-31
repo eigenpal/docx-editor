@@ -138,6 +138,7 @@ import {
   contentControlWidgetValue,
   controlsInTabOrder,
 } from './content-control-widget-session.ts';
+import { pictureReplaceable } from './image-state-rules.ts';
 import { createContentControlPictureWidget } from './content-control-picture-widget.ts';
 import {
   insertOwnerOf,
@@ -621,6 +622,7 @@ export function mountPaginatedSurface(
         : activeNote
           ? noteCaretHost(pagesLayer, activeNote.id, notePageIndex)
           : null;
+      const objectSelected = cellSelection !== null || drawingKeys.selectedDrawingShowsFrame();
       return {
         layout: editingLayout(),
         selection: hiddenMarks.shownSelection(selection),
@@ -655,9 +657,10 @@ export function mountPaginatedSurface(
         ...textboxEditing?.caretInput(currentLayout),
         // Viewing selects text but has nowhere to type: the native highlight, never a caret.
         // Selected cells (`w:tc`, 17.4.65) are their own highlight: an insertion point in
-        // one of them would claim a text position that the selection does not have.
-        suppress: editingMode === 'view' || cellSelection !== null,
-        hideNativeCaret: cellSelection !== null,
+        // one of them would claim a text position that the selection does not have. A drawing
+        // the reader selected (`w:drawing`, 17.3.3.9) shows its frame instead of a caret.
+        suppress: editingMode === 'view' || objectSelected,
+        hideNativeCaret: objectSelected,
       };
     }
   );
@@ -688,10 +691,12 @@ export function mountPaginatedSurface(
   /** Move the intent and report once when it changes — the flip is observable state. */
   function setDrawingIntent(next: DrawingSelectionIntent, report: boolean): void {
     if (drawingSelectionIntentKey(next) === drawingSelectionIntentKey(drawingIntent)) return;
+    const togglesCaret = next.kind === 'pointer' || drawingIntent.kind === 'pointer';
     drawingIntent = next;
     // Some transitions land on the exact offsets the selection already holds — a press on
     // the drawing at the untouched mount caret adopts an equal selection and publishes
     // nothing — so the flip must report itself for hosts to show or hide the ring.
+    if (report && togglesCaret) caret.update();
     if (report) options.onChange?.(currentState());
   }
   /** Sibling of `selection`: rectangle of table cells, or null for ordinary text. */
@@ -2478,6 +2483,7 @@ export function mountPaginatedSurface(
     layer: pagesLayer,
     find: findControl,
     layout: editingLayout,
+    replaceable: (drawingNodeId) => pictureReplaceable(session, drawingNodeId),
     selectDrawing: (drawingNodeId, paragraphId) =>
       surface.selectDrawing(drawingNodeId, paragraphId),
     allowed: (id) => !contentControlsOps.disabledReason(id, 'edit'),

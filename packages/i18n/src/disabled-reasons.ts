@@ -21,6 +21,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // Keyed on `STORE_REJECTION_DETAILS` in the engine's `command-protection.ts`.
   'a suggested deletion cannot remove a content control that holds one end of a bookmark or other range':
     'disabledReason.trackedControlOpenRange',
+  'a suggested change cannot remove this field, because its result is more than plain text; switch to editing to change it':
+    'disabledReason.trackedSimpleField',
   // Keyed on `LOCKED_PARAGRAPH_FORMAT_REASON` in the engine's
   // `paragraph-format-lock-refusal.ts`; the sentences must stay the same.
   'this content is locked; only alignment, indents, spacing, and line and page breaks can change':

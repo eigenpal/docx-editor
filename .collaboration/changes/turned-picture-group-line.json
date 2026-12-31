@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Layout read the turn of a drawing group only when the group held a shape. An inline group with only pictures, turned near a quarter turn, took the height of its unturned extent.",
+  "after": "Layout also reads the turn of a group with only pictures, so its line is as tall as its turned box in documents of mode 11, 14, or 15. The selection frame and the press area of the group follow the turn.",
+  "reason": "The turn is read from a:xfrm in wpg:grpSpPr, which every version already stores and shares. Nothing in the document or the room changes. Each participant computes its own layout, so a participant with an older version can show a shorter line for such a group.",
+  "tests": [
+    "packages/core/src/layout/__tests__/turned-inline-room.test.ts",
+    "packages/core/src/layout/__tests__/turned-picture-group-hit.test.ts",
+    "packages/core/src/editor/__tests__/turned-picture-group-selection.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-turned-picture-group.test.ts"
+  ],
+  "changeset": "turned-picture-group-line",
+  "migration": null
+}

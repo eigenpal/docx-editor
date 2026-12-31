@@ -1387,7 +1387,8 @@
     "untrackablePaste": "Não é possível colar esta seleção como uma alteração controlada. Cole-a no modo Edição.",
     "drawingPasteFailed": "Não é possível colar este desenho aqui. Escolha outra posição e cole-o novamente.",
     "mergedColumnSuggesting": "Desative o modo de sugestão para inserir ou excluir uma coluna dentro de uma célula mesclada. Essa alteração não pode ser sugerida.",
-    "tableDeleteWrapped": "Desative o modo de sugestão para excluir esta tabela. A exclusão de linhas dentro de um controle de conteúdo não pode ser sugerida."
+    "tableDeleteWrapped": "Desative o modo de sugestão para excluir esta tabela. A exclusão de linhas dentro de um controle de conteúdo não pode ser sugerida.",
+    "trackedSimpleField": "Uma alteração sugerida não pode remover este campo, porque o resultado dele contém mais do que texto simples. Mude para edição para alterá-lo."
   },
   "equationPopup": {
     "apply": "Aplicar",

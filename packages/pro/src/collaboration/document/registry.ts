@@ -102,7 +102,7 @@ import {
   readContentTypeOverrides,
   readPartEntries,
 } from './registry-package-reads.ts';
-import { retainsNumberingInfrastructure } from './undo-numbering.ts';
+import { retainsPackageInfrastructure } from './undo-package-infrastructure.ts';
 import { nodeRecordDeleteFilter } from './undo-delete-filter.ts';
 
 /** Child-ID arrays are the only replicated membership and order authority. */
@@ -269,7 +269,7 @@ export class DocumentRegistry {
    */
   undoDeleteFilter(): (item: Y.Item) => boolean {
     const nodeFilter = nodeRecordDeleteFilter(this.schema.nodes, this.schema);
-    return (item) => !retainsNumberingInfrastructure(this.schema, item) && nodeFilter(item);
+    return (item) => !retainsPackageInfrastructure(this.schema, item) && nodeFilter(item);
   }
 
   encodeSnapshot(): Uint8Array {

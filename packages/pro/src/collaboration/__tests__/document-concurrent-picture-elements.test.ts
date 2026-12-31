@@ -326,3 +326,41 @@ test.each(['turn', 'lock'])(
     expectHealthy(alice, bob);
   }
 );
+
+// Where layout gives a turned picture its turned box, `wp:effectExtent` (§20.4.2.6) holds what the
+// picture takes past that box, so a quarter turn of a tilted picture swaps the sides.
+test('a quarter turn and a crop of a tilted picture converge with one room', async () => {
+  harness = createPeerHarness('tilted-picture-room');
+  // 30 by 90 pt at 30 degrees reaches 20.49 pt past the sides, and 1.47 pt past the top.
+  const tilted = inline(
+    PICTURE.replace(
+      '<pic:spPr>',
+      '<pic:spPr><a:xfrm rot="1800000"><a:off x="0" y="0"/><a:ext cx="381000" cy="1143000"/></a:xfrm>'
+    )
+  ).replace('<wp:docPr', '<wp:effectExtent l="260228" t="18684" r="260228" b="18684"/><wp:docPr');
+  const { alice, bob, pause, resume } = await harness.pair(fixture(tilted));
+  const effects = () => xmlOf(bob).match(/<wp:effectExtent [^>]*>/g);
+  const before = effects();
+  pause();
+  harness.apply(alice, [
+    {
+      op: 'transformDrawing',
+      drawingNodeId: drawingId(alice),
+      action: 'rotateCW',
+      turnRoom: 'box',
+    },
+  ]);
+  crop(bob, 10_000);
+  resume();
+  expectHealthy(alice, bob);
+  expect(effects()).toEqual(['<wp:effectExtent b="260228" l="18684" r="18684" t="260228"/>']);
+  expect(xmlOf(bob)).toContain('rot="7200000"');
+  expect(crops(alice)).toEqual(['10000']);
+  await expectOpens(alice, bob);
+  alice.room.session.undo();
+  expectHealthy(alice, bob);
+  expect(effects()).toEqual(before);
+  alice.room.session.redo();
+  expectHealthy(alice, bob);
+  expect(xmlOf(bob)).toContain('rot="7200000"');
+});

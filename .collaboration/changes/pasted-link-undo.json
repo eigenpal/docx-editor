@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The undo of a paste removed the hyperlink relationship that the paste added. A link of another participant that reused the relationship lost its target for everyone and in the saved file.",
+  "after": "The undo removes the pasted link and keeps the hyperlink relationship record, so the other link keeps its target.",
+  "reason": "The undo deletes one record less from the shared relationships map. No field or record shape changes. An earlier version reads the kept relationship, and still removes it when it undoes its own paste.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-paste-shared-relationship.test.ts"
+  ],
+  "changeset": "pasted-link-undo",
+  "migration": null
+}

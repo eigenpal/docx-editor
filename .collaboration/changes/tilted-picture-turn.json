@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "In compatibility modes 11, 14, and 15 and later, a turn left wp:effectExtent as it was, and a resize or crop changed it by the overhang past the unturned extent.",
+  "after": "In these modes, a turn, resize, or crop sets the same sides of wp:effectExtent by the overhang past the box that layout gives the picture, which is the turned box nearer a quarter turn.",
+  "reason": "The edit writes other values to attributes that it already writes, in the same transaction. No shared field, operation, or message changes, and an earlier version reads the values as before.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-concurrent-picture-elements.test.ts",
+    "packages/core/src/editor/__tests__/image-turn-room.test.ts"
+  ],
+  "changeset": "tilted-picture-turn",
+  "migration": null
+}

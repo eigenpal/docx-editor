@@ -1203,9 +1203,9 @@ export interface EditorCommands
    * footer, or note that is not open is edited in place, without opening it.
    * Without `scope`, the story comes from `blockId`; a `scope` naming another story returns
    * `invalidArgs`. A text box, or tracked deleted or moved text, returns `unsupported`. So does
-   * a replacement that would remove an object, such as a picture, together with its field.
-   * Expected text (`expectedText`, else `text`) that the offsets no longer hold, or an unknown
-   * `blockId`, returns `notFound` and changes nothing; find it again.
+   * a replacement that would remove an object, such as a picture, together with its field, and a
+   * tracked one of a `w:fldSimple` that holds more than text runs. An unknown `blockId`, or offsets
+   * that no longer hold `expectedText` (else `text`), returns `notFound`: find the match again.
    *
    * On a server, use `range.insertText(text, 'Replace')` from `@docx-editor.dev/editor-api`.
    *

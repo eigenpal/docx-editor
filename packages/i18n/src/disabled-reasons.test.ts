@@ -293,3 +293,13 @@ test('the indivisible-content store refusal is translatable', () => {
     )
   ).toBe(en.disabledReason.indivisibleContent);
 });
+
+test('the refusal of a suggested change to a rich simple field is translatable', () => {
+  // Keyed on the engine's `TRACKED_SIMPLE_FIELD_REASON`.
+  expect(
+    localizeDisabledReason(
+      'a suggested change cannot remove this field, because its result is more than plain text; switch to editing to change it',
+      createT(en)
+    )
+  ).toBe(en.disabledReason.trackedSimpleField);
+});

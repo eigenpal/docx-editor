@@ -1387,7 +1387,8 @@
     "untrackablePaste": "Pilihan ini tidak dapat ditempel sebagai perubahan terlacak. Tempel dalam mode Pengeditan.",
     "drawingPasteFailed": "Gambar ini tidak dapat ditempel di sini. Pilih posisi lain dan tempel lagi.",
     "mergedColumnSuggesting": "Matikan mode saran untuk menyisipkan atau menghapus kolom di dalam sel yang digabungkan. Perubahan ini tidak dapat disarankan.",
-    "tableDeleteWrapped": "Matikan mode saran untuk menghapus tabel ini. Penghapusan baris di dalam kontrol konten tidak dapat disarankan."
+    "tableDeleteWrapped": "Matikan mode saran untuk menghapus tabel ini. Penghapusan baris di dalam kontrol konten tidak dapat disarankan.",
+    "trackedSimpleField": "Perubahan yang disarankan tidak dapat menghapus bidang ini, karena hasilnya berisi lebih dari teks biasa. Beralih ke mode edit untuk mengubahnya."
   },
   "equationPopup": {
     "apply": "Terapkan",

@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A wrap change in a wp:anchor that lists its wrap after wp:docPr removed a:graphic or wp:cNvGraphicFramePr in place of the old wrap. A new section start in a w:sectPr that lists w:type after w:pgSz removed w:pgMar or w:cols in place of the old w:type.",
+  "after": "The change removes the old wrap, and every participant keeps the other children of the anchor. The same applies to w:type in w:sectPr.",
+  "reason": "The journal projection now counts both elements while the edit holds both, so it addresses the correct shared child. Shared fields, node records, and operations are unchanged. An earlier version still removes the wrong child when it makes this edit.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-drawing-child-order.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-projected-journal.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-section-child-order.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-concurrent-picture-elements.test.ts",
+    "packages/core/src/store/__tests__/tree-drawing-ops.test.ts"
+  ],
+  "changeset": "picture-child-order-wrap",
+  "migration": null
+}

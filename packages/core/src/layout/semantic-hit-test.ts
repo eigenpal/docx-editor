@@ -2,6 +2,7 @@ import {
   PATH_HIT_REACH,
   textboxPaintsPastFrame,
   textboxPressReaches,
+  turnedPictureGroupHit,
   turnedShapeBounds,
   unionBox,
   vectorShapeHit,
@@ -788,6 +789,8 @@ function hitBoundsContainDrawing(
     point.x < area.x + area.width &&
     point.y >= area.y &&
     point.y < area.y + area.height;
+  const turnedGroup = turnedPictureGroupHit(drawing, point, near);
+  if (turnedGroup !== null) return turnedGroup;
   if (!inside(box)) return inside(pictures) && pointOnGroupPicturePastExtent(drawing, point);
   // A text box that paints past its frame takes a press on its frame, its text, or the shape
   // it paints there, whatever its effect extent reserves; the gesture follows the same rule.

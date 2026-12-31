@@ -64,6 +64,12 @@ export interface GroupPictureProjection {
   /** The picture mirrors left to right about the centre of `frameEmu`, before it turns. */
   readonly flipH?: true;
   /**
+   * The clockwise turn of the whole drawing group (`wpg:grpSpPr/a:xfrm/@rot`,
+   * CT_GroupTransform2D; ECMA-376 Part 1, 20.1.7.5), in degrees in (0, 360). `rotationDegrees`
+   * already holds it. Absent for an upright group and in a canvas.
+   */
+  readonly groupRotationDegrees?: number;
+  /**
    * The ring that clips a group member's picture, in the unit square of `frameEmu`, before
    * the picture flips and turns: the member's preset or custom geometry. Absent for a box.
    */
@@ -183,10 +189,14 @@ export function readGroupPicture(
   // The pictures of a turned group, or of a turned nested group, follow the turns of their space.
   const flattened = flattenGroupMembers(frame, rootGroupSpace(frame, extent, { withTurn: true }));
   if (!flattened) return null;
+  const groupRotationDegrees = frame.turn?.rotationDegrees;
   const pictures: GroupPictureProjection[] = [];
   for (const { member, space } of flattened) {
     const picture = projectMemberPicture(member, space, extent);
-    if (picture) pictures.push(picture);
+    if (!picture) continue;
+    pictures.push(
+      groupRotationDegrees ? Object.freeze({ ...picture, groupRotationDegrees }) : picture
+    );
   }
   if (pictures.length === 0) return null;
   return { picture: pictures[0]!, pictures: Object.freeze(pictures) };

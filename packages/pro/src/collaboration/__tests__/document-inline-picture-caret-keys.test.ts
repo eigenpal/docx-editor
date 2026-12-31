@@ -177,6 +177,33 @@ test('a character on a selected picture changes nothing while the other particip
   expect(key(alice, 'ArrowLeft')).toBe('unhandled');
 });
 
+test('the caret stays hidden on a selected picture while the other participant types', async () => {
+  const { alice, bob, converged } = await pair();
+  const host = document.body.appendChild(document.createElement('div'));
+  alice.detach();
+  alice.attach(host);
+  const caret = () => host.querySelector('[data-docx-caret]');
+  alice.focus();
+  expect(caret()).not.toBeNull();
+  selectPicture(alice);
+  expect(caret()).toBeNull();
+  const id = bob.surface!.session.paragraphIds()[0]!;
+  const start = { paragraphId: id, offset: 0 };
+  bob.surface!.setSelection({ anchor: start, head: start });
+  expect(bob.exec({ type: 'insertText', text: 'B' }).ok).toBe(true);
+  converged();
+  expect(firstParagraph(alice)).toBe('BHead￼Tail');
+  expect(alice.getSelectedImage()).not.toBeNull();
+  expect(caret()).toBeNull();
+  // Bob deletes the picture: Alice's selection is a text position again.
+  selectPicture(bob);
+  expect(bob.exec({ type: 'deleteImage' }).ok).toBe(true);
+  converged();
+  expect(alice.getSelectedImage()).toBeNull();
+  expect(caret()).not.toBeNull();
+  host.remove();
+});
+
 test('a picture kept by a typed character deletes, undoes, and redoes for both', async () => {
   const { alice, bob, sync, converged, pause, resume } = await pair();
   converged();

@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "In suggesting mode, `can()` accepted a replaceMatch command on a simple field with a link, a bookmark, or a nested field, and `exec()` refused it with an internal detail code.",
+  "after": "`can()` and `exec()` refuse that command alike, before any write. The document stays unchanged for every participant.",
+  "reason": "The change adds a local refusal and a sentence for an edit that the store already refused. No shared field, operation, snapshot, or protocol message changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-replace-field-object.test.ts"
+  ],
+  "changeset": "replace-field-reason",
+  "migration": null
+}

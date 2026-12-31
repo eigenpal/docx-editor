@@ -22,6 +22,7 @@ import {
   TRACKED_CHANGES_AUTHOR_REASON,
   TRACKED_CHANGES_DECISION_REASON,
   TRACKED_CONTROL_OPEN_RANGE_REASON,
+  TRACKED_SIMPLE_FIELD_REASON,
 } from './command-protection.ts';
 import {
   COMMENTS_PROTECTION_REASON,
@@ -117,6 +118,7 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
   [READ_ONLY_PROTECTION_REASON, 'edit.read-only'],
   [COMMENTS_PROTECTION_REASON, 'edit.protected-content'],
   [TRACKED_CONTROL_OPEN_RANGE_REASON, 'edit.unsupported-content'],
+  [TRACKED_SIMPLE_FIELD_REASON, 'edit.unsupported-content'],
   [FORMS_WRITE_REASON, 'edit.protected-content'],
   [FORMS_PROTECTION_SUGGESTING_REASON, 'edit.protected-content'],
   [SUGGESTING_AUTHOR_REASON, 'edit.suggesting-needs-author'],

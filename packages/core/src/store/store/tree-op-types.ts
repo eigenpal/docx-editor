@@ -1121,7 +1121,7 @@ export type TreeDocOp =
        * `a:noAutofit`, so the box keeps the height given. Absent keeps the fit.
        */
       readonly textFit?: 'release';
-      readonly turnRoom?: 'effect';
+      readonly turnRoom?: 'effect' | 'box';
     }
   | { readonly op: 'cropDrawing'; readonly drawingNodeId: string; readonly crop: SourceCrop }
   | {
@@ -1153,10 +1153,10 @@ export type TreeDocOp =
       readonly drawingNodeId: string;
       readonly action: 'rotateCW' | 'rotateCCW' | 'flipH' | 'flipV';
       /**
-       * `effect` keeps the room of a turned picture in `wp:effectExtent` (20.4.2.6), where layout
-       * gives it only its extent. The same on `resizeDrawing` and `setDrawingWrap`.
+       * Keep the room of a turned picture in `wp:effectExtent` (20.4.2.6) past its extent (`effect`)
+       * or its turned box (`box`), as layout places it. `setDrawingWrap` needs only `effect`.
        */
-      readonly turnRoom?: 'effect';
+      readonly turnRoom?: 'effect' | 'box';
     }
   | {
       /**
