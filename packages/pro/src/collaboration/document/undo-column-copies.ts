@@ -32,7 +32,7 @@ import {
   readNodeShell,
 } from './schema.ts';
 import { signatureOf } from './undo-kept-properties.ts';
-import { deleteSetRuns, fieldOf, liveEntry, structAt } from './yjs-items.ts';
+import { fieldOf, itemsIn, liveEntry } from './yjs-items.ts';
 
 const MARKS: readonly string[] = ['cellIns', 'cellDel'];
 
@@ -98,20 +98,14 @@ const isListed = (registry: DocumentRegistry, id: LogicalId): boolean =>
 export function listedBy(registry: DocumentRegistry, step: unknown): Set<LogicalId> {
   const listed = new Set<LogicalId>();
   const insertions = (step as { readonly insertions?: unknown } | undefined)?.insertions;
-  for (const run of deleteSetRuns(insertions)) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(registry.doc, { client: run.client, clock });
-      if (!item) break;
-      const start = clock;
-      clock = item.id.clock + item.length;
-      const array = item.parent;
-      if (!(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) continue;
-      if (item.deleted && !item.redone) continue;
-      for (let at = start; at < Math.min(clock, run.clock + run.length); at += 1) {
-        const live = liveEntry(registry.doc, { client: run.client, clock: at });
-        const id: unknown = live?.item.content.getContent()[live.offset];
-        if (typeof id === 'string') listed.add(id as LogicalId);
-      }
+  for (const { item, from, to } of itemsIn(registry.doc, insertions)) {
+    const array = item.parent;
+    if (!(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) continue;
+    if (item.deleted && !item.redone) continue;
+    for (let clock = from; clock < to; clock += 1) {
+      const live = liveEntry(registry.doc, { client: item.id.client, clock });
+      const id: unknown = live?.item.content.getContent()[live.offset];
+      if (typeof id === 'string') listed.add(id as LogicalId);
     }
   }
   return listed;

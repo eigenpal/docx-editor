@@ -45,7 +45,7 @@ import {
 import { MERGED_KINDS } from './singleton-children.ts';
 import { markPropertiesEnd, SplitMarkMoves } from './split-mark-moves.ts';
 import { splitSiblingOrder } from './split-sibling-order.ts';
-import { deleteSetRuns, fieldOf, holderItem, liveEntry, structAt } from './yjs-items.ts';
+import { fieldOf, holderItem, itemsIn, liveEntry, structAt } from './yjs-items.ts';
 
 type Step = { readonly insertions?: unknown } | undefined;
 type Insertions = Parameters<typeof Y.isDeleted>[0] | undefined;
@@ -147,28 +147,23 @@ export function undoKeepsProperties(
   step: unknown
 ): ((item: Y.Item) => boolean) | null {
   const kept = new Set<Y.Item>();
-  for (const run of deleteSetRuns((step as Step)?.insertions)) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(doc, { client: run.client, clock });
-      if (!item) break;
-      clock = item.id.clock + item.length;
-      const array = item.parent;
-      if (item.deleted || !(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) {
-        continue;
-      }
-      const ids = item.content.getContent();
-      const keeps = ids.every((id) => {
-        const record = typeof id === 'string' ? nodes.get(id) : undefined;
-        const children = isNodeMap(record) ? childArrayOf(record) : null;
-        if (!isNodeMap(record) || !children) return false;
-        if (isMergedContainer(record, array)) return holdsOthers(nodes, children, step as Step);
-        return (
-          isPropertiesOfEarlier(record, array, step as Step) &&
-          sharedWithOthers(doc, children, step as Step)
-        );
-      });
-      if (ids.length > 0 && keeps && holderItem(array) !== null) kept.add(item);
+  for (const { item } of itemsIn(doc, (step as Step)?.insertions)) {
+    const array = item.parent;
+    if (item.deleted || !(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) {
+      continue;
     }
+    const ids = item.content.getContent();
+    const keeps = ids.every((id) => {
+      const record = typeof id === 'string' ? nodes.get(id) : undefined;
+      const children = isNodeMap(record) ? childArrayOf(record) : null;
+      if (!isNodeMap(record) || !children) return false;
+      if (isMergedContainer(record, array)) return holdsOthers(nodes, children, step as Step);
+      return (
+        isPropertiesOfEarlier(record, array, step as Step) &&
+        sharedWithOthers(doc, children, step as Step)
+      );
+    });
+    if (ids.length > 0 && keeps && holderItem(array) !== null) kept.add(item);
   }
   return kept.size === 0 ? null : (item) => kept.has(item);
 }
@@ -410,26 +405,19 @@ export function undonePlaces(
 ): UndonePlaceOf[] {
   const nodes = registry.schema.nodes;
   const listed = new Map<LogicalId, Set<LogicalId>>();
-  for (const run of deleteSetRuns((step as Step)?.insertions)) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(registry.doc, { client: run.client, clock });
-      if (!item) break;
-      clock = item.id.clock + item.length;
-      const array = item.parent;
-      if (!(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) continue;
-      if (item.deleted && !restored) continue;
-      const entries = item.deleted
-        ? restoredEntries(registry.doc, item)
-        : item.content.getContent();
-      const holder = holderItem(holderItem(array)?.parent);
-      const parent = holder?.parentSub;
-      if ((holder?.parent as unknown) !== nodes || typeof parent !== 'string') continue;
-      for (const id of entries) {
-        if (typeof id !== 'string' || !registry.inline.textOf(id as LogicalId)) continue;
-        const ids = listed.get(parent as LogicalId) ?? new Set<LogicalId>();
-        ids.add(id as LogicalId);
-        listed.set(parent as LogicalId, ids);
-      }
+  for (const { item } of itemsIn(registry.doc, (step as Step)?.insertions)) {
+    const array = item.parent;
+    if (!(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) continue;
+    if (item.deleted && !restored) continue;
+    const entries = item.deleted ? restoredEntries(registry.doc, item) : item.content.getContent();
+    const holder = holderItem(holderItem(array)?.parent);
+    const parent = holder?.parentSub;
+    if ((holder?.parent as unknown) !== nodes || typeof parent !== 'string') continue;
+    for (const id of entries) {
+      if (typeof id !== 'string' || !registry.inline.textOf(id as LogicalId)) continue;
+      const ids = listed.get(parent as LogicalId) ?? new Set<LogicalId>();
+      ids.add(id as LogicalId);
+      listed.set(parent as LogicalId, ids);
     }
   }
   const out: UndonePlaceOf[] = [];
@@ -504,18 +492,12 @@ function unlistedMarkElements(registry: DocumentRegistry, step: Step): LogicalId
   const found = new Set<LogicalId>();
   const insertions = step?.insertions as Insertions;
   const deletions = (step as { readonly deletions?: unknown } | undefined)?.deletions;
-  for (const run of deleteSetRuns(deletions)) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(registry.doc, { client: run.client, clock });
-      if (!item) break;
-      clock = item.id.clock + item.length;
-      if (insertions !== undefined && Y.isDeleted(insertions, item.id)) continue;
-      const array = item.parent;
-      if (!(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) continue;
-      for (const id of item.content.getContent()) {
-        if (typeof id === 'string' && levelOf(registry, id as LogicalId))
-          found.add(id as LogicalId);
-      }
+  for (const { item } of itemsIn(registry.doc, deletions)) {
+    if (insertions !== undefined && Y.isDeleted(insertions, item.id)) continue;
+    const array = item.parent;
+    if (!(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) continue;
+    for (const id of item.content.getContent()) {
+      if (typeof id === 'string' && levelOf(registry, id as LogicalId)) found.add(id as LogicalId);
     }
   }
   return [...found];
@@ -718,23 +700,18 @@ export function proposalCopies(registry: DocumentRegistry, step: unknown): Propo
   const own = new Set<LogicalId>();
   const signatures = new Set<string>();
   const insertions = (step as Step)?.insertions;
-  for (const run of deleteSetRuns(insertions)) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(registry.doc, { client: run.client, clock });
-      if (!item) break;
-      clock = item.id.clock + item.length;
-      const array = item.parent;
-      if (item.deleted || !(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) {
-        continue;
-      }
-      for (const id of item.content.getContent()) {
-        if (typeof id !== 'string' || levelOf(registry, id as LogicalId) !== 'ins') continue;
-        own.add(id as LogicalId);
-        const paragraph = markParagraphOf(registry, id as LogicalId);
-        if (paragraph !== null && listed.has(paragraph)) continue;
-        const signature = signatureOf(registry, id as LogicalId);
-        if (signature) signatures.add(signature);
-      }
+  for (const { item } of itemsIn(registry.doc, insertions)) {
+    const array = item.parent;
+    if (item.deleted || !(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) {
+      continue;
+    }
+    for (const id of item.content.getContent()) {
+      if (typeof id !== 'string' || levelOf(registry, id as LogicalId) !== 'ins') continue;
+      own.add(id as LogicalId);
+      const paragraph = markParagraphOf(registry, id as LogicalId);
+      if (paragraph !== null && listed.has(paragraph)) continue;
+      const signature = signatureOf(registry, id as LogicalId);
+      if (signature) signatures.add(signature);
     }
   }
   if (signatures.size === 0) return [];
@@ -815,32 +792,26 @@ export function staleRestoredProposals(
   if (undonePlaces(registry, step, true).length === 0) return [];
   const found: StaleProposal[] = [];
   const deletions = (step as { readonly deletions?: unknown } | undefined)?.deletions;
-  for (const run of deleteSetRuns(deletions)) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(registry.doc, { client: run.client, clock });
-      if (!item) break;
-      clock = item.id.clock + item.length;
-      const array = item.parent;
-      if (!(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) continue;
-      const paragraph = holderItem(holderItem(array)?.parent)?.parentSub;
-      if (typeof paragraph !== 'string' || !registry.inline.textOf(paragraph as LogicalId))
+  for (const { item } of itemsIn(registry.doc, deletions)) {
+    const array = item.parent;
+    if (!(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) continue;
+    const paragraph = holderItem(holderItem(array)?.parent)?.parentSub;
+    if (typeof paragraph !== 'string' || !registry.inline.textOf(paragraph as LogicalId)) continue;
+    for (const mark of item.content.getContent()) {
+      if (
+        typeof mark !== 'string' ||
+        levelOf(registry, mark as LogicalId) !== 'paragraphProperties'
+      )
         continue;
-      for (const mark of item.content.getContent()) {
-        if (
-          typeof mark !== 'string' ||
-          levelOf(registry, mark as LogicalId) !== 'paragraphProperties'
-        )
-          continue;
-        const from = keptChildAt(registry, mark as LogicalId, 'runProperties');
-        const node = from && keptChildAt(registry, from, 'ins');
-        if (node)
-          found.push({
-            node,
-            from: from!,
-            mark: mark as LogicalId,
-            paragraph: paragraph as LogicalId,
-          });
-      }
+      const from = keptChildAt(registry, mark as LogicalId, 'runProperties');
+      const node = from && keptChildAt(registry, from, 'ins');
+      if (node)
+        found.push({
+          node,
+          from: from!,
+          mark: mark as LogicalId,
+          paragraph: paragraph as LogicalId,
+        });
     }
   }
   if (found.length === 0) return [];
@@ -871,22 +842,17 @@ export function deletedProposals(registry: DocumentRegistry, step: unknown): str
   if (insertions === undefined) return [];
   const found = new Set<string>();
   const deletions = (step as { readonly deletions?: unknown } | undefined)?.deletions;
-  for (const run of deleteSetRuns(deletions)) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(registry.doc, { client: run.client, clock });
-      if (!item) break;
-      clock = item.id.clock + item.length;
-      const array = item.parent;
-      if (!(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) continue;
-      if (!Y.isDeleted(insertions, item.id)) continue;
-      for (const id of item.content.getContent()) {
-        if (typeof id !== 'string' || !registry.inline.textOf(id as LogicalId)) continue;
-        if (registry.parentOf(id as LogicalId) !== null) continue;
-        const mark = keptChildAt(registry, id as LogicalId, 'paragraphProperties');
-        const proposal = mark && keptProposal(registry, mark).node;
-        const signature = proposal && signatureOf(registry, proposal);
-        if (signature) found.add(signature);
-      }
+  for (const { item } of itemsIn(registry.doc, deletions)) {
+    const array = item.parent;
+    if (!(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) continue;
+    if (!Y.isDeleted(insertions, item.id)) continue;
+    for (const id of item.content.getContent()) {
+      if (typeof id !== 'string' || !registry.inline.textOf(id as LogicalId)) continue;
+      if (registry.parentOf(id as LogicalId) !== null) continue;
+      const mark = keptChildAt(registry, id as LogicalId, 'paragraphProperties');
+      const proposal = mark && keptProposal(registry, mark).node;
+      const signature = proposal && signatureOf(registry, proposal);
+      if (signature) found.add(signature);
     }
   }
   return [...found];

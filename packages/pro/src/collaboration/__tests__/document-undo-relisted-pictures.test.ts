@@ -132,6 +132,8 @@ async function openRoom(ids: Readonly<Record<string, number>>, placement: Placem
   return { ...pair, harness, expectShown, drawingId, wrap, paragraph };
 }
 
+type Room = Awaited<ReturnType<typeof openRoom>>;
+
 for (const { label, ids } of ORDERS) {
   describe(`the undo of a picture change that another participant built on: ${label}`, () => {
     for (const placement of ['inline', 'floating'] as const) {
@@ -160,11 +162,9 @@ for (const { label, ids } of ORDERS) {
       }
     }
 
-    async function withInsertedPicture() {
-      const room = await openRoom(ids, null);
-      const { alice, paragraph } = room;
-      const inserted = await alice.store.insertImage(BODY, {
-        paragraphId: paragraph(alice, 'Before'),
+    const insert = async (room: Room, peer: Peer) => {
+      const inserted = await peer.store.insertImage(BODY, {
+        paragraphId: room.paragraph(peer, 'Before'),
         offset: 0,
         bytes: PNG,
         mime: 'image/png',
@@ -173,10 +173,15 @@ for (const { label, ids } of ORDERS) {
         decodePort: {
           decode: async () => ({ pixelWidth: 1, pixelHeight: 1, dpiX: 96, dpiY: 96 }),
         },
-        expectedPackageRevision: alice.store.packageRevision,
+        expectedPackageRevision: peer.store.packageRevision,
       });
       expect(inserted.ok).toBe(true);
-      alice.port.flushPendingJournals();
+      peer.port.flushPendingJournals();
+    };
+
+    async function withInsertedPicture() {
+      const room = await openRoom(ids, null);
+      await insert(room, room.alice);
       room.expectShown(['inline']);
       return room;
     }
@@ -215,5 +220,49 @@ for (const { label, ids } of ORDERS) {
       alice.room.session.redo();
       expectShown(['inline'], await room.harness.join(bob, 'carol'));
     });
+
+    for (const concurrent of [false, true]) {
+      test(`an inserted picture whose deletion is undone ${concurrent ? 'during' : 'after'} the undo`, async () => {
+        const room = await withInsertedPicture();
+        const { alice, bob, expectShown, drawingId } = room;
+        const remove = () =>
+          room.harness.apply(bob, [{ op: 'deleteDrawing', drawingNodeId: drawingId(bob) }]);
+        if (concurrent) room.pause();
+        remove();
+        alice.room.session.undo();
+        bob.room.session.undo();
+        if (concurrent) room.resume();
+        expectShown([]);
+
+        alice.room.session.redo();
+        expectShown(['inline']);
+        alice.room.session.undo();
+        expectShown([], await room.harness.join(bob, 'carol'));
+      });
+    }
+
+    for (const first of ['alice', 'bob'] as const) {
+      test(`two pictures inserted at once, one deleted, and ${first} undoes first`, async () => {
+        const room = await openRoom(ids, null);
+        const { alice, bob, expectShown, drawingId } = room;
+        room.pause();
+        await insert(room, alice);
+        await insert(room, bob);
+        room.resume();
+        expectShown(['inline', 'inline']);
+        room.harness.apply(alice, [{ op: 'deleteDrawing', drawingNodeId: drawingId(alice) }]);
+        expectShown(['inline']);
+
+        for (const peer of first === 'alice' ? [alice, bob] : [bob, alice]) {
+          peer.room.session.undo();
+          for (const each of [alice, bob]) expect(each.room.session.status()).toBe('ready');
+          room.harness.expectConverged(alice, bob);
+        }
+        expect(drawingsOf(room.harness.packageOf(alice)).every((shown) => shown === 'inline')).toBe(
+          true
+        );
+        await room.harness.join(bob, 'carol');
+      });
+    }
   });
 }

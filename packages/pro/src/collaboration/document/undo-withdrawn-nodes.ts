@@ -4,8 +4,8 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 /**
- * An undo of an added row, column, or table takes it out, also when another participant
- * listed it again.
+ * An undo of an added row, column, table, or picture takes it out, also when another
+ * participant listed it again.
  *
  * An undo removes the listing entries its step wrote. For an added row (`w:tr`, CT_Row, ECMA-376
  * Part 1 §17.4.78) those are the row's entry in the table and each cell's entry in the row.
@@ -27,7 +27,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *
  * The other participant's entry can also arrive after the undo. Only the replica that undid
  * knows that the node must stay out, so it keeps the nodes until the redo and marks each one
- * that is listed again. A replica that reloaded has no history and marks none.
+ * that is listed again. A paragraph's shared text lists a picture as an embed, and a child array
+ * lists every other node. A replica that reloaded has no history and marks none.
  *
  * The mark can replace the deletion of a participant who then leaves. Their deletion still
  * stands, so the redo leaves such a node deleted while someone else's entry lists it. When they
@@ -35,7 +36,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * deleted until they redo and undo their deletion once more.
  */
 import * as Y from 'yjs';
-import type { LogicalId } from './identity.ts';
+import { embeddedId } from './history-removed-content.ts';
+import { asLogicalId, type LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import {
   isElementRecord,
@@ -49,7 +51,7 @@ import { listedBy, type SuggestedColumn } from './undo-column-copies.ts';
 import { fieldOf, itemsAddedIn, mapEntry, sameId } from './yjs-items.ts';
 
 /** The table and picture nodes a step created, kept through undo and redo. */
-const CREATED_TABLE_NODES = 'docx-created-table-nodes';
+const CREATED_NODES = 'docx-created-nodes';
 
 /** The kinds that an undo leaves as an empty shell when someone else's entry lists the node. */
 const WITHDRAWN_KINDS: ReadonlySet<string> = new Set([
@@ -82,12 +84,12 @@ interface Withdrawn {
 const withdrawnBy = new WeakMap<object, Map<LogicalId, Withdrawn>>();
 
 /** The table and picture nodes `step` created: a redo creates none, so its step carries the list. */
-export function createdTableNodes(
+export function createdNodes(
   registry: DocumentRegistry,
   step: Step | undefined,
   created: Iterable<string>
 ): readonly LogicalId[] {
-  const nodes = new Set((step?.meta.get(CREATED_TABLE_NODES) as LogicalId[] | undefined) ?? []);
+  const nodes = new Set((step?.meta.get(CREATED_NODES) as LogicalId[] | undefined) ?? []);
   for (const id of created) {
     const record = registry.record(id as LogicalId);
     if (record && isElementRecord(record) && isWithdrawnKind(record)) nodes.add(id as LogicalId);
@@ -115,8 +117,8 @@ export function withCopiedCells(
 }
 
 /** Keep the list on the step that an undo or redo pushed. */
-export function carryTableNodes(step: Step, nodes: readonly LogicalId[]): void {
-  if (nodes.length > 0) step.meta.set(CREATED_TABLE_NODES, nodes);
+export function carryCreatedNodes(step: Step, nodes: readonly LogicalId[]): void {
+  if (nodes.length > 0) step.meta.set(CREATED_NODES, nodes);
 }
 
 /**
@@ -124,7 +126,7 @@ export function carryTableNodes(step: Step, nodes: readonly LogicalId[]): void {
  * deleted. Call it inside a transaction, right before the undo of `step`, so that no replica
  * shows the node without its content.
  */
-export function withdrawTableNodes(
+export function withdrawNodes(
   registry: DocumentRegistry,
   history: object,
   step: unknown,
@@ -150,7 +152,7 @@ export function withdrawTableNodes(
  * After the undo of `step`: keep its table and picture nodes out of the document until a redo. A node that
  * the undo left in place, with the entry that the step wrote, stays.
  */
-export function holdTableNodes(
+export function holdNodes(
   registry: DocumentRegistry,
   history: object,
   step: unknown,
@@ -164,7 +166,7 @@ export function holdTableNodes(
 }
 
 /** After a redo: show the nodes again. Call it inside a transaction. */
-export function returnTableNodes(
+export function returnNodes(
   registry: DocumentRegistry,
   history: object,
   nodes: readonly LogicalId[]
@@ -200,7 +202,7 @@ function isMarked(registry: DocumentRegistry, id: LogicalId, { mark }: Withdrawn
 }
 
 /** After an update from elsewhere: mark the nodes that it listed again. */
-export function withdrawRelistedTableNodes(
+export function withdrawRelistedNodes(
   transaction: Y.Transaction,
   registry: DocumentRegistry,
   history: object
@@ -221,8 +223,8 @@ export function withdrawRelistedTableNodes(
       const id = nodeOfRecord(registry, item.parent);
       const node = id ? withdrawn.get(id) : undefined;
       if (id && node && isMarked(registry, id, node)) node.over.set(client, clock);
-    } else if (!item.deleted && isChildEntry(item)) {
-      for (const id of item.content.getContent() as LogicalId[]) {
+    } else if (!item.deleted) {
+      for (const id of nodesListedBy(item)) {
         const node = withdrawn.get(id);
         if (!node) continue;
         found.add(id);
@@ -239,7 +241,7 @@ export function withdrawRelistedTableNodes(
   const listed = relisted.filter((id) => withdrawn.get(id)!.out && !registry.isTombstoned(id));
   if (returned.length === 0 && listed.length === 0) return;
   registry.doc.transact(() => {
-    returnTableNodes(registry, history, returned);
+    returnNodes(registry, history, returned);
     withdrawListed(registry, history, listed);
   }, TOMBSTONE_ORIGIN);
 }
@@ -284,5 +286,11 @@ function withdrawnNode(history: object, id: LogicalId): Withdrawn {
 const isListed = (registry: DocumentRegistry, id: LogicalId): boolean =>
   registry.parentOf(id) !== null;
 
-const isChildEntry = (item: Y.Item): boolean =>
-  item.parent instanceof Y.Array && fieldOf(item.parent) === NODE_CHILDREN_FIELD;
+/** The nodes one shared item lists: entries of a child array, or the embed of a paragraph's text. */
+function nodesListedBy(item: Y.Item): readonly LogicalId[] {
+  if (item.parent instanceof Y.Array && fieldOf(item.parent) === NODE_CHILDREN_FIELD) {
+    return item.content.getContent() as LogicalId[];
+  }
+  const id = item.content instanceof Y.ContentEmbed ? embeddedId(item.content) : undefined;
+  return id === undefined ? [] : [asLogicalId(id)];
+}
