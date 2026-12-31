@@ -15,7 +15,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * shared view.
  */
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
-import { embedPlaceholder } from './node-shapes.ts';
+import { embedStandIn } from './control-one-element.ts';
 import { idOf, type LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { inlineChildren } from './paragraph-text-view.ts';
@@ -52,7 +52,7 @@ export function viewRenamesPlan(registry: DocumentRegistry, plan: InlinePlan | n
       (embedded) => {
         if (placed.has(embedded) || !registry.showsAsChild(embedded)) return null;
         placed.add(embedded);
-        return embedPlaceholder(embedded);
+        return embedStandIn(registry, embedded);
       },
       registry.limits,
       registry.inline.viewOf(id)

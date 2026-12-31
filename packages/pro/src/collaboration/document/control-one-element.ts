@@ -27,8 +27,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * as a second control that holds no content. Such marks show outside the control. Marks that
  * stand between two parts of one control show inside it, so the parts stay one control.
  */
-import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
+import { WML_NAMESPACE_URI, type OoxmlElement } from '@docx-editor.dev/core/store';
+import type { LogicalId } from './identity.ts';
+import { embedPlaceholder } from './node-shapes.ts';
 import type { ElementShell, LinearAttributes, LinearItem } from './paragraph-linear.ts';
+import type { DocumentRegistry } from './registry.ts';
 
 const DELETIONS: ReadonlySet<string> = new Set(['del', 'moveFrom']);
 
@@ -151,6 +154,20 @@ const isMark = (item: LinearItem): boolean =>
   item.node.kind !== 'textValue' &&
   item.node.namespaceUri === WML_NAMESPACE_URI &&
   MARKS.has(item.node.localName);
+
+/**
+ * The stand-in for an embedded node, with the name of a node that the rules here read. A reader
+ * that needs only positions and IDs then sees the same elements as the editor.
+ */
+export function embedStandIn(registry: DocumentRegistry, id: LogicalId): OoxmlElement {
+  const standIn = embedPlaceholder(id);
+  const record = registry.record(id);
+  if (!record || !('localName' in record) || record.namespaceUri !== WML_NAMESPACE_URI)
+    return standIn;
+  const { namespaceUri, localName } = record;
+  if (localName !== 'sym' && !MARKS.has(localName)) return standIn;
+  return Object.freeze({ ...standIn, namespaceUri, localName }) as OoxmlElement;
+}
 
 /** One stretch of characters that stand together in a control. */
 interface Span {
