@@ -21,7 +21,11 @@ import type { OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import { isParagraph } from '../store/store/tree-op-segments.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
-import { rangeRemovesFieldObject } from '../store/store/field-result-objects.ts';
+import {
+  rangeRefusesFieldStrike,
+  rangeRemovesFieldObject,
+} from '../store/store/field-result-objects.ts';
+import { TRACKED_SIMPLE_FIELD_REASON } from './command-protection.ts';
 import { rangeOverlapsRemovedText } from './removed-text-spans.ts';
 import { textboxScopeOfParagraph } from './review-story-entry.ts';
 import type { RevisionFilterRead } from './surface-review-view.ts';
@@ -139,6 +143,25 @@ export function fieldObjectRefusal(
   return rangeRemovesFieldObject(found.paragraph, start, start + target.length, author)
     ? REMOVES_FIELD_OBJECT
     : null;
+}
+
+/**
+ * Refused when a tracked replacement has no form for a field that the match covers. The store
+ * refuses the same edit; this says so before anything changes, so `can` and `exec` agree. A field
+ * that also holds an object says that instead, because an untracked replacement refuses it too.
+ */
+export function trackedFieldRefusal(surface: TargetSurface, target: TextTarget): Refusal | null {
+  const found = paragraphOfTarget(surface, target.blockId);
+  if (!found) return null;
+  const { start } = target;
+  if (!rangeRefusesFieldStrike(found.paragraph, start, start + target.length)) return null;
+  return (
+    fieldObjectRefusal(surface, target, null) ?? {
+      ok: false,
+      code: 'unsupported',
+      reason: TRACKED_SIMPLE_FIELD_REASON,
+    }
+  );
 }
 
 const NOT_IN_DOCUMENT: Refusal = Object.freeze({

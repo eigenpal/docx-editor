@@ -223,11 +223,18 @@ export const STORE_REJECTION_REASONS: Readonly<Record<string, string>> = {
 export const TRACKED_CONTROL_OPEN_RANGE_REASON =
   'a suggested deletion cannot remove a content control that holds one end of a bookmark or other range';
 /**
+ * The sentence for a tracked strike of a `w:fldSimple` whose result holds more than runs, such as
+ * a link or a bookmark (`simpleFieldRefusesStrike`).
+ */
+export const TRACKED_SIMPLE_FIELD_REASON =
+  'a suggested change cannot remove this field, because its result is more than plain text; switch to editing to change it';
+/**
  * Store refusal details that reach the user, as sentences, for a reason too broad to explain
  * itself (`unsupported`).
  */
 export const STORE_REJECTION_DETAILS: Readonly<Record<string, string>> = {
   'tracked-control-open-range': TRACKED_CONTROL_OPEN_RANGE_REASON,
+  'tracked-simple-field-result': TRACKED_SIMPLE_FIELD_REASON,
 };
 
 export function writeRejectionReason(

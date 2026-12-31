@@ -17,7 +17,7 @@ import {
   replaceChildren,
   type EditOptions,
 } from '../package/ooxml-edit.ts';
-import { isFldSimple } from '../package/field-nodes.ts';
+import { simpleFieldRefusesStrike } from './field-result-objects.ts';
 import { complexFieldNodes } from './field-simple-to-complex.ts';
 import { isOmmlEquationAtom } from '../package/omml-display.ts';
 import {
@@ -125,12 +125,7 @@ export function applyDeleteTracked(
       // (and `w:fldData`, which moves to the begin marker). Nested fields and
       // wrappers need their own deletion semantics; leaving them intact would turn a
       // replacement into an insertion. Refuse before rebuilding any selected content.
-      if (
-        node &&
-        isFldSimple(node) &&
-        node.kind !== 'textValue' &&
-        node.children.some((child) => child.kind !== 'run' && !isWmlNamed(child, 'fldData'))
-      ) {
+      if (node && simpleFieldRefusesStrike(node)) {
         return { ok: false, reason: 'unsupported', detail: 'tracked-simple-field-result' };
       }
       struck.add(id);
