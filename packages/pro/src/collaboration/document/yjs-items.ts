@@ -357,57 +357,11 @@ export function insertAndFind(
   const doc = text.doc;
   const from = doc ? Y.getState(doc.store, doc.clientID) : 0;
   if (typeof content === 'string') text.insert(position, content, { ...attributes });
-  else insertEmbed(text, position, content, attributes);
+  else text.insertEmbed(position, content, { ...attributes });
   if (!doc) return null;
   return typeof content === 'string'
     ? firstStringWrittenSince(doc, from)
     : firstEmbedWrittenSince(doc, from);
-}
-
-/**
- * Insert an embed, such as a picture (`w:drawing`, CT_Drawing, ECMA-376 Part 1 §17.3.3.9).
- *
- * Yjs places an insert in front of formatting markers that differ from its attributes, and
- * keeps the item to its right as its right origin. Typed text has the attributes of the text it
- * goes in front of, so its right origin is a character. An embed has its own run, so its right
- * origin was a marker, which names no character. An embed with no character before it then
- * followed nothing when a peer joined the paragraph away. So such an embed goes in with the
- * attributes of the text it stands in front of, and takes its own after that.
- */
-export function insertEmbed(
-  text: Y.Text,
-  position: number,
-  embed: object,
-  attributes: Readonly<Record<string, string>>
-): void {
-  const inFrontOf = attributesInFrontOf(text, position);
-  text.insertEmbed(position, embed, { ...(inFrontOf ?? attributes) });
-  if (!inFrontOf) return;
-  const changes: Record<string, unknown> = {};
-  for (const key of Object.keys(inFrontOf)) if (!(key in attributes)) changes[key] = null;
-  for (const [key, value] of Object.entries(attributes))
-    if (inFrontOf[key] !== value) changes[key] = value;
-  if (Object.keys(changes).length > 0) text.format(position, 1, changes);
-}
-
-/** The attributes of the character at `position` when no character stands before it, or null. */
-function attributesInFrontOf(text: Y.Text, position: number): Record<string, unknown> | null {
-  let at = 0;
-  let afterCharacter = false;
-  for (const op of text.toDelta() as {
-    insert: unknown;
-    attributes?: Record<string, unknown>;
-  }[]) {
-    const isCharacter = typeof op.insert === 'string';
-    const length = isCharacter ? (op.insert as string).length : 1;
-    if (position < at + length) {
-      if (!isCharacter || position > at || afterCharacter) return null;
-      return op.attributes ?? {};
-    }
-    afterCharacter = isCharacter;
-    at += length;
-  }
-  return null;
 }
 
 /** The first embed this replica wrote since its clock stood at `from`, or null. */

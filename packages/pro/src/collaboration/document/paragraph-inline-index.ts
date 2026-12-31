@@ -509,8 +509,10 @@ export class InlineIndex {
     const before = showing();
     change();
     const after = showing();
-    if (before === after) return;
-    for (const holder of [before, after]) if (holder !== null) this.holderAffected(holder);
+    // A node that no text held before, or none holds now, changes only the paragraph that wrote it.
+    if (before === null || after === null || before === after) return;
+    this.holderAffected(before);
+    this.holderAffected(after);
   }
 
   /**
@@ -544,10 +546,17 @@ export class InlineIndex {
     else listed.delete(changed);
   }
 
-  /** A record a text embeds arrived after the text: the paragraphs holding it read again. */
-  recordArrived(id: LogicalId): void {
+  /**
+   * A record a text embeds arrived after the text: the paragraphs holding it read again. A text
+   * that `transaction` changed too reads again by itself: a mark on the embed can have made the
+   * index read that text before the record's event.
+   */
+  recordArrived(id: LogicalId, transaction: Y.Transaction): void {
     if (!this.built) return;
-    for (const holder of this.holders.get(id) ?? []) this.holderAffected(holder);
+    for (const holder of this.holders.get(id) ?? []) {
+      const text = this.textOf(holder) as Y.AbstractType<any> | null;
+      if (!text || !transaction.changed.has(text)) this.holderAffected(holder);
+    }
   }
 
   /**

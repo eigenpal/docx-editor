@@ -70,7 +70,7 @@ export interface TextIdentities {
    * them only when no other rule places it: a participant deleted its anchor. Null elsewhere.
    */
   readonly behind: readonly (readonly FollowAnchor[] | null)[];
-  /** Whether any position has anchors. */
+  /** Whether any position has an anchor it was typed after. */
   readonly hasAnchors: boolean;
   /** Whether any position has an anchor it was typed in front of (`FollowAnchor.before`). */
   readonly hasLeadingAnchors: boolean;
@@ -266,6 +266,26 @@ function typedInFrontOf(
 }
 
 /**
+ * The anchor in front of the character that the embed `item` stands before, in its stored form,
+ * when no character of `text` stands before the embed. Otherwise null.
+ *
+ * Yjs keeps the item on the right of an insert as its right origin. For typed text that is a
+ * character. An embed, such as a picture (`w:drawing`, CT_Drawing, ECMA-376 Part 1 §17.3.3.9),
+ * has a run of its own, so it is a formatting marker, which names no character once a join
+ * deletes it. So the writer marks the embed with this character (`FollowAnchor.before`).
+ */
+export function embedStandsBefore(text: Y.Text, item: Y.Item): string | null {
+  const marks = marksOfText(text);
+  const identityAt = (at: Y.Item, clock: number): Identity | null =>
+    offeredIdentity(marks, at, clock);
+  if (!text.doc || walkLeft(text.doc, item, identityAt).live !== null) return null;
+  let next = item.right;
+  while (next && (next.deleted || !next.countable)) next = next.right;
+  const identity = next && identityAt(next, next.id.clock);
+  return identity && `^${identity}`;
+}
+
+/**
  * The embed that an undo or redo first wrote `item` for. Each step puts an embed back as a new
  * item in front of the old one, and marks it with the ID of that one (`markRestoredText`).
  */
@@ -433,7 +453,9 @@ export function textIdentities(text: Y.Text): TextIdentities {
     } else if (typed && walk.deleted.length > 0) {
       anchor = walk.deleted.map((identity) => ({ identity, before: false }));
     }
-    if (anchor) hasAnchors = true;
+    // Only a paragraph that is gone reads what text was typed in front of, stored or not.
+    if (anchor?.[0]?.before) hasLeadingAnchors = true;
+    else if (anchor) hasAnchors = true;
     // Text typed at the start of a paragraph was typed after nothing, or after formatting
     // markers that never have copies, so it can also follow what it was typed in front of:
     // only out of a paragraph that is gone, as a peer's join into the paragraph before it
@@ -444,7 +466,11 @@ export function textIdentities(text: Y.Text): TextIdentities {
       const first = retyped ? structAt(doc, { client: retyped[0], clock: retyped[1] }) : null;
       const written =
         first instanceof Y.Item ? first : isText ? item : firstWrite(doc, marks, item);
-      const right = typedInFrontOf(doc, written, identityAt);
+      const marked = written === item ? null : marks.follow(written.id.client, written.id.clock);
+      const right =
+        !isText && marked?.before
+          ? resolvedIdentity(marks, marked.identity)
+          : typedInFrontOf(doc, written, identityAt);
       if (right) {
         anchor = [...(anchor ?? []), { identity: right, before: true }];
         hasLeadingAnchors = true;

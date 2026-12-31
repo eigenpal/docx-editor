@@ -20,7 +20,6 @@ import {
   deletePositions,
   embedItemAt,
   insertAndFind,
-  insertEmbed,
   itemIdsAt,
   positionOfItem,
   type ItemId,
@@ -68,6 +67,7 @@ import {
   type ParagraphWrite,
 } from './paragraph-text-moves.ts';
 import {
+  embedStandsBefore,
   isCopyAt,
   movedCopyAt,
   textIdentities,
@@ -179,11 +179,11 @@ function insertEmbedMarked(
   position: number,
   embed: object,
   attributes: Readonly<Record<string, string>>,
-  follow: string | null,
+  follow: string | null = null,
   typed: {
     readonly identities: TextIdentities;
     readonly hasShownCopy: (id: string) => boolean;
-  } | null
+  } | null = null
 ): void {
   const item = insertAndFind(text, position, embed, attributes);
   if (!item) return;
@@ -191,7 +191,7 @@ function insertEmbedMarked(
     follow ??
     (typed && typedAfterMoved(text, item, typed.hasShownCopy)
       ? typedAnchor(typed.identities, position)
-      : null);
+      : embedStandsBefore(text, item));
   if (anchor) textMarksOf(text.doc!).markFollow(item.id.client, item.id.clock, 1, anchor);
 }
 
@@ -594,7 +594,7 @@ function adoptFollowingText(
           movedOut.push(from); // Inserts go from the end back, so other places are the same.
           if (from < insertAt) insertAt -= 1;
         }
-        insertEmbed(text, insertAt, first.embed, landing(insertAt, first.attributes));
+        insertEmbedMarked(text, insertAt, first.embed, landing(insertAt, first.attributes));
         landed.set(first.position, insertAt);
         insertAt += 1;
         continue;
