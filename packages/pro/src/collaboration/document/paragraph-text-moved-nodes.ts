@@ -70,7 +70,7 @@ export class NodeSides {
     const places = this.placesIn(piece.source, source);
     const at = places.get(origin);
     if (at === undefined) return false;
-    const beside = typedBeside(source, piece);
+    const beside = typedBeside(source, piece, origin);
     const edge = beside === null ? undefined : places.get(beside);
     if (edge === undefined) return false;
     return piece.before ? at >= edge : at <= edge;
@@ -94,29 +94,53 @@ export class NodeSides {
   }
 }
 
-/** How many format markers of its own a piece can stand behind: one for each property. */
-const MAX_MARKERS = 16;
+/** How many characters and markers of its own author a piece can stand behind. */
+const MAX_OWN = 64;
 
 /**
  * The item that stood in front of a piece when it was typed, or after it for one placed before
  * its anchor. What stands between the two came at the same time or later, as the copies of a
  * join that a peer made: the text was not typed on the far side of those.
  */
-function typedBeside(source: Y.Text, { items, before }: PlacedPiece): string | null {
+function typedBeside(
+  source: Y.Text,
+  { items, before }: PlacedPiece,
+  node: Identity
+): string | null {
   const id = parseClientClock(items[before ? items.length - 1 : 0]!);
   const item = id && source.doc ? structAt(source.doc, id) : null;
   if (!id || !item) return null;
   const { client, clock } = id;
   if (before && clock < item.lastId.clock) return `${client}:${clock + 1}`;
   if (!before && clock > item.id.clock) return `${client}:${clock - 1}`;
-  let beside = before ? item.rightOrigin : item.origin;
-  // Typing in an empty paragraph writes its formatting first, and stands behind that marker.
-  for (let depth = 0; !before && beside?.client === client && depth < MAX_MARKERS; depth += 1) {
-    const marker: Y.Item | null = structAt(source.doc!, beside);
-    if (marker?.deleted !== false || !(marker.content instanceof Y.ContentFormat)) break;
-    beside = marker.origin;
+  const beside = before ? item.rightOrigin : item.origin;
+  if (!beside) return null;
+  const front = before ? beside : behindOwn(source, beside, client, node);
+  return front && `${front.client}:${front.clock}`;
+}
+
+/**
+ * What stands in front of the items `client` wrote right before it typed. Typing in an empty
+ * paragraph writes its formatting first, and an undone word stays in front of the next one as
+ * deleted text. Neither is what the text was typed beside, but `node` is, also when it is the
+ * typist's own and a peer's join took it away.
+ */
+function behindOwn(source: Y.Text, from: Y.ID, client: number, node: Identity): Y.ID | null {
+  const marks = marksOfText(source);
+  let beside: Y.ID | null = from;
+  let left = MAX_OWN;
+  while (beside?.client === client) {
+    const item: Y.Item | null = structAt(source.doc!, beside);
+    if (!item || !(item.deleted || item.content instanceof Y.ContentFormat)) break;
+    // Collection merges deleted items on some replicas, so count and compare each clock.
+    for (let clock = beside.clock; clock >= item.id.clock; clock -= 1) {
+      if (nodeIdentity(marks, client, clock) === node) return { client, clock };
+      left -= 1;
+      if (left < 0) return from;
+    }
+    beside = item.origin;
   }
-  return beside && `${beside.client}:${beside.clock}`;
+  return beside;
 }
 
 /** What {@link NodeSides} reads of following text. */

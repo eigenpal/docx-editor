@@ -558,8 +558,10 @@ function adoptFollowingText(
         }
       } else if (wanted.has(position) && isRecord(op.insert)) {
         // Written here again, it stands twice, and two participants can each delete another one.
-        const held = source !== text && showsEmbed(op.insert.n);
-        const item = held ? null : embedItemAt(source, position);
+        // Deleted with its paragraph, it shows nowhere, and an undo looks for it where it was.
+        const gone = registry.isTombstoned(asLogicalId(String(op.insert.n)));
+        const stays = gone || (source !== text && showsEmbed(op.insert.n));
+        const item = stays ? null : embedItemAt(source, position);
         if (item) {
           pieces.push({
             kind: 'embed',

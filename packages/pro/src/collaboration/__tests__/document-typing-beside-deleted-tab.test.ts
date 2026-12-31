@@ -113,6 +113,8 @@ async function openRoom(ids: Readonly<Record<string, number>>, lines: readonly s
         [{ op: 'joinParagraphs', firstId: idAt(peer, index), secondId: idAt(peer, index + 1) }],
         BODY
       ),
+    tab: (peer: Peer, index: number, offset: number) =>
+      harness.apply(peer, [{ op: 'insertTab', paragraphId: idAt(peer, index), offset }], BODY),
     split: (peer: Peer, index: number, offset: number) =>
       harness.apply(peer, [{ op: 'splitParagraph', paragraphId: idAt(peer, index), offset }], BODY),
     bold: (peer: Peer, index: number, start: number, end: number, on: boolean) =>
@@ -376,6 +378,35 @@ for (const { label, ids } of ORDERS) {
       type(carol, 1, 0, 'Q');
       syncInTurn([alice, bob, carol]);
       expectLines([`abQ${next}`, 'end'], carol, await room.harness.joinDetached(bob, 'dave'));
+    });
+
+    test('typing after an undone word in an empty paragraph', async () => {
+      const room = await openRoom(ids, ['ab', '', '>cd', 'end']);
+      const { alice, bob, type, join, expectLines } = room;
+      const carol = await room.harness.joinDetached(bob, 'carol');
+      room.pause();
+      join(alice, 1);
+      join(alice, 0);
+      type(carol, 1, 0, 'x');
+      expect(carol.room.session.undo()).toBe(true);
+      type(carol, 1, 0, 'Q');
+      syncInTurn([alice, bob, carol]);
+      expectLines(['abQ>cd', 'end'], carol, await room.harness.joinDetached(bob, 'dave'));
+    });
+
+    test('typing after a tab of its own that others join', async () => {
+      const room = await openRoom(ids, ['ab', 'c', 'end']);
+      const { alice, bob, type, join, tab, expectLines } = room;
+      const carol = await room.harness.joinDetached(bob, 'carol');
+      const all = [alice, bob, carol];
+      room.pause();
+      tab(carol, 1, 1);
+      syncInTurn(all);
+      join(alice, 0);
+      join(bob, 0);
+      type(carol, 1, 2, 'Q');
+      syncInTurn(all);
+      expectLines(['abc>Q', 'end'], carol, await room.harness.joinDetached(bob, 'dave'));
     });
 
     test('typing in front of a tab that both participants join behind it', async () => {
