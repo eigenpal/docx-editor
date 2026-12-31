@@ -7,10 +7,12 @@
 //   (CT_ShapeProperties, 20.2.2.6). `a:xfrm` is optional there, so a turn creates it.
 //
 // `mc:AlternateContent` (Part 3, 7.5) can hold the drawing, or the picture in its
-// `a:graphicData`. The edit writes the picture in the `mc:Choice` that the page shows and leaves
-// the copy in `mc:Fallback` (Part 3, 7.7) as it is, as the wrap and position edits do. A picture
-// that itself comes from `mc:Fallback` stands in for an object the editor does not draw. An
-// application that draws the object would never show the edit, so the edit refuses.
+// `a:graphicData`. The edit writes the picture in the `mc:Choice` that the page shows, and the
+// copy of it in `mc:Fallback` (Part 3, 7.7), so an application that shows the fallback shows the
+// same picture. A copy in the `a:graphicData` changes here, and `drawing-fallback-copy.ts`
+// edits a copy of the whole drawing. A picture that itself comes from `mc:Fallback` stands in
+// for an object the editor does not draw. An application that draws the object would never show
+// the edit, so the edit refuses.
 
 import { findGraphicData } from '../package/drawing-group-frame.ts';
 import {
@@ -54,27 +56,92 @@ const isPicture = (node: OoxmlElement): boolean =>
   node.kind === 'picture' ||
   (node.kind === 'generic' && node.namespaceUri === PIC_NAMESPACE_URI && node.localName === 'pic');
 
-/** The `pic:pic` in `anchor` that the page shows, or null. */
-function shownPicture(part: OoxmlPart, anchor: OoxmlElement): OoxmlElement | null {
+/** The `pic:pic` in `anchor` that the page shows, with its alternate content, or null. */
+function shownPictureIn(part: OoxmlPart, anchor: OoxmlElement) {
   const data = findGraphicData(anchor);
   for (const child of data?.children ?? []) {
     if (!isElement(child)) continue;
-    if (isPicture(child)) return child;
+    if (isPicture(child)) return { picture: child, alternate: null };
     if (!isMcAlternateContent(child)) continue;
     const { branch } = selectedRunLevelMcBranch(child, outerNamespaceScope(part, child.id));
     // A branch shows its first element (`selectCompatibilityBranch`).
     const children: readonly OoxmlNode[] = branch && isElement(branch) ? branch.children : [];
     const shown = children.find(isElement);
-    if (shown && isPicture(shown)) return shown;
+    if (shown && isPicture(shown)) return { picture: shown, alternate: child };
   }
   return null;
 }
 
-/** Whether `node` is in the `mc:Fallback` of an alternate in its own paragraph. */
-function inFallback(part: OoxmlPart, node: OoxmlElement): boolean {
+/** The one element that the `mc:Fallback` of `alternate` holds, or null. */
+export function onlyFallbackElement(alternate: OoxmlElement): OoxmlElement | null {
+  const fallback = alternate.children.find(isMcFallback);
+  const elements = fallback && isElement(fallback) ? elementsOf(fallback) : [];
+  return elements.length === 1 ? elements[0]! : null;
+}
+
+const elementsOf = (node: OoxmlElement): OoxmlElement[] =>
+  (node.children as readonly OoxmlNode[]).filter(isElement);
+
+/** The pictures in `anchor` that an edit writes: the one the page shows, then its copy. */
+function writtenPictures(part: OoxmlPart, anchor: OoxmlElement): OoxmlElement[] {
+  const shown = shownPictureIn(part, anchor);
+  if (!shown) return [];
+  const copy = shown.alternate && onlyFallbackElement(shown.alternate);
+  return copy && isPicture(copy) && copy.id !== shown.picture.id && lookAlike(shown.picture, copy)
+    ? [shown.picture, copy]
+    : [shown.picture];
+}
+
+/**
+ * Whether the drawing in `copy` shows the same view of its picture as the one in `anchor`: the
+ * same crop, turn, and flips. A copy with another view is not a plain copy, for example one that
+ * stores an image that is cut already. The same edit would then give a wrong picture.
+ */
+export function samePictureView(
+  part: OoxmlPart,
+  anchor: OoxmlElement,
+  copy: OoxmlElement
+): boolean {
+  const shown = shownPictureIn(part, anchor)?.picture;
+  const other = shownPictureIn(part, copy)?.picture;
+  return !!shown && !!other && lookAlike(shown, other);
+}
+
+function lookAlike(one: OoxmlElement, other: OoxmlElement): boolean {
+  const left = viewOf(one);
+  const right = viewOf(other);
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+/** The crop, turn, and flips of `picture`, with the value of the schema for an absent one. */
+function viewOf(picture: OoxmlElement): string[] {
+  const blipFill = blipFillOf(picture);
+  const crop = blipFill && srcRectOf(blipFill);
+  const properties = shapePropertiesOf(picture);
+  const xfrm = properties && transformOf(properties);
+  const read = (node: OoxmlElement | null | undefined, name: string) =>
+    (node && schemaAttributeValue(node.attributes, name)) || '0';
+  const flag = (name: string) => (/^(1|true)$/.test(read(xfrm, name)) ? '1' : '0');
+  return [
+    ...['l', 't', 'r', 'b'].map((side) => read(crop, side)),
+    read(xfrm, 'rot'),
+    flag('flipH'),
+    flag('flipV'),
+  ];
+}
+
+/**
+ * Whether `node` is in a `mc:Fallback` that the page shows, of an alternate in its own paragraph.
+ * The copy of a picture in a `mc:Fallback` that the page does not show is no stand-in.
+ */
+function inShownFallback(part: OoxmlPart, node: OoxmlElement): boolean {
   for (let at = parentNodeOf(part, node.id); at && at.kind !== 'paragraph';) {
-    if (isMcFallback(at)) return true;
-    at = parentNodeOf(part, at.id);
+    const parent = parentNodeOf(part, at.id);
+    if (isMcFallback(at) && parent && isMcAlternateContent(parent)) {
+      const scope = outerNamespaceScope(part, parent.id);
+      if (selectedRunLevelMcBranch(parent, scope).branch?.id === at.id) return true;
+    }
+    at = parent;
   }
   return false;
 }
@@ -87,6 +154,12 @@ const blipFillOf = (picture: OoxmlElement) =>
   });
 const blipOf = (blipFill: OoxmlElement) =>
   findDirectChild(blipFill.children, { typedKind: 'pictureBlip', ...DML, localName: 'blip' });
+const srcRectOf = (blipFill: OoxmlElement) =>
+  findDirectChild(blipFill.children, {
+    typedKind: 'pictureSrcRect',
+    ...DML,
+    localName: 'srcRect',
+  });
 const shapePropertiesOf = (picture: OoxmlElement) =>
   findDirectChild(picture.children, {
     typedKind: 'pictureShapeProperties',
@@ -114,10 +187,19 @@ function holdsAlternateTransform(parent: OoxmlElement, depth = 0): boolean {
   );
 }
 
-/** The element of the shown picture that `op` writes, or null when it has none to write. */
-function editTarget(part: OoxmlPart, anchor: OoxmlElement, op: PictureContentOp) {
-  const picture = shownPicture(part, anchor);
-  if (!picture || inFallback(part, picture)) return null;
+/**
+ * The elements that `op` writes: that of the shown picture, then that of its copy. Empty when the
+ * shown picture has none to write.
+ */
+function editTargets(part: OoxmlPart, anchor: OoxmlElement, op: PictureContentOp): OoxmlElement[] {
+  const [shown, ...copies] = writtenPictures(part, anchor);
+  const target = shown && !inShownFallback(part, shown) ? targetIn(shown, op) : null;
+  if (!target) return [];
+  return [target, ...copies.map((copy) => targetIn(copy, op)).filter((each) => each !== null)];
+}
+
+/** The element of `picture` that `op` writes, or null when it has none to write. */
+function targetIn(picture: OoxmlElement, op: PictureContentOp): OoxmlElement | null {
   if (op === 'transformDrawing') {
     const spPr = shapePropertiesOf(picture);
     return spPr && !transformOf(spPr) && holdsAlternateTransform(spPr) ? null : spPr;
@@ -132,7 +214,7 @@ export function pictureContentEditable(
   anchor: OoxmlElement,
   op: PictureContentOp
 ): boolean {
-  return editTarget(part, anchor, op) !== null;
+  return editTargets(part, anchor, op).length > 0;
 }
 
 type DrawingMlName = Pick<OoxmlElement, 'prefix' | 'namespaceBindings'>;
@@ -183,13 +265,13 @@ export function withPictureResource(
   anchor: OoxmlElement,
   relationshipId: string
 ): OoxmlElement {
-  const blip = editTarget(part, anchor, 'replaceDrawingResource');
-  if (!blip) return anchor;
-  const embedded = setRelationshipAttribute(blip.attributes, 'embed', relationshipId);
-  return rebuildToAnchor(anchor, blip, {
-    ...blip,
-    attributes: setRelationshipAttribute(embedded, 'link', undefined),
-  } as OoxmlElement);
+  return editTargets(part, anchor, 'replaceDrawingResource').reduce((edited, blip) => {
+    const embedded = setRelationshipAttribute(blip.attributes, 'embed', relationshipId);
+    return rebuildToAnchor(edited, blip, {
+      ...blip,
+      attributes: setRelationshipAttribute(embedded, 'link', undefined),
+    } as OoxmlElement);
+  }, anchor);
 }
 
 /** `anchor` with `crop`, in 1/1000 of a percent, as the source rectangle of its picture. */
@@ -199,13 +281,20 @@ export function withPictureCrop(
   crop: SourceCrop,
   nextId: () => string
 ): OoxmlElement {
-  const blipFill = editTarget(part, anchor, 'cropDrawing');
-  if (!blipFill) return anchor;
-  const srcRect = findDirectChild(blipFill.children, {
-    typedKind: 'pictureSrcRect',
-    ...DML,
-    localName: 'srcRect',
-  });
+  return editTargets(part, anchor, 'cropDrawing').reduce(
+    (edited, blipFill) => withCropIn(part, edited, blipFill, crop, nextId),
+    anchor
+  );
+}
+
+function withCropIn(
+  part: OoxmlPart,
+  anchor: OoxmlElement,
+  blipFill: OoxmlElement,
+  crop: SourceCrop,
+  nextId: () => string
+): OoxmlElement {
+  const srcRect = srcRectOf(blipFill);
   let attributes: readonly OoxmlAttribute[] = srcRect?.attributes ?? [];
   const edges = [
     ['l', crop.left],
@@ -241,8 +330,19 @@ export function withPictureExtent(
   cx: number,
   cy: number
 ): OoxmlElement {
-  const picture = shownPicture(part, anchor);
-  const spPr = picture && shapePropertiesOf(picture);
+  return writtenPictures(part, anchor).reduce(
+    (edited, picture) => withExtentIn(edited, picture, cx, cy),
+    anchor
+  );
+}
+
+function withExtentIn(
+  anchor: OoxmlElement,
+  picture: OoxmlElement,
+  cx: number,
+  cy: number
+): OoxmlElement {
+  const spPr = shapePropertiesOf(picture);
   const xfrm = spPr && transformOf(spPr);
   const ext =
     xfrm &&
@@ -354,8 +454,21 @@ export function withPictureTransform(
   action: 'rotateCW' | 'rotateCCW' | 'flipH' | 'flipV',
   nextId: () => string
 ): OoxmlElement {
-  const spPr = editTarget(part, anchor, 'transformDrawing');
-  if (!spPr) return anchor;
+  return editTargets(part, anchor, 'transformDrawing').reduce(
+    (edited, spPr) => withTransformIn(part, edited, spPr, current, extentEmu, action, nextId),
+    anchor
+  );
+}
+
+function withTransformIn(
+  part: OoxmlPart,
+  anchor: OoxmlElement,
+  spPr: OoxmlElement,
+  current: DrawingTransform,
+  extentEmu: Readonly<{ cx: number; cy: number }>,
+  action: 'rotateCW' | 'rotateCCW' | 'flipH' | 'flipV',
+  nextId: () => string
+): OoxmlElement {
   const quarterTurns = action === 'rotateCW' ? 90 : action === 'rotateCCW' ? 270 : 0;
   const rotation = Math.round(((current.rotationDegrees + quarterTurns) % 360) * 60_000);
   const flipH = current.flipHorizontal !== (action === 'flipH');

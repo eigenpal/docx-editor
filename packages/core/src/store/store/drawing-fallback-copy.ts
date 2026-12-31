@@ -1,0 +1,114 @@
+// Keep the two copies of a picture in `mc:AlternateContent` the same picture.
+//
+// `mc:Choice` and `mc:Fallback` (ECMA-376 Part 3, 7.6 and 7.7) hold representations of the same
+// content, and an application shows one of them. When both hold the same picture in a `w:drawing`
+// (CT_Drawing, ECMA-376 Part 1, 17.3.3.9), an edit of the picture that the page shows goes to the
+// copy too. Otherwise an application that shows `mc:Fallback` shows the picture before the edit.
+// A delete removes the whole `mc:AlternateContent`, because no representation may stay.
+//
+// A shape has its own rule for a VML copy (`shape-resize.ts`), and so does a chart
+// (`tree-op-chart-drawing.ts`).
+
+import { selectedRunLevelMcBranch } from '../package/drawing-projection.ts';
+import {
+  isElement,
+  isMcAlternateContent,
+  isMcChoice,
+  isMcFallback,
+} from '../package/drawing-projection-walk.ts';
+import { outerNamespaceScope } from '../package/omml-align-ids.ts';
+import { findNode, parentNodeOf } from '../package/ooxml-edit.ts';
+import {
+  WML_NAMESPACE_URI,
+  WP_NAMESPACE_URI,
+  type OoxmlElement,
+  type OoxmlNode,
+  type OoxmlPart,
+} from '../package/ooxml-tree.ts';
+import { onlyFallbackElement, samePictureView } from './drawing-picture-edit.ts';
+import type { DrawingTreeDocOp, TreeOpResult } from './tree-op-types.ts';
+
+/** The edits that change how a picture looks on the page. */
+const COPIED_EDITS: ReadonlySet<string> = new Set([
+  'replaceDrawingResource',
+  'cropDrawing',
+  'resizeDrawing',
+  'transformDrawing',
+  'positionDrawing',
+  'setDrawingWrap',
+] satisfies DrawingTreeDocOp['op'][]);
+
+const elementsOf = (node: OoxmlNode | null): OoxmlElement[] =>
+  node && isElement(node) ? (node.children as readonly OoxmlNode[]).filter(isElement) : [];
+
+const isDrawing = (node: OoxmlElement): boolean =>
+  node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'drawing';
+
+const frameOf = (drawing: OoxmlElement): OoxmlElement | undefined =>
+  elementsOf(drawing).find(
+    (child) =>
+      child.namespaceUri === WP_NAMESPACE_URI &&
+      (child.localName === 'inline' || child.localName === 'anchor')
+  );
+
+/** The `mc:AlternateContent` that `nodeId` names, or that has it in a branch, or null. */
+export function alternateAround(part: OoxmlPart, nodeId: string): OoxmlElement | null {
+  const node = findNode(part, nodeId);
+  if (!node) return null;
+  if (isMcAlternateContent(node)) return node;
+  const branch = parentNodeOf(part, nodeId);
+  if (!branch || !(isMcChoice(branch) || isMcFallback(branch))) return null;
+  const alternate = parentNodeOf(part, branch.id);
+  return alternate && isMcAlternateContent(alternate) ? alternate : null;
+}
+
+/** The `w:drawing` in `mc:Fallback` that copies the picture `nodeId`, which the page shows. */
+function fallbackCopyOf(part: OoxmlPart, nodeId: string): OoxmlElement | null {
+  const alternate = alternateAround(part, nodeId);
+  if (!alternate || !isMcAlternateContent(alternate)) return null;
+  const scope = outerNamespaceScope(part, alternate.id);
+  const { branch } = selectedRunLevelMcBranch(alternate, scope);
+  if (!branch || !isMcChoice(branch)) return null;
+  const shown = elementsOf(branch)[0];
+  const copy = onlyFallbackElement(alternate);
+  if (!shown || !copy || !isDrawing(shown) || !isDrawing(copy)) return null;
+  if (nodeId !== alternate.id && nodeId !== shown.id) return null;
+  const frame = frameOf(shown);
+  const copyFrame = frameOf(copy);
+  return frame && copyFrame && samePictureView(part, frame, copyFrame) ? copy : null;
+}
+
+/**
+ * `op` on the picture that the page shows, and on its copy in `mc:Fallback`. A copy that does not
+ * take the edit, for example a position in a copy that is in the line, stays as it is.
+ */
+export function withFallbackCopy<Op extends DrawingTreeDocOp>(
+  part: OoxmlPart,
+  op: Op,
+  apply: (part: OoxmlPart, op: Op) => TreeOpResult
+): TreeOpResult {
+  const copy =
+    'drawingNodeId' in op && COPIED_EDITS.has(op.op)
+      ? fallbackCopyOf(part, op.drawingNodeId)
+      : null;
+  const result = apply(part, op);
+  if (!copy || !result.ok) return result;
+  const copied = apply(result.part, { ...op, drawingNodeId: copy.id });
+  if (!copied.ok) return result;
+  const { dirty, created, deleted } = copied.effect;
+  return {
+    ...copied,
+    effect: {
+      ...result.effect,
+      dirty: [...new Set([...result.effect.dirty, ...dirty])],
+      created: [...result.effect.created, ...created],
+      deleted: [...result.effect.deleted, ...deleted],
+    },
+  };
+}
+
+/** The node that a delete of `drawing` removes: its alternate content, when it is all of a branch. */
+export function deletedWithDrawing(part: OoxmlPart, drawing: OoxmlElement): OoxmlElement {
+  const alternate = alternateAround(part, drawing.id);
+  return alternate && elementsOf(parentNodeOf(part, drawing.id)).length === 1 ? alternate : drawing;
+}

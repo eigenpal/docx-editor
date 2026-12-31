@@ -77,6 +77,7 @@ import {
 import { chartDrawingOf, chartFrameEdit } from './tree-op-chart-drawing.ts';
 import { DIAGRAM_FRAME_EDITS } from './tree-op-diagram-drawing.ts';
 import { isWrapElement, withCreatedNodesGeneric } from './drawing-wrap-nodes.ts';
+import { deletedWithDrawing } from './drawing-fallback-copy.ts';
 import { releaseTextFit } from './textbox-fit-release.ts';
 import {
   alternateContentOf,
@@ -1329,7 +1330,7 @@ export function applyDrawingOp(
         chart?.removeNodeId ??
         (ctx!.projection.textboxStory || holdsShapeGraphic(ctx!.drawing)
           ? op.drawingNodeId
-          : ctx!.drawing.id);
+          : deletedWithDrawing(part, ctx!.drawing).id);
       const paragraph = paragraphContainingNode(part, targetId);
       const effect: TreeOpEffect = {
         dirty: paragraph ? [paragraph.id, targetId] : [targetId],

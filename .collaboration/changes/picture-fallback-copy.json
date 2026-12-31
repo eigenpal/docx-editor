@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An edit of a picture in mc:AlternateContent changed only the copy that the page shows. The copy in mc:Fallback kept its old image, crop, turn, size, position, and wrap in the room, and a delete left it there.",
+  "after": "The same edit also changes the copy in mc:Fallback, and a delete removes the whole mc:AlternateContent, so every participant holds the same two copies.",
+  "reason": "The edit writes more nodes through the operations and shared fields that it already uses. An earlier version shows the result, and still leaves the copy unchanged when it makes an edit itself.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-picture-fallback-copy.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-picture-content-edit.test.ts"
+  ],
+  "changeset": "picture-fallback-copy",
+  "migration": null
+}
