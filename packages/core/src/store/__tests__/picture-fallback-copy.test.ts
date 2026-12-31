@@ -145,6 +145,7 @@ describe('the copy of a picture in mc:Fallback', () => {
   // The file can store an image that is cut already as the copy. A second cut makes it wrong.
   for (const [name, other] of [
     ['crop', { crop: '<a:srcRect l="5000"/>' }],
+    ['negative crop', { crop: '<a:srcRect l="-5000"/>' }],
     ['turn', { xfrm: ' rot="5400000"' }],
     ['flip', { xfrm: ' flipH="1"' }],
   ] as const)
@@ -162,10 +163,70 @@ describe('the copy of a picture in mc:Fallback', () => {
     expect(branches(part, [crop(id)])[1]).toContain('l="10000"');
   });
 
+  test('takes an edit when it writes the same view in another notation', () => {
+    const shown = { crop: '<a:srcRect l="5000"/>', xfrm: ' rot="16200000"' };
+    const same = { crop: '<a:srcRect l="5%"/>', xfrm: ' rot="-5400000"' };
+    const { part, id } = open(alternate(floating(shown), floating(same)));
+    expect(branches(part, [crop(id)])[1]).toContain('l="10000"');
+  });
+
   test('stays as it is when the fallback holds more than the picture', () => {
     const { part, id } = open(alternate(floating(), `${floating()}<w:t>note</w:t>`));
     const before = branches(part, [])[1];
     expect(branches(part, [crop(id)])[1]).toBe(before);
+  });
+
+  test('takes a new title and description, and keeps its own name', () => {
+    const { part, id } = open(alternate(floating(), floating()));
+    const metadata: Op = {
+      op: 'setDrawingMetadata',
+      drawingNodeId: id,
+      title: 'Plan',
+      description: 'A plan of the house',
+    };
+    const [shown, copy] = branches(part, [metadata]);
+    expect(shown).toContain('descr="A plan of the house"');
+    expect(copy).toBe(shown);
+  });
+
+  test('that is in the line does not float to 0, 0 when a floating picture gets a wrap', () => {
+    const { part, id } = open(alternate(floating(), inline()));
+    const before = branches(part, [])[1];
+    const [shown, copy] = branches(part, [wrap(id, 'square')]);
+    expect(shown).toContain('<wp:wrapSquare');
+    expect(copy).toBe(before);
+  });
+
+  test('stays as it is when its own lock refuses the edit', () => {
+    const lock =
+      '<wp:cNvGraphicFramePr><a:graphicFrameLocks noResize="1"/></wp:cNvGraphicFramePr><a:graphic>';
+    const { part, id } = open(alternate(floating(), floating().replace('<a:graphic>', lock)));
+    const before = branches(part, [])[1];
+    const [shown, copy] = branches(part, [resize(id)]);
+    expect(shown).toContain('<wp:extent cx="300" cy="400"/>');
+    expect(copy).toBe(before);
+  });
+
+  test('takes an edit when the page does not show the first choice', () => {
+    const { part, id } = open(
+      alternate(floating(), floating()).replace(
+        '<mc:Choice',
+        '<mc:Choice xmlns:x="urn:not-known" Requires="x"><w:t>new</w:t></mc:Choice><mc:Choice'
+      )
+    );
+    const result = applyTreeOp(part, crop(id));
+    if (!result.ok) throw new Error(result.reason);
+    const xml = serializeOoxmlPart(result.part);
+    expect(xml).toContain('<w:t>new</w:t>');
+    expect(xml.match(/<a:srcRect /g)).toHaveLength(2);
+  });
+
+  test('in VML stays as it is, and a delete removes it', () => {
+    const { part, id } = open(alternate(floating(), '<w:pict/>'));
+    expect(branches(part, [crop(id)])[1]).toBe('<w:pict/>');
+    const result = applyTreeOp(part, { op: 'deleteDrawing', drawingNodeId: id });
+    if (!result.ok) throw new Error(result.reason);
+    expect(serializeOoxmlPart(result.part)).not.toContain('w:pict');
   });
 
   test('goes with the picture that a delete removes', () => {

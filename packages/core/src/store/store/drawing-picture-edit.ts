@@ -14,6 +14,7 @@
 // for an object the editor does not draw. An application that draws the object would never show
 // the edit, so the edit refuses.
 
+import { parseDrawingPercentage } from '../package/drawing-shape-readers.ts';
 import { findGraphicData } from '../package/drawing-group-frame.ts';
 import {
   selectedRunLevelMcBranch,
@@ -95,7 +96,8 @@ function writtenPictures(part: OoxmlPart, anchor: OoxmlElement): OoxmlElement[] 
 /**
  * Whether the drawing in `copy` shows the same view of its picture as the one in `anchor`: the
  * same crop, turn, and flips. A copy with another view is not a plain copy, for example one that
- * stores an image that is cut already. The same edit would then give a wrong picture.
+ * stores an image that is cut already. The same edit would then give a wrong picture. The image
+ * itself is not compared, because a copy can store it in a format that more applications read.
  */
 export function samePictureView(
   part: OoxmlPart,
@@ -107,24 +109,28 @@ export function samePictureView(
   return !!shown && !!other && lookAlike(shown, other);
 }
 
+/** A full turn in the unit of `a:xfrm/@rot` (ST_Angle, Part 1, 20.1.10.3): 1/60000 of a degree. */
+const FULL_TURN = 360 * 60_000;
+
 function lookAlike(one: OoxmlElement, other: OoxmlElement): boolean {
   const left = viewOf(one);
   const right = viewOf(other);
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
-/** The crop, turn, and flips of `picture`, with the value of the schema for an absent one. */
-function viewOf(picture: OoxmlElement): string[] {
+/** The crop, turn, and flips of `picture` as numbers, so another notation of one value is equal. */
+function viewOf(picture: OoxmlElement): number[] {
   const blipFill = blipFillOf(picture);
   const crop = blipFill && srcRectOf(blipFill);
   const properties = shapePropertiesOf(picture);
   const xfrm = properties && transformOf(properties);
   const read = (node: OoxmlElement | null | undefined, name: string) =>
-    (node && schemaAttributeValue(node.attributes, name)) || '0';
-  const flag = (name: string) => (/^(1|true)$/.test(read(xfrm, name)) ? '1' : '0');
+    node ? schemaAttributeValue(node.attributes, name) : undefined;
+  const flag = (name: string) => (/^(1|true)$/.test(read(xfrm, name) ?? '') ? 1 : 0);
+  const turn = Number(read(xfrm, 'rot') ?? 0) || 0;
   return [
-    ...['l', 't', 'r', 'b'].map((side) => read(crop, side)),
-    read(xfrm, 'rot'),
+    ...['l', 't', 'r', 'b'].map((side) => parseDrawingPercentage(read(crop, side)) ?? 0),
+    ((turn % FULL_TURN) + FULL_TURN) % FULL_TURN,
     flag('flipH'),
     flag('flipV'),
   ];

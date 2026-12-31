@@ -6,6 +6,13 @@
 // copy too. Otherwise an application that shows `mc:Fallback` shows the picture before the edit.
 // A delete removes the whole `mc:AlternateContent`, because no representation may stay.
 //
+// Both copies hold the same picture when they have the same crop, turn, and flips. The image is not
+// compared: the copy can store it in another format. These copies keep what they had:
+// - a copy with another crop, turn, or flip, or with a lock that refuses the edit;
+// - a copy that is not alone in `mc:Fallback`, or that is in a further `mc:AlternateContent`;
+// - a VML copy (`w:pict`), and a copy in an `mc:Choice` that the page does not show;
+// - the link of a copy, when the edit sets a new address.
+//
 // A shape has its own rule for a VML copy (`shape-resize.ts`), and so does a chart
 // (`tree-op-chart-drawing.ts`).
 
@@ -28,7 +35,7 @@ import {
 import { onlyFallbackElement, samePictureView } from './drawing-picture-edit.ts';
 import type { DrawingTreeDocOp, TreeOpResult } from './tree-op-types.ts';
 
-/** The edits that change how a picture looks on the page. */
+/** The edits that change how a picture looks or what it says. A lock is not one of them. */
 const COPIED_EDITS: ReadonlySet<string> = new Set([
   'replaceDrawingResource',
   'cropDrawing',
@@ -36,6 +43,7 @@ const COPIED_EDITS: ReadonlySet<string> = new Set([
   'transformDrawing',
   'positionDrawing',
   'setDrawingWrap',
+  'setDrawingMetadata',
 ] satisfies DrawingTreeDocOp['op'][]);
 
 const elementsOf = (node: OoxmlNode | null): OoxmlElement[] =>
@@ -62,8 +70,15 @@ export function alternateAround(part: OoxmlPart, nodeId: string): OoxmlElement |
   return alternate && isMcAlternateContent(alternate) ? alternate : null;
 }
 
-/** The `w:drawing` in `mc:Fallback` that copies the picture `nodeId`, which the page shows. */
-function fallbackCopyOf(part: OoxmlPart, nodeId: string): OoxmlElement | null {
+/**
+ * The `w:drawing` in `mc:Fallback` that copies the picture `nodeId`, which the page shows, or null
+ * when it has no copy that takes `edit`.
+ */
+function fallbackCopyOf(
+  part: OoxmlPart,
+  nodeId: string,
+  edit: DrawingTreeDocOp['op']
+): OoxmlElement | null {
   const alternate = alternateAround(part, nodeId);
   if (!alternate || !isMcAlternateContent(alternate)) return null;
   const scope = outerNamespaceScope(part, alternate.id);
@@ -75,7 +90,11 @@ function fallbackCopyOf(part: OoxmlPart, nodeId: string): OoxmlElement | null {
   if (nodeId !== alternate.id && nodeId !== shown.id) return null;
   const frame = frameOf(shown);
   const copyFrame = frameOf(copy);
-  return frame && copyFrame && samePictureView(part, frame, copyFrame) ? copy : null;
+  if (!frame || !copyFrame || !samePictureView(part, frame, copyFrame)) return null;
+  // A picture that leaves the line starts at the position 0, 0. A copy in the line of a picture
+  // that floats already would go there and not to the position of the picture.
+  if (edit === 'setDrawingWrap' && frame.localName !== copyFrame.localName) return null;
+  return copy;
 }
 
 /**
@@ -89,7 +108,7 @@ export function withFallbackCopy<Op extends DrawingTreeDocOp>(
 ): TreeOpResult {
   const copy =
     'drawingNodeId' in op && COPIED_EDITS.has(op.op)
-      ? fallbackCopyOf(part, op.drawingNodeId)
+      ? fallbackCopyOf(part, op.drawingNodeId, op.op)
       : null;
   const result = apply(part, op);
   if (!copy || !result.ok) return result;
