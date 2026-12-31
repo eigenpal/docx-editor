@@ -17,7 +17,8 @@ import {
 import type { EditorModule, ReviewDisplayMode } from '../../contracts/modules.ts';
 import type { DocxEditorInstance } from '../docx-editor.ts';
 import { docx } from './paginated-surface-fixtures.ts';
-import { mountAnchorEditor } from './scroll-to-anchor-fixture.ts';
+import { mountAnchorEditor, replacePart } from './scroll-to-anchor-fixture.ts';
+import { storyParityDocx } from './story-parity-fixture.ts';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -195,5 +196,89 @@ describe('replacing a field that holds only text', () => {
     const { editor, command, xml } = mount(simple(run('cat')) + OBJECTS.picture);
     expect(editor.exec(command)).toEqual({ ok: true, changed: true });
     expect(xml()).toContain('name="Kept"');
+  });
+});
+
+// A tracked deletion strikes runs. It has no form for a `w:fldSimple` result that holds more than
+// text runs, so the replacement is refused before it changes anything.
+describe('suggesting a replacement of a simple field that holds more than text', () => {
+  const REASON =
+    'a suggested change cannot remove this field, because its result is more than plain text; ' +
+    'switch to editing to change it';
+  const TRACKED_REFUSED = { ok: false, code: 'unsupported', reason: REASON };
+  const RESULTS = {
+    'a nested field': simple(run('cat')),
+    'a bookmark': `<w:bookmarkStart w:id="5" w:name="Kept"/>${run('cat')}<w:bookmarkEnd w:id="5"/>`,
+    'a link': `<w:hyperlink w:anchor="Kept">${run('cat')}</w:hyperlink>`,
+    'a tracked insertion': tracked('ins', run('cat')),
+    'a content control': `<w:sdt><w:sdtContent>${run('cat')}</w:sdtContent></w:sdt>`,
+    'a proofing mark': `<w:proofErr w:type="spellStart"/>${run('cat')}`,
+  } as const;
+  const suggest = (editor: DocxEditorInstance) =>
+    expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);
+
+  test.each(Object.entries(RESULTS))('%s: can and exec refuse alike', (_name, result) => {
+    const { editor, command, xml } = mount(simple(result));
+    suggest(editor);
+    const before = xml();
+    expect(editor.can(command)).toEqual(TRACKED_REFUSED);
+    expect(editor.exec(command)).toEqual(TRACKED_REFUSED);
+    expect(xml()).toBe(before);
+    expect(editor.can({ type: 'undo' }).ok).toBe(false);
+
+    expect(editor.exec({ type: 'setEditingMode', mode: 'editing' }).ok).toBe(true);
+    expect(editor.can(command).ok).toBe(true);
+    expect(editor.exec(command)).toEqual({ ok: true, changed: true });
+    expect(xml()).toContain('dog');
+  });
+
+  test('a field that also holds an object names the object', () => {
+    const { editor, command, xml } = mount(simple(run('cat') + OBJECTS.equation));
+    suggest(editor);
+    const before = xml();
+    expect(editor.can(command)).toEqual(REFUSED);
+    expect(editor.exec(command)).toEqual(REFUSED);
+    expect(xml()).toBe(before);
+  });
+
+  test('a simple field of text runs, and one in a complex field, stay replaceable', () => {
+    for (const field of [simple(run('cat')), complex(simple(run('cat')))]) {
+      const { editor, command, xml } = mount(field);
+      suggest(editor);
+      expect(editor.can(command).ok).toBe(true);
+      expect(editor.exec(command).ok).toBe(true);
+      expect(xml()).toContain('w:del ');
+      expect(xml()).toContain('dog');
+    }
+  });
+
+  test('a match in a header that is not open is refused alike', () => {
+    const mounted = mountAnchorEditor(
+      replacePart(storyParityDocx(), 'word/header1.xml', (xml) =>
+        xml.replace('<w:r><w:t>Beta</w:t></w:r>', simple(simple(run('cat'))))
+      ),
+      { author: 'Grace', modules: [REVIEW] }
+    );
+    cleanups.push(mounted.destroy);
+    const editor = mounted.editor as DocxEditorInstance;
+    suggest(editor);
+    const [match] = editor.findMatches('cat');
+    expect(match?.scope?.kind).toBe('headerFooter');
+    const command = { type: 'replaceMatch' as const, match: match!, text: 'dog' };
+    expect(editor.can(command)).toEqual(TRACKED_REFUSED);
+    expect(editor.exec(command)).toEqual(TRACKED_REFUSED);
+    expect(editor.findMatches('cat')).toHaveLength(1);
+  });
+
+  test('typing over the selected field gives the same sentence', () => {
+    const { editor, xml } = mount(simple(RESULTS['a link']));
+    suggest(editor);
+    const surface = editor.surface!;
+    const paragraphId = surface.session.paragraphIds()[0]!;
+    surface.setSelection({ anchor: { paragraphId, offset: 1 }, head: { paragraphId, offset: 5 } });
+    const before = xml();
+    surface.type('dog');
+    expect(xml()).toBe(before);
+    expect(surface.state().lastRejection).toBe(REASON);
   });
 });

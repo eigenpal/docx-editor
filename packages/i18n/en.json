@@ -180,6 +180,7 @@
     "noBookmarkDialog": "Bookmarks can't be added here",
     "dataBound": "This content is bound to data.",
     "trackedControlOpenRange": "A suggested deletion can't remove this content control, because it holds one end of a bookmark or other range. Leave the control out of the selection.",
+    "trackedSimpleField": "A suggested change can't remove this field, because its result is more than plain text. Switch to editing to change it.",
     "deletedContentControl": "A suggested change deletes this content control. Type beside the control instead.",
     "noSectionBreak": "The selection isn't at a section break",
     "lockedSectionBreakDelete": "This section break is in locked or linked content, so it can't be removed",

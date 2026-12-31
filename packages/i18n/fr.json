@@ -1387,7 +1387,8 @@
     "untrackablePaste": "Impossible de coller cette sélection en tant que modification suivie. Collez-la en mode Édition.",
     "drawingPasteFailed": "Impossible de coller ce dessin ici. Choisissez un autre emplacement et collez-le à nouveau.",
     "mergedColumnSuggesting": "Désactivez le mode suggestion pour insérer ou supprimer une colonne à l’intérieur d’une cellule fusionnée. Cette modification ne peut pas être suggérée.",
-    "tableDeleteWrapped": "Désactivez le mode suggestion pour supprimer ce tableau. La suppression de lignes dans un contrôle de contenu ne peut pas être suggérée."
+    "tableDeleteWrapped": "Désactivez le mode suggestion pour supprimer ce tableau. La suppression de lignes dans un contrôle de contenu ne peut pas être suggérée.",
+    "trackedSimpleField": null
   },
   "equationPopup": {
     "apply": "Appliquer",

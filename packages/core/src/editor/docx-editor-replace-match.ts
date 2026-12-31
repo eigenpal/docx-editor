@@ -23,6 +23,7 @@ import {
   removedTextRefusal,
   resolveTextTarget,
   textTargetArgumentRefusal,
+  trackedFieldRefusal,
   type TextTarget,
 } from './text-target.ts';
 
@@ -62,8 +63,11 @@ export function replaceMatchTarget(
   // Struck text stays in the model text, so a search finds it; it is not a word to replace.
   const removed = removedTextRefusal(current, match);
   if (removed) return removed;
-  const object = fieldObjectRefusal(current, match, suggestedRevisionOf(surface)?.author ?? null);
-  return object ?? { ok: true, scope: resolved.scope };
+  const author = suggestedRevisionOf(surface)?.author ?? null;
+  const field =
+    fieldObjectRefusal(current, match, author) ??
+    (author === null ? null : trackedFieldRefusal(current, match));
+  return field ?? { ok: true, scope: resolved.scope };
 }
 
 /** The store scope of a story, for a write that does not open it. */

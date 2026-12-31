@@ -1387,7 +1387,8 @@
     "untrackablePaste": "Diese Auswahl kann nicht als nachverfolgte Änderung eingefügt werden. Fügen Sie sie im Modus „Bearbeiten“ ein.",
     "drawingPasteFailed": "Diese Zeichnung kann hier nicht eingefügt werden. Wählen Sie eine andere Stelle und fügen Sie die Zeichnung erneut ein.",
     "mergedColumnSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um eine Spalte innerhalb einer verbundenen Zelle einzufügen oder zu löschen. Diese Änderung lässt sich nicht vorschlagen.",
-    "tableDeleteWrapped": "Deaktivieren Sie den Vorschlagsmodus, um diese Tabelle zu löschen. Das Löschen von Zeilen in einem Inhaltssteuerelement lässt sich nicht vorschlagen."
+    "tableDeleteWrapped": "Deaktivieren Sie den Vorschlagsmodus, um diese Tabelle zu löschen. Das Löschen von Zeilen in einem Inhaltssteuerelement lässt sich nicht vorschlagen.",
+    "trackedSimpleField": null
   },
   "equationPopup": {
     "apply": "Übernehmen",

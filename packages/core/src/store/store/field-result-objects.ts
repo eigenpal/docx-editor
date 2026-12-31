@@ -124,3 +124,38 @@ export function rangeRemovesFieldObject(
   };
   return paragraph.children.some((child) => visit(child, []));
 }
+
+/**
+ * Whether a tracked deletion has no form for this simple field.
+ *
+ * `w:del` (CT_RunTrackChange, ECMA-376 Part 1 §17.13.5.14) cannot hold `w:fldSimple`
+ * (CT_SimpleField, §17.16.19), so the field is struck in its complex form, around the runs of its
+ * result. A nested field, a link, a bookmark, or another wrapper in the result has no such form.
+ */
+export function simpleFieldRefusesStrike(node: OoxmlNode): boolean {
+  return (
+    isFldSimple(node) &&
+    node.kind !== 'textValue' &&
+    node.children.some(
+      (child) =>
+        child.kind !== 'run' &&
+        !(
+          child.kind !== 'textValue' &&
+          child.namespaceUri === WML_NAMESPACE_URI &&
+          child.localName === 'fldData'
+        )
+    )
+  );
+}
+
+/** Whether `[start, end)` covers a simple field that a tracked deletion refuses. */
+export function rangeRefusesFieldStrike(
+  paragraph: OoxmlParagraphNode,
+  start: number,
+  end: number
+): boolean {
+  return paragraphOffsetIndex(paragraph).segments.some(
+    (segment) =>
+      segment.start >= start && segment.end <= end && simpleFieldRefusesStrike(segment.node)
+  );
+}
