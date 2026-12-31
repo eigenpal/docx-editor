@@ -25,6 +25,8 @@ import {
 } from './history-removed-content.ts';
 import { hasQueuedTyping, separateQueuedTyping } from './queued-text-history.ts';
 import type { DocumentRegistry } from './registry.ts';
+import { followShownValues } from './control-value-attributes.ts';
+import { collapseBesidePutBack } from './control-value-copies.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
 import { FIRST_STATE, recordRestoredOutsideStrikes } from './paragraph-text-restored-strikes.ts';
 import { relistSplitEntries } from './split-points.ts';
@@ -435,6 +437,8 @@ export function stepHistory(
   const opposite = direction === 'undo' ? history.redoStack : history.undoStack;
   const popped = stack[stack.length - 1];
   if (popped) separateQueuedTyping(registry, popped);
+  const giveShownValuesTheirAttributes = followShownValues(registry);
+  const from = Y.getState(registry.doc.store, registry.doc.clientID);
   const created = direction === 'undo' ? createdBy(registry, popped) : new Set<string>();
   // A redo lists a kept record again and creates none, so the step it pushes takes the list of
   // the comments, thread entries, and notes of the step it restores.
@@ -666,6 +670,8 @@ export function stepHistory(
   // Once the restore marks are in, the characters the undo put back follow the text they
   // were typed after, unless a copy a later split left behind shows them.
   if (texts.length > 0) repair(() => removeStrandedCopies(registry, texts));
+  repair(() => collapseBesidePutBack(registry, history as unknown as Y.UndoManager, from));
+  repair(giveShownValuesTheirAttributes);
   if (alone) {
     // The step that undoes this undo is the group's step too, even when it changes nothing.
     pushed ??= pushCopiesOnly(opposite);
