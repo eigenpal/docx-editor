@@ -78,15 +78,20 @@ function cellText(cell: TableCellFragmentRecord): string {
 }
 
 /**
- * The restart row fills what is left of page 1, so the break falls on the ROW boundary and
- * page 2 opens with the continue row alone — the fragment the merged cell draws into.
+ * The tall second row does not fit below the restart row, so the break falls on the ROW boundary
+ * and page 2 opens with the continue row alone — the fragment the merged cell draws into.
  */
 function splitMergeLayout(): SemanticLayout {
   const filler = Array.from({ length: 3 }, (_, index) => p(`F${index}`)).join('');
   const tall = Array.from({ length: 3 }, (_, index) => p(`T${index}`)).join('');
   const part = loadPart(
     `${filler}<w:tbl>${GRID}` +
-      tr(tc(tall, '<w:tcPr><w:vMerge w:val="restart"/></w:tcPr>') + tc(p('side'))) +
+      tr(
+        tc(
+          tall,
+          '<w:tcPr><w:vMerge w:val="restart"/><w:shd w:val="clear" w:fill="92D050"/></w:tcPr>'
+        ) + tc(p('side'))
+      ) +
       `<w:tr>${TALL_ROW}` +
       tc(p('ghost'), '<w:tcPr><w:vMerge/><w:shd w:val="clear" w:fill="D9E2F3"/></w:tcPr>') +
       tc(p('side2')) +
@@ -96,40 +101,49 @@ function splitMergeLayout(): SemanticLayout {
   return layoutTiny(part);
 }
 
-function continuationRow(result: SemanticLayout): TableRowFragmentRecord {
+/** The rows of page 2: an empty carried copy of the head row, then the row of `side2`. */
+function continuationRows(result: SemanticLayout): readonly TableRowFragmentRecord[] {
   const later = tableFragments(result).slice(1).flat();
   expect(later.length).toBeGreaterThan(0);
-  const row = later[0]!.rows[0]!;
-  // The continue row is the one whose second cell carries the second row's text.
-  expect(cellText(row.cells[1]!)).toBe('side2');
-  return row;
+  const { rows } = later[0]!;
+  expect(rows).toHaveLength(2);
+  expect(rows[0]!.box.height).toBe(0);
+  expect(cellText(rows[1]!.cells[1]!)).toBe('side2');
+  return rows;
 }
 
 describe('a vertical merge that crosses a page break', () => {
   test('keeps the merged cell painted on the continuation page', () => {
     const result = splitMergeLayout();
     expect(result.pages.length).toBeGreaterThan(1);
-    const merged = continuationRow(result).cells[0]!;
+    const [head, row] = continuationRows(result);
+    const merged = head!.cells[0]!;
     expect(merged.paintInert ?? false).toBe(false);
     expect(merged.vMergeContinue).toBe(false);
-    expect(merged.rowSpan).toBe(1);
+    expect(merged.rowSpan).toBe(2);
+    expect(merged.box.height).toBe(row!.box.height);
+    expect(row!.cells[0]!.paintInert).toBe(true);
   });
 
   test('keeps its rules: no hole in the continuation grid', () => {
     const result = splitMergeLayout();
-    const row = continuationRow(result);
-    const merged = row.cells[0]!;
+    const [head, row] = continuationRows(result);
+    const merged = head!.cells[0]!;
     // The outer left rule, the interior rule it owns against its neighbour, and the bottom
-    // that closes the table — the same box the ordinary cell beside it gets.
+    // that closes the table — the same box the ordinary cell beside it gets. The carried copy
+    // of the head row owns the top rule of both columns.
     expect(sidesOf(merged)).toEqual(['bottom', 'left', 'right', 'top']);
-    expect(sidesOf(row.cells[1]!)).toEqual(['bottom', 'right', 'top']);
+    expect(sidesOf(head!.cells[1]!)).toContain('top');
+    expect(sidesOf(row!.cells[1]!)).toEqual(['bottom', 'right']);
   });
 
-  test('keeps its shading and does not repeat the restart text', () => {
+  test('keeps the shading of its first cell and does not repeat the restart text', () => {
     const result = splitMergeLayout();
-    const merged = continuationRow(result).cells[0]!;
-    expect(merged.shading).toBe('D9E2F3');
-    expect(merged.blocks).toHaveLength(0);
+    const merged = continuationRows(result)[0]!.cells[0]!;
+    // The merge is one cell (`CT_VMerge`, §17.4.84), so the covered cell's own shading never shows.
+    expect(merged.shading).toBe('92D050');
+    // The head row is as tall as its own line, so the text below it continues here.
+    expect(cellText(merged)).toBe('T1T2');
     const order = documentOrder(result).map((id) => paragraphTextFromLayout(result, id));
     expect(order).not.toContain('ghost');
     expect(order.filter((text) => text.startsWith('T'))).toHaveLength(3);

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A vertical merge in a nested table moved whole to the next page, and an outer merge from an exact row could hide nested text.",
+  "after": "The merged text of a nested table continues on the next page beside its rows, also inside an outer merge from an exact row.",
+  "reason": "Only derived layout geometry changes. Shared operations and stored document content remain unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-nested-merge-page-break.test.ts",
+    "packages/core/src/layout/__tests__/nested-table-merge-continuation.test.ts"
+  ],
+  "changeset": "nested-merge-page-breaks",
+  "migration": null
+}

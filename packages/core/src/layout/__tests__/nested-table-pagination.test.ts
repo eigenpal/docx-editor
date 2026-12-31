@@ -355,13 +355,16 @@ test('a nested table with vertical merges breaks between the rows of a merge', (
     'after',
   ]);
   const nested = nestedFragments(layout);
-  expect(nested.map((t) => t.rows.map((row) => row.rowIndex))).toEqual([[0, 1, 2], [3]]);
+  expect(nested.map((t) => t.rows.map((row) => row.rowIndex))).toEqual([
+    [0, 1, 2],
+    [2, 3],
+  ]);
   expect(nested.map((t) => [t.box.y, t.box.height])).toEqual([
     [30, 30],
     [0, 10],
   ]);
   // The head keeps its text on the first page. The merged cell continues on the next page
-  // as an empty cell that paints like the merge.
+  // as an empty cell in a carried copy of its head row, which takes no height.
   const head = nested[0]!.rows[2]!.cells[0]!;
   expect([head.rowSpan, head.box.height]).toEqual([1, 10]);
   const carried = nested[1]!.rows[0]!.cells[0]!;
@@ -371,6 +374,7 @@ test('a nested table with vertical merges breaks between the rows of a merge', (
     false,
     10,
   ]);
+  expect(nested[1]!.rows.map((row) => row.box.height)).toEqual([0, 10]);
   // The first merge fits the band, so it stays one cell over both of its rows.
   expect(nested[0]!.rows[0]!.cells[0]!.rowSpan).toBe(2);
   for (const page of layout.pages)
@@ -420,8 +424,11 @@ test('edits move the break inside a nested merge as a fresh layout does', () => 
       [0, 1],
       [2, 3],
     ],
-    [[0], [1, 2, 3]],
-    [[0, 1, 2], [3]],
+    [[0], [0, 1, 2, 3]],
+    [
+      [0, 1, 2],
+      [2, 3],
+    ],
   ]);
 });
 
@@ -455,16 +462,30 @@ const tallMerge = (rule: string) => {
   );
 };
 
-for (const [name, rule] of [
-  ['auto', ''],
-  ['exact', '<w:trHeight w:val="240" w:hRule="exact"/>'],
+for (const [name, rule, rows] of [
+  [
+    'auto',
+    '',
+    [
+      [0, 1, 2],
+      [1, 2],
+    ],
+  ],
+  [
+    'exact',
+    '<w:trHeight w:val="240" w:hRule="exact"/>',
+    [
+      [0, 1],
+      [1, 2],
+    ],
+  ],
 ] as const) {
-  test(`a merge whose text outgrows its head row moves whole (${name} rows)`, () => {
+  test(`a merge whose text outgrows its head row breaks beside its rows (${name} rows)`, () => {
     const part = source(tallMerge(rule));
     const layout = layoutSemanticDocument(part, 0, options);
     const nested = nestedFragments(layout);
-    // The merge starts the next page; none of its text is lost or split from its rows.
-    expect(nested.map((t) => t.rows.map((row) => row.rowIndex))).toEqual([[0], [1, 2]]);
+    // The merged text starts beside its first row and continues beside its last row.
+    expect(nested.map((t) => t.rows.map((row) => row.rowIndex))).toEqual(rows.map((r) => [...r]));
     expect(texts(layout)).toEqual(
       expect.arrayContaining(['r0', 's0', 'm1', 'm2', 'm3', 's1', 's2'])
     );

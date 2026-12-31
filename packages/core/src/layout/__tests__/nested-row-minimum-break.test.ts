@@ -318,7 +318,7 @@ test('repeated outer header rows keep all nested text inside the page', () => {
       }
 });
 
-test('a nested row in a merged cell, or in a merge of its own, splits as before', () => {
+test('a nested row in a merged cell splits, and a row that heads a merge can move', () => {
   // `w:vMerge` (`CT_VMerge`, §17.4.84) over fixed rows of 12pt, 40pt, and 40pt. The page ends
   // below the second row, and the rest of the merge holds only 40pt.
   const covered = (text: string) =>
@@ -336,14 +336,25 @@ test('a nested row in a merged cell, or in a merge of its own, splits as before'
   for (const mode of [14, 15])
     expect(pagesOf(layAll(merged(60), mode))).toEqual([['T0', 'TT0', 'TT1'], ['T9']]);
 
-  // The first nested row heads a merge, so its minimum does not move it.
+  // The first nested row heads a merge. From mode 15 its minimum moves it, as in other rows, and a
+  // minimum taller than a page does not.
   const own = (properties: string) =>
     table(
       `<w:tr><w:trPr>${properties}</w:trPr>${cell(p('T0'), '<w:vMerge w:val="restart"/>')}${cell(many('T', 4).replaceAll('>T', '>TT'))}</w:tr>` +
         `<w:tr>${cell('<w:p/>', '<w:vMerge/>')}${cell(p('T9'))}</w:tr>`,
       { width: 3000, columns: 2 }
     );
-  expect(pagesOf(layAll(source(own(height(48)))))).toEqual(pagesOf(layAll(source(own('')))));
+  const split = [
+    ['T0', 'TT0', 'TT1'],
+    ['TT2', 'TT3', 'T9'],
+  ];
+  for (const mode of [12, 14, 15]) {
+    expect(pagesOf(layAll(source(own('')), mode))).toEqual(split);
+    expect(pagesOf(layAll(source(own(height(48))), mode))).toEqual(
+      mode < 15 ? split : [[], split.flat()]
+    );
+    expect(pagesOf(layAll(source(own(height(300))), mode))[0]).toEqual(split[0]!);
+  }
 });
 
 test('a kept paragraph moves with the row, and a side cell starts on the same page', () => {

@@ -454,7 +454,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 | Fixed-height rows | Show lines that start in the content box. Text below it does not continue. |
 | Fixed-height last row | The closing border stays below the row even when cells contain pictures, frames, or controls. This applies to horizontal text and equal collapsed borders up to 12pt. Single-row tables and tables with horizontal grid lines use the widest closing border. |
 | Nested table at a page end | Each header row appears once and splits only if it exceeds a page. From mode 15, the header group stays with the first body line when possible. An outer row with `w:cantSplit` moves with its nested table when both fit on a fresh page. |
-| Nested row minimum height | A row moves if its minimum height cannot fit, except in vertical merges and merged cells. Before mode 15, a table that starts its cell can keep the first lines on the page. The minimum must be less than the page body height. |
+| Nested row minimum height | A row moves if its minimum height fits only on a fresh page, except inside merged cells. Before mode 15, a table that starts its cell can keep its first row on the page. |
 | Nested table with an exact last row | Cell bottom borders or horizontal grid lines reserve the closing border below the row. A lone table bottom border stays inside the row. |
 | Nested columns in mode 15 | Left-to-right tables with automatic or absolute widths keep columns aligned across missing or unequal simple side borders. This applies when neighboring cells share their borders. |
 | Splittable row near the bottom margin | The last line can move to the next page when the closing border needs more space. |
@@ -462,10 +462,10 @@ To type matrices in the popover, change equations from code, and learn how concu
 | Fixed-height row at a page end | The bottom rule sits outside the authored height. Applies to collapsed, equal single rules up to 12pt. Eighth-point widths, including 0.625pt, keep their size. |
 | Row minimum height | A row starts only where its minimum height and closing rule fit. A split row keeps its minimum on the next page. |
 | Keep-with-next tables | Measure at most 256 kept rows and the next row. |
-| Vertical merges | Shared rows count once. A row of merged cells takes the height of its first cell's end paragraph, or its taller minimum. Content that does not fit is clipped at the last row. |
+| Vertical merges | Shared rows count once, and only the last row grows for merged text. A row of merged cells takes the height of its first cell's end paragraph, or its taller minimum. Content that does not fit is clipped at the last row. |
 | Overlapping vertical merges | Merged text can cross pages in rows with fixed heights or minimum heights that cannot split. A shared last row can grow for the longest text unless its height is fixed. Pictures anchored to the paragraph and column can follow the text inside cells when wrapping is off. |
-| Merges clipped at the first row | Some nested or overlapping merges. |
-| Merges over fixed-height rows at a page break | Merged text and nested tables, including header rows, continue across the page break. Vertical alignment applies on the page where the text starts. Notes, floating objects, and page breaks clip at the first row, as do pictures and tables over growable rows. |
+| Merges clipped at the first row | Some overlapping merges, and merges in tables nested more than three levels deep. |
+| Merges from fixed-height rows at a page break | Merged text and nested tables, including header rows, continue across the page break. Vertical alignment applies on the page where the text starts. Notes, floating objects, and page breaks clip at the first row, as do pictures and tables in a growable row. |
 | Merges from header rows into body rows | The covered body rows join the header rows. They move together and repeat on each continuation page. |
 | Legacy unsplittable row taller than a page, with a nested table | Splits, although it should stay whole. This is a known difference. |
 | Legacy unsplittable row taller than a page, with footnotes | The page keeps the first line of the first footnote. The rest continues on the next page. |

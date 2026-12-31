@@ -1502,8 +1502,14 @@ export function layoutRowFragmentBounded(
       cellDeps = withCellFloatBox(flowDeps, cell.blocks, undefined, rowTop);
     }
     // The rest of a merge can be shorter than a page, so moving a nested row there clips text.
-    if (isDetached || cell.headsVerticalMerge)
+    // Text in a merge head whose row can grow continues with the row on the next page, unless a
+    // merged cell around it clips.
+    if (isDetached || cell.headsVerticalMerge) {
+      const clippedAround = flowDeps.nestedMinimumYields && !flowDeps.mergedTextContinues;
       cellDeps = { ...cellDeps, nestedMinimumYields: true };
+      if (!isDetached && row.height.rule !== 'exact' && !clippedAround)
+        cellDeps = { ...cellDeps, mergedTextContinues: true };
+    }
     const flowTo = (right: number, relayout = false): ReturnType<typeof flowBlocksInBoxBounded> =>
       flowBlocksInBoxBounded(
         cell.blocks,

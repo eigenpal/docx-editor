@@ -1,5 +1,6 @@
 import type { HeldCellBreak } from './cell-continuation-lines.ts';
 import type { SemanticTableRow } from './semantic-table.ts';
+import type { VMergeCarryState } from './table-vmerge-fragment-carry.ts';
 
 /**
  * Per-cell progress through a row that may span pages. Indices are into the authored
@@ -35,6 +36,8 @@ export interface NestedTableCursor {
   readonly rowCursors?: readonly CellPlaceCursor[];
   /** The continued row is an exact row that takes the height of its merged text. */
   readonly rowTakesTextHeight?: true;
+  /** Merged cells whose text continues beside the next rows. */
+  readonly mergeCarry?: VMergeCarryState;
 }
 
 export function initialCellCursors(row: SemanticTableRow): CellPlaceCursor[] {
