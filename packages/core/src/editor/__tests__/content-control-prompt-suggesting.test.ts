@@ -91,9 +91,9 @@ const set = (editor: DocxEditorInstance, value: string) => {
 };
 const decide = (editor: DocxEditorInstance, op: 'acceptAllRevisions' | 'rejectAllRevisions') =>
   expect(editor.surface!.session.applyTreeOps([{ op }]).committed).toBe(true);
-/** The text left when every struck run is dropped. */
+/** The text left when every struck run is dropped: a struck run holds `w:delText`, not `w:t`. */
 const proposedText = (xml: string): string =>
-  xml.replace(/<w:del .*?<\/w:del>/gs, '').replace(/<[^>]*>/g, '');
+  [...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map(([, text]) => text).join('');
 
 const PLACES = {
   inline: (control: string) => `<w:p>${control}${run(' tail')}</w:p>`,
