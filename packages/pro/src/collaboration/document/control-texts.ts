@@ -34,6 +34,8 @@ export interface ControlText {
   /** A tracked deletion holds the control with its text, so a rejection shows both again. */
   readonly struck: boolean;
   readonly properties: ControlProperties;
+  /** The `w:sdt` with its `w:sdtPr`, for a control in run content. */
+  readonly shell?: object;
 }
 
 export interface ControlProperties {
@@ -219,6 +221,7 @@ export function controlTexts(
       revision: revisionInside(wrap, within),
       struck: revisionInside(wrap.slice(0, Math.max(within, 0)), -1) === 'deleted',
       properties,
+      ...(shell ? { shell } : {}),
     });
   }
   return found;

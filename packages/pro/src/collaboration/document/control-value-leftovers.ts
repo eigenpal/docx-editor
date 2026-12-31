@@ -30,16 +30,11 @@ interface Leftovers {
 }
 const NONE: Leftovers = { identities: [], nodes: [] };
 
-/** The wrappers of a copy: each `w:sdt` element of one control has its own `w:sdtPr`. */
-const elementOf = (tokens: readonly Token[], { start }: ControlText): string =>
-  tokens[start]!.attributes.w ?? '';
+/** Each `w:sdt` element of one control has its own `w:sdtPr`. A change inside it is no other one. */
+const elementOf = ({ shell }: ControlText): string => JSON.stringify(shell) ?? '';
 
-const elementsOf = (
-  tokens: readonly Token[],
-  copies: readonly ControlText[],
-  control: string
-): ReadonlySet<string> =>
-  new Set(copies.filter((copy) => copy.control === control).map((copy) => elementOf(tokens, copy)));
+const elementsOf = (copies: readonly ControlText[], control: string): ReadonlySet<string> =>
+  new Set(copies.filter((copy) => copy.control === control).map(elementOf));
 
 /** The characters or mark of a copy, with its elements and its formatting, without IDs. */
 function shapeOf(tokens: readonly Token[], copy: ControlText): string {
@@ -54,7 +49,9 @@ function shapeOf(tokens: readonly Token[], copy: ControlText): string {
  * writes the `w:sdtPr` that repeats it, such as `w:lastValue`, so the edit brings new text and
  * another set of elements. Typing brings text only, and new properties bring no text. The value
  * that shows first can be picked again: the same text then comes in a new `w:t` (§17.3.3.31), with
- * the same formatting, and nothing else changes. A checkbox gets a new mark, which nobody types.
+ * the same formatting, and nothing else changes. A checkbox gets a new mark, which nobody types. It
+ * replaces other marks only: text beside a mark is a label. Placeholder text (§17.5.2.39) says that
+ * somebody deleted a value, and not that they chose one.
  */
 function leftoversOf(
   registry: DocumentRegistry,
@@ -74,24 +71,26 @@ function leftoversOf(
   const nodes: LogicalId[] = [];
   const isValue = ({ properties, revision, empty }: ControlText): boolean =>
     properties.choice && !properties.shared && !revision && !empty;
+  const isPrompt = ({ properties }: ControlText): boolean =>
+    properties.prompt(registry.doc.clientID);
   const isMark = (tokens: readonly Token[], { start }: ControlText): boolean =>
     typeof tokens[start]!.insert !== 'string';
   const setsValue = (set: ControlText): boolean => {
-    if (known.has(set.text) || !isValue(set)) return false;
+    if (known.has(set.text) || !isValue(set) || isPrompt(set)) return false;
     if (isMark(after, set)) return true;
     if (!inserts) {
       const shape = shapeOf(after, set);
       return gone.some((copy) => copy.control === set.control && shapeOf(before, copy) === shape);
     }
-    const had = elementsOf(before, old, set.control);
-    const has = elementsOf(after, now, set.control);
-    return !had.has(elementOf(after, set)) || [...had].some((element) => !has.has(element));
+    const had = elementsOf(old, set.control);
+    const has = elementsOf(now, set.control);
+    return !had.has(elementOf(set)) || [...had].some((element) => !has.has(element));
   };
   for (const set of now.filter(setsValue)) {
     for (const copy of old) {
       if (copy.control !== set.control || !kept.has(copy.text) || !isValue(copy)) continue;
       if (isMark(before, copy)) nodes.push(asLogicalId(copy.text));
-      else
+      else if (!isMark(after, set))
         for (const token of before.slice(copy.start, copy.end)) {
           const identity = shownIdentities.ids[token.position!];
           if (identity) identities.push(identity);

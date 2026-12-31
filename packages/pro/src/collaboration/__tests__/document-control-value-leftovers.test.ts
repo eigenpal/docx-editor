@@ -152,6 +152,55 @@ for (const [low, high] of [
       expect(await value(a, b)).toBe('Dan');
     });
 
+    for (const [name, remove] of [
+      ['deletes', (person: Peer) => void person.editor.exec({ type: 'deleteText' })],
+      ['types over', (person: Peer) => void person.editor.exec({ type: 'insertText', text: 'Q' })],
+    ] as const)
+      test(`the other value stays when somebody ${name} one of two values`, async () => {
+        const { a, b } = await two(build(DROPDOWN.replaceAll('dropDownList', 'comboBox'), ''));
+        set(a, 'Bea');
+        set(b, 'Cat');
+        exchange(a, b);
+        const both = await value(a, b);
+        select(a, 2, 5);
+        remove(a);
+        exchange(a, b);
+        const left = await value(a, b);
+        // The prompt of the deleted value can stay until somebody sets the control.
+        expect(left.replace('Choose an item.', '')).toBe(
+          `${name === 'deletes' ? '' : 'Q'}${both.slice(3)}`
+        );
+        step(a, 'undo');
+        exchange(a, b);
+        expect(await value(a, b)).toBe(both);
+      });
+
+    test('a checkbox that somebody sets keeps the label in its control', async () => {
+      const { a, b } = await two(build(CHECKBOX, run('☐') + run(' I agree')));
+      set(a, 'true');
+      exchange(a, b);
+      expect(await value(a, b)).toBe('☒ I agree');
+      set(b, 'false');
+      exchange(a, b);
+      expect(await value(a, b)).toBe('☐ I agree');
+    });
+
+    test('typing over a suggestion inside a value keeps the rest of the value', async () => {
+      const combo = DROPDOWN.replaceAll('dropDownList', 'comboBox');
+      const { a, b } = await two(build(combo, run('See note')));
+      const suggest = (mode: 'suggesting' | 'editing') =>
+        expect(a.editor.exec({ type: 'setEditingMode', mode }).ok).toBe(true);
+      suggest('suggesting');
+      select(a, 6);
+      expect(a.editor.exec({ type: 'insertText', text: 'WV' }).ok).toBe(true);
+      suggest('editing');
+      select(a, 6, 8);
+      expect(a.editor.exec({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+      expect(a.editor.exec({ type: 'insertText', text: 'Q' }).ok).toBe(true);
+      exchange(a, b);
+      expect(await value(a, b)).toBe('See Qnote');
+    });
+
     test('bold on one of two values, and a letter typed in it, keep the other one', async () => {
       const combo = DROPDOWN.replaceAll('dropDownList', 'comboBox');
       const { a, b } = await two(build(combo, ''));
