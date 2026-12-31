@@ -17,6 +17,7 @@ import {
   converged,
   para,
   peer,
+  plainText,
   run,
   stored,
   sync,
@@ -64,12 +65,11 @@ function select(person: Peer, from: number, to = from): void {
 }
 /** What stands between `A ` and ` Z` in the saved document, for two people who agree. */
 async function value(a: Peer, b: Peer): Promise<string> {
-  const text = (await converged(a, b))
-    .replace(/<w:sym [^>]*w:char="(\w+)"[^>]*>/gi, (_, code: string) =>
-      String.fromCodePoint(parseInt(code, 16))
-    )
-    .replace(/<[^>]*>/g, '');
-  return /A ?(.*) Z/.exec(text)![1]!;
+  const marks = (await converged(a, b)).replace(
+    /<w:sym [^>]*w:char="(\w+)"[^>]*>/gi,
+    (_, code: string) => String.fromCodePoint(parseInt(code, 16))
+  );
+  return /A ?(.*) Z/.exec(plainText(marks))![1]!;
 }
 
 for (const [low, high] of [
@@ -139,7 +139,7 @@ for (const [low, high] of [
       exchange(a, b);
       set(a, 'Dan');
       exchange(a, b);
-      expect((await converged(a, b)).replace(/<[^>]*>/g, '')).toBe('FirstA Dan Zend');
+      expect(plainText(await converged(a, b))).toBe('FirstA Dan Zend');
     });
 
     test('the next value replaces both in a control that the file left empty', async () => {

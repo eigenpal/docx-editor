@@ -11,7 +11,16 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
 import { zipDocument } from './document-peer-support.ts';
-import { closePeers, converged, para, peer, run, sync, type Peer } from './document-field-peers.ts';
+import {
+  closePeers,
+  converged,
+  para,
+  peer,
+  plainText,
+  run,
+  sync,
+  type Peer,
+} from './document-field-peers.ts';
 afterEach(closePeers);
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -51,7 +60,7 @@ const saved = async (a: Peer, b: Peer): Promise<string> => {
   }
   const xml = await converged(a, b);
   return (xml.match(/<w:sdt>.*?<\/w:sdt>/gs) ?? [])
-    .map((sdt) => sdt.replace('<w:showingPlcHdr/>', 'P:').replace(/<[^>]*>/g, ''))
+    .map((sdt) => plainText(sdt.replace('<w:showingPlcHdr/>', 'P:')))
     .join('|');
 };
 

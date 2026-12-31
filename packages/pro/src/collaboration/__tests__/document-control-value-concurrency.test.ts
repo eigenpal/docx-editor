@@ -18,6 +18,7 @@ import {
   converged,
   para,
   peer,
+  plainText,
   run,
   savedXml,
   stored,
@@ -91,12 +92,12 @@ const bold = (person: Peer, place: string, from: number, length: number): void =
 };
 /** The document's text, with `{-deleted}` and `{+inserted}` suggestions. */
 async function marked(a: Peer, b: Peer): Promise<string> {
-  return (await converged(a, b))
+  const marks = (await converged(a, b))
     .replace(/<w:sym [^>]*w:char="(\w+)"[^>]*>/g, '$1')
     .replace(/<w:del [^>]*>/g, '{-')
     .replace(/<w:ins [^>]*>/g, '{+')
-    .replace(/<\/w:(?:del|ins)>/g, '}')
-    .replace(/<[^>]*>/g, '')
+    .replace(/<\/w:(?:del|ins)>/g, '}');
+  return plainText(marks)
     .replace(/end$/, '')
     .replace(/^A | Z$/g, '');
 }
@@ -630,7 +631,7 @@ for (const [place, build] of Object.entries(PLACES)) {
         const { text } = await reads(a, b);
         expect(['Bea', 'Cat']).toContain(text);
         const [content] = /<w:sdtContent>.*<\/w:sdtContent>/s.exec(await converged(a, b))!;
-        expect(content.replace(/<[^>]*>/g, '')).toBe(text);
+        expect(plainText(content)).toBe(text);
       });
 
       test('text that two people set in a plain text control stays, both parts', async () => {

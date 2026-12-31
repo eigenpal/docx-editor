@@ -103,6 +103,9 @@ export function caret(peer: Peer, index: number, offset: number) {
   surface.setSelection({ anchor: point, head: point });
 }
 
+/** The text of saved XML, without its tags. */
+export const plainText = (xml: string): string => xml.split(/<[^>]*>/).join('');
+
 export const savedXml = async (peer: Peer) =>
   strFromU8(unzipSync(new Uint8Array(await peer.editor.save()))['word/document.xml']!);
 

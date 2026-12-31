@@ -11,7 +11,16 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { afterEach, expect, test } from 'bun:test';
 import { reviewModule } from '../../review/review-module.ts';
 import { zipDocument } from './document-peer-support.ts';
-import { closePeers, converged, para, peer, run, sync, type Peer } from './document-field-peers.ts';
+import {
+  closePeers,
+  converged,
+  para,
+  peer,
+  plainText,
+  run,
+  sync,
+  type Peer,
+} from './document-field-peers.ts';
 afterEach(closePeers);
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -42,10 +51,7 @@ const document = (body: string): Uint8Array =>
 const controlsOf = (xml: string): string =>
   (xml.match(/<w:sdt>.*?<\/w:sdt>/gs) ?? [])
     .map((saved) =>
-      saved
-        .replace('<w:showingPlcHdr/>', 'P:')
-        .replace(/<w:ins [^>]*>/g, '+')
-        .replace(/<[^>]*>/g, '')
+      plainText(saved.replace('<w:showingPlcHdr/>', 'P:').replace(/<w:ins [^>]*>/g, '+'))
     )
     .join('|');
 

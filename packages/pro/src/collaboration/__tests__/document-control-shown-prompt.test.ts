@@ -10,7 +10,16 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import { afterEach, describe, expect, test } from 'bun:test';
 import { zipDocument } from './document-peer-support.ts';
-import { closePeers, converged, para, peer, run, sync, type Peer } from './document-field-peers.ts';
+import {
+  closePeers,
+  converged,
+  para,
+  peer,
+  plainText,
+  run,
+  sync,
+  type Peer,
+} from './document-field-peers.ts';
 afterEach(closePeers);
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -139,14 +148,14 @@ async function open(place: Place, kind: Kind, ids: readonly number[]) {
       for (const other of people.slice(1)) seen.add(await converged(people[0]!, other));
       expect(seen.size).toBe(1);
       const [xml] = seen;
-      return xml!
+      const marks = xml!
         .match(/<w:body>(.*?)<\/w:p>/s)![1]!
         .replace(/<w:sym [^>]*w:char="(\w+)"[^>]*>/gi, (_, code: string) =>
           String.fromCodePoint(Number.parseInt(code, 16))
         )
         .replace(/<w:sdt>/g, '[')
-        .replace(/<\/w:sdt>|$/g, ']')
-        .replace(/<[^>]*>/g, '')
+        .replace(/<\/w:sdt>|$/g, ']');
+      return plainText(marks)
         .replace(/^A | Z(?=\]*$)/g, '')
         .replace(/\]+$/, ']');
     },
