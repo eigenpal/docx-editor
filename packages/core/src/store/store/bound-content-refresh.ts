@@ -13,9 +13,9 @@ import { readOmitsElements } from '../package/ooxml-read-metadata.ts';
 // element, holds formatted paragraphs that a store string cannot stand for. A value this pass
 // cannot place (an unknown dropdown item, a date it cannot read, a text with characters a run
 // cannot hold) leaves the cached content as the file wrote it. An empty value shows the
-// placeholder the control names, through the open's placeholder pass, or an empty run when it
-// names none. A date whose stored day matches `w:fullDate` keeps
-// the text the file wrote, which follows the control's own language and calendar.
+// placeholder the control names, or an empty run when it names none. A date whose stored day
+// matches `w:fullDate` keeps the text the file wrote, which follows the control's own language
+// and calendar.
 
 import {
   contentControlPropertiesOf as contentControlSummaryOf,
@@ -29,15 +29,19 @@ import {
 } from '../package/custom-xml-binding.ts';
 import { createNodeIdAllocator, replaceNode } from '../package/ooxml-edit.ts';
 import { storedDateDay } from './bound-date-time.ts';
+import { placeholderTextOf } from '../package/building-blocks.ts';
 import { withPart, type OoxmlPackage } from '../package/ooxml-package.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { resolveInternalTarget } from '../package/opc-names.ts';
-import { checkboxContent, isInlineControl } from './content-control-checkbox.ts';
+import { checkboxContent, isInlineControl, isWhitespaceText } from './content-control-checkbox.ts';
+import { valueContent } from './content-control-value-content.ts';
+import { placeholderRunProperties } from './placeholder-materialize.ts';
 import {
   contentWithText,
   editedProperties,
   planValue,
   promptFor,
+  textRun,
   type ContentControlValueInput,
   type PlannedValue,
 } from './tree-op-content-controls.ts';
@@ -192,6 +196,36 @@ function pendingRefresh(
   return { control, planned, inline: isInlineControl(part, control.id) };
 }
 
+/** The prompt text of the glossary block that `w:placeholder/w:docPart` names, if it has one. */
+type PlaceholderText = (docPart: string) => string | undefined;
+
+/**
+ * The content with its text replaced by the prompt: the text of the block that `w:placeholder`
+ * names (ECMA-376 Part 1, §17.5.2.25), else `prompt`. The prompt goes where a value goes, so
+ * the paragraph, cell or row that the control holds stays, and so does the run formatting that
+ * the next value takes. Null when the content has no place for a value, such as a paragraph
+ * beside a table: the control then keeps its content, as it does for any other value. Content
+ * that is already empty stays empty. In the main document, the open's placeholder pass fills it.
+ */
+function placeholderContent(
+  control: OoxmlElement,
+  content: OoxmlElement | undefined,
+  prompt: string,
+  nextId: () => string,
+  inline: boolean,
+  placeholderText?: PlaceholderText
+): readonly OoxmlNode[] | null {
+  if (!content || content.children.every(isWhitespaceText)) return [];
+  const docPart = contentControlSummaryOf(control).placeholderDocPart;
+  const text = (docPart === undefined ? undefined : placeholderText?.(docPart)) ?? prompt;
+  return valueContent(
+    content,
+    (face) => textRun(nextId, text, placeholderRunProperties(nextId, face)),
+    nextId,
+    inline
+  );
+}
+
 /**
  * `part` with the control rebuilt. Returns `part` itself when the control has no place for the
  * content, or when the rebuilt part is not valid. `nextId` is one allocator for the whole part.
@@ -199,12 +233,12 @@ function pendingRefresh(
 function applyRefresh(
   part: OoxmlPart,
   { control, planned, inline }: PendingRefresh,
-  nextId: () => string
+  nextId: () => string,
+  placeholderText?: PlaceholderText
 ): OoxmlPart {
   const content = contentControlContentOf(control);
-  // A placeholder is left to the open's placeholder pass, which reads it from the glossary.
   const children = planned.showingPlaceholder
-    ? []
+    ? placeholderContent(control, content, planned.text, nextId, inline, placeholderText)
     : planned.symbol
       ? checkboxContent(content, planned.symbol, planned.text, nextId, inline)
       : contentWithText(content, planned.text, nextId, inline);
@@ -234,11 +268,15 @@ function applyRefresh(
   return written.ok ? written.part : part;
 }
 
-/** Refresh every bound control in one story part. Returns `part` itself when nothing changes. */
+/**
+ * Refresh every bound control in one story part. Returns `part` itself when nothing changes.
+ * Without `placeholderText`, an empty control shows the prompt of its type.
+ */
 export function refreshBoundContentControls(
   part: OoxmlPart,
   stores: ReadonlyMap<string, OoxmlElement>,
-  controls: readonly OoxmlElement[] = boundControls(part.root)
+  controls: readonly OoxmlElement[] = boundControls(part.root),
+  placeholderText?: PlaceholderText
 ): OoxmlPart {
   if (stores.size === 0 || controls.length === 0) return part;
   let nextId: (() => string) | null = null;
@@ -257,7 +295,7 @@ export function refreshBoundContentControls(
     if (refresh) pending.push(refresh);
   }
   let current = part;
-  for (const refresh of pending) current = applyRefresh(current, refresh, nextId!);
+  for (const refresh of pending) current = applyRefresh(current, refresh, nextId!, placeholderText);
   return current;
 }
 
@@ -278,8 +316,8 @@ export function boundStoryPartNames(pkg: OoxmlPackage): string[] {
  *
  * Every open path runs this before the store is built, so a refreshed control is part of the
  * opened document, not an edit: it adds no undo step and leaves the document clean. Run it
- * before `materializeGlossaryPlaceholders`, which fills a control this empties for an empty
- * value. A control whose value cannot be placed keeps the content the file saved.
+ * before `materializeGlossaryPlaceholders`, which fills a control saved with no content. A
+ * control whose value cannot be placed keeps the content the file saved.
  *
  * @param pkg - The package as read.
  * @returns `pkg` itself when no control changes, otherwise a new package.
@@ -299,7 +337,9 @@ export function refreshBoundContent(pkg: OoxmlPackage): OoxmlPackage {
   if (stores.size === 0) return pkg;
   let next = pkg;
   for (const { part, controls } of found) {
-    const refreshed = refreshBoundContentControls(part, stores, controls);
+    const refreshed = refreshBoundContentControls(part, stores, controls, (docPart) =>
+      placeholderTextOf(pkg, docPart)
+    );
     if (refreshed !== part) next = withPart(next, refreshed);
   }
   return next;

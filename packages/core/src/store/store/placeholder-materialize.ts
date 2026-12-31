@@ -88,10 +88,14 @@ function collectEmptyControls(root: OoxmlNode): EmptyControl[] {
   return found;
 }
 
-function placeholderRunProperties(nextId: () => string): OoxmlNode {
+/** Run properties for prompt text: `face` under the placeholder style, unless it names a style. */
+export function placeholderRunProperties(nextId: () => string, face?: OoxmlNode): OoxmlNode {
+  const kept = face && face.kind !== 'textValue' ? face.children : [];
+  if (face && kept.some((child) => isWml(child, 'rStyle'))) return face;
+  const style = wmlElement(nextId, 'rStyle', { attributes: [['val', 'PlaceholderText']] });
   return wmlElement(nextId, 'rPr', {
     kind: 'runProperties' as OoxmlNode['kind'],
-    children: [wmlElement(nextId, 'rStyle', { attributes: [['val', 'PlaceholderText']] })],
+    children: [style, ...kept],
   });
 }
 

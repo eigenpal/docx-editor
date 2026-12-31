@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "When a bound value became empty, every other control bound to it that names a placeholder lost its whole content: its paragraph, table cell or table row. Only the open path filled the main document again, with a new paragraph.",
+  "after": "The prompt text replaces the value in place. The paragraph, cell or row stays, and so does the run formatting. A control whose content cannot take a value, such as a paragraph beside a table, keeps that content, as it does for any other value. Content that a file saves empty is filled on open as before.",
+  "reason": "The editing participant writes the prompt as ordinary run text under w:showingPlcHdr, which released readers already apply. Stored fields, operations, identities and store values do not change. When a merge leaves the first bound control and the store apart, each participant writes that control's value to the store and rebuilds the others, as before. An older participant empties those controls there, so its copy of them can differ until the next edit of the value. If the first control cannot take a value, its old text goes back to the store and the clear does not hold. A typed value already behaves that way.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-bound-control-empty-value.test.ts",
+    "packages/core/src/editor/__tests__/bound-control-empty-value.test.ts"
+  ],
+  "changeset": "bound-control-empty-value",
+  "migration": null
+}
