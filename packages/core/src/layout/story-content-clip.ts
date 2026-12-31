@@ -45,18 +45,21 @@ function fitSpan(drawing: InlineDrawingRecord): { readonly top: number; readonly
 function cutDrawing(drawing: InlineDrawingRecord, area: StoryContentArea): InlineDrawingRecord {
   const picture = isPicture(drawing);
   if (!picture && !(area.cell && drawing.cutInCell)) return drawing;
-  const height = Math.max(0, area.bottom - area.top);
   const { geometry } = drawing;
   const span = fitSpan(drawing);
   // The ink of a turned shape reaches past the paint bounds, so it always records how far it may.
   const turned =
     !picture && !!(objectTurnDegrees(drawing) || drawing.textboxStory?.chromeRotationDegrees);
-  if (!turned && span.top >= area.top - 0.001 && span.bottom <= area.bottom + 0.001) return drawing;
+  // An upright drawing is cut only at an edge it passes, so a callout keeps its tail at the other.
+  const top = turned || span.top < area.top - 0.001 ? area.top : -FAR;
+  const bottom =
+    turned || span.bottom > area.bottom + 0.001 ? Math.max(area.top, area.bottom) : FAR;
+  if (top === -FAR && bottom === FAR) return drawing;
   const cut = clipInlineDrawingRecordToRegion(drawing, {
     x: -FAR,
-    y: area.top,
+    y: top,
     width: 2 * FAR,
-    height,
+    height: bottom - top,
   });
   if (!turned) return cut;
   const extent = geometry.contentBounds;

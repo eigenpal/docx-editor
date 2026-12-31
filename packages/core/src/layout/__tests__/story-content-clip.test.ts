@@ -205,6 +205,19 @@ describe('an upright callout whose tail points past its extent in a table cell',
     }
   }
 
+  test('a text box that passes the top of the content area keeps its tail', async () => {
+    for (const [height, above] of [
+      [50, 0],
+      [100, 20],
+    ] as const) {
+      const run = callout('textbox').replace(' t="0"', ` t="${above * 12_700}"`);
+      const placed = await inCell(cell(holding(run, exact(height))), 15);
+      const { y, height: extent } = placed.drawing;
+      expect(top(placed.drawing)).toBeCloseTo(placed.cell.box.y, 1);
+      expect(bottom(placed.drawing)).toBeCloseTo(y + extent + 50, 1);
+    }
+  });
+
   test('a text box that does not fit is cut with its tail', async () => {
     const placed = await inCell(cell(holding(callout('textbox')), { height: 60 }), 15);
     expect(bottom(placed.drawing)).toBeCloseTo(placed.cell.box.y + 60, 1);
