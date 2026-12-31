@@ -21,12 +21,14 @@ const PNG = Uint8Array.from(
 /**
  * Text, a one inch picture, and text. With `standsIn`, the picture comes from `mc:Fallback`.
  * `sizeEmu` is another width and height. With `floating`, the picture is 100 points from the left
- * and 50 points from the top of the page.
+ * and 50 points from the top of the page. With `aspectLocked`, its frame holds `noChangeAspect`
+ * (`a:graphicFrameLocks`, ECMA-376 Part 1, 20.1.2.2.19).
  */
 export function pictureDocument(
   standsIn: boolean,
   sizeEmu = 914_400,
-  floating = false
+  floating = false,
+  aspectLocked = false
 ): Uint8Array {
   const [start, wrap, end] = floating
     ? [
@@ -70,6 +72,9 @@ export function pictureDocument(
         '<w:r><w:t>before</w:t></w:r><w:r><w:drawing>' +
         `${start}<wp:extent cx="${sizeEmu}" cy="${sizeEmu}"/>${wrap}` +
         '<wp:docPr id="1" name="Picture"/>' +
+        (aspectLocked
+          ? '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+          : '') +
         `<a:graphic><a:graphicData uri="${DRAWING}/picture">${graphic}</a:graphicData></a:graphic>` +
         `${end}</w:drawing></w:r>` +
         '<w:r><w:t>after</w:t></w:r></w:p></w:body></w:document>'

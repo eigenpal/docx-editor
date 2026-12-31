@@ -7,6 +7,7 @@ import {
   type OoxmlElement,
   type OoxmlNode,
   type OoxmlPart,
+  serializeOoxmlPart,
 } from '../package/ooxml-tree.ts';
 import {
   IMAGE_WRAP_TARGETS,
@@ -840,6 +841,27 @@ describe('refuses invalid or locked drawing operations', () => {
     expect(
       refuse(part, { op: 'resizeDrawing', drawingNodeId: drawing.id, extentEmu: { cx: 2, cy: 2 } })
     ).toBe('drawing-locked');
+  });
+
+  // `noResize` and `noChangeAspect` are separate locks of `a:graphicFrameLocks`
+  // (CT_GraphicalObjectFrameLocking, ECMA-376 Part 1, 20.1.2.2.19).
+  test('refuses a crop and a turn under noResize, and takes them under noChangeAspect', () => {
+    const start = parse(inlinePictureDrawing());
+    const drawingNodeId = drawingOf(start).id;
+    const edits: TreeDocOp[] = [
+      { op: 'cropDrawing', drawingNodeId, crop: { left: 1000, top: 0, right: 0, bottom: 0 } },
+      { op: 'transformDrawing', drawingNodeId, action: 'rotateCW' },
+      { op: 'transformDrawing', drawingNodeId, action: 'flipH' },
+    ];
+    const lockedBy = (locks: { resize?: boolean; changeAspect?: boolean }) =>
+      apply(start, { op: 'setDrawingLocks', drawingNodeId, locks });
+    for (const edit of edits) {
+      expect(refuse(lockedBy({ resize: true }), edit)).toBe('drawing-locked');
+      expect(refuse(lockedBy({ resize: true, changeAspect: true }), edit)).toBe('drawing-locked');
+      const part = lockedBy({ changeAspect: true });
+      expect(validateTreeOp(part, edit)).toBeNull();
+      expect(serializeOoxmlPart(apply(part, edit))).toContain('noChangeAspect="1"');
+    }
   });
 
   test('refuses non-finite extent', () => {

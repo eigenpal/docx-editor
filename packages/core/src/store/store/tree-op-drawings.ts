@@ -313,10 +313,13 @@ function lockBlocks(anchor: OoxmlElement, op: DrawingTreeDocOp['op']): TreeOpRej
   const locks = effectiveLocks(anchor);
   if (op === 'deleteDrawing' && locks.select) return 'drawing-locked';
   if (op === 'resizeDrawing' && locks.resize) return 'drawing-locked';
-  if (op === 'cropDrawing' && (locks.resize || locks.changeAspect)) return 'drawing-locked';
+  // `noChangeAspect` disallows a change of the frame's aspect ratio, and `noResize` a change of
+  // its size (`a:graphicFrameLocks`, CT_GraphicalObjectFrameLocking, ECMA-376 Part 1,
+  // 20.1.2.2.19). A crop or a turn keeps the scale of the picture, so only `noResize` stops it.
+  if (op === 'cropDrawing' && locks.resize) return 'drawing-locked';
   if (op === 'positionDrawing' && locks.move) return 'drawing-locked';
   if (op === 'setDrawingWrap' && locks.move) return 'drawing-locked';
-  if (op === 'transformDrawing' && (locks.resize || locks.changeAspect)) return 'drawing-locked';
+  if (op === 'transformDrawing' && locks.resize) return 'drawing-locked';
   if (op === 'setDrawingLocks') return null;
   if (op === 'setDrawingMetadata') return null;
   if (op === 'replaceDrawingResource' && locks.resize) return 'drawing-locked';

@@ -21,7 +21,12 @@ import {
 const t = createT(en);
 afterEach(cleanup);
 
-async function openDialog(standsIn: boolean, sizeEmu?: number, floating?: boolean) {
+async function openDialog(
+  standsIn: boolean,
+  sizeEmu?: number,
+  floating?: boolean,
+  aspectLocked?: boolean
+) {
   const opened: DocxEditorInstance[] = [];
   const ui = (open: boolean) => (
     <DocxEditorRoot
@@ -37,7 +42,7 @@ async function openDialog(standsIn: boolean, sizeEmu?: number, floating?: boolea
       </DocxEditorViewport>
     </DocxEditorRoot>
   );
-  const source = pictureDocument(standsIn, sizeEmu, floating);
+  const source = pictureDocument(standsIn, sizeEmu, floating, aspectLocked);
   const view = render(ui(false));
   await act(() => selectPicture(() => opened.at(-1)));
   view.rerender(ui(true));
@@ -140,6 +145,21 @@ for (const [side, value, other] of [
     await apply();
     expect(image()).toMatchObject({ widthEmu: 381_000, heightEmu: 762_000 });
   });
+
+test('a picture with an aspect ratio lock takes a crop, and a typed size keeps its proportions', async () => {
+  const { type, apply, image, field, reset } = await openDialog(false, UNEVEN, false, true);
+  expect(image().locks.changeAspect).toBe(true);
+  expect(field('image-crop-left').disabled).toBe(false);
+  expect(reset.disabled).toBe(false);
+  await type('image-crop-left', '50');
+  expect(field('image-prop-width').value).toBe('39.37');
+  expect(field('image-prop-height').value).toBe('78.74');
+  await type('image-prop-width', '30');
+  expect(field('image-prop-height').value).toBe('60');
+  await apply();
+  expect(image()).toMatchObject({ widthEmu: 381_000, heightEmu: 762_000 });
+  expect(image().crop).toMatchObject({ left: 50, right: 0 });
+});
 
 test('a crop that leaves nothing visible gives the reason and changes nothing', async () => {
   const { type, apply, image, dialog } = await openDialog(false, UNEVEN);
