@@ -26,7 +26,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * acts only on a group that some peer wrote into.
  */
 
-import { orderMergedParagraphProperties } from '@docx-editor.dev/core/collaboration/replication';
+import {
+  contentControlPropertyRank,
+  orderMergedContentControlProperties,
+  orderMergedParagraphProperties,
+} from '@docx-editor.dev/core/collaboration/replication';
 import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
 import { rejectDangerousKey } from './limits.ts';
 import { replicaOfLogicalId, type LogicalId } from './identity.ts';
@@ -95,6 +99,9 @@ export function threadEntryResolved(done: string): boolean {
   return done === '1' || done === 'true' || done === 'on';
 }
 
+/** A content control's `w:sdtPr`. Two people who name or clear one control each write in it. */
+const CONTENT_CONTROL_PROPERTIES = 'contentControlProperties';
+
 /** Known child kinds that one parent kind holds at most once. */
 const SINGLETON_KINDS: ReadonlyMap<string, readonly string[]> = new Map(
   Object.entries({
@@ -102,6 +109,13 @@ const SINGLETON_KINDS: ReadonlyMap<string, readonly string[]> = new Map(
     run: ['runProperties'],
     paragraphProperties: ['runProperties'],
     table: ['tableProperties', 'tableGrid'],
+    // ECMA-376 Part 1 `w:sdt` (`CT_SdtBlock`, `CT_SdtRow`, `CT_SdtCell`, `CT_SdtRun`),
+    // §17.5.2.29 to §17.5.2.32.
+    contentControl: [
+      CONTENT_CONTROL_PROPERTIES,
+      'contentControlEndProperties',
+      'contentControlContent',
+    ],
     // ECMA-376 `CT_Anchor` and `CT_Inline`: a peer that moves, resizes or describes a drawing
     // writes a new child in place of the old one, and two such peers leave two.
     anchoredDrawing: [
@@ -345,6 +359,11 @@ function groupKey(parentKind: string, child: ChildShell): string | null {
   if (KEYED_PARENTS.has(parentKind)) {
     return child.key !== undefined && isThreadEntry(child) ? `thread:${child.key}` : null;
   }
+  if (parentKind === CONTENT_CONTROL_PROPERTIES) {
+    if (child.namespaceUri !== WML_NAMESPACE_URI) return null;
+    const rank = contentControlPropertyRank(child.localName);
+    return rank < 0 ? null : `sdtPr:${rank}`;
+  }
   const choice = CHOICE_GROUPS.get(parentKind)?.(child);
   if (choice) return choice;
   const unique = UNIQUE_DRAWINGML.get(parentKind);
@@ -371,6 +390,7 @@ export function hasSingletonRules(parent: SingletonParent): boolean {
       UNIQUE_DRAWINGML.has(parentKind) ||
       UNIQUE_PROPERTY_PARENTS.has(parentKind) ||
       KEYED_PARENTS.has(parentKind) ||
+      parentKind === CONTENT_CONTROL_PROPERTIES ||
       SECTION_PARENTS.has(parentKind))
   );
 }
@@ -530,8 +550,9 @@ export function singletonLayout<Id extends string>(
     }
   }
   if (hidden.size === 0 && !moveLeading && trailAfter < 0) {
-    if (mergedParagraph) {
-      const order = mergedParagraphOrder(
+    if (mergedParagraph || kind === CONTENT_CONTROL_PROPERTIES) {
+      const order = mergedOrder(
+        kind,
         children.map((_, index) => index),
         shells
       );
@@ -552,11 +573,12 @@ export function singletonLayout<Id extends string>(
     order.push(index);
     if (index === trailAfter) order.push(trailing!);
   }
-  const sorted = mergedParagraph
-    ? mergedParagraphOrder(order, shells)
-    : kind === SECTION_PROPERTIES
-      ? writtenSchemaOrder(order, children, shells)
-      : null;
+  const sorted =
+    mergedParagraph || kind === CONTENT_CONTROL_PROPERTIES
+      ? mergedOrder(kind, order, shells)
+      : kind === SECTION_PROPERTIES
+        ? writtenSchemaOrder(order, children, shells)
+        : null;
   return { order: sorted ?? order, companions };
 }
 
@@ -564,12 +586,20 @@ export function singletonLayout<Id extends string>(
  * A merged w:pPr (CT_PPr, ECMA-376 Part 1 §17.3.1.26) follows the same sequence
  * as a local property write. Otherwise adding an indent reorders the existing
  * alignment and takes ownership of its listing. Unknown children keep their slots.
+ *
+ * A `w:sdtPr` (`CT_SdtPr`, §17.5.2.38) follows its own sequence. A title and a tag that two
+ * people add at once land at one index in either order, and one of the orders is not valid.
  */
-function mergedParagraphOrder(
+function mergedOrder(
+  kind: string,
   order: number[],
   shells: readonly (ChildShell | null | undefined)[]
 ): number[] | null {
-  const sorted = orderMergedParagraphProperties(order, (index) => {
+  const sort =
+    kind === CONTENT_CONTROL_PROPERTIES
+      ? orderMergedContentControlProperties
+      : orderMergedParagraphProperties;
+  const sorted = sort(order, (index) => {
     const shell = shells[index];
     return shell?.namespaceUri === WML_NAMESPACE_URI ? shell.localName : undefined;
   });
@@ -674,6 +704,7 @@ export const MERGED_KINDS: ReadonlySet<string> = new Set([
   'paragraphProperties',
   'runProperties',
   'tableProperties',
+  CONTENT_CONTROL_PROPERTIES,
 ]);
 
 /**

@@ -190,4 +190,8 @@ export { reportHistoryGroup } from '../store/store/history-group.ts';
 export { registerUndoHistoryPosition } from '../store/store/undo-history-position.ts';
 
 export { orderMergedParagraphProperties } from '../store/package/ooxml-property-order.ts';
+export {
+  contentControlPropertyRank,
+  orderMergedContentControlProperties,
+} from '../store/package/content-control-property-order.ts';
 export { noteRestoredText } from '../store/package/restored-text.ts';

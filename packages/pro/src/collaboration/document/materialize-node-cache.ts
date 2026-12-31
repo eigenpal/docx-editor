@@ -54,6 +54,21 @@ export class NodeCache {
   }
 
   /**
+   * Forget each changed node that a pass did not build again.
+   *
+   * No part reached it, or its parent hides it as the losing copy of a conflict. A later edit
+   * can show it again: a concurrent split moves a run that an undo emptied, or an undo removes
+   * the winning copy. Reusing the old build then shows content that shared state no longer has.
+   */
+  forgetStale(
+    dirty: ReadonlySet<LogicalId>,
+    placed: ReadonlySet<LogicalId>,
+    hidden: ReadonlySet<LogicalId>
+  ): void {
+    for (const id of dirty) if (!placed.has(id) || hidden.has(id)) this.forget(id);
+  }
+
+  /**
    * Forget a dead node and every node under it that this pass did not place. The descent stops
    * at a placed ID: a child that moved, or that a survivor adopted, is in the tree.
    */

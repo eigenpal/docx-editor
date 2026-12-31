@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Two participants who changed the title, tag or lock of one block, row or cell content control at the same time, or who both cleared its value, left a w:sdtPr with a property twice or out of order, or a control with two w:sdtPr. Every participant refused the part, the session stopped with remote-apply-failed, and a participant who joined later also failed. Separately, a participant kept the old build of its own w:pPr or other container while another copy hid it. When an undo took that copy away, this participant showed the container without its latest property, while the others showed it.",
+  "after": "Each replica shows a property that both wrote once, from the first live copy, and shows the w:sdtPr children in CT_SdtPr order. When both created the w:sdtPr, the control shows the properties of both. A hidden copy stays in shared state for its author's undo. Undo of a created w:sdtPr keeps what another participant wrote in it. A hidden container that changed is built again when it shows, so each replica shows what shared state holds.",
+  "reason": "No stored field, identity or update meaning changes. The rule acts only on a w:sdt or w:sdtPr with a repeated or misplaced child, and released participants refuse the whole part in those states, so no released participant shows another survivor. It changes nothing for a list that released participants accept. The undo change only selects which ordinary list deletions the undoing participant writes. A released participant in the room still stops on such a conflict, as before, until it upgrades. The rebuilt container only corrects a stale local view: the shared state was already the same on every replica.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-concurrent-control-properties.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-concurrent-paragraph-properties.test.ts",
+    "packages/pro/src/collaboration/__tests__/singleton-children.test.ts"
+  ],
+  "changeset": "concurrent-control-properties",
+  "migration": null
+}
