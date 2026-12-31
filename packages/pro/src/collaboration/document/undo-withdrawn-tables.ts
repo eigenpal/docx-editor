@@ -15,6 +15,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * paragraph and one grid column (`w:gridCol`, CT_TblGridCol, §17.4.16) too many, and an added
  * table (`w:tbl`, CT_Tbl, §17.4.37) stayed with no rows.
  *
+ * A picture is the same. An added `w:drawing` (CT_Drawing, §17.3.3.9) that another participant
+ * moved stayed with no placement. A wrap change replaces `wp:inline` (CT_Inline, §20.4.2.8) with
+ * a new `wp:anchor` (CT_Anchor, §20.4.2.3), or the reverse. When another participant changed the
+ * wrap again and undid it, the undo of the first change left that anchor with no position next
+ * to the old placement. No replica could read the part then, and the session stopped.
+ *
  * So the undo also marks such a node deleted. The result is the same as when nobody listed the
  * node again: it goes with everything in it, and the redo shows it again where it is listed.
  * The mark is the ordinary `deleted` key, so every version reads it.
@@ -42,10 +48,18 @@ import { TOMBSTONE_ORIGIN } from './tombstone-guard.ts';
 import { listedBy, type SuggestedColumn } from './undo-column-copies.ts';
 import { fieldOf, itemsAddedIn, mapEntry, sameId } from './yjs-items.ts';
 
-/** The tables, rows, cells, and grid columns a step created, kept through undo and redo. */
+/** The table and picture nodes a step created, kept through undo and redo. */
 const CREATED_TABLE_NODES = 'docx-created-table-nodes';
 
-const TABLE_KINDS: ReadonlySet<string> = new Set(['table', 'tableRow', 'tableCell']);
+/** The kinds that an undo leaves as an empty shell when someone else's entry lists the node. */
+const WITHDRAWN_KINDS: ReadonlySet<string> = new Set([
+  'table',
+  'tableRow',
+  'tableCell',
+  'drawing',
+  'inlineDrawing',
+  'anchoredDrawing',
+]);
 
 interface Step {
   readonly meta: Map<unknown, unknown>;
@@ -67,7 +81,7 @@ interface Withdrawn {
  */
 const withdrawnBy = new WeakMap<object, Map<LogicalId, Withdrawn>>();
 
-/** The table nodes `step` created: a redo creates none, so its step carries the list. */
+/** The table and picture nodes `step` created: a redo creates none, so its step carries the list. */
 export function createdTableNodes(
   registry: DocumentRegistry,
   step: Step | undefined,
@@ -76,13 +90,13 @@ export function createdTableNodes(
   const nodes = new Set((step?.meta.get(CREATED_TABLE_NODES) as LogicalId[] | undefined) ?? []);
   for (const id of created) {
     const record = registry.record(id as LogicalId);
-    if (record && isElementRecord(record) && isTableNode(record)) nodes.add(id as LogicalId);
+    if (record && isElementRecord(record) && isWithdrawnKind(record)) nodes.add(id as LogicalId);
   }
   return [...nodes];
 }
 
-function isTableNode(record: ElementRecord): boolean {
-  return TABLE_KINDS.has(record.kind) || record.localName === 'gridCol';
+function isWithdrawnKind(record: ElementRecord): boolean {
+  return WITHDRAWN_KINDS.has(record.kind) || record.localName === 'gridCol';
 }
 
 /**
@@ -133,7 +147,7 @@ export function withdrawTableNodes(
 }
 
 /**
- * After the undo of `step`: keep its table nodes out of the document until a redo. A node that
+ * After the undo of `step`: keep its table and picture nodes out of the document until a redo. A node that
  * the undo left in place, with the entry that the step wrote, stays.
  */
 export function holdTableNodes(
