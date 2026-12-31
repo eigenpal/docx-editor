@@ -271,6 +271,8 @@ export interface InlineDrawingRecord {
   readonly baselineOffset: number;
   /** The signed w:position rise relative to the text baseline. @internal */
   readonly runPositionPt?: number;
+  /** The drawing turns nearer a quarter turn but keeps the room of its extent. @internal */
+  readonly keepsExtentRoom?: true;
   readonly paintBounds: LayoutBox;
   readonly hitBounds: LayoutBox;
   readonly geometry: DrawingGeometry;
@@ -475,6 +477,7 @@ export interface AnchoredDrawingRecord extends Omit<
   | 'kind'
   | 'baselineOffset'
   | 'runPositionPt'
+  | 'keepsExtentRoom'
   | 'advanceStart'
   | 'advanceEnd'
   | 'distL'
@@ -1338,6 +1341,7 @@ export function buildInlineDrawingRecord(options: {
     advanceEnd: options.slotX + measure.totalWidth,
     baselineOffset: options.baseline,
     ...(options.runPositionPt ? { runPositionPt: options.runPositionPt } : {}),
+    ...(options.input.projection.turnLayout === 'extent' ? { keepsExtentRoom: true } : {}),
     paintBounds,
     hitBounds,
     // The line and column clip is no region a shape stays cut at: a shape that paints past its

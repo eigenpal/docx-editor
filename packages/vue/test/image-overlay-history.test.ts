@@ -191,7 +191,7 @@ test('a click on a selected floating picture or its handle leaves the undo histo
     };
 
     // One undone nudge, so that a commit from a click would also clear the redo history.
-    overlayKey(mounted.container, { key: 'ArrowRight' });
+    overlayKey(mounted.container, { key: 'ArrowDown' });
     overlayKey(mounted.container, { key: 'z', metaKey: true });
     await selectDrawing(editor);
     const revision = surface.session.packageRevision();

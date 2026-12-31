@@ -62,7 +62,8 @@ import { cellAlignedContentHeight } from './cell-anchor-align-extent.ts';
 import { lineEffectRoom } from './run-text-effect-extent.ts';
 import { lineMarkerDrop } from './run-vertical-alignment.ts';
 export { layoutOnePassRow, measureRowHeight } from './table-row-probes.ts';
-import { clipInlineDrawingRecordToRegion, shiftInlineDrawingRecord } from './drawing-layout.ts';
+import { shiftInlineDrawingRecord } from './drawing-layout.ts';
+import { clipStoryLineDrawing } from './inline-drawing-clip.ts';
 import { authoredCellFields, authoredRowFields } from './table-row-record-fields.ts';
 import {
   exactSpacingExtensionPt,
@@ -675,8 +676,18 @@ function placeCellParagraph(
         top,
         maxBottom
       );
+      const band = {
+        top: lineIndex === lineStart ? y - appliedBefore - topExtent : y,
+        bottom:
+          y +
+          pendingLine.height +
+          (isLastLine ? paragraphBorderExtentPt(closingEdge) + spacing.after : 0),
+        ...(options?.inTableCell || deps.textBoxStory
+          ? { contentTop: top - (options?.contentAbove ?? 0), cell: options?.inTableCell }
+          : {}),
+      };
       alignedDrawings = alignedDrawings.map((drawing) =>
-        clipInlineDrawingRecordToRegion(drawing, cellClip)
+        clipStoryLineDrawing(drawing, cellClip, band)
       );
     }
     const collapsed = collapseHeight || (isLastLine && !!hideTail);

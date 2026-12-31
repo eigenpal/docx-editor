@@ -202,6 +202,38 @@ test('two people nudge an aligned shape at once, each on one axis, and both move
   for (const editor of [alice, bob]) shows(editor, 1, 0);
 });
 
+for (const first of ['alice', 'bob'] as const) {
+  test(`a move to the same place keeps a concurrent move when ${first} writes first`, async () => {
+    const { alice, bob, paragraphId, pause, resume, sync, converged, join } =
+      await withWrappedPicture();
+    // An offset and a base on each axis (CT_PosH and CT_PosV, ECMA-376 Part 1, 20.4.2.10 and
+    // 20.4.2.11). The picture already has them, so Alice's command has nothing to share.
+    const { mode: _, ...same } = alice.snapshot().image!.position!;
+    const before = firstFloat(bob)!;
+    expect(bob.surface!.selectDrawing(before.drawingNodeId, paragraphId)).toBe(true);
+    const keep = () =>
+      expect(alice.exec({ type: 'setImagePosition', ...same })).toEqual({
+        ok: true,
+        changed: false,
+      });
+    const move = () =>
+      expect(bob.exec({ type: 'setImagePosition', verticalEmu: 9 * EMU })).toEqual({
+        ok: true,
+        changed: true,
+      });
+    pause();
+    for (const step of first === 'alice' ? [keep, move] : [move, keep]) step();
+    sync();
+    resume();
+    converged();
+    for (const editor of [alice, bob, await join()])
+      expect(firstFloat(editor)!.y - before.y).toBeCloseTo(9, 3);
+    expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+    converged();
+    expect(firstFloat(alice)!.y).toBeCloseTo(before.y, 3);
+  });
+}
+
 test('a downward picture move and typing between paragraphs keep the same position on all peers', async () => {
   const { alice, bob, paragraphId, pause, resume, sync, converged, join } =
     await withWrappedPicture();

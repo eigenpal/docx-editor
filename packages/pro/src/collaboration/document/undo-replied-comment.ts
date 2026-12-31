@@ -59,7 +59,7 @@ import {
   unpackAttributeValue,
 } from './schema.ts';
 import { threadEntryKey } from './singleton-children.ts';
-import { deleteSetRuns, firstItem, holderItem, mapEntry, structAt } from './yjs-items.ts';
+import { firstItem, holderItem, itemsIn, mapEntry } from './yjs-items.ts';
 
 const W14_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2010/wordml';
 
@@ -202,13 +202,8 @@ export function hasReplyOfOthers(
 
 /** The items that `step` inserted. */
 function* insertedBy(doc: Y.Doc, step: Step): Generator<Y.Item> {
-  for (const run of deleteSetRuns(step?.insertions)) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(doc, { client: run.client, clock });
-      if (!item) break;
-      clock = item.id.clock + item.length;
-      yield item;
-    }
+  for (const { item } of itemsIn(doc, step?.insertions)) {
+    yield item;
   }
 }
 
