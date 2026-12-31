@@ -91,6 +91,7 @@ function newMiddleOf(record: AnchoredDrawingRecord, position: DrawingPositionInp
 function positionInColumn(
   record: AnchoredDrawingRecord,
   position: DrawingPositionInput,
+  columns: ReturnType<typeof pageColumnsOf>,
   from: PageColumn,
   to: PageColumn
 ): DrawingPositionInput | null {
@@ -98,19 +99,26 @@ function positionInColumn(
   // Without an offset, the drawing can be aligned in its base, and the size of the base counts.
   const offset = position.horizontalEmu;
   if (base === 'column') {
+    if (offset === undefined) return sameEdges(from, to) ? position : null;
     const shift = to.left - from.left;
-    if (offset === undefined) {
-      return Math.abs(shift) < 0.001 && Math.abs(to.width - from.width) < 0.001 ? position : null;
-    }
     return { ...position, horizontalEmu: Math.round(offset - shift * EMU_PER_POINT) };
   }
-  // Layout measures the right edge of these bases from the first column of the section.
-  const usesFirstColumn =
-    base === 'insideMargin' ||
-    base === 'outsideMargin' ||
-    (base === 'margin' && offset === undefined);
-  const sameEdges = from.section === to.section || (from.only && to.only);
-  return usesFirstColumn && !sameEdges ? null : position;
+  // Layout measures the right edge of these bases from the first column of the section, and
+  // the alignments `inside` and `outside` (ST_AlignH, Part 1, 20.4.3.1) from its margins.
+  const sideBand = base === 'insideMargin' || base === 'outsideMargin';
+  const aligned = offset === undefined && (sideBand || base === 'page' || base === 'margin');
+  if (from.section === to.section || !(sideBand || aligned)) return position;
+  const [before, after] = [from, to].map(({ section }) => columns.ofSection.get(section)!);
+  // An offset in the only column of a section measures from the edge of the page.
+  if (!aligned && before!.length === 1 && after!.length === 1) return position;
+  return sameEdges(before![0]!, after![0]!) && sameEdges(before!.at(-1)!, after!.at(-1)!)
+    ? position
+    : null;
+}
+
+/** Whether two columns have the same left and right edges. */
+function sameEdges(one: PageColumn, other: PageColumn): boolean {
+  return Math.abs(one.left - other.left) < 0.001 && Math.abs(one.width - other.width) < 0.001;
 }
 
 /**
@@ -246,7 +254,7 @@ export function planDrawingReanchor(
         ? position.verticalEmu
         : undefined;
   if (verticalEmu === undefined) return null;
-  const placed = positionInColumn(record, position, from, landing.column);
+  const placed = positionInColumn(record, position, columns, from, landing.column);
   if (!placed) return null;
   let scratch = 0;
   const moved = drawingWithPosition(

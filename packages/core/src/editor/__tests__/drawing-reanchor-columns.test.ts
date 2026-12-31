@@ -188,24 +188,50 @@ describe('moving a floating picture between text columns', () => {
     });
   }
 
-  test('a centered picture that moves up keeps its place between sections', () => {
-    const body = (relativeToH: string) =>
-      block('A1') +
-      block('A2', { sectPr: section('') }) +
-      block('L1', { run: floatingPicture({ y: 5, relativeToH, align: 'center' }) }) +
-      block('R1', { run: COLUMN_BREAK }) +
-      section(`<w:type/>${TWO_COLUMNS}`);
-    for (const relativeToH of ['column', 'margin']) {
-      const editor = mount(body(relativeToH));
-      const { x, y } = picture(editor);
-      expect(
-        editor.exec({
-          type: 'setImagePosition',
-          verticalEmu: Math.round((y - 20 - picture(editor).verticalFrameOrigin) * EMU),
-        }).ok
-      ).toBe(true);
-      expect(picture(editor).x).toBeCloseTo(x, 3);
-      expect(picture(editor).y).toBeCloseTo(y - 20, 3);
+  /** Moves an aligned picture up by `dy` and keeps its alignment, as a vertical drag does. */
+  function moveUp(editor: DocxEditorInstance, dy: number): void {
+    const { x, y, verticalFrameOrigin } = picture(editor);
+    const verticalEmu = Math.round((y - dy - verticalFrameOrigin) * EMU);
+    expect(editor.exec({ type: 'setImagePosition', verticalEmu }).ok).toBe(true);
+    expect(picture(editor).x).toBeCloseTo(x, 3);
+    expect(picture(editor).y).toBeCloseTo(y - dy, 3);
+  }
+
+  // `inside` and `outside` align with the margins of the section (ST_AlignH, 20.4.3.1).
+  for (const align of ['center', 'right', 'inside', 'outside']) {
+    test(`a picture aligned to the ${align} keeps its place between sections`, () => {
+      for (const relativeToH of ['column', 'margin', 'page', 'insideMargin', 'outsideMargin']) {
+        const run = floatingPicture({ y: 5, relativeToH, align });
+        const body = (first: string, second: string) =>
+          block('A1') +
+          block('A2', { sectPr: first }) +
+          block('L1', { run }) +
+          block('R1', { run: COLUMN_BREAK }) +
+          second;
+        moveUp(mount(body(section(''), section(`<w:type/>${TWO_COLUMNS}`))), 20);
+        moveUp(
+          mount(
+            body(section('', { left: 49, right: 52 }), section('<w:type/>')).replace(
+              COLUMN_BREAK,
+              ''
+            )
+          ),
+          20
+        );
+      }
+    });
+  }
+
+  test('an aligned picture takes a new anchor between sections with equal columns', () => {
+    for (const relativeToH of ['margin', 'page', 'insideMargin', 'outsideMargin']) {
+      const editor = mount(
+        block('A1') +
+          block('A2', { sectPr: section(TWO_COLUMNS) }) +
+          block('B1', { run: floatingPicture({ y: 5, relativeToH, align: 'center' }) }) +
+          section(`<w:type/>${TWO_COLUMNS}`)
+      );
+      moveUp(editor, 20);
+      expect(anchorText(editor)).toStartWith('A');
     }
   });
 

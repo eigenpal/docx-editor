@@ -18,8 +18,6 @@ export interface PageColumn {
   readonly section: SectionProperties;
   readonly left: number;
   readonly width: number;
-  /** The section has no other column. */
-  readonly only: boolean;
 }
 
 /** The column that holds `x`, or the closest one when `x` is between or beside the columns. */
@@ -65,7 +63,6 @@ export function pageColumnsOf(
         section,
         left: marginLeft + lefts[index]!,
         width: columnWidth,
-        only: widths.length === 1,
       }))
     );
   }
