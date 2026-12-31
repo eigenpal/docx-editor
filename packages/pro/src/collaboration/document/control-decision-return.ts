@@ -19,19 +19,29 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * the higher client ID stays.
  *
  * Only a recorded decision of another participant (`paragraph-text-decisions.ts`) about text
- * that this one deleted counts. Deleting the control or all of its text is no such decision.
+ * that this one deleted counts. Text that anyone else deleted (`paragraph-text-deletions.ts`),
+ * or that a participant deleted after they kept it, stays deleted. The question is answered
+ * once, when the control first shows that both decisions met: a later deletion of the control
+ * or of its value brings nothing back.
+ *
+ * The decisions live in this session. Two participants who both close the document before their
+ * decisions meet get no value back. A control around several paragraphs gets none either.
  */
 import * as Y from 'yjs';
 import { controlTexts, type ControlText, type SharedProperties } from './control-texts.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
 import { TEXT_DECISIONS_KEY, textDecisionsOf } from './paragraph-text-decisions.ts';
-import { TEXT_DELETIONS_KEY, deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
+import {
+  TEXT_DELETIONS_KEY,
+  deletedRunsOf,
+  textDeletionsOf,
+  type TextDeletions,
+} from './paragraph-text-deletions.ts';
 import { tokensOfText, type Token } from './paragraph-text-diff.ts';
 import type { Write } from './paragraph-text-fields.ts';
 import type { TextIdentities } from './paragraph-text-identity.ts';
 import { TEXT_MARKS_KEY } from './paragraph-text-marks.ts';
 import { REVISION_PREFIX } from './paragraph-text-revisions.ts';
-import { decodeAttributes } from './paragraph-text.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { NODE_DELETED_FIELD } from './schema.ts';
 import { joinStep } from './tombstone-guard.ts';
@@ -40,35 +50,69 @@ import { firstItem, structAt } from './yjs-items.ts';
 const KEPT_VALUE = Symbol('docx-control-kept-value');
 type Step = Y.UndoManager['undoStack'][number];
 
-/** The most decisions remembered per document; the oldest go first. */
-const MAX_DECISIONS = 256;
+/** The most controls remembered per document; the oldest go first. */
+const MAX_CONTROLS = 4096;
 
 /** A character or embed that a decision deleted, with the revisions that held it. */
 interface Deleted {
   readonly client: number;
   readonly clock: number;
+  /** The identity that a deletion records, or null for an embed, which has none. */
+  readonly identity: string | null;
   readonly revisions: readonly string[];
 }
 
-/** A decision of this replica about the text of one control. */
+interface Kept {
+  readonly token: Token;
+  readonly identity: string | null;
+}
+
+/** One undo step of this replica that decided about the text of a control. */
 interface Decision {
-  readonly text: Y.Text;
-  readonly paragraph: LogicalId;
-  readonly control: string;
   /** The last clock of this replica in the decision's write: it finds the undo step. */
   readonly clock: number;
-  readonly kept: readonly Token[];
-  /** The identities of the kept text: an undo elsewhere shows it again under them. */
-  readonly identities: ReadonlySet<string>;
+  readonly kept: readonly Kept[];
   readonly deleted: readonly Deleted[];
   readonly deletedText: string;
   readonly shared: SharedProperties | undefined;
   /** For a control around the paragraph, the attributes that repeat the kept value, if set. */
   values: ReadonlyMap<string, string | null> | null;
+}
+
+/** The decisions of this replica about one control, in order, until another decision met them. */
+interface Decided {
+  readonly text: Y.Text;
+  readonly paragraph: LogicalId;
+  readonly control: string;
+  readonly decisions: Decision[];
+  /** Another decision met these, and the control keeps the value that it got then. */
+  met: boolean;
   /** The clocks of this replica that hold the kept text written again. */
   returned: { readonly from: number; readonly to: number } | null;
 }
-const decisionsOf = new WeakMap<Y.Doc, Decision[]>();
+
+/** The decided controls of a document, by the text that holds them. */
+interface Remembered {
+  readonly byText: Map<Y.Text, Decided[]>;
+  readonly order: Set<Decided>;
+}
+const rememberedOf = new WeakMap<Y.Doc, Remembered>();
+
+function remember(doc: Y.Doc, entry: Decided): void {
+  let known = rememberedOf.get(doc);
+  if (!known) rememberedOf.set(doc, (known = { byText: new Map(), order: new Set() }));
+  if (known.order.size >= MAX_CONTROLS) {
+    const [oldest] = known.order;
+    known.order.delete(oldest!);
+    const left = known.byText.get(oldest!.text)!.filter((one) => one !== oldest);
+    if (left.length > 0) known.byText.set(oldest!.text, left);
+    else known.byText.delete(oldest!.text);
+  }
+  known.order.add(entry);
+  const list = known.byText.get(entry.text);
+  if (list) list.push(entry);
+  else known.byText.set(entry.text, [entry]);
+}
 
 const revisionsOf = ({ attributes }: Token): string[] =>
   Object.keys(attributes).filter((key) => key.startsWith(REVISION_PREFIX));
@@ -76,11 +120,11 @@ const revisionsOf = ({ attributes }: Token): string[] =>
 const contentOf = (tokens: readonly Token[]): string =>
   tokens.map(({ insert }) => (typeof insert === 'string' ? insert : '')).join('');
 
+const tokensOf = (kept: readonly Kept[]): Token[] => kept.map(({ token }) => token);
+
 /** The client and clock that an item ID or an identity names. */
 const numbersOf = (id: string | null | undefined): number[] =>
   id ? id.split(':').map(Number) : [];
-
-const isAnchor = ({ insert }: Token): boolean => typeof insert !== 'string' && !('n' in insert);
 
 /** The positions of each control's text in `tokens`, by control. */
 function positionsIn(copies: readonly ControlText[]): Map<string, number[]> {
@@ -95,10 +139,11 @@ function positionsIn(copies: readonly ControlText[]): Map<string, number[]> {
 }
 
 /** Whether `next` is the text of `kept` with other attributes. */
-function isFormatted(kept: readonly Token[], next: readonly Token[]): boolean {
-  if (kept.length !== next.length || contentOf(kept) !== contentOf(next)) return false;
-  return kept.some(({ attributes }, at) => {
-    const now = next[at]!.attributes;
+function isFormatted(kept: readonly Kept[], next: readonly Kept[]): boolean {
+  if (kept.length !== next.length || contentOf(tokensOf(kept)) !== contentOf(tokensOf(next)))
+    return false;
+  return kept.some(({ token: { attributes } }, at) => {
+    const now = next[at]!.token.attributes;
     const keys = Object.keys(now);
     return (
       keys.length !== Object.keys(attributes).length ||
@@ -125,83 +170,81 @@ export function rememberDecisions(
     if (step.op === 'del' && revisionsOf(before[step.before]!).length > 0) gone.add(step.before);
   }
   const { doc } = registry;
-  const earlier = decisionsOf.get(doc)?.some((decision) => decision.text === text) ?? false;
-  if (gone.size === 0 && !earlier) return;
+  const earlier = new Map(
+    (rememberedOf.get(doc)?.byText.get(text) ?? [])
+      .filter(({ met }) => !met)
+      .map((entry) => [entry.control, entry])
+  );
+  if (gone.size === 0 && earlier.size === 0) return;
   const held = positionsIn(controlTexts(registry, write.id, before));
   const copies = controlTexts(registry, write.id, after);
-  if (earlier) forgetEmptied(doc, text, new Set(positionsIn(copies).keys()));
   const clock = Y.getState(doc.store, doc.clientID) - 1;
   for (const [control, positions] of positionsIn(copies)) {
     // Text this edit types is new, and nobody else decides about it.
-    const kept = positions.filter((at) => from.has(at));
-    const lost = (held.get(control) ?? []).filter((at) => gone.has(at));
+    const kept = positions
+      .filter((at) => from.has(at))
+      .map((at): Kept => {
+        const position = before[from.get(at)!]!.position;
+        const identity = position === undefined ? null : shownIdentities.ids[position];
+        return { token: after[at]!, identity: identity ?? null };
+      });
     if (kept.length === 0) continue;
-    const known = decisionsOf.get(doc) ?? [];
+    const lost = (held.get(control) ?? []).filter((at) => gone.has(at));
+    const entry = earlier.get(control);
     if (lost.length === 0) {
       // An accept of the insertion alone deletes nothing, but the text is no suggestion now.
-      const last = known.filter((one) => one.text === text && one.control === control).at(-1);
-      if (
-        !last ||
-        !isFormatted(
-          last.kept,
-          kept.map((at) => after[at]!)
-        )
-      )
-        continue;
+      const last = entry?.decisions.at(-1);
+      if (!last || !isFormatted(last.kept, kept)) continue;
     }
-    const deleted: Deleted[] = [];
-    for (const at of lost) {
+    const deleted = lost.flatMap((at): Deleted[] => {
       const position = before[at]!.position;
-      const id = position === undefined ? undefined : shownIdentities.items[position];
-      const [client, itemClock] = numbersOf(id);
-      if (!Number.isSafeInteger(client) || !Number.isSafeInteger(itemClock)) continue;
-      deleted.push({ client: client!, clock: itemClock!, revisions: revisionsOf(before[at]!) });
-    }
-    if (deleted.length === 0 && lost.length > 0) continue;
-    const identities = kept.flatMap((at) => {
-      const position = before[from.get(at)!]!.position;
-      return (position !== undefined && shownIdentities.ids[position]) || [];
+      if (position === undefined) return [];
+      const [client, itemClock] = numbersOf(shownIdentities.items[position]);
+      const identity = shownIdentities.ids[position] ?? null;
+      if (!Number.isSafeInteger(client) || !Number.isSafeInteger(itemClock)) return [];
+      const revisions = revisionsOf(before[at]!);
+      return [{ client: client!, clock: itemClock!, identity, revisions }];
     });
-    if (known.length >= MAX_DECISIONS) known.shift();
-    known.push({
-      text,
-      paragraph: write.id,
-      control,
+    if (deleted.length === 0 && lost.length > 0) continue;
+    const decision: Decision = {
       clock,
-      kept: kept.map((at) => after[at]!),
-      identities: new Set(identities),
+      kept,
       deleted,
       deletedText: contentOf(lost.map((at) => before[at]!)),
       shared: copies.find((copy) => copy.control === control)?.properties.shared,
       values: null,
-      returned: null,
-    });
-    decisionsOf.set(doc, known);
+    };
+    if (entry) entry.decisions.push(decision);
+    else
+      remember(doc, {
+        text,
+        paragraph: write.id,
+        control,
+        decisions: [decision],
+        met: false,
+        returned: null,
+      });
   }
 }
 
-/** Forget the decisions about controls that this replica emptied: it wants no value back. */
-function forgetEmptied(doc: Y.Doc, text: Y.Text, filled: ReadonlySet<string>): void {
-  const stay = decisionsOf
-    .get(doc)!
-    .filter((decision) => decision.text !== text || filled.has(decision.control));
-  decisionsOf.set(doc, stay);
+/** The value of each control in a paragraph, or null when the paragraph is gone. */
+interface ShownValues {
+  readonly values: ReadonlyMap<string, readonly Token[]>;
+  readonly identities: TextIdentities;
 }
 
-/** What the paragraph of a decision shows in the control, or null when the paragraph is gone. */
-function shownIn(registry: DocumentRegistry, { text, paragraph, control, shared }: Decision) {
+function shownValues(registry: DocumentRegistry, { text, paragraph }: Decided): ShownValues | null {
   if (registry.inline.textOf(paragraph) !== text || registry.isTombstoned(paragraph)) return null;
   if (text.length > registry.limits.maxTextLength) return null;
-  const { hidden } = registry.inline.viewOf(paragraph).shown(text);
+  const { hidden, identities } = registry.inline.viewOf(paragraph).shown(text);
   const tokens = tokensOfText(text, hidden);
-  const inside = tokens.filter((token) => {
-    if (isAnchor(token)) return false;
-    if (shared) return true;
-    if (!token.attributes.w?.includes('"sdt"')) return false;
-    const { wrap } = decodeAttributes(token.attributes, registry.limits, paragraph);
-    return wrap.some((shell) => shell.id === control);
-  });
-  return { inside, identities: registry.inline.viewOf(paragraph).shown(text).identities };
+  const values = new Map<string, Token[]>();
+  for (const [control, positions] of positionsIn(controlTexts(registry, paragraph, tokens)))
+    values.set(
+      control,
+      positions.map((at) => tokens[at]!)
+    );
+  return { values, identities };
 }
 
 /** Whether the paragraph is all that the control around it holds. */
@@ -226,8 +269,12 @@ function positionAfter(text: Y.Text, client: number, clock: number): number | nu
 }
 
 /** Give the control around a paragraph the attributes and flags of the kept value. */
-function writeValues(registry: DocumentRegistry, decision: Decision, step: Step): void {
-  const { values, shared, kept, paragraph } = decision;
+function writeValues(
+  registry: DocumentRegistry,
+  paragraph: LogicalId,
+  { values, shared, kept }: Decision,
+  step: Step
+): void {
   if (!shared) return;
   const attributes = registry.schema.attributes as Y.Map<unknown>;
   for (const [key, value] of values ?? []) {
@@ -240,7 +287,7 @@ function writeValues(registry: DocumentRegistry, decision: Decision, step: Step)
     attributes.set(key, value);
     joinStep(step, attributes, key);
   }
-  const now = controlTexts(registry, paragraph, kept)[0]?.properties.shared;
+  const now = controlTexts(registry, paragraph, tokensOf(kept))[0]?.properties.shared;
   for (const flag of now?.prompts ?? []) {
     // A flag that was there when this replica decided describes the text that it kept.
     const record = shared.prompts.includes(flag) ? undefined : registry.schema.nodes.get(flag);
@@ -256,12 +303,14 @@ function writeValues(registry: DocumentRegistry, decision: Decision, step: Step)
  */
 function writeAgain(
   registry: DocumentRegistry,
+  entry: Decided,
   first: Decision,
   decision: Decision,
+  kept: readonly Token[],
   step: Step
 ): void {
   const { doc } = registry;
-  const { text, kept } = decision;
+  const { text } = entry;
   const place = first.deleted[0] ?? decision.deleted[0];
   if (!place) return;
   const { client, clock } = place;
@@ -291,23 +340,46 @@ function writeAgain(
     position += 1;
   }
   const to = Y.getState(doc.store, doc.clientID);
-  first.returned = { from, to };
-  writeValues(registry, decision, step);
+  entry.returned = { from, to };
+  writeValues(registry, entry.paragraph, decision, step);
   const written = Y.createDeleteSet();
   written.clients.set(doc.clientID, [{ clock: from, len: to - from }] as never);
   step.insertions = Y.mergeDeleteSets([step.insertions, written]);
   registry.inline.noteDrift();
 }
 
-/** Whether another participant decided about text that one of these decisions deleted. */
-function isContested(doc: Y.Doc, group: readonly Decision[]): boolean {
-  const decisions = textDecisionsOf(doc);
-  if (decisions.empty) return false;
-  return group.some(({ deleted }) =>
-    deleted.some(({ client, clock, revisions }) =>
-      revisions.some((revision) => decisions.decided(revision, client, clock))
-    )
-  );
+/** The participants whose decisions kept text that these decisions deleted. */
+function opponentsOf(doc: Y.Doc, decisions: readonly Decision[]): Set<number> {
+  const opponents = new Set<number>();
+  const decided = textDecisionsOf(doc);
+  if (decided.empty) return opponents;
+  const deletions = textDeletionsOf(doc);
+  for (const { deleted } of decisions)
+    for (const { client, clock, identity, revisions } of deleted)
+      for (const revision of revisions) {
+        if (!decided.decided(revision, client, clock)) continue;
+        const deleters = deletersOf(deletions, identity);
+        // One who kept the text and then deleted it wants no value there.
+        for (const person of decided.decidersOf(revision, client, clock))
+          if (person !== doc.clientID && !deleters.has(person)) opponents.add(person);
+      }
+  return opponents;
+}
+
+function deletersOf(deletions: TextDeletions, identity: string | null): ReadonlySet<number> {
+  if (identity === null) return new Set();
+  const [client, clock] = numbersOf(identity);
+  return deletions.deletersOf(client!, clock!);
+}
+
+/** The kept text without what somebody deleted for another reason than an opposite decision. */
+function stillKept(doc: Y.Doc, { kept }: Decision, opponents: ReadonlySet<number>): Token[] {
+  const deletions = textDeletionsOf(doc);
+  return kept.flatMap(({ token, identity }) => {
+    return [...deletersOf(deletions, identity)].every((person) => opponents.has(person))
+      ? [token]
+      : [];
+  });
 }
 
 /** What this replica deletes beside the text it wrote again, and the undo step for it. */
@@ -319,25 +391,25 @@ interface Beside {
 }
 
 /**
- * What goes once this replica wrote its kept text again, or null when that text is gone: the text that another participant
- * wrote again at the same time, or the first copy of either kept text, which an undo of the
- * other decision shows again.
+ * What goes once this replica wrote its kept text again, or null when that text is gone: the
+ * text that another participant wrote again at the same time, or the first copy of either kept
+ * text, which an undo of the other decision shows again.
  */
 function besideReturned(
   registry: DocumentRegistry,
-  { returned }: Decision,
-  decision: Decision,
-  group: readonly Decision[],
+  { returned, decisions, control, paragraph }: Decided,
+  last: Decision,
+  shown: ShownValues,
   transaction: Y.Transaction,
   stepOf: (id: Y.ID) => Step | undefined
 ): Beside | null {
   const { doc } = registry;
-  const shown = shownIn(registry, decision);
-  if (!shown || !returned) return null;
+  if (!returned) return null;
+  const keptHere = new Set(decisions.flatMap(({ kept }) => kept.map(({ identity }) => identity)));
   const again: string[] = [];
   const theirs = new Map<number, { token: Token; characters: string; identities: string[] }>();
   let step: Step | undefined;
-  for (const token of shown.inside) {
+  for (const token of shown.values.get(control) ?? []) {
     const identity = shown.identities.ids[token.position!];
     const [client, clock] = numbersOf(shown.identities.items[token.position!]);
     if (!identity || client === undefined || clock === undefined) continue;
@@ -347,7 +419,7 @@ function besideReturned(
       step ??= stepOf(Y.createID(client, clock));
       continue;
     }
-    if (group.some(({ identities }) => identities.has(identity))) again.push(identity);
+    if (keptHere.has(identity)) again.push(identity);
     if (client === doc.clientID || clock < (transaction.beforeState.get(client) ?? 0)) continue;
     let copy = theirs.get(client);
     if (!copy) theirs.set(client, (copy = { token, characters: '', identities: [] }));
@@ -357,54 +429,25 @@ function besideReturned(
   if (!step) return null;
   if (again.length > 0) return { step, identities: again, rival: false };
   const isPrompt = (token: Token, client: number): boolean =>
-    controlTexts(registry, decision.paragraph, [token])[0]?.properties.prompt(client) === true;
-  const mine = isPrompt(decision.kept[0]!, doc.clientID);
+    controlTexts(registry, paragraph, [token])[0]?.properties.prompt(client) === true;
+  const mine = isPrompt(last.kept[0]!.token, doc.clientID);
   for (const [client, { token, characters, identities }] of theirs) {
-    // Only text that this replica deleted in its decision can be the other one's kept text.
-    if (!characters || !group.some(({ deletedText }) => deletedText.includes(characters))) continue;
+    // The other one's kept text is text that this replica deleted in its decision. A third
+    // participant who decided as this one did writes the text that this one kept.
+    const texts = [contentOf(tokensOf(last.kept)), ...decisions.map((one) => one.deletedText)];
+    if (!characters || !texts.some((one) => one.includes(characters))) continue;
     const other = isPrompt(token, client);
     if (mine === other ? doc.clientID > client : other) return { step, identities, rival: true };
   }
   return { step, identities: [], rival: false };
 }
 
-/** Whether a change can show other text in the paragraph of a decision. */
-function concerns({ changed, doc }: Y.Transaction, { text }: Decision): boolean {
-  const touched = changed as ReadonlyMap<unknown, unknown>;
-  return (
-    touched.has(text) ||
-    [TEXT_DELETIONS_KEY, TEXT_DECISIONS_KEY, TEXT_MARKS_KEY].some((key) =>
-      touched.has(doc.getMap(key))
-    )
-  );
-}
-
-/** The decisions about each control's text, in the order this replica took them. */
-function groupsOf(decisions: readonly Decision[]): Iterable<readonly Decision[]> {
-  const groups = new Map<Y.Text, Map<string, Decision[]>>();
-  for (const decision of decisions) {
-    let controls = groups.get(decision.text);
-    if (!controls) groups.set(decision.text, (controls = new Map()));
-    const group = controls.get(decision.control);
-    if (group) group.push(decision);
-    else controls.set(decision.control, [decision]);
-  }
-  return [...groups.values()].flatMap((controls) => [...controls.values()]);
-}
-
-/** Return the value a decision of this replica kept, when another decision deleted it. */
-export function returnKeptValues(
-  transaction: Y.Transaction,
-  registry: DocumentRegistry,
-  history: Y.UndoManager
-): void {
-  const { doc } = registry;
-  const decisions = decisionsOf.get(doc);
-  if (!decisions) return;
-  if (transaction.local) {
+/** Give each new decision about a control around the paragraph the attributes of its value. */
+function rememberValues(registry: DocumentRegistry, { order }: Remembered): void {
+  const { attributes } = registry.schema;
+  for (const { decisions } of order)
     for (const decision of decisions) {
       if (decision.values || !decision.shared) continue;
-      const { attributes } = registry.schema;
       decision.values = new Map(
         decision.shared.valueKeys.flatMap((key) => {
           const value = attributes.get(key);
@@ -414,38 +457,62 @@ export function returnKeptValues(
         })
       );
     }
-    return;
-  }
+}
+
+/** Return the value a decision of this replica kept, when another decision deleted it. */
+export function returnKeptValues(
+  transaction: Y.Transaction,
+  registry: DocumentRegistry,
+  history: Y.UndoManager
+): void {
+  const { doc } = registry;
+  const known = rememberedOf.get(doc);
+  if (!known) return;
+  if (transaction.local) return rememberValues(registry, known);
+  const touched = transaction.changed as ReadonlyMap<unknown, unknown>;
+  const recorded = [TEXT_DELETIONS_KEY, TEXT_DECISIONS_KEY, TEXT_MARKS_KEY].some((key) =>
+    touched.has(doc.getMap(key))
+  );
   const stepOf = (id: Y.ID): Step | undefined =>
     history.undoStack.find((entry) => Y.isDeleted(entry.insertions, id));
   const work: (() => void)[] = [];
-  for (const group of groupsOf(decisions)) {
-    if (!concerns(transaction, group[0]!)) continue;
-    const standing = group.filter(({ clock }) => stepOf(Y.createID(doc.clientID, clock)));
-    // Each decision keeps less text than the one before it, so the last one that stands counts.
-    const last = standing.at(-1) ?? group.at(-1)!;
-    const returned = group.find((decision) => decision.returned);
-    const beside = returned && besideReturned(registry, returned, last, group, transaction, stepOf);
-    if (beside) {
-      const { step, identities, rival } = beside;
-      if (identities.length === 0) continue;
-      work.push(() => {
-        const map = doc.getMap(TEXT_DELETIONS_KEY);
-        for (const key of textDeletionsOf(doc).record(deletedRunsOf(identities)))
-          joinStep(step, map, key);
-        if (rival) writeValues(registry, last, step);
-      });
-      continue;
+  for (const [text, entries] of known.byText) {
+    if (!recorded && !touched.has(text)) continue;
+    // One read of the paragraph answers for all of its controls.
+    let read: ShownValues | null | undefined;
+    for (const entry of entries) {
+      const { decisions, control, paragraph, returned } = entry;
+      if (entry.met && !returned) continue;
+      const opponents = entry.met ? null : opponentsOf(doc, decisions);
+      if (opponents?.size === 0) continue;
+      const shown = (read ??= shownValues(registry, entry));
+      if (!shown) break;
+      const standing = decisions.filter(({ clock }) => stepOf(Y.createID(doc.clientID, clock)));
+      const last = standing.at(-1) ?? decisions.at(-1)!;
+      if (!opponents) {
+        const beside = besideReturned(registry, entry, last, shown, transaction, stepOf);
+        if (!beside || beside.identities.length === 0) continue;
+        const { step, identities, rival } = beside;
+        work.push(() => {
+          const map = doc.getMap(TEXT_DELETIONS_KEY);
+          for (const key of textDeletionsOf(doc).record(deletedRunsOf(identities)))
+            joinStep(step, map, key);
+          if (rival) writeValues(registry, paragraph, last, step);
+        });
+        continue;
+      }
+      const [first] = standing;
+      if (!first) continue;
+      const now = shown.values.get(control) ?? [];
+      const mine = new Set(last.kept.flatMap(({ identity }) => identity ?? []));
+      if (now.some(({ position }) => mine.has(shown.identities.ids[position!] ?? ''))) continue;
+      entry.met = true;
+      if (now.length > 0 || (last.shared && !isAlone(registry, paragraph))) continue;
+      const kept = stillKept(doc, last, opponents);
+      if (kept.length === 0) continue;
+      const step = stepOf(Y.createID(doc.clientID, first.clock))!;
+      work.push(() => writeAgain(registry, entry, first, last, kept, step));
     }
-    const [first] = standing;
-    // Somebody deleted the text after it came back.
-    if (!first || (returned && standing.includes(returned))) continue;
-    if (!isContested(doc, standing)) continue;
-    const shown = shownIn(registry, last);
-    if (!shown || shown.inside.length > 0) continue;
-    if (last.shared && !isAlone(registry, last.paragraph)) continue;
-    const step = stepOf(Y.createID(doc.clientID, first.clock))!;
-    work.push(() => writeAgain(registry, first, last, step));
   }
   if (work.length === 0) return;
   doc.transact(() => {
