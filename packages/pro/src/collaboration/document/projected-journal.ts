@@ -450,6 +450,15 @@ export function projectJournalToShared(
     }
     return out;
   };
+  // The children the author's tree showed under the parent of the current effect, before it.
+  let authored: { parentId: LogicalId; children: readonly LogicalId[] } | null = null;
+  const noteAuthored = (effect: SharedEffect): void => {
+    if (effect.kind !== 'spliceChildren' && effect.kind !== 'moveNode') return;
+    const parentId =
+      effect.kind === 'moveNode' ? effect.destinationParentLogicalId : effect.parentLogicalId;
+    const shape = visible.node(parentId);
+    authored = shape && !shape.isText ? { parentId, children: shape.children.slice() } : null;
+  };
   const visibleLayout = (
     parentId: LogicalId,
     children: readonly LogicalId[]
@@ -514,14 +523,25 @@ export function projectJournalToShared(
       parentKind === 'paragraphProperties' && merges.copiesOf(parentId).length > 0
     );
     if (!layout) return { positions: base, companions: new Map(), repeats };
+    const positions = layout.order.map((at) => base[at]!);
+    const own = authored?.parentId === parentId ? authored.children : null;
     const companions = new Map<number, readonly number[]>();
     for (const [winner, losers] of layout.companions) {
+      const copies = losers.map((at) => base[at]!);
+      // An edit can write a new singleton before it removes the old one, as a wrap change does
+      // when a `wp:anchor` (CT_Anchor, ECMA-376 Part 1, 20.4.2.3) lists its wrap after
+      // `wp:docPr`. The author's tree shows both until then, so its indexes count both.
+      const shown = copies.filter((index) => own?.includes(children[index]!));
+      for (const index of shown) {
+        const next = positions.findIndex((at) => at > index);
+        positions.splice(next < 0 ? positions.length : next, 0, index);
+      }
       companions.set(
         base[winner]!,
-        losers.map((at) => base[at]!)
+        copies.filter((index) => !shown.includes(index))
       );
     }
-    return { positions: layout.order.map((at) => base[at]!), companions, repeats };
+    return { positions, companions, repeats };
   };
   const visibleIndexes = (parentId: LogicalId, children: readonly LogicalId[]): number[] =>
     visibleLayout(parentId, children).positions;
@@ -813,6 +833,7 @@ export function projectJournalToShared(
     for (const effect of incoming) {
       const result = validateEffect(registry, effect, visible);
       if (result && !result.ok) return result;
+      noteAuthored(effect);
       projectEffect(visible, effect);
       if (effect.kind === 'putNode')
         descriptors.set(effect.descriptor.logicalId, effect.descriptor);

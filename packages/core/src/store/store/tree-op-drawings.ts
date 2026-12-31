@@ -742,7 +742,8 @@ function updateLocks(
           namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI,
           localName: 'graphicFrameLocks',
           prefix: 'a',
-          namespaceBindings: [],
+          // Files often bind `a` on `a:graphic` only, and that is a sibling of the frame.
+          namespaceBindings: [{ prefix: 'a', namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI }],
           attributes: [...nextLockAttrs.values()],
           children: [],
         } as OoxmlElement);
@@ -751,7 +752,6 @@ function updateLocks(
 
   const updatedFrame = {
     ...framePr,
-    kind: 'drawingGraphicFramePr',
     children: frameChildren,
   } as OoxmlElement;
   return replaceGraphicFramePr(updated, framePr.id, updatedFrame);
@@ -1215,7 +1215,11 @@ function replaceDrawingAnchor(
   op: DrawingTreeDocOp,
   options?: EditOptions
 ): TreeOpResult {
-  const updatedDrawing = withAnchor(drawing, anchor);
+  const edited = withAnchor(drawing, anchor);
+  // A drawing in `mc:Choice`, or one with its children out of order, is stored generic, so the
+  // nodes the edit writes are too.
+  const updatedDrawing =
+    drawing.kind === 'drawing' ? edited : withCreatedNodesGeneric(drawing, edited);
   const replaced = replaceNode(part, drawing.id, updatedDrawing, options);
   return fromEdit(replaced, drawingEffect(part, drawing.id, op));
 }
