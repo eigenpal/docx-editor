@@ -34,7 +34,7 @@ export const ORIGIN_KEY = 'o';
 export interface FollowAnchor {
   readonly identity: string;
   readonly before: boolean;
-  /** Read, never stored: the anchor counts only while an undo or redo shows it, not a move. */
+  /** Read, never stored: it counts while an undo or redo shows it in a later paragraph. */
   readonly putBack?: true;
 }
 

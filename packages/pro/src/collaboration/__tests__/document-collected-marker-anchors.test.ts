@@ -22,6 +22,7 @@ import {
   type Peer,
 } from './document-field-peers.ts';
 import { zipDocument } from './document-peer-support.ts';
+import { joinAnchors } from '../document/paragraph-text-identity.ts';
 
 afterEach(closePeers);
 
@@ -150,4 +151,78 @@ test('text after a short deleted text stays in its paragraph, and a join keeps i
   select(a, 2, 0);
   a.editor.surface!.deleteBackward();
   expect(await paragraphs(a)).toEqual(['A', ' Cat Z', 'end']);
+});
+
+const type = (at: Peer, paragraph: number, offset: number, text: string): void => {
+  select(at, paragraph, offset);
+  expect(at.editor.exec({ type: 'insertText', text }).ok).toBe(true);
+};
+const remove = (at: Peer, paragraph: number, from: number, to: number): void => {
+  select(at, paragraph, from, to);
+  at.editor.surface!.deleteBackward();
+};
+
+test('text typed over a joined text stays when a split moved the text before it', async () => {
+  const body = para(run('First part and second')) + para(run('end'));
+  const a = await peer('Alice', undefined, zipDocument(body));
+  split(a, 0, 11);
+  split(a, 0, 5);
+  select(a, 1, 0);
+  a.editor.surface!.deleteBackward();
+  type(a, 0, 9, 'X');
+  remove(a, 0, 5, 9);
+  expect(await paragraphs(a)).toEqual(['FirstXt ', 'and second', 'end']);
+});
+
+test('text typed over new text in an empty paragraph stays in its paragraph', async () => {
+  const body = para(run('First part and second')) + para(run('end'));
+  const a = await peer('Alice', undefined, zipDocument(body));
+  split(a, 0, 11);
+  split(a, 0, 11);
+  type(a, 1, 0, 'The next');
+  select(a, 1, 0);
+  a.editor.surface!.deleteBackward();
+  type(a, 0, 14, 'X');
+  remove(a, 0, 11, 14);
+  expect(await paragraphs(a)).toEqual(['First part X next', 'and second', 'end']);
+});
+
+for (const splits of [1, 2])
+  test(`an undone deletion before ${splits} splits takes no text back`, async () => {
+    const a = await peer('Alice', undefined, zipDocument(para(run('A in Z')) + para(run('end'))));
+    split(a, 0, 2);
+    type(a, 1, 2, 'Cat');
+    remove(a, 1, 0, 2);
+    if (splits === 2) split(a, 0, 1);
+    remove(a, splits - 1, 0, splits === 1 ? 2 : 1);
+    expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+    const before = splits === 1 ? ['A '] : ['A', ' '];
+    expect(await paragraphs(a)).toEqual([...before, 'Cat Z', 'end']);
+    select(a, splits, 0);
+    a.editor.surface!.deleteBackward();
+    expect(await paragraphs(a)).toEqual([...before.slice(0, -1), `${before.at(-1)}Cat Z`, 'end']);
+  });
+
+test('the search behind an anchor stops at the same character when markers were collected', () => {
+  const kept = new Y.Doc({ gc: false });
+  const collected = new Y.Doc();
+  kept.clientID = 11;
+  const text = kept.getText('p');
+  // Bold on every second character: a marker stands before and after each of those.
+  for (let at = 0; at < 30; at += 1) text.insert(at, 'x', at % 2 ? { b: true } : { b: null });
+  text.insert(30, 'y', { b: null });
+  const last = `11:${Y.getState(kept.store, 11) - 1}`;
+  text.delete(0, 31);
+  Y.applyUpdate(collected, Y.encodeStateAsUpdate(kept));
+
+  const characters = new Set<string>();
+  for (const item of kept.store.clients.get(11)!) {
+    if (item instanceof Y.Item && item.content instanceof Y.ContentString) {
+      for (let at = 0; at < item.length; at += 1) characters.add(`11:${item.id.clock + at}`);
+    }
+  }
+  const search = (doc: Y.Doc) =>
+    joinAnchors(doc.getText('p'), last).filter((identity) => characters.has(identity));
+  expect(search(kept).length).toBeGreaterThan(1);
+  expect(search(collected)).toEqual(search(kept));
 });
