@@ -10,7 +10,11 @@ import { afterEach, expect, test } from 'bun:test';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { zipSync, strToU8 } from 'fflate';
 import type { DocxEditorInstance, ImageDecodePort } from '@docx-editor.dev/core/editor';
-import { resolveImageResourceLimits, validateRasterHeader } from '@docx-editor.dev/core/editor';
+import {
+  resolveImageResourceLimits,
+  selectedDrawingOverlayTargetOf,
+  validateRasterHeader,
+} from '@docx-editor.dev/core/editor';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot.tsx';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport.tsx';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent.tsx';
@@ -199,4 +203,23 @@ test('a click on a selected floating picture or its handle leaves the undo histo
   await selectDrawing(editor);
   await press(part('.docx-image-selection-overlay__frame'), 40, 2);
   expect(surface.session.packageRevision()).toBe(revision + 2);
+});
+
+test('an arrow key moves an aligned picture, and one undo restores the alignment', async () => {
+  const { view, editor } = await mount(inlinePictureDocument(true));
+  await selectDrawing(editor);
+  const aligned = editor.getSelectedImage()!.position!;
+  expect(aligned.horizontalEmu).toBeUndefined();
+  const { x, anchorFrameOrigin } = selectedDrawingOverlayTargetOf(editor.surface!)!;
+
+  fireEvent.keyDown(overlayRoot(view.container), { key: 'ArrowRight' });
+  await selectDrawing(editor);
+  const moved = editor.getSelectedImage()!.position!;
+  expect(moved.horizontalEmu).toBe(Math.round((x + 1 - anchorFrameOrigin!.x) * 12700));
+  expect(moved.verticalEmu).toBe(aligned.verticalEmu!);
+
+  fireEvent.keyDown(overlayRoot(view.container), { key: 'z', metaKey: true });
+  await selectDrawing(editor);
+  expect(editor.getSelectedImage()!.position).toEqual(aligned);
+  expect(editor.snapshot().canUndo).toBe(false);
 });

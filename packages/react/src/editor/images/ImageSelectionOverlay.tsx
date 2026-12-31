@@ -13,8 +13,7 @@ import {
   passDrawingFramePress,
   canMoveInlineImage,
   captureImageMutationPreconditions,
-  computeMovedImagePosition,
-  shownImagePosition,
+  nudgedImagePosition,
   hostWindowOf,
   forwardClipboardEvents,
   historyShortcutOf,
@@ -463,13 +462,10 @@ export function ImageSelectionOverlay({
         return true;
       }
       if (active.kind !== 'anchored' || !active.canMove || !active.position) return true;
-      // A wrapping float can show away from its stored offset; the nudge moves what is shown.
-      const moved = computeMovedImagePosition(
-        shownImagePosition(active.position, active.x, active.anchorFrameOrigin),
-        dx,
-        dy
-      );
-      editor.exec({ type: 'setImagePosition', ...moved });
+      // A wrapping float can show away from its stored offset; the nudge moves what is shown,
+      // and changes an aligned axis to an offset only when the key moves that axis.
+      const moved = nudgedImagePosition(active, dx, dy);
+      if (moved) editor.exec({ type: 'setImagePosition', ...moved });
       return true;
     },
     [clearPreview, editor]
