@@ -138,6 +138,41 @@ describe('singleton child layout', () => {
     expect(singletonLayout(line, lineIds, local)?.order).toEqual([0]);
   });
 
+  // `CT_BlipFillProperties` and `CT_ShapeProperties`, ECMA-376 Part 1 §20.2.2.1 and §20.2.2.6.
+  test('a picture shows one crop, one fill mode and one transform', () => {
+    const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+    const PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+    const orderOf = (
+      parent: Parameters<typeof singletonLayout>[0],
+      children: readonly (readonly [kind: string, localName: string])[],
+      written = true
+    ) => {
+      const ids = children.map((_, index) =>
+        written ? `lid:${index % 2 ? 'b' : 'a'}${'0'.repeat(31)}:${index + 10}` : `file:${index}`
+      );
+      return singletonLayout(parent, ids, (id) => {
+        const [kind, localName] = children[ids.indexOf(id)]!;
+        return { kind, namespaceUri: A, localName };
+      })?.order;
+    };
+    const fill = [
+      ['pictureBlip', 'blip'],
+      ['pictureSrcRect', 'srcRect'],
+      ['pictureSrcRect', 'srcRect'],
+      ['generic', 'stretch'],
+      ['generic', 'tile'],
+    ] as const;
+    const genericFill = { kind: 'generic', namespaceUri: PIC, localName: 'blipFill' };
+    expect(orderOf('pictureBlipFill', fill)).toEqual([0, 1, 3]);
+    expect(orderOf(genericFill, fill)).toEqual([0, 1, 3]);
+    expect(orderOf('pictureBlipFill', fill, false)).toBeUndefined();
+    expect(orderOf('pictureBlipFill', [fill[0], fill[1], fill[3]])).toBeUndefined();
+    const transform = ['pictureTransform', 'xfrm'] as const;
+    expect(
+      orderOf('pictureShapeProperties', [transform, transform, ['generic', 'prstGeom']])
+    ).toEqual([0, 2]);
+  });
+
   test('a hidden copy listed twice stays hidden at both places', () => {
     // An undo or redo can list a file fill again beside a peer's fill: the file fill loses, at
     // its first listing and its repeat alike.
