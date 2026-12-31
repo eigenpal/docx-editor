@@ -21,6 +21,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import type { JoinBoundaries } from './join-sequences.ts';
 import type * as Y from 'yjs';
+import { namesNode } from './yjs-items.ts';
 import { parseClientClock, type LogicalId } from './identity.ts';
 import { IdentityIndex, identityRuns, type IdentityRun } from './paragraph-identity-index.ts';
 import {
@@ -955,7 +956,12 @@ export class TextFollow {
     // source follows by its own anchors. A copy's original does not hold it back: the copy
     // that shows hides its original (`shown`), and a shown copy elsewhere stopped it already.
     const id = identities.ids[position];
-    if (!id) return undefined;
+    if (!id) {
+      // A picture or another node a peer moved into the paragraph goes where typing there goes.
+      if (!namesNode(this.textOf(source), position)) return undefined;
+      const item = identities.items[position]!;
+      return placementAtJoin(source, item, into, anchored, this.isDeleted, identities, position);
+    }
     const holders = this.holdersOf(id);
     if (!isCopyAt(identities, position) && holders.length > 0) return undefined;
     // Only copies can share an identity with an original in another source. The

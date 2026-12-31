@@ -46,8 +46,12 @@ export interface ParagraphView {
   textOf(paragraphId: LogicalId): Y.Text | null;
   /** Note that the view shows something the paragraph's text does not say. */
   noteDrift(): void;
-  /** Whether an embedded node shows here: a node two texts embed shows in the first by ID. */
-  showsEmbed(id: string): boolean;
+  /**
+   * Whether an embedded node shows out of `holder`'s text: this paragraph's own, or the text
+   * that follows a move or a join into it. A node several texts embed shows out of one of them
+   * (`InlineIndex.showingHolder`).
+   */
+  showsEmbed(id: string, holder: LogicalId): boolean;
   /** The marker a relocated marker copy replaced, or null (`relocated-markers.ts`). */
   lineageOf?(id: string): string | null;
   /** Whether a node shows where a parent lists it, as a restored original does. */
@@ -188,6 +192,8 @@ export class InlineIndex {
   private readonly holders = new Map<string, Holders>();
   private readonly idsOf = new Map<LogicalId, Set<string>>();
   private readonly embeds = new Set<string>();
+  /** For each embedded node several texts name, those of its holders that are in the document. */
+  private readonly listed = new Map<string, Holders>();
   /** Paragraphs whose shown IDs changed because another paragraph's text changed. */
   private readonly affected = new Set<LogicalId>();
   /** A registry over a document it did not load reads every text on first use. */
@@ -204,7 +210,7 @@ export class InlineIndex {
     /** Hears each paragraph whose text or marks changed, before the index is first built too. */
     private readonly textChanged: (paragraphId: LogicalId) => void = () => {},
     /** Whether a paragraph is out of the document (`isOutOfDocument`). */
-    isGone: (paragraphId: LogicalId) => boolean = isDeleted,
+    private readonly isGone: (paragraphId: LogicalId) => boolean = isDeleted,
     boundariesOf: (id: LogicalId) => JoinBoundaries | undefined = () => undefined
   ) {
     this.follow = new TextFollow(
@@ -282,7 +288,7 @@ export class InlineIndex {
           const shown = this.paragraphTagged(tag);
           if (shown) return shown;
         }
-        return firstHolder(holders);
+        return this.showingHolder(candidate, holders);
       }
       // A shell a repair gave the paragraph derives from the paragraph's own ID.
       if (candidate !== id && this.textOf(candidate)) return asLogicalId(candidate);
@@ -334,9 +340,9 @@ export class InlineIndex {
     return {
       shownId: (id) => this.shownId(paragraphId, id),
       noteDrift: () => this.noteDrift(),
-      showsEmbed: (id) => {
+      showsEmbed: (id, holder) => {
         const holders = this.holders.get(id);
-        return !holders || holders.size < 2 || firstHolder(holders) === paragraphId;
+        return !holders || holders.size < 2 || this.showingHolder(id, holders) === holder;
       },
       shown: (text, observed) => this.follow.shown(paragraphId, text, observed),
       textOf: (id) => this.textOf(id),
@@ -453,8 +459,8 @@ export class InlineIndex {
       }
     }
     for (const id of before) if (!ids.has(id)) this.release(id, paragraphId);
-    for (const id of ids) if (!before.has(id)) this.hold(id, paragraphId);
     for (const id of embedded) this.embeds.add(id);
+    for (const id of ids) if (!before.has(id)) this.hold(id, paragraphId);
     if (ids.size > 0) this.idsOf.set(paragraphId, ids);
     else this.idsOf.delete(paragraphId);
     this.noteOthers(this.follow.paragraphChanged(paragraphId));
@@ -480,6 +486,62 @@ export class InlineIndex {
   orderChanged(): void {
     if (!this.built) return;
     for (const id of this.follow.orderChanged()) this.affected.add(id);
+    this.relistHolders();
+  }
+
+  /**
+   * The holder whose text shows an ID. An embedded node shows out of the first holder by ID
+   * that is in the document, so a paragraph that a peer deleted or joined away never takes a
+   * picture (`w:drawing`, CT_Drawing, ECMA-376 Part 1 §17.3.3.9) from the paragraph another
+   * peer moved it to. With no holder in the document, it shows where the first one's text does.
+   */
+  private showingHolder(id: string, holders: ReadonlySet<LogicalId>): LogicalId {
+    const listed = this.listed.get(id);
+    return firstHolder(listed && listed.size > 0 ? listed : holders);
+  }
+
+  /** Run a change of an embedded node's holders, and note each holder it shows or hides in. */
+  private changeShowing(id: string, change: () => void): void {
+    const showing = (): LogicalId | null => {
+      const holders = this.holders.get(id);
+      return holders && holders.size > 0 ? this.showingHolder(id, holders) : null;
+    };
+    const before = showing();
+    change();
+    const after = showing();
+    if (before === after) return;
+    for (const holder of [before, after]) if (holder !== null) this.holderAffected(holder);
+  }
+
+  /**
+   * The document's structure changed, so a paragraph that holds a node several texts embed can
+   * have left the document or come back, also with the table that holds it.
+   */
+  private relistHolders(): void {
+    for (const [id, listed] of this.listed) {
+      this.changeShowing(id, () => {
+        for (const holder of this.holders.get(id) ?? []) {
+          if (this.isGone(holder)) listed.delete(holder);
+          else listed.add(holder);
+        }
+      });
+    }
+  }
+
+  /** Keep `listed` for an embedded node while several texts hold it. */
+  private syncListed(id: string, changed: LogicalId): void {
+    const holders = this.holders.get(id);
+    if (!holders || holders.size < 2 || !this.embeds.has(id)) {
+      this.listed.delete(id);
+      return;
+    }
+    const listed = this.listed.get(id);
+    if (!listed) {
+      const first = new Holders();
+      for (const holder of holders) if (!this.isGone(holder)) first.add(holder);
+      this.listed.set(id, first);
+    } else if (holders.has(changed) && !this.isGone(changed)) listed.add(changed);
+    else listed.delete(changed);
   }
 
   /** A record a text embeds arrived after the text: the paragraphs holding it read again. */
@@ -534,6 +596,22 @@ export class InlineIndex {
   }
 
   private hold(id: string, paragraphId: LogicalId): void {
+    if (!this.embeds.has(id)) return this.addHolder(id, paragraphId);
+    this.changeShowing(id, () => {
+      this.addHolder(id, paragraphId);
+      this.syncListed(id, paragraphId);
+    });
+  }
+
+  private release(id: string, paragraphId: LogicalId): void {
+    if (!this.embeds.has(id)) return this.removeHolder(id, paragraphId);
+    this.changeShowing(id, () => {
+      this.removeHolder(id, paragraphId);
+      this.syncListed(id, paragraphId);
+    });
+  }
+
+  private addHolder(id: string, paragraphId: LogicalId): void {
     let holders = this.holders.get(id);
     if (!holders) {
       holders = new Holders();
@@ -549,7 +627,7 @@ export class InlineIndex {
     if (alone) this.holdersChanged(holders);
   }
 
-  private release(id: string, paragraphId: LogicalId): void {
+  private removeHolder(id: string, paragraphId: LogicalId): void {
     const holders = this.holders.get(id);
     if (!holders) return;
     if (holders.size <= 2) this.holdersChanged(holders);
@@ -592,6 +670,7 @@ export class InlineIndex {
     this.holders.clear();
     this.idsOf.clear();
     this.embeds.clear();
+    this.listed.clear();
     this.nodes.forEach((record, id) => {
       if (isNodeMap(record) && record.get(INLINE_FIELD) instanceof Y.Text) {
         this.paragraphChanged(keyId(id));

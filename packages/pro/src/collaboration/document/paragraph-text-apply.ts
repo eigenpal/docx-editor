@@ -20,6 +20,7 @@ import {
   deletePositions,
   embedItemAt,
   insertAndFind,
+  insertEmbed,
   itemIdsAt,
   positionOfItem,
   type ItemId,
@@ -590,11 +591,10 @@ function adoptFollowingText(
         reads.delete(following.source);
         changedSources.add(following.source);
         if (from !== null) {
-          // Inserts go in from the end back, so a place this one passed on is still the same.
-          movedOut.push(from);
+          movedOut.push(from); // Inserts go from the end back, so other places are the same.
           if (from < insertAt) insertAt -= 1;
         }
-        text.insertEmbed(insertAt, first.embed, { ...landing(insertAt, first.attributes) });
+        insertEmbed(text, insertAt, first.embed, landing(insertAt, first.attributes));
         landed.set(first.position, insertAt);
         insertAt += 1;
         continue;

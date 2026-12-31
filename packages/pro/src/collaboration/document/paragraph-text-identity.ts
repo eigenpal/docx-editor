@@ -266,6 +266,21 @@ function typedInFrontOf(
 }
 
 /**
+ * The embed that an undo or redo first wrote `item` for. Each step puts an embed back as a new
+ * item in front of the old one, and marks it with the ID of that one (`markRestoredText`).
+ */
+function firstWrite(doc: Y.Doc, marks: MarkLookup, item: Y.Item): Y.Item {
+  let first = item;
+  for (let steps = 0; steps < MAX_ORIGIN_STEPS; steps += 1) {
+    const replaced = marks.origin('replace', first.id.client, first.id.clock);
+    const before = replaced && structAt(doc, replaced);
+    if (!before || before.parent !== item.parent) break;
+    first = before;
+  }
+  return first;
+}
+
+/**
  * The identity a walk offers for one clock: a live character's, or any deleted item's. A
  * deleted marker or embed is offered too, although it never has a copy, because garbage
  * collection turns it into an item that cannot be told from a deleted character. Offering
@@ -426,8 +441,10 @@ export function textIdentities(text: Y.Text): TextIdentities {
     // the document never reads these anchors, so they do not make it a source. An undo or redo
     // writes the typing again; its copy was typed in front of what the typing was.
     if (placed && (!isCopy || retyped !== null) && !stored && walk.live === null && doc) {
-      const original = retyped ? structAt(doc, { client: retyped[0], clock: retyped[1] }) : null;
-      const right = typedInFrontOf(doc, original instanceof Y.Item ? original : item, identityAt);
+      const first = retyped ? structAt(doc, { client: retyped[0], clock: retyped[1] }) : null;
+      const written =
+        first instanceof Y.Item ? first : isText ? item : firstWrite(doc, marks, item);
+      const right = typedInFrontOf(doc, written, identityAt);
       if (right) {
         anchor = [...(anchor ?? []), { identity: right, before: true }];
         hasLeadingAnchors = true;

@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A picture, tab or break that a participant moved to the start of a paragraph named no character. When another participant joined that paragraph to the one before it at the same time, the picture disappeared for everyone. When two texts held one picture, it showed in the first paragraph by ID, also when that paragraph was out of the document.",
+  "after": "An embed that goes in at the start of a paragraph is inserted with the attributes of the text it stands in front of, and then takes its own attributes. Its right origin is then a character, so it follows the paragraph through the join, as typed text does. An embed that an undo or redo puts back uses the right origin of the item that its existing replace mark names. When several texts hold one picture, it shows in the first one by ID that is in the document.",
+  "reason": "No stored field, mark or update meaning changes. The insert and the format operation are ordinary Yjs text operations that a released participant applies as before. A released participant in the same room can still miss the picture after such a join, as before, until an updated participant writes the paragraph again.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-moved-picture-edits.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-embed-copies.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-relisted-pictures.test.ts"
+  ],
+  "changeset": "follow-moved-picture",
+  "migration": null
+}
