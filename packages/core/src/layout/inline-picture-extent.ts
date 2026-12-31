@@ -132,13 +132,6 @@ export function inlineEffectInsetsPt(projection: DrawingProjection): {
 }
 
 /**
- * How a table cell cuts a shape, group, or text box at its content area: `ink` cuts all that
- * paints past the area, and `extent` cuts only at an edge that the extent or the effect extent
- * passes, so a callout that fits keeps its tail.
- */
-export type CellCut = 'ink' | 'extent';
-
-/**
  * How an inline drawing meets the lines around it, for its laid-out record: whether it keeps the
  * room of its extent though it turns, and how a table cell cuts it at its content area. Text
  * art and a legacy VML shape keep their own rules, and a cell cuts every picture
@@ -146,7 +139,7 @@ export type CellCut = 'ink' | 'extent';
  */
 export function inlineRoomFields(projection: DrawingProjection): {
   readonly keepsExtentRoom?: true;
-  readonly cutInCell?: CellCut;
+  readonly cutInCell?: 'ink' | 'extent';
 } {
   const extent = projection.turnLayout === 'extent';
   if (extent && drawingTurnDegrees(projection)) return { keepsExtentRoom: true };

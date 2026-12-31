@@ -3,7 +3,6 @@ import {
   inlinePictureExtent,
   inlinePicturePaintSize,
   inlineRoomFields,
-  type CellCut,
 } from './inline-picture-extent.ts';
 import { placeFloatLayoutBox } from './float-placement.ts';
 import type { DrawingChartSummary } from '../store/package/chart-summary.ts';
@@ -277,11 +276,13 @@ export interface InlineDrawingRecord {
   readonly keepsExtentRoom?: true;
   /**
    * How a table cell cuts a shape, group, or text box at its content area
-   * (`story-content-clip.ts`). A cell always cuts a picture there.
+   * (`story-content-clip.ts`): `ink` cuts all that paints past the area, and `extent` cuts only
+   * at an edge that the extent or the effect extent passes, so a callout that fits keeps its
+   * tail. A cell always cuts a picture there.
    *
    * @internal
    */
-  readonly cutInCell?: CellCut;
+  readonly cutInCell?: 'ink' | 'extent';
   readonly paintBounds: LayoutBox;
   readonly hitBounds: LayoutBox;
   readonly geometry: DrawingGeometry;
