@@ -103,7 +103,9 @@ function placedContentOrigin(drawing: InlineDrawingRecord): {
  * Clip an inline drawing to the paper sideways and the body band vertically. Text art whose ink
  * rises over its box (an arch) keeps that ink past the band, and a turned text box
  * (`a:xfrm/@rot`, CT_Transform2D, ECMA-376 Part 1, 20.1.7.6) keeps the corners that turn past
- * it, as a turned shape does.
+ * it, as a turned shape does. A negative top effect extent (`wp:effectExtent/@t`, CT_EffectExtent,
+ * 20.4.2.6) takes room off the line, so an object on the first line can rise above the band. The
+ * band cuts a picture there, but not a shape, a group, or a text box.
  */
 export function clipInlineDrawingToBodyBand(
   drawing: InlineDrawingRecord,
@@ -112,11 +114,13 @@ export function clipInlineDrawingToBodyBand(
 ): InlineDrawingRecord {
   const past =
     drawing.textArt?.inkBounds !== undefined || !!drawing.textboxStory?.chromeRotationDegrees;
+  const rises = drawing.placeholderGraphicKind !== null && drawing.geometry.effectInsets.top < 0;
+  const y = past || rises ? -1e5 : 0;
   return clipInlineDrawingRecordToRegion(drawing, {
     x: paper.x,
-    y: past ? -1e5 : 0,
+    y,
     width: paper.width,
-    height: past ? 2e5 : bandHeight,
+    height: past ? 2e5 : bandHeight - y,
   });
 }
 

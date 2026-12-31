@@ -92,3 +92,30 @@ describe('a negative bottom effect extent', () => {
     }
   }
 });
+
+describe('a negative top effect extent on the first line of a page', () => {
+  const SIZE = { width: 120, height: 80 };
+  /** How much of the drawing the page body cuts off at the top, in points. */
+  async function cutAtTop(kind: 'picture' | 'shape', mode: number) {
+    const effect = { l: 0, t: -20, r: 0, b: 0 };
+    const layout = await layOutFixture({
+      float: {},
+      blocks: `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${floatRun({ kind, rot: 0, size: SIZE, inline: true, effect })}</w:p>`,
+      mode,
+    });
+    const block = layout.pages[0]!.fragments[0]!;
+    if (block.kind !== 'paragraph') throw new Error('no paragraph');
+    const drawing = block.lines[0]!.drawings![0]!;
+    expect(drawing.y).toBeCloseTo(-20, 3);
+    return drawing.geometry.regionCuts?.top ?? 0;
+  }
+
+  for (const mode of [12, 15]) {
+    test(`the page body cuts a picture that rises above it in mode ${mode}`, async () => {
+      expect(await cutAtTop('picture', mode)).toBeCloseTo(20, 3);
+    });
+    test(`the page body does not cut a shape that rises above it in mode ${mode}`, async () => {
+      expect(await cutAtTop('shape', mode)).toBe(0);
+    });
+  }
+});
