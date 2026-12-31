@@ -76,6 +76,7 @@ const body = (paragraphs: string) => ({
 const STORIES = {
   body: body(PARAGRAPHS),
   long: body(`${PARAGRAPHS}${p('Four')}${p('Five')}`),
+  last: body(`${p('One')}${p('Two')}${p('Three')}${p('Four')}${p('Five', PICTURE)}`),
   header: {
     scope: { kind: 'headerFooter', rId: 'rId7' },
     part: '/word/header1.xml',
@@ -474,8 +475,8 @@ for (const { label, ids } of ORDERS) {
       expectLines(step.lines, await room.harness.join(bob, 'carol'));
     });
 
-    // The join copies the picture, and no stored data tells that copy from a move that the
-    // joining participant did not see. So the copy shows, at the place the picture had.
+    // The join copies the picture, and no stored field marks that copy. So the copy shows, at
+    // the place the picture had.
     test.each([1, 2, 3, 4])('a move inside joined paragraph %s keeps one picture', async (at) => {
       const words = ['One', 'Two', 'Three', 'Four', 'Five'];
       const room = await openRoom(ids, 'long');
@@ -555,6 +556,29 @@ for (const { label, ids } of ORDERS) {
       move(bob, 'Four', 1);
       room.resume();
       expectLines(['One', 'ThreeF*our', 'Five'], await room.harness.join(bob, 'carol'));
+    });
+    // Bob's deletion leaves his own edit no place until Alice's edits arrive. It then waited for
+    // a character that a paragraph out of the document passes on, and he never saw it.
+    test.each([
+      { kind: 'text', lines: ['TwoThreexFour', 'Five*'] },
+      { kind: 'picture', lines: ['TwoThree*Four', 'Five'] },
+    ])('$kind that waits for a place shows for its author', async ({ kind, lines }) => {
+      const room = await openRoom(ids, 'last');
+      const { alice, bob, expectLines, apply, paragraph, join, move } = room;
+      room.pause();
+      join(alice, 0);
+      join(alice, 1);
+      const paragraphId = paragraph(alice, 'OneTwo');
+      apply(alice, { op: 'splitParagraph', paragraphId, offset: 3 });
+      join(bob, 1);
+      apply(bob, { op: 'deleteBlock', blockId: paragraph(bob, 'One') });
+      if (kind === 'picture') move(bob, 'Four');
+      else {
+        const four = paragraph(bob, 'Four');
+        apply(bob, { op: 'insertText', paragraphId: four, offset: 0, text: 'x' });
+      }
+      room.resume();
+      expectLines(lines, await room.harness.join(bob, 'carol'));
     });
   });
 }

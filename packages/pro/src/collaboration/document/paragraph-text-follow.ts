@@ -662,6 +662,7 @@ export class TextFollow {
           const anchors = copied ? null : identities.anchors[at];
           const after = copied ?? anchors?.map((anchor) => anchor.identity) ?? [following.after];
           const before = (index: number) => anchors?.[index]?.before === true;
+          this.readsOtherSources.add(source); // Also when no place shows yet.
           waiting.push({ source, identities, following, after, before, adjoins });
         } else if (chain) {
           waiting.push({ source, identities, following, after: chain, ownSource: true, adjoins });
@@ -671,7 +672,6 @@ export class TextFollow {
     // A deleted source passes nothing on (`outgoingOf`). A live one hides what it passes on.
     placeAfterFollowing(waiting, this.incomingOf, (entry, following, target) => {
       const { source, identities } = entry;
-      if (entry.before) this.readsOtherSources.add(source);
       place(source, identities, following, target, outgoingBy.get(source)?.outgoing ?? new Map());
     });
     for (const [source, { identities, outgoing }] of outgoingBy) {
