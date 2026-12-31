@@ -134,7 +134,7 @@ export function inlineEffectInsetsPt(projection: DrawingProjection): {
 /**
  * How an inline drawing meets the lines around it, for its laid-out record: whether it keeps the
  * room of its extent though it turns, and how a table cell cuts it at its content area. Text
- * art and a legacy VML shape keep their own rules, and a cell cuts every picture
+ * art and an upright legacy VML shape keep their own rules, and a cell cuts every picture
  * (`story-content-clip.ts`).
  */
 export function inlineRoomFields(projection: DrawingProjection): {
@@ -142,7 +142,8 @@ export function inlineRoomFields(projection: DrawingProjection): {
   readonly cutInCell?: 'ink' | 'extent';
 } {
   const extent = projection.turnLayout === 'extent';
-  if (extent && drawingTurnDegrees(projection)) return { keepsExtentRoom: true };
-  if (projection.picture || projection.legacyVml || projection.textArt) return {};
+  const turned = !!drawingTurnDegrees(projection);
+  if (extent && turned) return { keepsExtentRoom: true };
+  if (projection.picture || projection.textArt || (projection.legacyVml && !turned)) return {};
   return { cutInCell: extent ? 'extent' : 'ink' };
 }

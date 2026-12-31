@@ -199,7 +199,7 @@ function legacyTurnedRoom(
   const shift = !applies && !projection.picture;
   const effect = projection.effectExtentEmu;
   return {
-    ...(!applies && quarter ? { turnLayout: 'extent' as const } : {}),
+    ...(applies ? {} : { turnLayout: 'extent' as const }),
     effectExtentEmu: Object.freeze({
       left: effect.left + left + (shift ? left : 0),
       right: effect.right + right - (shift ? left : 0),

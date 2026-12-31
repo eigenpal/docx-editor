@@ -336,3 +336,37 @@ test('blocks without a cut drawing keep their identity', async () => {
   const fragments = await bodyOf(lead + holding(object('picture', 0)) + lead, 15);
   expect(cutDrawingsToContent(fragments, { top: -1000, bottom: 1000, cell: true })).toBe(fragments);
 });
+
+describe('a legacy VML object on a short exact line in a table cell', () => {
+  // `v:rect` (ECMA-376 Part 4, 19.1.2.16) with `rotation` in its `style` attribute.
+  const legacy = (turn: number, inner = '') =>
+    `<w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:rect style="width:120pt;height:80pt;rotation:${turn}" stroked="f" fillcolor="#ddeeff">${inner}</v:rect></w:pict></w:r>`;
+  const story = `<v:textbox inset="0,0,0,0"><w:txbxContent>${line('In')}</w:txbxContent></v:textbox>`;
+  const objects = [
+    ['shape', '', [30, 200]],
+    ['text box', story, [30, 90, 200]],
+  ] as const;
+
+  for (const [name, inner, turns] of objects) {
+    for (const turn of turns) {
+      test(`a ${name} turned by ${turn} degrees is cut at the content area in mode 15`, async () => {
+        const run = legacy(turn, inner);
+        const first = await inCell(cell(holding(run, exact(20))), 15);
+        expect(ink(first.drawing).y).toBeCloseTo(first.cell.box.y, 1);
+        expect(ink(first.drawing).height).toBeGreaterThan(10);
+        expect(ink(first.drawing).height).toBeLessThan(21);
+
+        // Lines above give it room in the cell, so it shows over them.
+        const under = await inCell(cell(line('Lead').repeat(12) + holding(run, exact(20))), 15);
+        const corners = under.drawing.geometry.transformedCorners.map((corner) => corner.y);
+        expect(ink(under.drawing).y).toBeLessThan(Math.min(...corners) + 0.5);
+      });
+    }
+
+    test(`a turned ${name} is not cut in mode 12`, async () => {
+      const { drawing } = await inCell(cell(holding(legacy(30, inner), exact(20))), 12);
+      expect(drawing.geometry.inkRoom).toBeUndefined();
+      expect(drawing.cutInCell).toBeUndefined();
+    });
+  }
+});
