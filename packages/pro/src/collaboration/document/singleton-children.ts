@@ -658,6 +658,7 @@ function mergedOrder(
  * `order` in the schema order of its parent, when a participant wrote one of the children, or
  * null. A wrap change writes a new `wp:anchor` around the children it knows. A child that
  * another participant creates at the same time, such as `wp:effectExtent`, is listed last.
+ * A drawing whose file order is not valid shows as listed.
  */
 function writtenSchemaOrder(
   kind: string,
@@ -666,9 +667,11 @@ function writtenSchemaOrder(
   shells: readonly (ChildShell | null | undefined)[]
 ): number[] | null {
   if (!order.some((index) => replicaOfLogicalId(children[index]!) !== null)) return null;
-  return kind === SECTION_PROPERTIES
-    ? sectionSchemaOrder(order, shells)
-    : orderByRank(order, (index) => DRAWING_RANK.get(shells[index]?.kind ?? ''));
+  if (kind === SECTION_PROPERTIES) return sectionSchemaOrder(order, shells);
+  const rankOf = (index: number) => DRAWING_RANK.get(shells[index]?.kind ?? '');
+  // The author's own tree keeps a file order that is not valid, so every replica keeps it.
+  const fromFile = order.filter((index) => replicaOfLogicalId(children[index]!) === null);
+  return orderByRank(fromFile, rankOf) ? null : orderByRank(order, rankOf);
 }
 
 /** The layout of a `SCHEMA_ORDERED` parent with no conflict, or null when it shows as listed. */

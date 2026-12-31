@@ -70,9 +70,9 @@ const cases = (Object.keys(DRAWINGS) as Drawing[]).flatMap((drawing) =>
   (Object.keys(ORDERS) as (keyof typeof ORDERS)[]).map((order) => [drawing, order] as const)
 );
 
-const fixture = (drawing: Drawing) =>
+const fixture = (drawing: string) =>
   zipDocument(
-    `<w:p><w:r><w:drawing ${NAMESPACES}>${DRAWINGS[drawing]}</w:drawing></w:r></w:p>` +
+    `<w:p><w:r><w:drawing ${NAMESPACES}>${drawing}</w:drawing></w:r></w:p>` +
       '<w:p><w:r><w:t>Tail</w:t></w:r></w:p>',
     {
       overrides: '<Default Extension="png" ContentType="image/png"/>',
@@ -133,7 +133,7 @@ async function expectOpens(alice: Peer, bob: Peer): Promise<void> {
 
 /** Both edits, made apart. */
 async function race(drawing: Drawing, first: (peer: Peer) => void, second: (peer: Peer) => void) {
-  const pair = await harness.pair(fixture(drawing));
+  const pair = await harness.pair(fixture(DRAWINGS[drawing]));
   pair.pause();
   first(pair.alice);
   second(pair.bob);
@@ -296,3 +296,33 @@ describe.each(cases)('two participants edit %s at once, %s', (drawing, order) =>
     expect(xmlOf(alice)).not.toContain('<w:drawing');
   });
 });
+
+// `CT_Inline` (§20.4.2.8) is a sequence. A file can break it, and an edit keeps the file's order.
+test.each(['turn', 'lock'])(
+  'a %s in a drawing with another child order converges',
+  async (edit) => {
+    harness = createPeerHarness('picture-file-order-room');
+    const extent = '<wp:extent cx="381000" cy="1143000"/>';
+    const docPr = '<wp:docPr id="1" name="Picture"/>';
+    const frame = edit === 'turn' ? '<wp:cNvGraphicFramePr/>' : '';
+    const { alice, bob } = await harness.pair(
+      fixture(`<wp:inline>${docPr}${extent}${graphic(PICTURE)}${frame}</wp:inline>`)
+    );
+    if (edit === 'lock') lock(alice, { move: true });
+    else
+      harness.apply(alice, [
+        {
+          op: 'transformDrawing',
+          drawingNodeId: drawingId(alice),
+          action: 'rotateCW',
+          turnRoom: 'effect',
+        },
+      ]);
+    expectHealthy(alice, bob);
+    expect(xmlOf(alice)).toMatch(/<wp:docPr .*<wp:extent /s);
+    expect(xmlOf(alice)).toContain(edit === 'turn' ? '<wp:effectExtent ' : 'noMove="1"');
+    await expectOpens(alice, bob);
+    alice.room.session.undo();
+    expectHealthy(alice, bob);
+  }
+);

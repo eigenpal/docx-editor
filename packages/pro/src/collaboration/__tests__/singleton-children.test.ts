@@ -87,6 +87,9 @@ describe('singleton child layout', () => {
     expect(layout(true)?.order).toEqual([0, 5, 1, 2, 3, 4]);
     // The order that a file has stays as loaded.
     expect(layout(false)).toBeNull();
+    // A file order that is not valid stays too: the author's own tree has it.
+    [kinds[0], kinds[2]] = [kinds[2]!, kinds[0]!];
+    expect(layout(true)).toBeNull();
   });
 
   test('a list without conflicts needs no layout', () => {
