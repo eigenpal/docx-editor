@@ -63,7 +63,7 @@ function fixture(limits: Partial<DocumentLimits> = {}) {
     splitTextPending: () => false,
     showsAsChild: (id: string) => nodes.has(id),
     // No paragraph here holds shared inline text, so the projection sees every effect.
-    inline: { textOf: () => null, owner: () => null },
+    inline: { textOf: () => null, owner: () => null, isEmbed: () => false },
     // No concurrent split siblings: every child shows where it is listed.
     splitSiblings: { ranksOf: () => null },
   } as unknown as DocumentRegistry;

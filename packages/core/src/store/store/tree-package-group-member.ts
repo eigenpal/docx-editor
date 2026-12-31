@@ -5,9 +5,7 @@
 // part holds, so the relationship and its image part go when nothing else names them, as a
 // deleted picture's do.
 
-import { cleanupOrphanImageMedia } from '../package/drawing-package-edit.ts';
-import { resolveImageRelationship } from '../package/relationships.ts';
-import { collectRelationshipIds } from './clipboard-fragment-closure.ts';
+import { imageMediaOf, withoutUnusedImageMedia } from './drawing-image-media.ts';
 import { withoutGroupMember } from './tree-op-group-member.ts';
 import {
   deleteImage,
@@ -41,17 +39,10 @@ export function deleteImageOrGroupMember(
   const planned = withoutGroupMember(part, drawingNodeId, memberNodeId);
   if (planned === 'last-member') return deleteImage(store, scope, drawingNodeId);
   if (typeof planned === 'string') return { ok: false, reason: 'invalidArgs', detail: planned };
-  const ids = new Set<string>();
-  collectRelationshipIds([planned.removed], ids);
-  const media = [...ids].flatMap((id) => {
-    const target = resolveImageRelationship(pkg.relationships.get(owner), owner, id);
-    if (target.mode === 'missing') return [];
-    return [{ id, partName: target.mode === 'internal' ? target.partName : null }];
-  });
+  const media = imageMediaOf(pkg, owner, [planned.removed]);
   return transactPackageImage(store, scope, (ctx, ownerPart) => {
     if (!ctx.apply({ op: 'deleteDrawingMember', drawingNodeId, memberNodeId })) return null;
-    for (const { id, partName } of media)
-      ctx.applyPackage((current) => cleanupOrphanImageMedia(current, ownerPart, partName, id));
+    ctx.applyPackage((current) => withoutUnusedImageMedia(current, ownerPart, media));
     return drawingNodeId;
   });
 }

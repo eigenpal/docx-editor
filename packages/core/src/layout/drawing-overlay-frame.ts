@@ -1,6 +1,7 @@
 // Where a selected drawing's frame sits on the published layout: the box a selection overlay
 // rings, in page-content points, found from layout records without reading painted DOM.
 
+import { clipBoxToRegion } from './drawing-clip-box.ts';
 import type { InlineDrawingRecord, AnchoredDrawingRecord } from './drawing-layout.ts';
 import type {
   BlockFragmentRecord,
@@ -13,9 +14,12 @@ import { turnedShapeBounds } from './vector-shape-hit.ts';
 /**
  * The box a drawing's frame rings, in the record's coordinates: its painted box, or for a
  * turned shape the upright box its extent covers once turned about its centre. A quarter-turned
- * line keeps a thin frame; a line at another angle gets the box around it.
+ * line keeps a thin frame; a line at another angle gets the box around it. A turned picture
+ * whose `wp:effectExtent` can hold the room of the turn keeps a frame on the picture itself.
  */
 function frameBounds(record: InlineDrawingRecord | AnchoredDrawingRecord) {
+  if (record.geometry.effectHoldsTurn)
+    return clipBoxToRegion(record.geometry.contentBounds, record.paintBounds);
   return turnedShapeBounds(record) ?? record.paintBounds;
 }
 

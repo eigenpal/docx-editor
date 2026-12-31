@@ -79,7 +79,10 @@ export function drawingOnlyLineFlow(
   };
 }
 
-/** Whether a piece is an unturned `wp:inline` drawing in a run without a line or a shift. */
+/**
+ * Whether a piece is a `wp:inline` drawing with its extent on the line, in a run without a line
+ * or a shift.
+ */
 function isPlainInlineDrawing(piece: FieldAwarePiece | undefined): boolean {
   const projection = piece?.inlineDrawing?.projection;
   if (!piece || !projection || piece.style.underline || piece.style.baselineShiftPt) return false;

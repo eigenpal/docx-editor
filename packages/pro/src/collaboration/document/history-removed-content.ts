@@ -87,7 +87,8 @@ function contentOf(owner: Edit): Content | undefined {
   return owner.meta.get(REMOVED) as Content | undefined;
 }
 
-function embeddedId(content: Y.ContentEmbed): string | undefined {
+/** The node an embed of a paragraph's text names, or undefined for a formatting anchor. */
+export function embeddedId(content: Y.ContentEmbed): string | undefined {
   const value: unknown = content.getContent()[0];
   if (value && typeof value === 'object' && 'n' in value && typeof value.n === 'string')
     return value.n;

@@ -400,6 +400,8 @@ describe('body lines beside a float', () => {
             props,
             styleCascade: undefined,
             measurer,
+            spaceBefore: 0,
+            spaceAfter: 0,
             clipDrawing: (drawing) => drawing,
           });
           const first = placeBodyLine(at(100)).record;
@@ -463,6 +465,8 @@ describe('placeBodyLine', () => {
     props,
     styleCascade: undefined,
     measurer,
+    spaceBefore: 0,
+    spaceAfter: 0,
     clipDrawing: (drawing) => drawing,
     ...change,
   });

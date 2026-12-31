@@ -485,6 +485,31 @@ export function deleteSetRuns(
   return runs;
 }
 
+/**
+ * The items a delete set covers, each with the clocks of it that the set covers. Yjs collects a
+ * struct whose content nobody needs, such as a map write that a concurrent write of the same key
+ * replaced. A collected struct holds no item, and the items after it still count.
+ */
+export function* itemsIn(
+  doc: Y.Doc,
+  deleteSet: unknown
+): Generator<{ readonly item: Y.Item; readonly from: number; readonly to: number }> {
+  for (const { client, clock, length } of deleteSetRuns(deleteSet)) {
+    const end = clock + length;
+    for (let from = clock; from < end;) {
+      let struct: Y.AbstractStruct;
+      try {
+        struct = Y.getItem(doc.store, Y.createID(client, from));
+      } catch {
+        break;
+      }
+      const to = Math.min(struct.id.clock + struct.length, end);
+      if (struct instanceof Y.Item) yield { item: struct, from, to };
+      from = to;
+    }
+  }
+}
+
 /** Whether two IDs are both set and equal. */
 export function sameId(left: Y.ID | null, right: Y.ID | null): boolean {
   return left !== null && right !== null && Y.compareIDs(left, right);

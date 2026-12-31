@@ -11,11 +11,7 @@ import {
   type OoxmlExternalTarget,
   type OoxmlPackage,
 } from '../package/ooxml-package.ts';
-import {
-  ensureHyperlinkRelationship,
-  relationshipTargetIn,
-  removeExternalHyperlinkRelationship,
-} from '../package/hyperlink-part.ts';
+import { ensureHyperlinkRelationship, relationshipTargetIn } from '../package/hyperlink-part.ts';
 import { HYPERLINK_RELATIONSHIP_TYPE } from '../package/hyperlink.ts';
 import {
   externalTargetOf,
@@ -544,7 +540,12 @@ describe('relationship reads follow the package they are given', () => {
       expect(relationshipTargetIn(added.pkg, HEADER, id)?.target).toBe('https://new.test/');
       expect(relationshipTargetIn(added.pkg, BODY, id)).toBeNull();
     }
-    const removed = removeExternalHyperlinkRelationship(added.pkg, NOTES, 'rId3')!;
+    const removed: OoxmlPackage = Object.freeze({
+      ...added.pkg,
+      externalTargets: added.pkg.externalTargets.filter(
+        (entry) => entry.ownerPart !== NOTES || entry.id !== 'rId3'
+      ),
+    });
     for (let read = 0; read < 3; read++) {
       expect(externalTargetOf(removed, NOTES, 'rId3')).toBeUndefined();
       expect(relationshipTargetIn(removed, BODY, 'rId3')?.target).toBe('https://body.test/3');

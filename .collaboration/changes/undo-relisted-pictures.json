@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "When another participant moved or restored an added picture, the undo of the insertion left a w:drawing with no placement. When another participant changed the wrap again and undid it, the undo of the first wrap change left a wp:anchor with no position next to the old placement. Every replica then refused the part, and the session stopped. An undo also stopped reading its step at the first collected entry, such as the losing one of two concurrent writes, and missed the nodes after it. A redo did not take the mark off a picture that another participant had deleted and restored.",
+  "after": "The undo also marks the created w:drawing, wp:inline, or wp:anchor deleted, as it already does for table nodes, and the redo takes the mark off. An undo reads its whole step past collected entries, and a redo also finds the created pictures that a paragraph's text holds.",
+  "reason": "The mark is the existing deleted key that ordinary deletions write, so earlier versions read it. Shared fields, node records, and operations are unchanged. An undo by an earlier version still leaves the incomplete picture.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-undo-relisted-pictures.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-relisted-tables.test.ts"
+  ],
+  "changeset": "undo-relisted-pictures",
+  "migration": null
+}

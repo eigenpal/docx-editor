@@ -1452,12 +1452,15 @@ describe('creates drawing hyperlink in package transaction', () => {
     expect(docXml).toContain('descr="Alt description"');
     expect(docXml).toContain('title="Alt title"');
 
+    // The undo takes the link and keeps its relationship, as for a text link.
     store.undo();
-    expect(
-      store
-        .currentPackage()
-        .externalTargets.some((entry) => entry.type === HYPERLINK_RELATIONSHIP_TYPE)
-    ).toBe(false);
+    const undone = store.currentPackage();
+    expect(strFromU8(unzipSync(writeOoxmlPackage(undone))['word/document.xml']!)).not.toContain(
+      'hlinkClick'
+    );
+    expect(relationshipTargetIn(undone, '/word/document.xml', hlinkExternal!.id)?.target).toBe(
+      'https://example.com/target'
+    );
   });
 });
 
