@@ -43,7 +43,11 @@ const FLOATING = [
   '</wp:anchor>',
 ] as const;
 
-function pictureDocument([start, end]: readonly [string, string]): Uint8Array {
+/** An aspect ratio lock on the frame (`a:graphicFrameLocks`, Part 1, 20.1.2.2.19). */
+const ASPECT_LOCK =
+  '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>';
+
+function pictureDocument([start, end]: readonly [string, string], locks = ''): Uint8Array {
   const entries = unzipSync(
     zipDocument('', {
       overrides: '<Default Extension="png" ContentType="image/png"/>',
@@ -62,7 +66,7 @@ function pictureDocument([start, end]: readonly [string, string]): Uint8Array {
       '<w:body><w:p><w:r><w:t>A</w:t></w:r><w:r><w:drawing>' +
       `${start}<wp:extent cx="381000" cy="1143000"/>` +
       `${start === INLINE[0] ? '' : '<wp:wrapNone/>'}` +
-      '<wp:docPr id="1" name="Picture"/><a:graphic>' +
+      `<wp:docPr id="1" name="Picture"/>${locks}<a:graphic>` +
       '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
       `<mc:AlternateContent><mc:Choice Requires="wps">${PIC}</mc:Choice>` +
       `<mc:Fallback>${PIC}</mc:Fallback></mc:AlternateContent>` +
@@ -110,8 +114,8 @@ function picture(editor: Editor) {
 
 const crop = { left: 20, top: 0, right: 0, bottom: 0 };
 
-async function room(placement: readonly [string, string] = INLINE) {
-  const peers = await harness.pair(pictureDocument(placement));
+async function room(placement: readonly [string, string] = INLINE, locks = '') {
+  const peers = await harness.pair(pictureDocument(placement, locks));
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
     return mount(peer.room.document, [collaborationModule({ session: peer.room.session })]);
@@ -160,6 +164,29 @@ test('a crop and a turn of one picture converge through undo, redo, and reopen',
   expectBoth({ rotation: 0, cropLeft: 0 });
   expect(alice.exec({ type: 'redo' }).ok).toBe(true);
   expectBoth({ rotation: 0, cropLeft: 20 });
+});
+
+test('an aspect ratio lock holds no crop or turn, and stays after both', async () => {
+  const { peers, alice, bob, flush, converged, expectBoth } = await room(INLINE, ASPECT_LOCK);
+  peers.pause();
+  picture(alice);
+  picture(bob);
+  expect(alice.exec({ type: 'setImageProperties', crop })).toEqual({ ok: true, changed: true });
+  expect(bob.exec({ type: 'transformImage', action: 'rotateCW' })).toEqual({
+    ok: true,
+    changed: true,
+  });
+  flush();
+  peers.resume();
+  expectBoth({ rotation: 90, cropLeft: 20 });
+  const xml = serializeOoxmlPart(converged().parts.get('/word/document.xml')!);
+  expect(xml).toContain('noChangeAspect="1"');
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+  expectBoth({ rotation: 0, cropLeft: 0 });
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  expect(bob.exec({ type: 'redo' }).ok).toBe(true);
+  expectBoth({ rotation: 90, cropLeft: 20 });
 });
 
 test('two first turns at the same time leave one a:xfrm', async () => {

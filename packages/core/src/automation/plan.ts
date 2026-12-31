@@ -195,6 +195,7 @@ import {
   fieldCodeParagraphDeleteRefusal,
   fieldCodeSplitRefusal,
 } from './field-code-split-refusal.ts';
+import { fieldObjectRefusal } from './field-object-refusal.ts';
 export type { BatchPlanner, BatchPlannerHost };
 
 /** A handle whose object an edit, a peer, or an undo removed: reading again finds a fresh one. */
@@ -1737,6 +1738,15 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
           );
         const story = storyReadsOf(resolved.value);
         if (!story) return refuse('invalid-handle', 'that story is not in this document');
+        // In suggesting mode the host strikes the range as its own author's proposal.
+        const suggested = host.suggestedRevision?.();
+        const hidden = fieldObjectRefusal(
+          story,
+          operation.span,
+          resolved.value,
+          suggested?.author ?? null
+        );
+        if (hidden) return hidden;
         return withEnclosedBookmarkDrops(
           planReplaceSpan(planFor(story), resolved.value, operation.text),
           story,

@@ -7,6 +7,7 @@ import {
   leaveGroupMember,
   leaveDrawingByOverlayKey,
   overlayTakesPageKeys,
+  pointerDragStarted,
   drawingFramePressTarget,
   type DrawingFramePress,
   passDrawingFramePress,
@@ -52,6 +53,13 @@ const AUTO_SCROLL_MAX_PT = 12;
 
 type Origin = ReturnType<typeof overlayHostOrigin>;
 const sameOrigin = (a: Origin, b: Origin) => a.left === b.left && a.top === b.top;
+
+/** Where the pointer went down, and whether the press became a drag. */
+interface PressState {
+  readonly x: number;
+  readonly y: number;
+  dragged: boolean;
+}
 
 interface PreviewState {
   readonly session: ImageInteractionSession;
@@ -127,7 +135,7 @@ export function ImageSelectionOverlay({
   const [origin, setOrigin] = useMirroredState<Origin>({ left: 0, top: 0 }, sameOrigin);
   const previewRef = useRef<PreviewState | null>(null);
   previewRef.current = preview;
-  const pointerStartRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  const pointerStartRef = useRef<PressState | null>(null);
   const captureTargetRef = useRef<HTMLElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   // State as well as a ref, so the clipboard binding follows the element as it mounts.
@@ -288,7 +296,7 @@ export function ImageSelectionOverlay({
       const layout = editor.surface.layout();
       const pre = captureImageMutationPreconditions(editor);
       if (!pre) return;
-      pointerStartRef.current = Object.freeze({ x: clientX, y: clientY });
+      pointerStartRef.current = { x: clientX, y: clientY, dragged: false };
       captureTargetRef.current = captureTarget;
       (captureTarget as HTMLElement & { _lastPointerId?: number })._lastPointerId = pointerId;
       try {
@@ -477,6 +485,9 @@ export function ImageSelectionOverlay({
       const current = previewRef.current;
       const startPointer = pointerStartRef.current;
       if (!current || !startPointer) return;
+      // Until the press is a drag, the picture stays in place and the page does not scroll.
+      if (!startPointer.dragged && !pointerDragStarted(startPointer, event)) return;
+      startPointer.dragged = true;
       const deltaX = cssPixelsToLayoutPoints(
         event.clientX - startPointer.x,
         coordinates.paintScale
@@ -548,15 +559,21 @@ export function ImageSelectionOverlay({
       const current = previewRef.current;
       if (!current) return;
       if (event.type === 'pointerup') {
+        const startPointer = pointerStartRef.current;
+        // A click is not a drag, and must not move the picture or add an undo step.
+        if (!startPointer || !(startPointer.dragged || pointerDragStarted(startPointer, event))) {
+          clearPreview();
+          return;
+        }
         const deltaX = cssPixelsToLayoutPoints(
-          event.clientX - (pointerStartRef.current?.x ?? event.clientX),
+          event.clientX - startPointer.x,
           coordinates.paintScale
         );
         const deltaY = cssPixelsToLayoutPoints(
-          event.clientY - (pointerStartRef.current?.y ?? event.clientY),
+          event.clientY - startPointer.y,
           coordinates.paintScale
         );
-        // A click that never moved the pointer is not a drag, and must not add an undo step.
+        // A drag that came back to its start changes nothing.
         if (deltaX === 0 && deltaY === 0 && current.accumulatedScrollPt === 0) {
           clearPreview();
           return;

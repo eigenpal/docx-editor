@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A document API range edit on a field result removed the field together with a picture or an equation in that result.",
+  "after": "The document API refuses that edit before it writes, so the field and the object stay for every participant. A field that holds only text is edited as before.",
+  "reason": "The change adds a local refusal. The edits that still run use the existing insert and delete text operations, so no shared field, operation, snapshot, or protocol message changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-range-field-object-automation.test.ts"
+  ],
+  "changeset": "automation-keeps-field-objects",
+  "migration": null
+}

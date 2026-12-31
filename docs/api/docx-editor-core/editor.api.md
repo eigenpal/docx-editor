@@ -4904,6 +4904,15 @@ export function placeSubmenu(row: {
 };
 
 // @public
+export function pointerDragStarted(start: {
+    readonly x: number;
+    readonly y: number;
+}, event: {
+    readonly clientX: number;
+    readonly clientY: number;
+}): boolean;
+
+// @public
 export function pointsToEmu(points: number): number;
 
 // @public

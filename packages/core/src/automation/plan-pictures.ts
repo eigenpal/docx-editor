@@ -5,6 +5,7 @@ import { segmentsOf } from '../store/store/tree-op-segments.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
 import { withTurnRoomOps } from '../layout/turn-room-ops.ts';
 import { effectiveContentLockAt, isBoundAt, parentOf } from '../store/store/tree-op-nodes.ts';
+import { fieldObjectRefusal } from './field-object-refusal.ts';
 import type { AutomationHandleTable } from './handles.ts';
 import type { AutomationOperation } from './operations.ts';
 import type { PlannedOperation } from './plan.ts';
@@ -93,6 +94,10 @@ export function planPictures(
         )
           return refuse('picture insertion touches protected content');
       }
+    }
+    if (operation.location === 'Replace') {
+      const hidden = fieldObjectRefusal(story, operation.span, range.value, null);
+      if (hidden) return hidden;
     }
     const conflict = claim(story, point.paragraphId);
     if (conflict) return conflict;

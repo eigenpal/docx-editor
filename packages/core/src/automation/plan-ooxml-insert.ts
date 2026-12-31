@@ -58,6 +58,7 @@ export function planOoxmlInsert(
   const placement = planInlineInsertPlacement(
     'equation',
     operation.location,
+    operation.span,
     range.value,
     story,
     claim,

@@ -11,6 +11,7 @@ import { diagramDrawingOf } from '../store/store/tree-op-diagram-drawing.ts';
 import { capturePointPosition, pointTargetRefusal } from './editor-point-target.ts';
 import { clearSurfaceDrop, previewSurfaceDrop } from './surface-drop.ts';
 import { isElementNode } from './host-realm.ts';
+import { pointerDragStarted } from './pointer-drag-threshold.ts';
 
 const controllers = new WeakMap<PaginatedSurface, ReturnType<typeof createInlineImageDrag>>();
 const refused = (reason: string): TreeApplyResult => ({
@@ -165,7 +166,7 @@ export function createInlineImageDrag(
         cancel();
         return;
       }
-      if (!dragging && Math.hypot(move.clientX - startX, move.clientY - startY) < 4) return;
+      if (!dragging && !pointerDragStarted({ x: startX, y: startY }, move)) return;
       dragging = true;
       move.preventDefault();
       move.stopPropagation();

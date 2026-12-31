@@ -87,7 +87,7 @@ A bookmark in a header, footer, or note opens that region first. A read-only edi
 - Search matches plain text. Regular expressions are unsupported. Use nonempty search text.
 - A query hyphen matches a non-breaking hyphen, and U+2011 compares as a hyphen. An authored optional hyphen does not interrupt a match. A plain U+00AD matches only itself and separates words for `matchWholeWord`.
 - Symbols (`w:sym`) never match, and search does not join text across them. For text lengths, see [Read text without exporting proxies](/docs/2.x/editor-api/text-and-ranges#read-text-without-exporting-proxies).
-- Search follows the runtime's `revisionTextView`. Cached field results can match, but a match does not permit replacing field or revision structure.
+- Search follows the runtime's `revisionTextView`. Cached field results can match, but a match does not permit replacing field or revision structure. A match in a field that also holds a picture or an equation refuses `Replace`; see [Clear or delete content](/docs/2.x/editor-api/text-and-ranges#clear-or-delete-content).
 - `Body.search()` does not enter text boxes. Sync the shape's `body` and search it; see [Read and edit text boxes](/docs/2.x/editor-api/page-layout-and-stories#read-and-edit-text-boxes).
 - Results keep their original offsets. An edit before a result's end makes it fail with `StaleDocument`. Search again after you edit a matched paragraph; see [Refresh ranges after edits](/docs/2.x/editor-api/text-and-ranges#refresh-ranges-after-edits).
 - `Paragraph.split()` changes document structure. For splits, see [Split a paragraph](/docs/2.x/editor-api/text-and-ranges#split-a-paragraph).

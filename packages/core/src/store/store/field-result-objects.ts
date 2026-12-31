@@ -2,14 +2,14 @@
 //
 // A field is one unit in the model, so replacing a match on its result removes the whole field.
 // A picture, an equation, a symbol, or a note reference in that result is not in the matched
-// text, and a pending tracked change can hide it from the reader. `replaceMatch` refuses such a
-// field in place of removing the object with the text.
+// text, and a pending tracked change can hide it from the reader. The editor's `replaceMatch` and
+// the automation range edits refuse such a field in place of removing the object with the text.
 
-import { isFldChar, isFldSimple } from '../store/package/field-nodes.ts';
-import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
-import type { OoxmlNode, OoxmlParagraphNode } from '../store/package/ooxml-tree.ts';
-import { insertionAuthor, insideDeletion } from '../store/store/tree-op-retraction.ts';
-import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
+import { isFldChar, isFldSimple } from '../package/field-nodes.ts';
+import { WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
+import type { OoxmlNode, OoxmlParagraphNode } from '../package/ooxml-tree.ts';
+import { insertionAuthor, insideDeletion } from './tree-op-retraction.ts';
+import { paragraphOffsetIndex } from './tree-op-segments.ts';
 
 /**
  * Elements that hold result content. `w:fldSimple` (CT_SimpleField, ECMA-376 Part 1 §17.16.19)
@@ -75,14 +75,20 @@ const NOT_OBJECTS: ReadonlySet<string> = new Set([
 ]);
 
 /** Whether a node is or holds an object that goes with it. Unknown content counts as one. */
-function holdsObject(node: OoxmlNode, stack: readonly OoxmlNode[], author: string | null): boolean {
+function holdsObject(
+  node: OoxmlNode,
+  stack: readonly OoxmlNode[],
+  author: string | null,
+  symbolsAreText: boolean
+): boolean {
   if (node.kind === 'textValue') return false;
   if (node.namespaceUri === WML_NAMESPACE_URI) {
     if (CONTAINERS.has(node.localName)) {
       const inner = [...stack, node];
-      return node.children.some((child) => holdsObject(child, inner, author));
+      return node.children.some((child) => holdsObject(child, inner, author, symbolsAreText));
     }
     if (NOT_OBJECTS.has(node.localName)) return false;
+    if (symbolsAreText && node.localName === 'sym') return false;
   }
   return author === null || (!insideDeletion(stack) && insertionAuthor(stack) === author);
 }
@@ -93,12 +99,15 @@ function holdsObject(node: OoxmlNode, stack: readonly OoxmlNode[], author: strin
  * A tracked deletion by `author` removes only what is in that author's own pending insertion
  * (`w:ins`, §17.13.5.18), around the field or in its result. The rest stays as a proposal.
  * `author` is `null` for an untracked deletion, which removes the whole range.
+ * `symbolsAreText` is for a caller whose range text shows a symbol (`w:sym`, CT_Sym, §17.3.3.30)
+ * as a character, so the symbol is not hidden from it.
  */
 export function rangeRemovesFieldObject(
   paragraph: OoxmlParagraphNode,
   start: number,
   end: number,
-  author: string | null
+  author: string | null,
+  symbolsAreText = false
 ): boolean {
   const removed = new Set<string>();
   for (const segment of paragraphOffsetIndex(paragraph).segments) {
@@ -109,7 +118,7 @@ export function rangeRemovesFieldObject(
   if (removed.size === 0) return false;
   const visit = (node: OoxmlNode, stack: readonly OoxmlNode[]): boolean => {
     if (node.kind === 'textValue') return false;
-    if (removed.has(node.id)) return holdsObject(node, stack, author);
+    if (removed.has(node.id)) return holdsObject(node, stack, author, symbolsAreText);
     const inner = [...stack, node];
     return node.children.some((child) => visit(child, inner));
   };

@@ -193,6 +193,18 @@ test('in the bar, the same parts stay icon buttons', async () => {
   }
 });
 
+test('Image properties in the default toolbar opens the dialog', async () => {
+  const { container, editor } = mount(() => h(DocxEditorToolbar));
+  await selectDrawing(await ready(editor));
+  const button = container.querySelector<HTMLButtonElement>(
+    '[data-testid="docx-toolbar"] button[data-slot="image.properties"]'
+  )!;
+  expect(button.disabled).toBe(false);
+  button.click();
+  await flush();
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+});
+
 test('a selected image collapsed into More shows clickable rows', async () => {
   // Every group is wider than the bar, so all collapse into More.
   const observers: Array<() => void> = [];
@@ -233,4 +245,11 @@ test('a selected image collapsed into More shows clickable rows', async () => {
   expect(panel.querySelector('[role="menu"]')).not.toBeNull();
   // Opening the wrap menu keeps More open, so the choice can be made.
   expect(container.querySelector('[data-testid="toolbar-overflow-panel"]')).not.toBeNull();
+
+  // The dialog lives inside its row, so More must stay mounted under it.
+  panel.querySelector<HTMLButtonElement>('button[data-slot="image.properties"]')!.click();
+  await flush();
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  await flush();
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 });

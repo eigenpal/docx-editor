@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A click on a selected drawing moved or resized it when the pointer shifted by one pixel.",
+  "after": "A press on the selection frame or a handle becomes a drag after the pointer moves four pixels.",
+  "reason": "Only the local pointer gesture that starts a drag changes. Shared nodes, operations, review items, and package serialization remain unchanged.",
+  "tests": [
+    "packages/react/test/image-overlay-history.test.tsx",
+    "packages/vue/test/image-overlay-history.test.ts",
+    "packages/core/src/editor/__tests__/surface-text-drag.test.ts",
+    "packages/core/src/editor/__tests__/inline-image-move.test.ts"
+  ],
+  "changeset": "picture-click-threshold",
+  "migration": null
+}
