@@ -275,7 +275,9 @@ describe('a control that holds a comment', () => {
     'part of the value': PLACES.inline(
       control('<w:text/>', START + run('Ol') + END + REFERENCE + run('d'))
     ),
-    'proofing marks inline': PLACES.inline(control('<w:text/>', PROOF_START + anchored + PROOF_END)),
+    'proofing marks inline': PLACES.inline(
+      control('<w:text/>', PROOF_START + anchored + PROOF_END)
+    ),
     'proofing marks in a block': control(
       '<w:text/>',
       `<w:p>${PROOF_START}${START}${run('Old')}${END}${PROOF_END}${REFERENCE}</w:p>`
