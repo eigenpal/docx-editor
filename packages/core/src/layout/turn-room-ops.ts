@@ -3,9 +3,9 @@ import type { TreeDocOp } from '../store/store/tree-ops.ts';
 import { turnedDrawingsApply } from './inline-drawing-source.ts';
 
 /**
- * `ops` that keep the room of a turned inline picture in `wp:effectExtent` (CT_EffectExtent,
- * ECMA-376 Part 1, 20.4.2.6), where the compatibility mode of `pkg` gives the picture only its
- * extent on the line. Without that room the line would cut the picture.
+ * `ops` that keep the room of a turned picture in `wp:effectExtent` (CT_EffectExtent, ECMA-376
+ * Part 1, 20.4.2.6), where the compatibility mode of `pkg` lays the picture out by its extent.
+ * Without that room its line would cut the picture, and wrapped text would cover it.
  */
 export function withTurnRoomOps<Op extends TreeDocOp>(
   ops: readonly Op[],

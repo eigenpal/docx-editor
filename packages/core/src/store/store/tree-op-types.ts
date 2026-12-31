@@ -1153,8 +1153,8 @@ export type TreeDocOp =
       readonly drawingNodeId: string;
       readonly action: 'rotateCW' | 'rotateCCW' | 'flipH' | 'flipV';
       /**
-       * `effect` keeps the room of a turned inline picture in `wp:effectExtent` (20.4.2.6), where
-       * the line gives it only its extent. The same on `resizeDrawing` and `setDrawingWrap`.
+       * `effect` keeps the room of a turned picture in `wp:effectExtent` (20.4.2.6), where layout
+       * gives it only its extent. The same on `resizeDrawing` and `setDrawingWrap`.
        */
       readonly turnRoom?: 'effect';
     }

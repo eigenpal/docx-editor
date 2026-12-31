@@ -362,8 +362,9 @@ export function degreesAfter(degrees: number, action: PictureTurn): number {
 /**
  * `anchor` whose `wp:effectExtent` holds the room of its picture at `to` degrees instead of `from`:
  * the overhang of the old turn goes, if the sides count it, and that of the new turn comes. The
- * rest of each side stays. An anchor without the element gets one after its
- * `wp:extent` (CT_Inline, 20.4.2.8), with sides of 0 for a square, so that a resize finds it.
+ * rest of each side stays, and a copy in the wrap element of a floating picture changes in the
+ * same way. An anchor without the element gets one after its `wp:extent` (CT_Inline, 20.4.2.8;
+ * CT_Anchor, 20.4.2.3), with sides of 0 for a square, so that a resize finds it.
  */
 export function withTurnRoom(
   anchor: OoxmlElement,
@@ -374,32 +375,22 @@ export function withTurnRoom(
 ): OoxmlElement {
   const before = turnOverhang(extentEmu, from);
   const after = turnOverhang(extentEmu, to);
-  const wp = { namespaceUri: WP_NAMESPACE_URI };
-  const effect = findDirectChild(anchor.children, {
-    ...wp,
-    typedKind: 'drawingEffectExtent',
-    localName: 'effectExtent',
-  });
-  if (effect) {
-    const counted = holdsOverhang(effect.attributes, before);
-    const attributes = withMoreEffect(
-      counted ? withMoreEffect(effect.attributes, -before.x, -before.y) : effect.attributes,
-      after.x,
-      after.y
-    );
-    return {
-      ...anchor,
-      children: anchor.children.map((child) =>
-        child.id === effect.id ? ({ ...effect, attributes } as OoxmlElement) : child
-      ),
-    } as OoxmlElement;
-  }
-  const extent = findDirectChild(anchor.children, {
-    ...wp,
-    typedKind: 'drawingExtent',
-    localName: 'extent',
-  });
-  if (!extent || to % 180 === 0) return anchor;
+  const follow = (node: OoxmlNode): OoxmlNode => {
+    if (!isElement(node) || node.namespaceUri !== WP_NAMESPACE_URI) return node;
+    if (WRAPS_WITH_EFFECT.has(node.localName))
+      return { ...node, children: node.children.map(follow) } as OoxmlElement;
+    if (node.localName !== 'effectExtent') return node;
+    const rest = holdsOverhang(node.attributes, before)
+      ? withMoreEffect(node.attributes, -before.x, -before.y)
+      : node.attributes;
+    return { ...node, attributes: withMoreEffect(rest, after.x, after.y) } as OoxmlElement;
+  };
+  const updated = { ...anchor, children: anchor.children.map(follow) } as OoxmlElement;
+  const own = (localName: string) => (child: OoxmlNode) =>
+    isElement(child) && child.namespaceUri === WP_NAMESPACE_URI && child.localName === localName;
+  const at = updated.children.findIndex(own('extent'));
+  const extent = updated.children[at] as OoxmlElement | undefined;
+  if (!extent || to % 180 === 0 || updated.children.some(own('effectExtent'))) return updated;
   const created = {
     ...extent,
     id: nextId(),
@@ -412,12 +403,9 @@ export function withTurnRoom(
     ),
     children: [],
   } as unknown as OoxmlElement;
-  return {
-    ...anchor,
-    children: anchor.children.flatMap((child) =>
-      child.id === extent.id ? [child, created] : [child]
-    ),
-  } as OoxmlElement;
+  const children = [...updated.children];
+  children.splice(at + 1, 0, created);
+  return { ...updated, children } as OoxmlElement;
 }
 
 /**

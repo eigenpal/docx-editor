@@ -1,8 +1,8 @@
-// A turn in the editor (`a:xfrm/@rot`, CT_Transform2D, ECMA-376 Part 1, 20.1.7.6) of a picture in
-// line with the text. Compatibility mode 12 and a document without a mode (`w:compatSetting`,
-// 17.15.3.4) give the picture only its extent on the line, so the turn keeps the room of the
-// turned picture in `wp:effectExtent` (CT_EffectExtent, 20.4.2.6), and the line does not cut it.
-// Other modes give the picture its turned box, so the turn leaves the element as it is.
+// A turn in the editor (`a:xfrm/@rot`, CT_Transform2D, ECMA-376 Part 1, 20.1.7.6) of a picture.
+// Compatibility mode 12 and a document without a mode (`w:compatSetting`, 17.15.3.4) lay the
+// picture out by its extent, so the turn keeps the room of the turned picture in
+// `wp:effectExtent` (CT_EffectExtent, 20.4.2.6). Its line does not cut it, and wrapped text does
+// not cover it. Other modes use its turned box, so the turn leaves the element as it is.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -166,11 +166,10 @@ for (const mode of [12, undefined]) {
       expect(shown(editor)).toBeCloseTo(100, 4);
     });
 
-    test('of a floating picture leaves its effect as it is until the picture is in line', async () => {
+    test('of a floating picture keeps its room, also in line', async () => {
       const editor = await select(PICTURE, mode);
-      const before = await effect(editor);
       turn(editor);
-      expect(await effect(editor)).toEqual(before);
+      expect(await effect(editor)).toEqual(QUARTER);
       const floating = await saved(editor);
       run(editor, { type: 'setImageWrapType', target: 'inline' });
       expect(await effect(editor)).toEqual(QUARTER);
@@ -179,17 +178,36 @@ for (const mode of [12, undefined]) {
       expect(await saved(editor)).toBe(floating);
     });
 
-    test('of a picture that then floats leaves no room behind', async () => {
+    test('of a picture that then floats keeps text off it, and leaves no room behind', async () => {
       const editor = await select(INLINE_PICTURE, mode);
       turn(editor);
       run(editor, { type: 'setImageProperties', wrap: 'square' });
-      expect(await effect(editor)).toEqual(NONE);
+      expect(await effect(editor)).toEqual(QUARTER);
       run(editor, { type: 'setImageWrapType', target: 'topAndBottom' });
+      expect(await effect(editor)).toEqual(QUARTER);
+      // The picture is 100 pt high from the top of the page, and the text starts below it.
+      const text = editor.surface!.layout().pages[0]!.fragments[0]!;
+      expect('lines' in text && text.lines[0]!.box.y).toBeCloseTo(100, 4);
       turn(editor);
+      expect(await effect(editor)).toEqual(NONE);
       run(editor, { type: 'setImageProperties', wrap: 'inline' });
       expect(await effect(editor)).toEqual(NONE);
       turn(editor);
       expect(await effect(editor)).toEqual(QUARTER);
+    });
+
+    test('changes the copy of the effect in the wrap element too', async () => {
+      const sides = `l="0" t="${3 * EMU}" r="0" b="${3 * EMU}"`;
+      const copy = `<wp:wrapTopAndBottom><wp:effectExtent ${sides}/></wp:wrapTopAndBottom>`;
+      const drawing = PICTURE.replace(/(<wp:extent [^>]*>)/, `$1<wp:effectExtent ${sides}/>`)
+        .replace(/(<wp:effectExtent [^>]*>)(<wp:effectExtent [^>]*>)/, '$1')
+        .replace(/<wp:wrap\w+[^>]*\/>/, copy);
+      expect(drawing).toContain(copy);
+      const editor = await select(drawing, mode);
+      turn(editor);
+      const found = (await saved(editor)).match(/<wp:effectExtent [^>]*>/g)!;
+      expect(found).toHaveLength(2);
+      for (const element of found) expect(element).toContain(` t="${23 * EMU}"`);
     });
 
     test('keeps its room through a wrap change and a size in one edit', async () => {

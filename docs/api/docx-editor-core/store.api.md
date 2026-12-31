@@ -6228,6 +6228,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
 } | {
     readonly drawingNodeId: string;
     readonly op: 'setDrawingWrap';
+    readonly turnRoom?: 'effect';
     readonly wrap: ImageWrapTarget;
 } | {
     readonly description: string;

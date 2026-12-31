@@ -1362,7 +1362,7 @@ export function applyDrawingOp(
             ctx.projection.picture?.transform.rotationDegrees ?? 0,
             ctx.projection.extentEmu,
             op.extentEmu,
-            op.turnRoom === 'effect' && ctx.projection.kind === 'inline'
+            op.turnRoom === 'effect'
           );
       const updatedAnchor = op.textFit === 'release' ? releaseTextFit(resized, nextId) : resized;
       const alternate = shape ? alternateContentOf(part, ctx.drawing) : null;
@@ -1396,12 +1396,11 @@ export function applyDrawingOp(
       const ctx = drawingContext(part, op.drawingNodeId, op.op);
       if (typeof ctx === 'string') return { ok: false, reason: ctx };
       const { extentEmu, kind, picture } = ctx.projection;
-      const inline = op.wrap === 'inline';
       let anchor = ctx.anchor;
-      // Only a line needs the room of the turn. The wrap of a floating picture follows its turn.
-      if (op.turnRoom === 'effect' && picture && inline !== (kind === 'inline')) {
+      // A picture that enters or leaves the line needs the room of its turn there.
+      if (op.turnRoom === 'effect' && picture && (op.wrap === 'inline') !== (kind === 'inline')) {
         const degrees = picture.transform.rotationDegrees;
-        anchor = withTurnRoom(anchor, extentEmu, degrees, inline ? degrees : 0, nextId);
+        anchor = withTurnRoom(anchor, extentEmu, degrees, degrees, nextId);
       }
       const converted = convertWrap(ctx.drawing, anchor, ctx.projection, op.wrap, nextId);
       // A drawing in `mc:Choice` is stored generic, so the nodes the edit writes are too.
@@ -1429,7 +1428,7 @@ export function applyDrawingOp(
       if (typeof ctx === 'string') return { ok: false, reason: ctx };
       const picture = ctx.projection.picture;
       if (!picture) return { ok: false, reason: 'not-a-drawing' };
-      const { extentEmu, kind } = ctx.projection;
+      const { extentEmu } = ctx.projection;
       const turned = withPictureTransform(
         part,
         ctx.anchor,
@@ -1441,7 +1440,7 @@ export function applyDrawingOp(
       const degrees = picture.transform.rotationDegrees;
       const next = degreesAfter(degrees, op.action);
       const updatedAnchor =
-        op.turnRoom === 'effect' && kind === 'inline' && next !== degrees
+        op.turnRoom === 'effect' && next !== degrees
           ? withTurnRoom(turned, extentEmu, degrees, next, nextId)
           : turned;
       return replaceDrawingAnchor(part, ctx.drawing, updatedAnchor, op, options);
