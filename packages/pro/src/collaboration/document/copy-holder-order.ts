@@ -28,7 +28,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *   keep that order, and a key is the place in it instead of in the source (`lineOf`). After
  *   an undo of that join the source's order counts again (`joinUndone`).
  * - A join and an undo can write copies in front of ones the paragraph held before. Those give
- *   their own characters a key, and give none to the characters behind them (`isInFront`).
+ *   their own characters a key, and give none to the characters behind them (`inFrontReader`).
  *
  * A paragraph also takes along text that it only shows (`adoptFollowingText`), and such a copy
  * names the character it stood after. A split or a join can later move that text on, so a
@@ -91,7 +91,7 @@ function placesIn(text: Y.Text): Map<Identity, number> {
   return places;
 }
 
-/** The moved copies a paragraph holds in front of ones it held before (`isInFront`). */
+/** The moved copies a paragraph holds in front of ones it held before (`inFrontReader`). */
 interface InFront {
   /** Their places in the source, in the paragraph's order. */
   readonly order: readonly number[];
@@ -105,7 +105,7 @@ interface Held {
   /** Their places in the source, in the paragraph's order, each at its first copy. */
   readonly order: readonly number[];
   /**
-   * The same without the copies written in front of ones the paragraph held (`isInFront`). An
+   * The same without the copies written in front of ones the paragraph held (`inFrontReader`). An
    * undo puts copies back in front of the deleted ones, which stand where the move put them.
    */
   readonly firstOrder: readonly number[];
@@ -126,28 +126,45 @@ interface Held {
     (Pick<Taken, 'line' | 'by'> & { readonly inFront: boolean; readonly at: number | null }) | null;
 }
 
-/** How many items `isInFront` reads. */
-const MAX_ITEMS_BEHIND = 64;
-
 /**
- * Whether an item was written in front of a moved copy of the source that the text held then.
- * A join does that when the paragraph still holds copies that show elsewhere. What Yjs keeps
- * as the right origin can be a formatting marker or deleted text in front of that copy. A
- * deleted item reads alike whatever it held, because garbage collection removes its content.
+ * Tells whether an item was written in front of a moved copy of the source that the text held
+ * then. A join does that when the paragraph still holds copies that show elsewhere. What Yjs
+ * keeps as the right origin can be a formatting marker or deleted text in front of that copy.
+ *
+ * Garbage collection removes what a deleted item held and merges it with its neighbors, at
+ * another time on each replica. So each character is read alone, and a deleted one only by
+ * its mark.
  */
-function isInFront(text: Y.Text, item: Y.Item, places: ReadonlyMap<Identity, number>): boolean {
-  if (!item.rightOrigin || !text.doc) return false;
+function inFrontReader(
+  text: Y.Text,
+  places: ReadonlyMap<Identity, number>
+): (item: Y.Item) => boolean {
+  const { doc } = text;
   const marks = marksOfText(text);
-  let clock = item.rightOrigin.clock;
-  let right: Y.Item | null = structAt(text.doc, item.rightOrigin);
-  for (let steps = 0; right?.parent === text && steps < MAX_ITEMS_BEHIND; steps += 1) {
-    if (marks.origin('move', right.id.client, clock))
-      return places.has(itemIdentity(text, right, clock - right.id.clock));
-    if (!right.deleted && right.countable) return false;
-    right = right.right;
-    if (right) clock = right.id.clock;
+  const starts = new Map<Y.Item, number>();
+  const items: Y.Item[] = [];
+  let length = 0;
+  for (let item = firstItem(text); item; item = item.right) {
+    items.push(item);
+    starts.set(item, length);
+    length += item.length;
   }
-  return false;
+  // For each character, whether the first one from it on that counts is such a copy.
+  const answers: boolean[] = new Array<boolean>(length);
+  let answer = false;
+  for (const item of items.reverse()) {
+    for (let offset = item.length - 1; offset >= 0; offset -= 1) {
+      if (marks.origin('move', item.id.client, item.id.clock + offset))
+        answer = places.has(itemIdentity(text, item, offset));
+      else if (!item.deleted && item.countable) answer = false;
+      answers[starts.get(item)! + offset] = answer;
+    }
+  }
+  return ({ rightOrigin }) => {
+    const right = rightOrigin && doc ? structAt(doc, rightOrigin) : null;
+    const start = right ? starts.get(right) : undefined;
+    return start !== undefined && answers[start + rightOrigin!.clock - right!.id.clock]!;
+  };
 }
 
 /** The places in a source of the moved copies a paragraph holds, in the paragraph's order. */
@@ -160,11 +177,10 @@ function* heldPlaces(
   follow: FollowAnchor | null;
   deleted: boolean;
   putBack: boolean;
-  inFront: boolean;
+  item: Y.Item;
 }> {
   const marks = marksOfText(text);
   for (let item = firstItem(text); item; item = item.right) {
-    const inFront = isInFront(text, item, places);
     for (let offset = 0; offset < item.length; offset += 1) {
       const clock = item.id.clock + offset;
       if (!marks.origin('move', item.id.client, clock)) continue;
@@ -173,7 +189,7 @@ function* heldPlaces(
       if (at === undefined) continue;
       const follow = marks.follow(item.id.client, clock);
       const putBack = marks.origin('restore', item.id.client, clock) !== null;
-      yield { at, identity, follow, deleted: item.deleted, putBack, inFront };
+      yield { at, identity, follow, deleted: item.deleted, putBack, item };
     }
   }
 }
@@ -188,10 +204,12 @@ function heldIn(text: Y.Text | null, places: ReadonlyMap<Identity, number>): Hel
   const front = new Map<number, Identity>();
   const brought = new Map<number, Identity>();
   const anchors = new Map<number, Set<Identity>>();
-  for (const { at, identity, follow, inFront, putBack, deleted } of copies) {
-    if (follow && moved.has(at)) continue;
+  const counted = copies.filter(({ at, follow }) => !follow || !moved.has(at));
+  const reordered = counted.some(({ at }, index) => index > 0 && at < counted[index - 1]!.at);
+  const isInFront = text && reordered ? inFrontReader(text, places) : () => false;
+  for (const { at, identity, follow, item, putBack, deleted } of counted) {
     order.push(at);
-    if (!inFront) firstOrder.push(at);
+    if (!isInFront(item)) firstOrder.push(at);
     else if (!putBack) {
       frontOrder.push(at);
       if (!deleted) front.set(at, identity);
@@ -200,7 +218,6 @@ function heldIn(text: Y.Text | null, places: ReadonlyMap<Identity, number>): Hel
     brought.set(at, identity);
     anchors.set(at, (anchors.get(at) ?? new Set()).add(follow.identity));
   }
-  const reordered = order.some((at, index) => index > 0 && at < order[index - 1]!);
   const kept = new Set(copies.filter(({ deleted }) => !deleted).map(({ at }) => at));
   const live = text && brought.size > 0 ? liveIn(text) : null;
   const beside = new Set<number>();
@@ -211,7 +228,7 @@ function heldIn(text: Y.Text | null, places: ReadonlyMap<Identity, number>): Hel
     order: [...new Set(order)],
     reordered,
     firstOrder: [...new Set(firstOrder)],
-    front: reordered && front.size > 0 ? { order: frontOrder, live: front } : null,
+    front: front.size > 0 ? { order: frontOrder, live: front } : null,
     gone: new Set(reordered ? order.filter((at) => !kept.has(at)) : []),
     putBack: new Set(copies.filter((copy) => copy.putBack).map(({ at }) => at)),
     brought: brought.size > 0 ? brought : null,

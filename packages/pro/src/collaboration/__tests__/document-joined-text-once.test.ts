@@ -74,8 +74,14 @@ afterEach(() => {
 type ReplicaIds = { alice: number; bob: number; carol: number };
 
 /** Two participants who edit one document, with replica IDs in a known order. */
-async function startRoom(ids: ReplicaIds, body: readonly string[], oneUndoStep = false) {
-  const harness = createPeerHarness('joined-text-once', { offlineEditing: true }, ids);
+async function startRoom(
+  ids: ReplicaIds,
+  body: readonly string[],
+  oneUndoStep = false,
+  garbageCollection = true
+) {
+  const options = { offlineEditing: true };
+  const harness = createPeerHarness('joined-text-once', options, ids, garbageCollection);
   cleanups.push(harness.cleanup);
   const peers = await harness.pair(zipDocument(`${body.map(paragraph).join('')}<w:sectPr/>`));
   const edit = (peer: Peer, [kind, index, at = 0, value]: Edit): void => {
@@ -756,6 +762,37 @@ describe('a paragraph whose order a join and an undo changed', () => {
     [30, 10, 20],
     [30, 20, 10],
   ] as const;
+  // The undo history of a participant keeps the text they deleted apart. Garbage collection
+  // merges it for everybody else. All of them must read the same order from it.
+  const besideJoin: { name: string; round: Round; expected: readonly string[] }[] = [
+    {
+      name: 'a split beside a join',
+      round: [[['split', 1, 1]], [['join', 1]]],
+      expected: ['ab', 'cd', 'gh', '0ef', 'ijkl', 'mnop'],
+    },
+    {
+      name: 'a join beside a split',
+      round: [[['join', 1]], [['split', 1, 1]]],
+      expected: ['ab', 'cd', 'gh', '0ef', 'ijkl', 'mnop'],
+    },
+    {
+      name: 'a later split beside a join',
+      round: [[['split', 1, 2]], [['join', 1]]],
+      expected: ['abc', 'd', 'gh', '0ef', 'ijkl', 'mnop'],
+    },
+  ];
+  for (const { name, round, expected } of besideJoin) {
+    for (const collected of [true, false]) {
+      test(`${name} shows alike with deleted text ${collected ? 'collected' : 'kept'}`, async () => {
+        for (const [alice, bob, carol] of orders) {
+          const body = ['abcd', 'efgh', 'ijkl', 'mnop'];
+          const room = await startRoom({ alice, bob, carol }, body, false, collected);
+          for (const [first, second] of [twoSplits, round]) room.meanwhile(first, second);
+          await room.expectAll(expected);
+        }
+      });
+    }
+  }
   for (const { name, rounds, expected, more } of cases) {
     for (const [aliceId, bobId, carolId] of orders) {
       test(`${name} (IDs ${aliceId}, ${bobId}, ${carolId})`, async () => {
