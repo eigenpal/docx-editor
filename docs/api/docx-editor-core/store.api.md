@@ -6216,7 +6216,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     };
     readonly op: 'resizeDrawing';
     readonly textFit?: 'release';
-    readonly turnRoom?: 'effect';
+    readonly turnRoom?: 'effect' | 'box';
 } | {
     readonly crop: SourceCrop;
     readonly drawingNodeId: string;
@@ -6244,7 +6244,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly action: 'rotateCW' | 'rotateCCW' | 'flipH' | 'flipV';
     readonly drawingNodeId: string;
     readonly op: 'transformDrawing';
-    readonly turnRoom?: 'effect';
+    readonly turnRoom?: 'effect' | 'box';
 } | {
     readonly drawingNodeId: string;
     readonly fill?: ShapeFillInput;
