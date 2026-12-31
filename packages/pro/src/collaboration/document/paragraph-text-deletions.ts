@@ -18,7 +18,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * counts only from the client it names, as every writer keys its own.
  */
 import * as Y from 'yjs';
-import { changedKeysOf, deleteSetRuns, mapEntry, structAt } from './yjs-items.ts';
+import { changedKeysOf, itemsIn, mapEntry } from './yjs-items.ts';
 import { parseClientClock } from './identity.ts';
 
 /** The shared map of the deletions, at the document root. */
@@ -144,17 +144,12 @@ export function withdrawnText(
     ranges.push(range);
   }
   for (const range of detached) include(range);
-  for (const run of deleteSetRuns(deletions)) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(doc, { client: run.client, clock });
-      if (!item) break;
-      clock = item.id.clock + item.length;
-      if (!map || item.parent !== map || !item.parentSub || !item.deleted || item.length !== 1)
-        continue;
-      const record = recordOf(item.parentSub, item.content.getContent()[0]);
-      if (!record || record.client !== item.id.client) continue;
-      for (const range of record.runs) include(range);
-    }
+  for (const { item } of itemsIn(doc, deletions)) {
+    if (!map || item.parent !== map || !item.parentSub || !item.deleted || item.length !== 1)
+      continue;
+    const record = recordOf(item.parentSub, item.content.getContent()[0]);
+    if (!record || record.client !== item.id.client) continue;
+    for (const range of record.runs) include(range);
   }
   const coverage = new Map<number, Coverage>();
   for (const [client, runs] of groups) coverage.set(client, Coverage.of(runs));

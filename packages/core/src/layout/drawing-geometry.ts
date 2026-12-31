@@ -60,6 +60,11 @@ export interface DrawingGeometry {
    * extent covers (`turnedPicturePaintBox`), so that box is the frame the picture shows.
    */
   readonly turnedPaintBox?: true;
+  /**
+   * Set with `turnedPaintBox` for a picture that lays out by its extent: its `wp:effectExtent`
+   * (20.4.2.6) can hold the room of the turn, so `paintBounds` can reach past the picture.
+   */
+  readonly effectHoldsTurn?: true;
 }
 
 /**
@@ -868,6 +873,7 @@ export function drawingGeometryFromProjection(options: {
     paintBounds,
     hitBounds: paintBounds,
     turnedPaintBox: true as const,
+    ...(options.projection.turnLayout === 'turned' ? {} : { effectHoldsTurn: true as const }),
   });
 }
 

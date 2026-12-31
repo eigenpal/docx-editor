@@ -11,7 +11,7 @@ import { inlineObjectFrame } from './inline-object-frame.ts';
 import { findNode, removeNode, replaceNode, type EditOptions } from '../package/ooxml-edit.ts';
 import { isLegacyVmlAtom, projectLegacyVml } from '../package/legacy-vml-projection.ts';
 import { attribute, children, named, VML } from '../package/legacy-vml-values.ts';
-import type { DrawingProjection } from '../package/drawing-projection.ts';
+import type { DrawingPositionInput, DrawingProjection } from '../package/drawing-projection.ts';
 import { validateDrawingPositionInput } from '../package/drawing-position-input.ts';
 import {
   WML_NAMESPACE_URI,
@@ -200,6 +200,26 @@ function withAttributes(
   return next;
 }
 
+/** Whether a move to `next` leaves the shape at the place its `style` already gives it. */
+function samePosition(projection: DrawingProjection, next: DrawingPositionInput): boolean {
+  const at = projection.position;
+  if (!at) return false;
+  const same = (
+    axis: { readonly relativeFrom: string; align: string | null; offsetEmu: number | null },
+    emu: number | undefined,
+    base: string | undefined
+  ) =>
+    (base === undefined || base === axis.relativeFrom) &&
+    (emu === undefined ||
+      (axis.align === null &&
+        axis.offsetEmu !== null &&
+        pointsOfEmu(axis.offsetEmu) === pointsOfEmu(emu)));
+  return (
+    same(at.horizontal, next.horizontalEmu, next.relativeToH) &&
+    same(at.vertical, next.verticalEmu, next.relativeToV)
+  );
+}
+
 /** The shape attributes `op` writes. */
 function shapeAttributes(shape: OoxmlElement, op: LegacyVmlDrawingOp): OoxmlAttribute[] {
   if (op.op === 'setDrawingMetadata')
@@ -249,11 +269,14 @@ export function applyLegacyVmlGeometryOp(
   // Write only v:shape style (CT_Shape, ECMA-376 Part 4 §19.1.2.19). Preserve
   // w:object natural dimensions (CT_Object, Part 1 §17.3.3.19, ST_TwipsMeasure §22.9.2.14).
   const frame = op.op === 'resizeDrawing' ? inlineObjectFrame(part, op.drawingNodeId) : null;
-  const { pict, shape } = frame ?? legacyTextbox(part, op.drawingNodeId)!;
+  const { pict, shape, projection } = frame ?? legacyTextbox(part, op.drawingNodeId)!;
   if (op.op === 'deleteDrawing') {
     const effect = drawingEffect(part, pict.id, op);
     return fromEdit(removeNode(part, pict.id, options), { ...effect, deleted: [pict.id] });
   }
+  // A move to the same place is not an edit, so `style` keeps its own form.
+  if (op.op === 'positionDrawing' && samePosition(projection, op.position))
+    return fromEdit({ ok: true, part }, drawingEffect(part, pict.id, op));
   const updatedShape = { ...shape, attributes: shapeAttributes(shape, op) } as OoxmlElement;
   const updatedPict = {
     ...pict,

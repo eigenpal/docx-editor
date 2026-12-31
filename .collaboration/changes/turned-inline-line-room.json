@@ -1,0 +1,17 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Layout gave every inline drawing near a quarter turn the room of its turned box, and painted a turned inline picture over the lines next to it. When one participant's edit created a child of wp:inline or wp:anchor, such as wp:effectExtent or wp:cNvGraphicFramePr, while another changed the wrap, the new wp:anchor listed that child last. Every participant refused the part and the session stopped.",
+  "after": "Layout reads the compatibility mode for the room of an inline drawing near a quarter turn, and cuts a turned inline picture at its line, or at the content top in a table cell or a text box. In documents of mode 12 or without a mode, a turn, a new size, or a wrap change of a picture in the editor also updates wp:effectExtent. The selection frame and the click area of a turned picture count that room once. Each replica shows the children of wp:anchor and wp:inline in schema order when a participant wrote one of them.",
+  "reason": "Layout and paint change nothing in the document. A turn stores its result in wp:effectExtent, a standard element that earlier versions already store, share, and read, and that collaboration keeps once per drawing. Room fields and identities do not change. Each participant computes its own layout from the same document, so a participant with an older version can show different line heights for these drawings, but the shared content stays the same. The schema order changes only what a replica shows. The shared list stays as stored. Released participants refuse the whole part in that state, so none of them shows another order.",
+  "tests": [
+    "packages/core/src/layout/__tests__/turned-inline-room.test.ts",
+    "packages/core/src/layout/__tests__/turned-float-layout.test.ts",
+    "packages/core/src/editor/__tests__/image-turn-room.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-inline-picture-rotation.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-concurrent-picture-elements.test.ts",
+    "packages/pro/src/collaboration/__tests__/singleton-children.test.ts"
+  ],
+  "changeset": "turned-inline-line-room",
+  "migration": null
+}

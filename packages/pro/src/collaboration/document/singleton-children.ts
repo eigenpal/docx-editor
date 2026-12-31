@@ -54,6 +54,7 @@ import {
   mergesAttributes,
   referenceTypeKey,
   sectionGroupKey,
+  orderByRank,
   sectionSchemaOrder,
 } from './section-singletons.ts';
 
@@ -147,6 +148,29 @@ const WRAP_KINDS = new Set([
   'drawingWrapThrough',
   'drawingWrapTopBottom',
 ]);
+
+/**
+ * The children of `wp:anchor` (`CT_Anchor`, ECMA-376 Part 1 §20.4.2.3) in schema order. The
+ * children of `wp:inline` (`CT_Inline`, §20.4.2.8) have the same order.
+ */
+const DRAWING_RANK: ReadonlyMap<string, number> = new Map(
+  [
+    ['drawingSimplePos'],
+    ['drawingPositionH'],
+    ['drawingPositionV'],
+    ['drawingExtent'],
+    ['drawingEffectExtent'],
+    [...WRAP_KINDS],
+    ['drawingDocPr'],
+    ['drawingGraphicFramePr'],
+    ['drawingGraphic'],
+    ['drawingSizeRelH'],
+    ['drawingSizeRelV'],
+  ].flatMap((kinds, rank) => kinds.map((kind) => [kind, rank] as const))
+);
+
+/** The parents whose children show in schema order when a participant wrote one of them. */
+const SCHEMA_ORDERED = new Set([SECTION_PROPERTIES, 'anchoredDrawing', 'inlineDrawing']);
 
 /**
  * Children a parent kind never holds, by the parent's kind. A drawing's placement element is
@@ -582,7 +606,7 @@ export function singletonLayout<Id extends string>(
       );
       return order ? { order, companions } : null;
     }
-    return kind === SECTION_PROPERTIES ? sectionLayout(children, shells) : null;
+    return SCHEMA_ORDERED.has(kind) ? schemaLayout(kind, children, shells) : null;
   }
   // A hidden copy stays hidden at every place its id is listed: an undo or redo can list an
   // id again, and its second listing must not show the copy the rule hid.
@@ -600,8 +624,8 @@ export function singletonLayout<Id extends string>(
   const sorted =
     mergedParagraph || kind === CONTENT_CONTROL_PROPERTIES
       ? mergedOrder(kind, order, shells)
-      : kind === SECTION_PROPERTIES
-        ? writtenSchemaOrder(order, children, shells)
+      : SCHEMA_ORDERED.has(kind)
+        ? writtenSchemaOrder(kind, order, children, shells)
         : null;
   return { order: sorted ?? order, companions };
 }
@@ -630,22 +654,34 @@ function mergedOrder(
   return sorted === order ? null : [...sorted];
 }
 
-/** `order` in `CT_SectPr` order, when a participant wrote one of its children, or null. */
+/**
+ * `order` in the schema order of its parent, when a participant wrote one of the children, or
+ * null. A wrap change writes a new `wp:anchor` around the children it knows. A child that
+ * another participant creates at the same time, such as `wp:effectExtent`, is listed last.
+ * A drawing whose file order is not valid shows as listed.
+ */
 function writtenSchemaOrder(
+  kind: string,
   order: readonly number[],
   children: readonly string[],
   shells: readonly (ChildShell | null | undefined)[]
 ): number[] | null {
   if (!order.some((index) => replicaOfLogicalId(children[index]!) !== null)) return null;
-  return sectionSchemaOrder(order, shells);
+  if (kind === SECTION_PROPERTIES) return sectionSchemaOrder(order, shells);
+  const rankOf = (index: number) => DRAWING_RANK.get(shells[index]?.kind ?? '');
+  // The author's own tree keeps a file order that is not valid, so every replica keeps it.
+  const fromFile = order.filter((index) => replicaOfLogicalId(children[index]!) === null);
+  return orderByRank(fromFile, rankOf) ? null : orderByRank(order, rankOf);
 }
 
-/** The layout of a `w:sectPr` that no conflict changes, or null when it shows as listed. */
-function sectionLayout(
+/** The layout of a `SCHEMA_ORDERED` parent with no conflict, or null when it shows as listed. */
+function schemaLayout(
+  kind: string,
   children: readonly string[],
   shells: readonly (ChildShell | null | undefined)[]
 ): SingletonLayout | null {
   const order = writtenSchemaOrder(
+    kind,
     children.map((_, index) => index),
     children,
     shells

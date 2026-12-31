@@ -21,11 +21,10 @@ import {
   runObservedStoreTransaction,
 } from '../package/canonical-primitive-capture.ts';
 import { carryIndexToHistoryRoot, findNode, replaceNode } from '../package/ooxml-edit.ts';
-import { withPart } from '../package/ooxml-package.ts';
+import { withPart, type OoxmlPackage } from '../package/ooxml-package.ts';
 import { isRunLevelMcAlternateContent } from '../package/drawing-projection.ts';
 import {
   buildInlinePictureDrawing,
-  cleanupOrphanImageMedia,
   fetchExternalImageBytes,
   pointsToEmu,
   validateEmbeddedImageForCommit,
@@ -36,7 +35,6 @@ import {
   ensureHyperlinkRelationship,
   cleanupOrphanDrawingHyperlinkRelationship,
 } from '../package/hyperlink-part.ts';
-import { resolveImageRelationship } from '../package/relationships.ts';
 import type { ImageDecodePort, SupportedImageMime } from '../package/image-resources.ts';
 import type {
   OoxmlDrawingNode,
@@ -44,6 +42,7 @@ import type {
   OoxmlNode,
   OoxmlPart,
 } from '../package/ooxml-tree.ts';
+import { imageMediaOf, withoutUnusedImageMedia } from './drawing-image-media.ts';
 import { docPrHyperlinkRelationshipId, setDocPrHyperlinkRelationship } from './tree-op-drawings.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import { parentOf } from './tree-op-nodes.ts';
@@ -138,17 +137,11 @@ function drawingProjection(
   return projectPackageDrawing(pkg, targetPart, drawing);
 }
 
-function resolveEmbedMediaPart(
-  pkg: ReturnType<TreePackageStore['currentPackage']>,
-  ownerPartName: string,
-  relationshipId: string
-): string | null {
-  const resolved = resolveImageRelationship(
-    pkg.relationships.get(ownerPartName) ?? [],
-    ownerPartName,
-    relationshipId
-  );
-  return resolved.mode === 'internal' ? resolved.partName : null;
+/** The images that the drawing atom `drawingNodeId` uses. Read them before an edit. */
+function mediaOfDrawing(pkg: OoxmlPackage, owner: string, drawingNodeId: string) {
+  const part = pkg.parts.get(owner);
+  const drawing = part && findNode(part, drawingNodeId);
+  return drawing ? imageMediaOf(pkg, owner, [drawing]) : [];
 }
 
 /** Options of a package drawing transaction. @internal */
@@ -501,12 +494,9 @@ export async function replaceImage(
     (ctx, owner) => {
       const pkg = store.currentPackage();
       const projection = drawingProjection(pkg, ownerPartName, drawingNodeId);
-      const embedRel = projection?.picture?.embeddedRelationshipId ?? null;
-      const linkRel = projection?.picture?.linkedRelationshipId ?? null;
-      const previousRel = embedRel ?? linkRel;
-      if (!previousRel) return null;
-      const previousPart =
-        embedRel !== null ? resolveEmbedMediaPart(pkg, ownerPartName, embedRel) : null;
+      const picture = projection?.picture;
+      if (!(picture?.embeddedRelationshipId ?? picture?.linkedRelationshipId)) return null;
+      const previous = mediaOfDrawing(pkg, owner, drawingNodeId);
 
       let next = pkg;
       const embedded = withEmbeddedImage(next, owner, { bytes: committedBytes, mime });
@@ -522,9 +512,7 @@ export async function replaceImage(
       ) {
         return null;
       }
-      ctx.applyPackage((current) =>
-        cleanupOrphanImageMedia(current, owner, previousPart, previousRel)
-      );
+      ctx.applyPackage((current) => withoutUnusedImageMedia(current, owner, previous));
       return drawingNodeId;
     },
     {
@@ -553,19 +541,13 @@ export function deleteImage(
 
   const ownerPartName = resolved.story.partName;
   const pkg = store.currentPackage();
-  const projection = drawingProjection(pkg, ownerPartName, drawingNodeId);
-  if (!projection) return { ok: false, reason: 'unknown-drawing' };
-  const embedRel = projection.picture?.embeddedRelationshipId ?? null;
-  const linkRel = projection.picture?.linkedRelationshipId ?? null;
-  const previousRel = embedRel ?? linkRel;
-  const previousPart =
-    embedRel !== null ? resolveEmbedMediaPart(pkg, ownerPartName, embedRel) : null;
+  if (!drawingProjection(pkg, ownerPartName, drawingNodeId))
+    return { ok: false, reason: 'unknown-drawing' };
+  const previous = mediaOfDrawing(pkg, ownerPartName, drawingNodeId);
 
   return transactPackageImage(store, scope, (ctx, owner) => {
     if (!ctx.apply({ op: 'deleteDrawing', drawingNodeId })) return null;
-    ctx.applyPackage((current) =>
-      cleanupOrphanImageMedia(current, owner, previousPart, previousRel)
-    );
+    ctx.applyPackage((current) => withoutUnusedImageMedia(current, owner, previous));
     return drawingNodeId;
   });
 }
@@ -679,17 +661,11 @@ function removeReplacedDrawing(
   if (!plan) return null;
   if (plan.op === null) return { offset: plan.offset, cleanup: () => {} };
   if (input.revision) return ctx.apply(plan.op) ? { offset: plan.offset, cleanup: () => {} } : null;
-  const projection = drawingProjection(pkg, owner, drawingNodeId);
-  const embedRel = projection?.picture?.embeddedRelationshipId ?? null;
-  const previousRel = embedRel ?? projection?.picture?.linkedRelationshipId ?? null;
-  const previousPart = embedRel !== null ? resolveEmbedMediaPart(pkg, owner, embedRel) : null;
+  const previous = mediaOfDrawing(pkg, owner, drawingNodeId);
   if (!ctx.apply(plan.op)) return null;
   return {
     offset: plan.offset,
-    cleanup: () =>
-      ctx.applyPackage((current) =>
-        cleanupOrphanImageMedia(current, owner, previousPart, previousRel)
-      ),
+    cleanup: () => ctx.applyPackage((current) => withoutUnusedImageMedia(current, owner, previous)),
   };
 }
 

@@ -83,6 +83,8 @@ describe('a line that shares its spans with a kept placement', () => {
     props: both,
     styleCascade: undefined,
     measurer,
+    spaceBefore: 0,
+    spaceAfter: 0,
     clipDrawing: (drawing) => drawing,
     ...change,
   });

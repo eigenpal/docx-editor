@@ -259,6 +259,8 @@ export interface DrawingProjection {
    * when the fallback is not a picture that paints.
    */
   readonly chartFallbackPicture?: PictureProjection;
+  /** The source is a legacy VML shape in a `w:pict` or `w:object`, not a DrawingML object. */
+  readonly legacyVml?: true;
   /** Read-only preview of the supported native VML subset; the canonical XML is untouched. */
   readonly legacyGraphic?: LegacyGraphicProjection;
   /** Floating VML text art (a text watermark), fitted to the box by layout. */
@@ -275,12 +277,13 @@ export interface DrawingProjection {
   readonly footprintOnly?: true;
   /**
    * Set by layout, never by a reader: how a turned floating DrawingML shape positions and wraps
-   * text, by its turned box or by its unturned extent (`turned-float-layout.ts`).
+   * text, by its turned box or by its unturned extent (`turned-float-layout.ts`). On an inline
+   * drawing, only `extent`: it keeps its extent on the line though it turns nearer a quarter turn.
    */
   readonly turnLayout?: 'turned' | 'extent';
   /**
-   * Set by layout with `turnLayout`: the object's `a:xfrm` turn and flips, which its wrapping
-   * polygon and a picture's paint box follow.
+   * Set by layout with `turnLayout` on a floating object: its `a:xfrm` turn and flips, which its
+   * wrapping polygon and a picture's paint box follow.
    */
   readonly layoutTurn?: Readonly<{ rotationDegrees: number; flipH: boolean; flipV: boolean }>;
 }
