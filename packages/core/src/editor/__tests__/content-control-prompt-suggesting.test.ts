@@ -9,7 +9,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { docx, paragraph } from './paginated-surface-fixtures.ts';
 import { stubReviewModule } from './review-test-module.ts';
@@ -61,13 +61,13 @@ afterEach(() => {
 });
 
 /** Mount `body` in suggesting mode with the caret in the control at the start of the document. */
-function mount(body: string): DocxEditorInstance {
+function mount(body: string, bytes = docx(body + paragraph('end'))): DocxEditorInstance {
   const container = document.createElement('div');
   document.body.append(container);
   containers.push(container);
   const editor = createDocxEditor({
     container,
-    document: docx(body + paragraph('end')),
+    document: bytes,
     author: 'Ada',
     modules: [stubReviewModule()],
   });
@@ -78,8 +78,9 @@ function mount(body: string): DocxEditorInstance {
   return editor;
 }
 
-const xmlOf = async (editor: DocxEditorInstance): Promise<string> =>
-  strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+const partOf = async (editor: DocxEditorInstance, name: string): Promise<string> =>
+  strFromU8(unzipSync(new Uint8Array(await editor.save()))[name]!);
+const xmlOf = (editor: DocxEditorInstance): Promise<string> => partOf(editor, 'word/document.xml');
 const set = (editor: DocxEditorInstance, value: string) => {
   const command = { type: 'setContentControlValue', value } as const;
   expect(editor.can(command)).toEqual({ ok: true });
@@ -216,4 +217,125 @@ describe('a control that is empty or holds a bookmark', () => {
           }
         }
       });
+});
+
+describe('a control that holds a comment', () => {
+  const NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const START = '<w:commentRangeStart w:id="3"/>';
+  const END = '<w:commentRangeEnd w:id="3"/>';
+  const REFERENCE = '<w:r><w:commentReference w:id="3"/></w:r>';
+
+  /** `body` with comment 3 in `word/comments.xml`. */
+  function commented(body: string): Uint8Array {
+    const files = unzipSync(docx(body + paragraph('end')));
+    const edit = (name: string, find: string, add: string) => {
+      files[name] = strToU8(strFromU8(files[name]!).replace(find, add + find));
+    };
+    edit(
+      '[Content_Types].xml',
+      '</Types>',
+      '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>'
+    );
+    const rels =
+      '<Relationship Id="rIdComments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>';
+    if (files['word/_rels/document.xml.rels'])
+      edit('word/_rels/document.xml.rels', '</Relationships>', rels);
+    else
+      files['word/_rels/document.xml.rels'] = strToU8(
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`
+      );
+    files['word/comments.xml'] = strToU8(
+      `<w:comments xmlns:w="${NS}"><w:comment w:id="3" w:author="Cy" w:initials="C"><w:p><w:r><w:t>Note</w:t></w:r></w:p></w:comment></w:comments>`
+    );
+    return zipSync(files);
+  }
+
+  const control = (properties: string, content: string) =>
+    `<w:sdt><w:sdtPr>${properties}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
+  const anchored = START + run('Old') + END + REFERENCE;
+  const bodies = {
+    'inline text': PLACES.inline(control('<w:text/>', anchored)),
+    'inline text after a lead': `<w:p>${run('lead ')}${control('<w:text/>', anchored)}</w:p>`,
+    'block text': control('<w:text/>', `<w:p>${anchored}</w:p>`),
+    dropdown: PLACES.inline(control(`<w:dropDownList>${ITEMS}</w:dropDownList>`, anchored)),
+    prompt: PLACES.inline(control('<w:showingPlcHdr/><w:text/>', anchored)),
+    'part of the value': PLACES.inline(
+      control('<w:text/>', START + run('Ol') + END + REFERENCE + run('d'))
+    ),
+  };
+  for (const [name, body] of Object.entries(bodies))
+    for (const second of [false, true])
+      test(`${name}: ${second ? 'two values keep' : 'a value keeps'} the comment once`, async () => {
+        for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const) {
+          const editor = mount(body, commented(body));
+          if (name.endsWith('lead')) {
+            const point = { paragraphId: editor.surface!.session.paragraphIds()[0]!, offset: 6 };
+            editor.surface!.setSelection({ anchor: point, head: point });
+          }
+          const [first, last] = name === 'dropdown' ? ['1', '2'] : ['New', 'Newer'];
+          set(editor, second ? first! : last!);
+          if (second) {
+            editor.setAuthor('Ben');
+            set(editor, last!);
+          }
+          const suggested = await xmlOf(editor);
+          decide(editor, op);
+          const decided = await xmlOf(editor);
+          for (const xml of [suggested, decided])
+            for (const marker of ['commentRangeStart ', 'commentRangeEnd ', 'commentReference '])
+              expect(xml.split(`<w:${marker}`)).toHaveLength(2);
+          expect(await partOf(editor, 'word/comments.xml')).toContain('Note');
+          const shown = op === 'rejectAllRevisions' ? 'Old' : name === 'dropdown' ? 'Two' : 'Newer';
+          expect(proposedText(decided)).toContain(shown);
+          const covered = decided.slice(
+            decided.indexOf('<w:commentRangeStart'),
+            decided.indexOf('<w:commentRangeEnd')
+          );
+          expect(covered).toContain(name === 'part of the value' && shown === 'Old' ? 'Ol' : shown);
+        }
+      });
+});
+
+describe('a value that reads as the prompt does', () => {
+  const NA =
+    '<w:listItem w:displayText="N/A" w:value="none"/><w:listItem w:displayText="Two" w:value="2"/>';
+  const list = (type: string, lastValue: string, shown: string) =>
+    PLACES.inline(
+      `<w:sdt><w:sdtPr><w:${type} w:lastValue="${lastValue}">${NA}</w:${type}></w:sdtPr><w:sdtContent>${run(shown)}</w:sdtContent></w:sdt>`
+    );
+
+  test('a rejected choice restores the item it struck, with its value', async () => {
+    const body = list('dropDownList', 'none', 'N/A').replaceAll('N/A', 'Choose an item.');
+    const editor = mount(body);
+    set(editor, '2');
+    expect(await xmlOf(editor)).toContain('w:lastValue="2"');
+    decide(editor, 'rejectAllRevisions');
+    const xml = await xmlOf(editor);
+    expect(xml).toContain('w:lastValue="none"');
+    expect(xml).not.toContain('showingPlcHdr');
+  });
+
+  for (const text of ['Click here to enter text.', '     '])
+    test(`an accepted value ${JSON.stringify(text)} stays a value`, async () => {
+      const editor = mount(PLACES.inline(prompted('<w:text/>', run('Type here', STYLED))));
+      set(editor, text);
+      decide(editor, 'acceptAllRevisions');
+      const xml = await xmlOf(editor);
+      expect(proposedText(xml)).toBe(`${text} tailend`);
+      expect(xml).not.toContain('showingPlcHdr');
+    });
+});
+
+describe('a prompt that a rejection restores', () => {
+  for (const kind of ['dropdown', 'combo', 'date'] as const)
+    test(`records no ${kind} value`, async () => {
+      const { properties, prompt, value } = KINDS[kind];
+      const editor = mount(PLACES.inline(prompted(properties, run(prompt, STYLED))));
+      set(editor, value);
+      expect(await xmlOf(editor)).toMatch(/w:(lastValue|fullDate)=/);
+      decide(editor, 'rejectAllRevisions');
+      const xml = await xmlOf(editor);
+      expect(xml).toContain('<w:showingPlcHdr/>');
+      expect(xml).not.toMatch(/w:(lastValue|fullDate)=/);
+    });
 });

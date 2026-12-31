@@ -337,3 +337,35 @@ test('two values suggested over one prompt at once converge, and accept keeps th
   expect(accepted).toMatch(/<w:sdtContent>.*(Ann|Ben).*<\/w:sdtContent>/);
   expect(accepted).not.toContain('Type here');
 });
+
+test('two values suggested in one commented control at once keep the comment once', async () => {
+  const body = PROMPTED.replace('<w:showingPlcHdr/>', '').replace(
+    /<w:sdtContent>.*<\/w:sdtContent>/,
+    '<w:sdtContent><w:commentRangeStart w:id="3"/><w:r><w:t>Old</w:t></w:r>' +
+      '<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r></w:sdtContent>'
+  );
+  for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const) {
+    const { pair, alice, bob, flush, converge } = await peers(body);
+    const before = await xml(bob);
+    pair.pause();
+    for (const [editor, value] of [
+      [alice, 'Ann'],
+      [bob, 'Ben'],
+    ] as const) {
+      caret(editor, 0, 8);
+      expect(editor.exec({ type: 'setContentControlValue', value }).ok).toBe(true);
+    }
+    flush();
+    pair.resume();
+    converge();
+    const suggested = await xml(alice);
+    expect(alice.surface!.session.applyTreeOps([{ op }]).committed).toBe(true);
+    converge();
+    const decided = await xml(bob);
+    // `w:commentReference` (§17.13.4.5) names its comment once.
+    for (const saved of [suggested, decided])
+      expect(saved.split('<w:commentReference ')).toHaveLength(2);
+    if (op === 'rejectAllRevisions') expect(decided).toBe(before);
+    else expect(decided).toMatch(/<w:sdtContent>.*(Ann|Ben).*<\/w:sdtContent>/);
+  }
+});

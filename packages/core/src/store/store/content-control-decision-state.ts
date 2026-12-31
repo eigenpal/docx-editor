@@ -92,11 +92,12 @@ const runStyleOf = (run: OoxmlElement): string | undefined => {
 };
 
 /**
- * Whether the text a decision left is the control's prompt. A rejected choice brings back the
+ * Whether the text a rejection left is the control's prompt. A rejected choice brings back the
  * prompt it struck, which shows as the prompt only under `w:showingPlcHdr`. Three signs name a
  * prompt: the prompt character style on every run, a list item with no value, the item a list
- * shows for its prompt, and the prompt text the control shows when it is empty. The prompt of a
- * control nested in this one is not this one's.
+ * shows for its prompt, and the prompt text the control shows when it is empty. An item with a
+ * value is a choice, also when its text reads as the prompt does. The prompt of a control nested
+ * in this one is not this one's.
  */
 function showsPrompt(
   properties: ReturnType<typeof readControl>,
@@ -108,22 +109,29 @@ function showsPrompt(
   if (contentControlsIn(content).length > 0) return false;
   const runs = liveTextRuns(content);
   if (runs.length > 0 && runs.every((run) => runStyleOf(run) === 'PlaceholderText')) return true;
-  if (properties.listItems.some((item) => item.value === '' && item.displayText === text))
-    return true;
+  const items = properties.listItems.filter((item) => item.displayText === text);
+  if (items.length > 0) return items.every((item) => item.value === '');
   return isPromptText(properties, text, options);
 }
 
 /** The recorded state the shown text stands for, or null when it already agrees. */
 function stateEdits(
   control: OoxmlNode,
+  action: 'accept' | 'reject',
   options: EditOptions | undefined
-): Parameters<typeof editedProperties>[1] | 'dropDate' | null {
+): Parameters<typeof editedProperties>[1] | 'showPrompt' | 'dropDate' | null {
   const properties = readControl(control);
   const content = contentControlContentOf(control);
   if (!content) return null;
   const text = shownText(content);
-  if (properties.type !== 'checkbox' && showsPrompt(properties, content, text, options))
-    return { showingPlaceholder: true };
+  // Only a rejection brings a prompt back. Text an acceptance leaves is the value somebody gave,
+  // so it stays a value even when it reads as the prompt does.
+  if (
+    action === 'reject' &&
+    properties.type !== 'checkbox' &&
+    showsPrompt(properties, content, text, options)
+  )
+    return 'showPrompt';
   switch (properties.type) {
     case 'checkbox': {
       const box = properties.checkbox;
@@ -160,17 +168,26 @@ function stateEdits(
   }
 }
 
-function withoutFullDate(sdtPr: OoxmlElement): OoxmlElement {
+/** Where each type records its value: `w:fullDate` and `w:lastValue` (17.5.2.7, .15 and .5). */
+const RECORDED_VALUE: Readonly<Record<string, string>> = {
+  date: 'fullDate',
+  dropDownList: 'lastValue',
+  comboBox: 'lastValue',
+};
+
+/** The properties without the value they record: a prompt stands for no value. */
+function withoutRecordedValue(sdtPr: OoxmlElement): OoxmlElement {
   return {
     ...sdtPr,
-    children: sdtPr.children.map((child) =>
-      child.kind !== 'textValue' && child.localName === 'date'
-        ? {
-            ...child,
-            attributes: child.attributes.filter((attribute) => attribute.localName !== 'fullDate'),
-          }
-        : child
-    ),
+    children: sdtPr.children.map((child) => {
+      if (child.kind === 'textValue' || !Object.hasOwn(RECORDED_VALUE, child.localName))
+        return child;
+      const recorded = RECORDED_VALUE[child.localName];
+      return {
+        ...child,
+        attributes: child.attributes.filter((attribute) => attribute.localName !== recorded),
+      };
+    }),
   } as OoxmlElement;
 }
 
@@ -181,19 +198,26 @@ function withoutFullDate(sdtPr: OoxmlElement): OoxmlElement {
 export function syncDecidedControlStates(
   controls: readonly string[],
   after: OoxmlPart,
+  action: 'accept' | 'reject',
   options?: EditOptions
 ): OoxmlPart {
   let current = after;
   for (const controlId of controls) {
     const control = findNode(current, controlId);
     if (!control || control.kind !== 'contentControl') continue;
-    const edits = stateEdits(control, options);
+    const edits = stateEdits(control, action, options);
     const sdtPr = contentControlPropertiesOf(control);
     if (!edits || !sdtPr) continue;
     const next =
       edits === 'dropDate'
-        ? withoutFullDate(sdtPr)
-        : editedProperties(sdtPr, edits, createNodeIdAllocator(current));
+        ? withoutRecordedValue(sdtPr)
+        : edits === 'showPrompt'
+          ? editedProperties(
+              withoutRecordedValue(sdtPr),
+              { showingPlaceholder: true },
+              createNodeIdAllocator(current)
+            )
+          : editedProperties(sdtPr, edits, createNodeIdAllocator(current));
     const replaced = replaceNode(current, sdtPr.id, next, options);
     if (replaced.ok) current = replaced.part;
   }

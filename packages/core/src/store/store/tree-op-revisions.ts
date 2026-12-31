@@ -964,6 +964,7 @@ export function resolveRevisions(
   const finalPart = syncDecidedControlStates(
     controls,
     restoreDecisionEmptiedControls(part, decided, settled, options),
+    action,
     options
   );
   capture?.finish(finalPart);

@@ -33,6 +33,7 @@ import { soleParagraphOf } from './content-control-value-content.ts';
 import { contentControlContentOf, contentControlPropertiesOf, fromEdit } from './tree-op-nodes.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { paragraphLength, paragraphOffsetIndex } from './tree-op-segments.ts';
+import { isCommentAnchorRun } from './retained-range-markers.ts';
 import { isRangeEnd, isRangeMarker } from './tree-op-control-strike.ts';
 import { applyDeleteTracked } from './tree-op-tracked-delete.ts';
 import { build, copy, insertedRunProperties, revisionAttributes } from './tree-op-tracked.ts';
@@ -97,8 +98,9 @@ function contentSite(
 /**
  * The runs a written value put in the control: what the tracked insertion carries. A direct
  * write keeps struck text it found, which the strike already holds, so only live runs count.
- * It also keeps range markers, and those stay where they are: a second `w:bookmarkStart`
- * (ECMA-376 Part 1, 17.13.6.2) in the insertion would name the same bookmark twice.
+ * It also keeps range markers and the run that anchors a comment, and those stay where they are:
+ * a second `w:bookmarkStart` (ECMA-376 Part 1, 17.13.6.2) in the insertion would name the same
+ * bookmark twice, and a second `w:commentReference` (17.13.4.5) the same comment.
  */
 function writtenRuns(part: OoxmlPart, control: OoxmlNode): readonly OoxmlNode[] | null {
   const site = contentSite(part, control);
@@ -106,7 +108,7 @@ function writtenRuns(part: OoxmlPart, control: OoxmlNode): readonly OoxmlNode[] 
   const live = (nodes: readonly OoxmlNode[]): OoxmlNode[] =>
     nodes.flatMap((child) => {
       if (child.kind === 'paragraphProperties' || child.kind === 'textValue') return [];
-      if (isRangeMarker(child)) return [];
+      if (isRangeMarker(child) || isCommentAnchorRun(child)) return [];
       if (child.kind === 'revisionDelete' || child.kind === 'revisionMoveFrom') return [];
       if (child.kind === 'revisionInsert' || child.kind === 'revisionMoveTo')
         return live(child.children);
@@ -210,13 +212,21 @@ function withoutPromptFlag(
   return cleared.ok ? cleared.part : null;
 }
 
-/** `children` with `node` last, but before the range ends there, so the range still holds it. */
+/**
+ * `children` with `node` last, but before the range ends and comment anchors that nothing except
+ * struck text follows. A direct write puts the value in the same place. The range then still
+ * holds the value when the struck text goes, so its comment stays.
+ */
 function beforeTrailingRangeEnds(
   children: readonly OoxmlNode[],
   node: OoxmlNode
 ): readonly OoxmlNode[] {
   let at = children.length;
-  while (at > 0 && isRangeEnd(children[at - 1]!)) at--;
+  for (let index = children.length - 1; index >= 0; index--) {
+    const child = children[index]!;
+    if (isRangeEnd(child) || isCommentAnchorRun(child)) at = index;
+    else if (child.kind !== 'revisionDelete') break;
+  }
   return [...children.slice(0, at), node, ...children.slice(at)];
 }
 
