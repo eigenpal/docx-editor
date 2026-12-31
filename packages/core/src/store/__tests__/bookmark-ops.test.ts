@@ -516,6 +516,14 @@ describe('the listed position of a bookmark in the result of a field', () => {
     ['[x]<cat>y', 3, 4],
     ['[]<cat>y', 4, 4],
     ['x[]<cat>', 4, 4],
+    // A field before the bookmark is not in it.
+    ['<cat>[x]', 3, 4],
+    ['<cat>[x]y', 3, 4],
+    ['x<cat>[y]', 3, 4],
+    ['<cat>[]', 4, 4],
+    ['<cat>[]y', 3, 4],
+    ['<cat>[<dog>]', 5, 6],
+    ['<cat><[dog]>', 5, 6],
   ] as const) {
     test(`covers the content of ${shape} in the result of a w:fldChar field`, () => {
       const part = load(

@@ -79,4 +79,35 @@ describe('the range of a bookmark in a field', () => {
       await runtime.dispose();
     }
   });
+
+  test('does not include a field that comes before it in the same result', async () => {
+    const quote = (result: string) =>
+      `${mark('begin')}<w:r><w:instrText> QUOTE </w:instrText></w:r>` +
+      `${mark('separate')}<w:fldSimple w:instr=" TITLE ">${run('cat')}</w:fldSimple>` +
+      `<w:bookmarkStart w:id="1" w:name="Client"/>${result}<w:bookmarkEnd w:id="1"/>${mark('end')}`;
+    for (const result of [run('dog'), '']) {
+      const runtime = await DocxEditor.createServer(
+        docx(`<w:p>${run('One ')}${quote(result)}${run(' end.')}</w:p>`),
+        { author: 'Agent' }
+      );
+      try {
+        const text = await runtime.run(async (context) => {
+          const range = context.document.getBookmarkRange('Client');
+          range.load('text');
+          await context.sync();
+          const before = range.text;
+          range.delete();
+          await context.sync();
+          return before;
+        });
+        expect(text).toBe(result ? 'dog' : '');
+        const xml = strFromU8(unzipSync(await runtime.save())['word/document.xml']!);
+        expect(xml).toContain('TITLE');
+        expect(xml).toContain('cat');
+        expect(xml).not.toContain('dog');
+      } finally {
+        await runtime.dispose();
+      }
+    }
+  });
 });

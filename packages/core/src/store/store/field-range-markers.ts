@@ -57,18 +57,23 @@ interface OpenField {
 /** Give the markers of a field that ended their offsets. */
 function placeMarkers(field: OpenField, offsets: Map<string, number>): void {
   const { segment, parts, markers } = field;
-  const starts = new Map<string, number>();
+  // For each number of parts, the last field among them that is a character of its own.
+  const lastField: number[] = [-1];
+  parts.forEach((part, index) => lastField.push(part ? index : lastField[index]!));
+  const starts = new Map<string, { readonly offset: number; readonly partsBefore: number }>();
   for (const { node, partsBefore } of markers) {
     const inside = partsBefore === 0 ? 0 : partsBefore === parts.length ? 1 : 0.5;
     const id = wmlAttribute(node, 'id');
     let offset = segment.start + inside;
     if (node.kind === 'bookmarkStart') {
       offset = parts[partsBefore]?.start ?? offset;
-      if (id !== undefined) starts.set(id, offset);
+      if (id !== undefined) starts.set(id, { offset, partsBefore });
     } else {
-      offset = parts.slice(0, partsBefore).reduce((end, part) => part?.end ?? end, offset);
-      // A bookmark does not end before its start.
-      if (id !== undefined) offset = Math.max(offset, starts.get(id) ?? offset);
+      // Only a field between the start and the end moves the end past it.
+      const start = id === undefined ? undefined : starts.get(id);
+      const last = lastField[partsBefore]!;
+      if (last >= (start?.partsBefore ?? 0)) offset = parts[last]!.end;
+      if (start) offset = Math.max(offset, start.offset);
     }
     offsets.set(node.id, offset);
   }
