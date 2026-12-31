@@ -175,7 +175,8 @@ function inlinePicture(
   rot: number,
   extras = '',
   srcRect = '',
-  extent = { cx: 457_200, cy: 914_400 }
+  extent = { cx: 457_200, cy: 914_400 },
+  keepsExtentRoom = false
 ): InlineDrawingRecord {
   const xml =
     `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
@@ -200,10 +201,11 @@ function inlinePicture(
     if (next.kind === 'drawing') node = next;
     else for (const child of next.children) if (child.kind !== 'textValue') stack.push(child);
   }
-  const projection = projectDrawing(node!, {
+  const read = projectDrawing(node!, {
     ownerPartName: '/word/document.xml',
     limits: DEFAULT_DRAWING_PROJECTION_LIMITS,
   })!;
+  const projection = keepsExtentRoom ? { ...read, turnLayout: 'extent' as const } : read;
   return buildInlineDrawingRecord({
     input: {
       drawingNodeId: projection.drawingNodeId,
@@ -234,6 +236,22 @@ describe('a turned inline picture paints inside its frame', () => {
     expectPictureFillsFrame(
       paint(inlinePicture(16_200_000, '', 'l="10000" t="20000" r="5000" b="0"'), 4 / 3)
     );
+  });
+
+  // Layout marks the picture so where the compatibility mode keeps its extent on the line.
+  test('a quarter turn that keeps the room of its extent', () => {
+    const size = { cx: 914_400, cy: 457_200 };
+    const drawing = inlinePicture(5_400_000, '', '', size, true);
+    const { contentBounds } = drawing.geometry;
+    expect([drawing.width, drawing.height]).toEqual([72, 36]);
+    expect([contentBounds.width, contentBounds.height]).toEqual([36, 72]);
+    expect(contentBounds.x + 18).toBeCloseTo(drawing.x + 36, 6);
+    expect(contentBounds.y + 36).toBeCloseTo(drawing.y + 18, 6);
+    const moved = clipInlineDrawingRecordToRegion(
+      shiftInlineDrawingRecord(drawing, 100, 100),
+      Object.freeze({ x: 0, y: 0, width: 600, height: 800 })
+    );
+    for (const scale of SCALES) expectPictureFillsFrame(paint(moved, scale));
   });
 
   // `wp:extent` is the size before the turn, so the turned picture reaches past it on each side.

@@ -3,6 +3,7 @@ import { TARGET_REMOVED } from './target-removed.ts';
 import { projectDrawingsInPart } from '../store/package/drawing-projection.ts';
 import { segmentsOf } from '../store/store/tree-op-segments.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
+import { withTurnRoomOps } from '../layout/turn-room-ops.ts';
 import { effectiveContentLockAt, isBoundAt, parentOf } from '../store/store/tree-op-nodes.ts';
 import { fieldObjectRefusal } from './field-object-refusal.ts';
 import type { AutomationHandleTable } from './handles.ts';
@@ -170,7 +171,7 @@ export function planPictures(
     ok: true,
     kind: 'command',
     story: story.story,
-    ops: planned.ops,
+    ops: reads.package ? withTurnRoomOps(planned.ops, reads.package) : planned.ops,
     answer: () => ({ kind: 'applied' }),
   };
 }

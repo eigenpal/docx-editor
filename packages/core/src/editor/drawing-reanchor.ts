@@ -72,8 +72,8 @@ function newTopOf(record: AnchoredDrawingRecord, position: DrawingPositionInput)
 
 /**
  * The ops that move a floating body drawing to the paragraph under its new top, with
- * `position` adjusted to the new paragraph. Null keeps the anchor: a locked anchor, a
- * line-relative or character-relative frame, a drawing in a table or another story, a target
+ * `position` adjusted to the new paragraph. Null keeps the anchor: an unchanged position, a
+ * locked anchor, a line-relative or character-relative frame, a drawing in a table or another story, a target
  * that starts on another page, the same paragraph, or a later paragraph whose position
  * can change when the drawing stops wrapping the text above it.
  */
@@ -126,6 +126,11 @@ export function planDrawingReanchor(
   const drawing = findNode(part, drawingNodeId);
   if (!drawing || drawing.kind !== 'drawing' || !plainRunDrawing(surface, drawing)) return null;
   if (drawingAnchorLocked(drawing as OoxmlDrawingNode)) return null;
+  let scratch = 0;
+  const scratchId = () => `reanchor-${++scratch}`;
+  // The position it already has: the anchor stays too, wherever the frame's top is.
+  if (drawingWithPosition(drawing as OoxmlDrawingNode, position, scratchId) === drawing)
+    return null;
   // Drawings positioned from the same paragraph share its origin. One of them can push
   // the paragraph's text below it, so the text box alone does not give that origin.
   const targetOrigin =
@@ -140,11 +145,10 @@ export function planDrawingReanchor(
         ? position.verticalEmu
         : undefined;
   if (verticalEmu === undefined) return null;
-  let scratch = 0;
   const moved = drawingWithPosition(
     drawing as OoxmlDrawingNode,
     { ...position, verticalEmu },
-    () => `reanchor-${++scratch}`
+    scratchId
   );
   if (!moved) return null;
   const targetNode = findNode(part, target.paragraphId);
