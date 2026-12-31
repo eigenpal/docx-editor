@@ -677,17 +677,22 @@ function placeCellParagraph(
         maxBottom
       );
       const band = {
-        top: lineIndex === lineStart ? y - appliedBefore - topExtent : y,
+        top:
+          lineIndex === lineStart
+            ? y - appliedBefore - topExtent + groupOpeningGapPt(boundaryAbove)
+            : y,
         bottom:
           y +
           pendingLine.height +
-          (isLastLine ? paragraphBorderExtentPt(closingEdge) + spacing.after : 0),
-        ...(options?.inTableCell || deps.textBoxStory
-          ? { contentTop: top - (options?.contentAbove ?? 0), cell: options?.inTableCell }
-          : {}),
+          (isLastLine
+            ? paragraphBorderExtentPt(closingEdge) +
+              spacing.after +
+              groupOpeningGapPt(boundaryBelow)
+            : 0),
       };
+      const cutsAtContent = options?.inTableCell === true || deps.textBoxStory === true;
       alignedDrawings = alignedDrawings.map((drawing) =>
-        clipStoryLineDrawing(drawing, cellClip, band)
+        clipStoryLineDrawing(drawing, cellClip, cutsAtContent ? null : band)
       );
     }
     const collapsed = collapseHeight || (isLastLine && !!hideTail);

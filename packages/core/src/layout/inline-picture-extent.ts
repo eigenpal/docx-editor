@@ -130,3 +130,17 @@ export function inlineEffectInsetsPt(projection: DrawingProjection): {
     turned,
   };
 }
+
+/**
+ * How an inline drawing with a turn meets the lines around it, for its laid-out record: whether it
+ * keeps the room of its extent, and whether a table cell cuts it at its content area. A legacy VML
+ * shape keeps its own rules, and a cell cuts every picture (`story-content-clip.ts`).
+ */
+export function inlineTurnFields(projection: DrawingProjection): {
+  readonly keepsExtentRoom?: true;
+  readonly cutInCell?: true;
+} {
+  if (projection.turnLayout === 'extent') return { keepsExtentRoom: true };
+  if (projection.picture || projection.legacyVml || !drawingTurnDegrees(projection)) return {};
+  return { cutInCell: true };
+}

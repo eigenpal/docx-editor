@@ -14,6 +14,7 @@ import { applyAccessibility, positionStoryBox } from './semantic-paint-drawing-b
 import { applyVectorInkReach, vectorShapeFrame } from './semantic-paint-vector-shape.ts';
 import { vectorShapeInkClip } from '../layout/vector-shape-ink.ts';
 import { automaticTextCss } from './semantic-paint-automatic-text.ts';
+import { clipTextboxContent } from './semantic-paint-textbox-clip.ts';
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const n = (value: number) => String(Math.round(value * 1000) / 1000);
@@ -228,7 +229,7 @@ export function paintTextboxStory(
   content.style.top = `${extentTop + story.contentOffset.y * scale}px`;
   content.style.width = `${story.contentWidth * scale}px`;
   content.style.height = `${Math.max(0, story.contentHeight) * scale}px`;
-  content.style.overflow = 'hidden';
+  clipTextboxContent(content, story, scale);
   // A run paints bold or italic only when it is, so the story must not inherit either from the
   // line that holds an inline box, which carries its paragraph mark's face.
   content.style.fontWeight = 'normal';

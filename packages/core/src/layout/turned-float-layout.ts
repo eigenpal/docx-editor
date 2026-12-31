@@ -27,8 +27,8 @@
 //
 // An object in line with the text (`wp:inline`, CT_Inline, 20.4.2.8) follows the same rule for its
 // room on the line: its turned box in mode 11, 14, and 15 and later, and else its unturned extent.
-// It paints turned about the centre of that room in every mode. Layout marks an inline object
-// only where it keeps its extent though it turns nearer a quarter turn.
+// It paints turned about the centre of that room in every mode. Layout marks a turned inline
+// object where the mode gives it the room of its extent.
 //
 // Legacy VML shapes keep their own rules. The mark of a floating object needs its atom. An object
 // inside a text box is not in the atom map, and a part over the drawing scan budget has no map
@@ -114,8 +114,7 @@ function turnLayoutOf(
   if (projection.legacyVml) return null;
   if (projection.kind === 'inline') {
     const degrees = drawingTurnDegrees(projection);
-    if (applies || degrees === undefined || !quarterTurned(degrees)) return null;
-    return { turnLayout: 'extent' };
+    return applies || !degrees ? null : { turnLayout: 'extent' };
   }
   if (projection.kind !== 'anchored' || !atom) return null;
   const anchor = anchorOfAtom(atom, projection.compatibilityBranchNodeId);

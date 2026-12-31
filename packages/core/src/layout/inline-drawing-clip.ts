@@ -45,23 +45,32 @@ export function clipInlineDrawingRecordVertically(
   );
 }
 
+/** How far a picture must rise over its line to be cut: a line rounds to less than a twip. */
+const LINE_RISE_EPSILON = 0.05;
+
 /**
- * Clip a picture that paints in its turned box (`turnedPicturePaintBox`) to its line. The line
- * keeps room for less than that box, so the box can reach over the lines above and below. The cut
- * is at the line's edges, or past the paragraph's own space before its first line and after its
- * last one (`w:spacing`, CT_Spacing, ECMA-376 Part 1, 17.3.1.33). A top or bottom border and its
- * gap (`w:pBdr`, CT_PBdr, 17.3.1.24) count as that space. Any other drawing keeps its identity: a
- * shape and a text box paint over the neighbouring lines.
+ * Clip a picture to its line. The top cut is at the line's top, or past the paragraph's own space
+ * before its first line (`w:spacing`, CT_Spacing, ECMA-376 Part 1, 17.3.1.33): an exact line
+ * height can be less than the picture's, which then rises over the line. A picture that paints
+ * in its turned box (`turnedPicturePaintBox`) can also reach below its line. Its bottom cut is at
+ * the line's bottom, or past the paragraph's own space after its last line. A top or bottom
+ * border and its gap (`w:pBdr`, CT_PBdr, 17.3.1.24) count as that space. The space above a
+ * `w:between` rule (17.3.1.5) belongs to the paragraph above the rule. Any other drawing keeps
+ * its identity: a shape and a text box paint over the neighbouring lines.
  */
-export function clipTurnedPictureToLine(
+export function clipPictureToLine(
   drawing: InlineDrawingRecord,
   top: number,
   bottom: number
 ): InlineDrawingRecord {
-  const bounds = drawing.paintBounds;
-  if (!drawing.geometry.turnedPaintBox) return drawing;
-  if (bounds.y >= top && bounds.y + bounds.height <= bottom) return drawing;
-  return clipInlineDrawingRecordVertically(drawing, top, bottom);
+  if (drawing.placeholderGraphicKind !== null || drawing.textArt) return drawing;
+  const { y, height } = drawing.paintBounds;
+  if (drawing.geometry.turnedPaintBox) {
+    if (y >= top && y + height <= bottom) return drawing;
+    return clipInlineDrawingRecordVertically(drawing, top, bottom);
+  }
+  if (y >= top - LINE_RISE_EPSILON) return drawing;
+  return clipInlineDrawingRecordVertically(drawing, top, Math.max(top, y + height));
 }
 
 /** Clip paint/hit to `region` on both axes; authored `width`/`height` stay unchanged. */
@@ -122,30 +131,22 @@ export function clipInlineDrawingToBodyBand(
 
 /**
  * Clip an inline drawing of a table cell, a header, a note, or a text box to `region`, the room
- * its paragraph has. A turned one can reach above the paragraph. In a header or a note it does so
- * as in the body: a picture is cut at its line (`band`), and a text box is not cut above. A table
- * cell and a text box cut a picture at the top of their content (`band.contentTop`) instead of at
- * its line. A table cell (`band.cell`) also cuts a text box there, unless that text box keeps the
- * room of its extent.
+ * its paragraph has. A picture and a turned text box can reach above the paragraph. In a header
+ * or a note they do so as in the body: a picture is cut at its line (`band`), and a text box is
+ * not cut above. In a table cell and a text box (`band` null) both stay whole above here, because
+ * the cut at the content area runs after vertical alignment (`story-content-clip.ts`).
  */
 export function clipStoryLineDrawing(
   drawing: InlineDrawingRecord,
   region: LayoutBox,
-  band: {
-    readonly top: number;
-    readonly bottom: number;
-    readonly contentTop?: number;
-    readonly cell?: boolean;
-  }
+  band: { readonly top: number; readonly bottom: number } | null
 ): InlineDrawingRecord {
-  const { contentTop } = band;
-  const picture = drawing.geometry.turnedPaintBox;
-  const box =
-    drawing.textboxStory?.chromeRotationDegrees && (!band.cell || drawing.keepsExtentRoom);
-  if (!picture && !box) return clipInlineDrawingRecordToRegion(drawing, region);
-  const top = box ? -1e5 : Math.min(region.y, contentTop ?? band.top);
+  const picture = drawing.placeholderGraphicKind === null && !drawing.textArt;
+  if (!picture && !drawing.textboxStory?.chromeRotationDegrees)
+    return clipInlineDrawingRecordToRegion(drawing, region);
+  const top = picture && band ? Math.min(region.y, band.top) : -1e5;
   return clipInlineDrawingRecordToRegion(
-    contentTop === undefined ? clipTurnedPictureToLine(drawing, band.top, band.bottom) : drawing,
+    band ? clipPictureToLine(drawing, band.top, band.bottom) : drawing,
     { ...region, y: top, height: region.y + region.height - top }
   );
 }

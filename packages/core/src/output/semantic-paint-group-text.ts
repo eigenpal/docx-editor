@@ -11,6 +11,7 @@ import { regionCutClipBox } from '../layout/drawing-group-picture-layers.ts';
 import type { DrawingPaintContext } from './semantic-paint-drawings.ts';
 import { positionStoryBox } from './semantic-paint-drawing-box.ts';
 import { automaticTextCss } from './semantic-paint-automatic-text.ts';
+import { clipTextboxContent } from './semantic-paint-textbox-clip.ts';
 
 /** A length, in points, past which no member of a drawing paints. */
 const FAR = 100_000;
@@ -68,7 +69,7 @@ export function paintGroupTextboxStories(
     content.style.top = `${(extentTop + member.box.y + story.contentOffset.y) * scale}px`;
     content.style.width = `${story.contentWidth * scale}px`;
     content.style.height = `${Math.max(0, story.contentHeight) * scale}px`;
-    content.style.overflow = 'hidden';
+    clipTextboxContent(content, story, scale);
     // A run paints bold or italic only when it is, so the story must not inherit either from the
     // line that holds an inline box, which carries its paragraph mark's face.
     content.style.fontWeight = 'normal';

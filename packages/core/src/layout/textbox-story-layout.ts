@@ -49,6 +49,7 @@ import {
 } from '../store/package/paragraph-content-flags.ts';
 import { fitTextboxFrame, textboxContentFrame } from './textbox-frame-layout.ts';
 import { stackLinesFromBottom } from './textbox-line-stack.ts';
+import { cutDrawingsToContent, drawingRise } from './story-content-clip.ts';
 import type { TextboxOutlineProjection } from '../store/package/legacy-vml-textbox-geometry.ts';
 
 /** Layout passes a box that fits its text takes for its line width to settle. */
@@ -92,6 +93,11 @@ export interface TextboxStoryLayout {
   readonly flowHeight: number;
   /** Offset of the content box inside the drawing extent: insets plus vertical anchoring. */
   readonly contentOffset: Readonly<{ x: number; y: number }>;
+  /**
+   * How far above the content box (points) an inline picture shows, when the anchor put the lines
+   * below the top of the text area. Absent when no picture rises over the content box.
+   */
+  readonly contentRise?: number;
   /** Content box width (extent minus horizontal insets; the widest line when unwrapped). */
   readonly contentWidth: number;
   /**
@@ -839,9 +845,16 @@ export function layoutTextboxStory(
         ? slack
         : 0;
 
+  // A picture is cut at the text area of the box, wherever the anchor put its line.
+  const cutTop = -anchorOffset;
+  const cutBottom = cutTop + (fit ? fit.frame.height : contentHeight);
+  const textArea = { top: cutTop, bottom: cutBottom, cell: false };
+  const cutFragments = cutDrawingsToContent(fragments, textArea);
+  const contentRise = drawingRise(cutFragments);
   return {
-    fragments,
+    fragments: cutFragments,
     flowHeight,
+    ...(contentRise > 0 ? { contentRise } : {}),
     contentOffset: fit
       ? { x: fit.frame.x, y: fit.frame.y }
       : { x: frame.x, y: frame.y + anchorOffset },

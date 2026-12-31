@@ -310,6 +310,14 @@ export function groupPictureInkReach(
   if (cuts && cuts.top > 0) top = ink.y;
   if (cuts && cuts.right > 0) right = ink.x + ink.width;
   if (cuts && cuts.bottom > 0) bottom = ink.y + ink.height;
+  const { inkRoom, contentBounds: extent } = drawing.geometry;
+  if (inkRoom) {
+    top = Math.min(ink.y, Math.max(top, extent.y - inkRoom.top));
+    bottom = Math.max(
+      ink.y + ink.height,
+      Math.min(bottom, extent.y + extent.height + inkRoom.bottom)
+    );
+  }
   if (
     left === ink.x &&
     top === ink.y &&
@@ -340,7 +348,9 @@ export function failedGroupPictureCount(
 /**
  * The box that still cuts a drawing whose members paint past its extent: `box` on each side
  * where a layout region cut into the extent (`geometry.regionCuts`: a cell, a frame, or the
- * page), and `far` on the other sides. Null when no region cut the drawing.
+ * page), the edge of the room past the extent (`geometry.inkRoom`) where a table cell gives one,
+ * and `far` on the other sides. Null when nothing cuts the drawing. `box` is the paint bounds of
+ * the drawing in any translation.
  *
  * @internal
  */
@@ -349,12 +359,21 @@ export function regionCutClipBox(
   box: LayoutBox,
   far: LayoutBox
 ): LayoutBox | null {
-  const cuts = drawing.geometry.regionCuts;
-  if (!cuts || !(cuts.left > 0 || cuts.top > 0 || cuts.right > 0 || cuts.bottom > 0)) return null;
-  const left = cuts.left > 0 ? box.x : far.x;
-  const top = cuts.top > 0 ? box.y : far.y;
-  const right = cuts.right > 0 ? box.x + box.width : far.x + far.width;
-  const bottom = cuts.bottom > 0 ? box.y + box.height : far.y + far.height;
+  const { regionCuts: cuts, inkRoom, contentBounds: extent } = drawing.geometry;
+  if (!inkRoom && !(cuts && (cuts.left > 0 || cuts.top > 0 || cuts.right > 0 || cuts.bottom > 0)))
+    return null;
+  const cut = cuts ?? { left: 0, top: 0, right: 0, bottom: 0 };
+  // `box` is the paint bounds, perhaps moved: the extent moves with it.
+  const extentTop = extent.y + box.y - drawing.paintBounds.y;
+  const roomTop = inkRoom ? Math.max(far.y, extentTop - inkRoom.top) : far.y;
+  const farBottom = far.y + far.height;
+  const roomBottom = inkRoom
+    ? Math.min(farBottom, extentTop + extent.height + inkRoom.bottom)
+    : farBottom;
+  const left = cut.left > 0 ? box.x : far.x;
+  const top = cut.top > 0 ? box.y : roomTop;
+  const right = cut.right > 0 ? box.x + box.width : far.x + far.width;
+  const bottom = cut.bottom > 0 ? box.y + box.height : roomBottom;
   return { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }
 

@@ -2,6 +2,7 @@ import {
   inlineEffectInsetsPt,
   inlinePictureExtent,
   inlinePicturePaintSize,
+  inlineTurnFields,
 } from './inline-picture-extent.ts';
 import { placeFloatLayoutBox } from './float-placement.ts';
 import type { DrawingChartSummary } from '../store/package/chart-summary.ts';
@@ -271,8 +272,15 @@ export interface InlineDrawingRecord {
   readonly baselineOffset: number;
   /** The signed w:position rise relative to the text baseline. @internal */
   readonly runPositionPt?: number;
-  /** The drawing turns nearer a quarter turn but keeps the room of its extent. @internal */
+  /** The drawing turns in a compatibility mode that gives it the room of its extent. @internal */
   readonly keepsExtentRoom?: true;
+  /**
+   * A turned shape, group, or text box that a table cell cuts at its content area
+   * (`story-content-clip.ts`). A cell always cuts a picture there.
+   *
+   * @internal
+   */
+  readonly cutInCell?: true;
   readonly paintBounds: LayoutBox;
   readonly hitBounds: LayoutBox;
   readonly geometry: DrawingGeometry;
@@ -478,6 +486,7 @@ export interface AnchoredDrawingRecord extends Omit<
   | 'baselineOffset'
   | 'runPositionPt'
   | 'keepsExtentRoom'
+  | 'cutInCell'
   | 'advanceStart'
   | 'advanceEnd'
   | 'distL'
@@ -1341,7 +1350,7 @@ export function buildInlineDrawingRecord(options: {
     advanceEnd: options.slotX + measure.totalWidth,
     baselineOffset: options.baseline,
     ...(options.runPositionPt ? { runPositionPt: options.runPositionPt } : {}),
-    ...(options.input.projection.turnLayout === 'extent' ? { keepsExtentRoom: true } : {}),
+    ...inlineTurnFields(options.input.projection),
     paintBounds,
     hitBounds,
     // The line and column clip is no region a shape stays cut at: a shape that paints past its
