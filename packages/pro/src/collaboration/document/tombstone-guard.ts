@@ -36,7 +36,7 @@ import {
   NODE_REPLACED_BY_FIELD,
   readNodeShell,
 } from './schema.ts';
-import { deleteSetRuns, structAt } from './yjs-items.ts';
+import { itemsIn } from './yjs-items.ts';
 
 /** The transaction origin of the writes; no undo stack tracks it, the step it joins does. */
 export const TOMBSTONE_ORIGIN = Symbol('docx-tombstone-again');
@@ -298,18 +298,13 @@ export function redoRefusedDeletes(
       records.set(record, null);
     }
   }
-  for (const run of deleteSetRuns(redone.deletions)) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(doc, { client: run.client, clock });
-      if (!item) break;
-      clock = item.id.clock + item.length;
-      if (item.parentSub !== NODE_DELETED_FIELD || item.id.client !== doc.clientID) continue;
-      if (!item.deleted || item.redone !== null) continue;
-      const record = item.parent as unknown;
-      if (!(record instanceof Y.Map) || record._item?.parent !== nodes) continue;
-      if (ownValueStands(record as Y.Map<unknown>, doc.clientID)) continue;
-      if (!records.has(record)) records.set(record, null);
-    }
+  for (const { item } of itemsIn(doc, redone.deletions)) {
+    if (item.parentSub !== NODE_DELETED_FIELD || item.id.client !== doc.clientID) continue;
+    if (!item.deleted || item.redone !== null) continue;
+    const record = item.parent as unknown;
+    if (!(record instanceof Y.Map) || record._item?.parent !== nodes) continue;
+    if (ownValueStands(record as Y.Map<unknown>, doc.clientID)) continue;
+    if (!records.has(record)) records.set(record, null);
   }
   if (records.size === 0) return;
   const step = pushed();
@@ -358,18 +353,13 @@ export function ownDeletedRecords(
   step: { readonly insertions?: unknown } | undefined
 ): string[] {
   const ids = new Set<string>();
-  for (const run of deleteSetRuns(step?.insertions)) {
-    if (run.client !== doc.clientID) continue;
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(doc, { client: run.client, clock });
-      if (!item) break;
-      clock = item.id.clock + item.length;
-      if (item.parentSub !== NODE_DELETED_FIELD) continue;
-      const record = item.parent as unknown;
-      if (!(record instanceof Y.Map) || record._item?.parent !== nodes) continue;
-      const id = record._item?.parentSub ?? null;
-      if (id !== null) ids.add(id);
-    }
+  for (const { item } of itemsIn(doc, step?.insertions)) {
+    if (item.id.client !== doc.clientID) continue;
+    if (item.parentSub !== NODE_DELETED_FIELD) continue;
+    const record = item.parent as unknown;
+    if (!(record instanceof Y.Map) || record._item?.parent !== nodes) continue;
+    const id = record._item?.parentSub ?? null;
+    if (id !== null) ids.add(id);
   }
   return [...ids];
 }

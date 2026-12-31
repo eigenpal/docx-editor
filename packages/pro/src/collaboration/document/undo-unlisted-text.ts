@@ -30,7 +30,7 @@ import type { TextJoinTarget } from './text-join-target.ts';
 import { INLINE_FIELD } from './paragraph-text.ts';
 import { itemIdentity, type Identity } from './paragraph-text-identity.ts';
 import { textMarksOf } from './paragraph-text-marks.ts';
-import { deleteSetRuns, fieldOf, firstItem, holderItem, structAt } from './yjs-items.ts';
+import { deleteSetRuns, fieldOf, firstItem, holderItem, itemsIn, structAt } from './yjs-items.ts';
 
 /** The record field naming the paragraph that shows what others typed here after an undo. */
 export const NODE_UNDONE_INTO_FIELD = 'undoneInto';
@@ -62,23 +62,18 @@ function listedBy(
   step: unknown
 ): Map<Y.Array<LogicalId>, Set<LogicalId>> {
   const listed = new Map<Y.Array<LogicalId>, Set<LogicalId>>();
-  for (const run of deleteSetRuns((step as { insertions?: unknown } | undefined)?.insertions)) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(doc, { client: run.client, clock });
-      if (!item) break;
-      clock = item.id.clock + item.length;
-      const array = item.parent;
-      if (item.deleted || !(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) {
-        continue;
-      }
-      const record = holderItem(array)?.parent;
-      if (!(record instanceof Y.Map) || (holderItem(record)?.parent as unknown) !== nodes) continue;
-      const ids = listed.get(array as Y.Array<LogicalId>) ?? new Set<LogicalId>();
-      for (const id of item.content.getContent()) {
-        if (typeof id === 'string' && isParagraph(nodes.get(id))) ids.add(keyId(id));
-      }
-      if (ids.size > 0) listed.set(array as Y.Array<LogicalId>, ids);
+  for (const { item } of itemsIn(doc, (step as { insertions?: unknown } | undefined)?.insertions)) {
+    const array = item.parent;
+    if (item.deleted || !(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) {
+      continue;
     }
+    const record = holderItem(array)?.parent;
+    if (!(record instanceof Y.Map) || (holderItem(record)?.parent as unknown) !== nodes) continue;
+    const ids = listed.get(array as Y.Array<LogicalId>) ?? new Set<LogicalId>();
+    for (const id of item.content.getContent()) {
+      if (typeof id === 'string' && isParagraph(nodes.get(id))) ids.add(keyId(id));
+    }
+    if (ids.size > 0) listed.set(array as Y.Array<LogicalId>, ids);
   }
   return listed;
 }
@@ -273,7 +268,8 @@ export function undoKeeps(
   const takenFrom = new Map<Identity, Y.Map<unknown> | null>();
   // The character right before each one there, or null at the paragraph's start.
   const takenAfter = new Map<Identity, Identity | null>();
-  const stepDeletions = deleteSetRuns((step as { deletions?: unknown } | undefined)?.deletions);
+  const deletedItems = (step as { deletions?: unknown } | undefined)?.deletions;
+  const stepDeletions = deleteSetRuns(deletedItems);
   // A character deleted before the step, as an undo of a peer's typing leaves the text it
   // wrote again, stays deleted after this undo, and shows nowhere when no paragraph holds it.
   const deletionIndex = runsByClient(stepDeletions);
@@ -282,43 +278,35 @@ export function undoKeeps(
     !inRuns(deletionIndex, left.id.client, left.id.clock + left.length - 1) &&
     holdersOf(identity).length === 0;
   let removesListing = false;
-  for (const run of stepDeletions) {
-    const runEnd = run.clock + run.length;
-    for (let clock = run.clock; clock < runEnd;) {
-      const item = structAt(doc, { client: run.client, clock });
-      if (!item) break;
-      const from = clock;
-      clock = item.id.clock + item.length;
-      // A listing entry the step removed: the step deleted a paragraph, also when a peer's
-      // concurrent join wrote that paragraph's deleted flag last.
-      if (item.parent instanceof Y.Array && fieldOf(item.parent) === NODE_CHILDREN_FIELD) {
-        removesListing = true;
-      }
-      const record = paragraphRecordOf(nodes, item);
-      if (!record) continue;
-      touched.add(record);
-      // Text the step wrote and took away again, as a second split of the paragraph the
-      // first one created does, names no paragraph for each copy: the undo puts none of it
-      // back. That paragraph still counts below, as its text shows nowhere after the undo.
-      const last = Math.min(clock, runEnd) - 1;
-      if (
-        insertedByStep(Y.createID(run.client, from)) &&
-        insertedByStep(Y.createID(run.client, last))
-      ) {
-        continue;
-      }
-      const text = item.parent as Y.Text;
-      for (let offset = 0; offset < item.length; offset += 1) {
-        const identity = itemIdentity(text, item, offset);
-        const known = takenFrom.get(identity);
-        takenFrom.set(identity, known === undefined || known === record ? record : null);
-        takenAfter.set(
-          identity,
-          offset > 0 ? itemIdentity(text, item, offset - 1) : characterBefore(text, item, passed)
-        );
-      }
-      if (deletedByStep(record)) restored.push({ text, item });
+  for (const { item, from, to } of itemsIn(doc, deletedItems)) {
+    // A listing entry the step removed: the step deleted a paragraph, also when a peer's
+    // concurrent join wrote that paragraph's deleted flag last.
+    if (item.parent instanceof Y.Array && fieldOf(item.parent) === NODE_CHILDREN_FIELD) {
+      removesListing = true;
     }
+    const record = paragraphRecordOf(nodes, item);
+    if (!record) continue;
+    touched.add(record);
+    // Text the step wrote and took away again, as a second split of the paragraph the
+    // first one created does, names no paragraph for each copy: the undo puts none of it
+    // back. That paragraph still counts below, as its text shows nowhere after the undo.
+    if (
+      insertedByStep(Y.createID(item.id.client, from)) &&
+      insertedByStep(Y.createID(item.id.client, to - 1))
+    ) {
+      continue;
+    }
+    const text = item.parent as Y.Text;
+    for (let offset = 0; offset < item.length; offset += 1) {
+      const identity = itemIdentity(text, item, offset);
+      const known = takenFrom.get(identity);
+      takenFrom.set(identity, known === undefined || known === record ? record : null);
+      takenAfter.set(
+        identity,
+        offset > 0 ? itemIdentity(text, item, offset - 1) : characterBefore(text, item, passed)
+      );
+    }
+    if (deletedByStep(record)) restored.push({ text, item });
   }
   // Every paragraph the step deleted text in is deleted, and not all by the step itself.
   const allSourcesGone =

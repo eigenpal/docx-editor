@@ -10,13 +10,22 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   readOoxmlPackage,
+  serializeOoxmlPart,
   writeOoxmlPackage,
   type ImageDecodePort,
   type OoxmlPackage,
 } from '@docx-editor.dev/core/store';
 import { buildInlinePictureDrawing } from '../../../../core/src/store/package/drawing-package-edit.ts';
 import { readCollaborationDocument } from '../document-read.ts';
-import { BODY, createPeerHarness, walk, zipDocument, type Peer } from './document-peer-support.ts';
+import {
+  BODY,
+  R,
+  REL,
+  createPeerHarness,
+  walk,
+  zipDocument,
+  type Peer,
+} from './document-peer-support.ts';
 
 const PNG_1X1 = Uint8Array.from(
   atob(
@@ -36,6 +45,34 @@ const textDocument = () =>
     ['One', 'Two', 'Three'].map((text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`).join('') +
       '<w:sectPr/>'
   );
+
+/** One picture with a PNG and an SVG version of its image. */
+const svgDocument = () => {
+  const png = String.fromCharCode(...PNG_1X1);
+  const drawing =
+    '<w:drawing xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
+    '<wp:inline><wp:extent cx="12700" cy="12700"/><wp:docPr id="1" name="p"/>' +
+    '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+    '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+    '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+    '<pic:nvPicPr><pic:cNvPr id="1" name="p"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>' +
+    '<a:blip r:embed="rPng"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">' +
+    '<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main"' +
+    ' r:embed="rSvg"/></a:ext></a:extLst></a:blip></pic:blipFill><pic:spPr/></pic:pic>' +
+    '</a:graphicData></a:graphic></wp:inline></w:drawing>';
+  const image = (id: string, target: string) =>
+    `<Relationship Id="${id}" Type="${R}/image" Target="media/${target}"/>`;
+  return zipDocument(`<w:p><w:r>${drawing}</w:r></w:p><w:sectPr/>`, {
+    overrides:
+      '<Default Extension="png" ContentType="image/png"/>' +
+      '<Default Extension="svg" ContentType="image/svg+xml"/>',
+    documentRels: `<Relationships xmlns="${REL}">${image('rPng', 'a.png')}${image('rSvg', 'b.svg')}</Relationships>`,
+    extraXml: {
+      'word/media/a.png': png,
+      'word/media/b.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    },
+  });
+};
 
 function drawingIds(pkg: OoxmlPackage): string[] {
   const ids: string[] = [];
@@ -138,6 +175,47 @@ describe('image cleanup with two participants', () => {
     ]);
     resume();
     expectImages([alice, bob], 2, 2);
+    harness.expectConverged(alice, bob);
+  });
+
+  test('a replacement drops the SVG version while a participant resizes the picture', async () => {
+    const { alice, bob, pause, resume } = await harness.pair(svgDocument());
+    expect(images(harness.packageOf(bob))).toHaveLength(2);
+    const [id] = drawingIds(harness.packageOf(alice));
+    pause();
+    const options = { expectedPackageRevision: alice.store.packageRevision };
+    const replaced = await alice.store.replaceImage(
+      BODY,
+      id!,
+      PNG_1X1,
+      'image/png',
+      decodePort,
+      options
+    );
+    expect(replaced.ok).toBe(true);
+    alice.port.flushPendingJournals();
+    harness.apply(bob, [
+      {
+        op: 'resizeDrawing',
+        drawingNodeId: drawingIds(harness.packageOf(bob))[0]!,
+        extentEmu: { cx: 25400, cy: 25400 },
+      },
+    ]);
+    resume();
+    expectImages([alice, bob], 1, 1);
+    for (const peer of [alice, bob]) {
+      const pkg = harness.packageOf(peer);
+      const xml = serializeOoxmlPart(pkg.parts.get(pkg.mainDocumentPart)!);
+      expect(xml).not.toContain('svgBlip');
+      expect(xml).toContain('<wp:extent cx="25400" cy="25400"/>');
+    }
+    harness.expectConverged(alice, bob);
+    // The undo of the replacement brings both versions back, with the new size.
+    expect(alice.room.session.undo()).toBe(true);
+    expectImages([alice, bob], 1, 2);
+    harness.expectConverged(alice, bob);
+    expect(alice.room.session.redo()).toBe(true);
+    expectImages([alice, bob], 1, 1);
     harness.expectConverged(alice, bob);
   });
 });

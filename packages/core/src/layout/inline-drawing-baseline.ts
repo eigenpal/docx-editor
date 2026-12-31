@@ -7,11 +7,15 @@ import { turnedLineInsetPt } from './inline-picture-extent.ts';
 /**
  * How far the turned box of an inline shape or group reaches above and below its extent on the
  * line, in points: positive where the turned box is the taller one, negative where it is the
- * shorter one, and zero unless the shape turns nearer a quarter turn.
+ * shorter one, and zero unless the shape takes its turned box (`takesTurnedRoom`).
  */
 export function inlineTurnedInset(
-  drawing: Pick<InlineDrawingRecord, 'textboxStory' | 'vectorShape' | 'width' | 'height'>
+  drawing: Pick<
+    InlineDrawingRecord,
+    'keepsExtentRoom' | 'textboxStory' | 'vectorShape' | 'width' | 'height'
+  >
 ): number {
+  if (drawing.keepsExtentRoom) return 0;
   const turn = drawing.textboxStory?.chromeRotationDegrees ?? drawing.vectorShape?.rotationDegrees;
   return turnedLineInsetPt(turn, drawing.width, drawing.height);
 }

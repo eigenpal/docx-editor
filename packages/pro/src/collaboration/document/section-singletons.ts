@@ -112,20 +112,29 @@ export function sectionGroupKey(parentKind: string, child: Shell): string | null
   return SECTION_RANK.has(child.localName) ? `wml:${child.localName}` : null;
 }
 
-/**
- * `order` (indexes of shown children) in `CT_SectPr` order, or null when it already is. A child
- * this rule does not know keeps its place after the child before it.
- */
+/** `order` (indexes of shown children) in `CT_SectPr` order, or null when it already is. */
 export function sectionSchemaOrder(
   order: readonly number[],
   shells: readonly (Shell | null | undefined)[]
 ): number[] | null {
+  return orderByRank(order, (index) => {
+    const shell = shells[index];
+    return shell && isWml(shell) ? SECTION_RANK.get(shell.localName) : undefined;
+  });
+}
+
+/**
+ * `order` sorted by schema rank, or null when it already is. A child with no rank keeps its
+ * place after the child before it.
+ */
+export function orderByRank(
+  order: readonly number[],
+  rankOf: (index: number) => number | undefined
+): number[] | null {
   let previous = -1;
   let sorted = true;
   const ranks = order.map((index) => {
-    const shell = shells[index];
-    const own = shell && isWml(shell) ? SECTION_RANK.get(shell.localName) : undefined;
-    const rank = own ?? Math.max(previous, 0);
+    const rank = rankOf(index) ?? Math.max(previous, 0);
     if (rank < previous) sorted = false;
     previous = rank;
     return rank;

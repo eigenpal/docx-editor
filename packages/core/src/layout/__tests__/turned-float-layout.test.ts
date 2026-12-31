@@ -12,6 +12,7 @@ import type { LineRecord } from '../semantic-records.ts';
 import { linesOf } from '../semantic-records.ts';
 import { compatibilityProfileFromSettings } from '../compatibility/compatibility-profile.ts';
 import { readOoxmlPart } from '../../store/package/ooxml-tree.ts';
+import { floatRun, turnedFloatDocx } from './turned-float-fixture.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
@@ -235,8 +236,8 @@ function withMode(pkg: Package, mode: number): Package {
   return { ...pkg, parts: new Map(pkg.parts).set('/word/settings.xml', settings.part) };
 }
 
-/** The top of the first body line below the table: the row ends below the cell's object. */
-function firstLineBelowCell(session: ReturnType<typeof sessionOver>): number {
+/** The top of the first body line below the object's table or paragraph. */
+function firstLineBelow(session: ReturnType<typeof sessionOver>): number {
   const result = layoutSemanticDocument(session.reader.part(), 0, {
     measurer: createFixedMeasurer(6, 12),
     inlineDrawingLayout: session.bundle.bodyContext,
@@ -260,18 +261,42 @@ test('a new compatibility mode changes the room a turned object takes in a table
     v: '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>',
   };
   const fresh = (mode: number) =>
-    firstLineBelowCell(sessionOver(packageFor({ rot: 5_400_000, mode, position, inCell: true })));
+    firstLineBelow(sessionOver(packageFor({ rot: 5_400_000, mode, position, inCell: true })));
   for (const [from, to] of [
     [15, 12],
     [12, 15],
   ] as const) {
     const session = sessionOver(packageFor({ rot: 5_400_000, mode: from, position, inCell: true }));
-    expect(firstLineBelowCell(session)).toBeCloseTo(fresh(from), 5);
+    expect(firstLineBelow(session)).toBeCloseTo(fresh(from), 5);
     session.replace(withMode(session.reader.currentPackage(), to));
-    expect(firstLineBelowCell(session)).toBeCloseTo(fresh(to), 5);
+    expect(firstLineBelow(session)).toBeCloseTo(fresh(to), 5);
   }
   // The turned box ends 126 pt above the extent bottom.
   expect(fresh(12) - fresh(15)).toBeCloseTo(126, 5);
+});
+
+test('a new compatibility mode changes the room a turned object takes on its line', () => {
+  // `wp:inline` (20.4.2.8): 120 pt by 80 pt, so the turned box is 40 pt taller than the extent.
+  for (const kind of ['picture', 'textbox'] as const) {
+    const run = floatRun({ kind, inline: true, size: { width: 120, height: 80 } });
+    const load = (mode: number) => {
+      const loaded = readOoxmlPackage(
+        turnedFloatDocx({
+          mode,
+          float: {},
+          blocks: `<w:p>${run}</w:p><w:p><w:r><w:t>word</w:t></w:r></w:p>`,
+        })
+      );
+      if (!loaded.ok) throw new Error(loaded.reason);
+      return loaded.package;
+    };
+    const session = sessionOver(load(12));
+    const extentRoom = firstLineBelow(session);
+    session.replace(withMode(session.reader.currentPackage(), 15));
+    expect(firstLineBelow(session) - extentRoom).toBeCloseTo(40, 5);
+    session.replace(withMode(session.reader.currentPackage(), 12));
+    expect(firstLineBelow(session)).toBeCloseTo(extentRoom, 5);
+  }
 });
 
 test('modes 11, 14, and 15 and later apply the turned layout rule', () => {
@@ -282,7 +307,9 @@ test('modes 11, 14, and 15 and later apply the turned layout rule', () => {
         : `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`;
     const read = readOoxmlPart(xml, { name: '/word/settings.xml', contentType: 'application/xml' });
     if (!read.ok) throw new Error(read.reason);
-    return compatibilityProfileFromSettings(read.part.root).has('quarterTurnedFloatsLayOutTurned');
+    return compatibilityProfileFromSettings(read.part.root).has(
+      'quarterTurnedDrawingsLayOutTurned'
+    );
   };
   expect([null, '11', '12', '13', '14', '15', '16'].map(applies)).toEqual([
     false,
