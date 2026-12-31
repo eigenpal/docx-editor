@@ -49,7 +49,7 @@ import {
   encodeAttributes,
   type InlineAttributes,
 } from './paragraph-text.ts';
-import { leftoverValues } from './control-value-leftovers.ts';
+import { deleteLeftovers, leftoverValues } from './control-value-leftovers.ts';
 import { endValues, lostValues, replaceValues } from './control-value-writes.ts';
 import { recordSplitPoints } from './split-points.ts';
 import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
@@ -915,19 +915,15 @@ export function applyInlinePlan(
   const holderOf = (token: Token, paragraph: number): string =>
     decodeAttributes(token.attributes, registry.limits, writes[paragraph]!.id).text?.id ?? '';
   const scopeOf = (paragraph: number): string => storyRootOf(registry, writes[paragraph]!.id);
-  const discarded = cuts.length || pastedCut ? [] : replaceValues(registry, writes);
-  const leftovers = cuts.length || pastedCut ? [] : writes.map((w) => leftoverValues(registry, w));
+  const moves = cuts.length > 0 || pastedCut !== undefined;
+  const discarded = moves ? [] : replaceValues(registry, writes);
+  const leftovers = moves ? [] : leftoverValues(registry, writes);
   const split = diffSplits(registry, writes, cuts, (index, steps) => {
     writes[index] = { ...writes[index]!, steps };
   });
   const hiddenCopies = hiddenCopiesInPlan(writes);
   const lost = new Set(lostValues(registry, writes));
-  for (const { identities, nodes } of leftovers) {
-    for (const identity of identities) lost.add(identity);
-    for (const node of nodes) registry.tombstone(node);
-    // The editor still shows them.
-    if (identities.length + nodes.length > 0) registry.inline.noteDrift();
-  }
+  deleteLeftovers(registry, leftovers, lost);
   const copied = markMoves(
     writes,
     (token, origin) => ({ ...token, attributes: { ...token.attributes, [ORIGIN_KEY]: origin } }),
@@ -984,16 +980,13 @@ export function applyInlinePlan(
   }
   deleteHiddenCopies(registry, writes, copied);
   if (pastedCopies) deletePastedOriginals(registry, pastedCopies);
-  // An embedded object no paragraph holds any more is deleted, as a removed child is.
-  // The inline index updates when the transaction ends, so it still names the paragraphs this
-  // plan rewrote; only another paragraph's text keeps an object alive.
+  // An embedded object no paragraph holds is deleted, as a removed child is. The inline index
+  // updates when the transaction ends, so the paragraphs this plan rewrote do not count.
   const rewritten = new Set<LogicalId>(plan.paragraphs.map((paragraph) => paragraph.id));
   for (const id of plan.embedsBefore) {
-    if (embedsAfter.has(id)) continue;
+    if (embedsAfter.has(id) || !registry.hasNode(id) || registry.isTombstoned(id)) continue;
     if ([...registry.inline.holdersOf(id)].some((holder) => !rewritten.has(holder))) continue;
-    if (registry.hasNode(id) && !registry.isTombstoned(id)) {
-      if (registry.listingParents(id).length === 0) registry.tombstone(id);
-    }
+    if (registry.listingParents(id).length === 0) registry.tombstone(id);
   }
   const deleted = new Set<string>(lost);
   for (const write of writes)

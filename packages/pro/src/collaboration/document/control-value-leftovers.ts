@@ -22,7 +22,7 @@ import type { TextIdentities } from './paragraph-text-identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 
 /** What an edit deletes besides its own steps. */
-export interface Leftovers {
+interface Leftovers {
   /** The identities of the characters. */
   readonly identities: readonly string[];
   /** Checkbox marks: `w:sym` nodes (§17.3.3.30). */
@@ -56,7 +56,7 @@ function shapeOf(tokens: readonly Token[], copy: ControlText): string {
  * that shows first can be picked again: the same text then comes in a new `w:t` (§17.3.3.31), with
  * the same formatting, and nothing else changes. A checkbox gets a new mark, which nobody types.
  */
-export function leftoverValues(
+function leftoversOf(
   registry: DocumentRegistry,
   write: Write & { readonly shownIdentities: TextIdentities | null }
 ): Leftovers {
@@ -99,4 +99,25 @@ export function leftoverValues(
     }
   }
   return identities.length + nodes.length > 0 ? { identities, nodes } : NONE;
+}
+
+/** The other values of the controls that `writes` set. Read them before the edit's own writes. */
+export const leftoverValues = (
+  registry: DocumentRegistry,
+  writes: readonly (Write & { readonly shownIdentities: TextIdentities | null })[]
+): readonly Leftovers[] =>
+  writes.map((write) => leftoversOf(registry, write)).filter((found) => found !== NONE);
+
+/** Delete `leftovers`: the marks here, and the characters with the others in `lost`. */
+export function deleteLeftovers(
+  registry: DocumentRegistry,
+  leftovers: readonly Leftovers[],
+  lost: Set<string>
+): void {
+  for (const { identities, nodes } of leftovers) {
+    for (const identity of identities) lost.add(identity);
+    for (const node of nodes) registry.tombstone(node);
+  }
+  // The editor still shows them.
+  if (leftovers.length > 0) registry.inline.noteDrift();
 }
