@@ -12,6 +12,7 @@
 // that itself comes from `mc:Fallback` stands in for an object the editor does not draw. An
 // application that draws the object would never show the edit, so the edit refuses.
 
+import { childrenWithoutImageVersions } from '../package/blip-versions.ts';
 import { findGraphicData } from '../package/drawing-group-frame.ts';
 import {
   selectedRunLevelMcBranch,
@@ -177,7 +178,10 @@ function createdIn(
   } as OoxmlElement;
 }
 
-/** `anchor` with `relationshipId` as the image of its picture. */
+/**
+ * `anchor` with `relationshipId` as the image of its picture. The extensions of `a:blip` that
+ * hold another version of the old image go, so no application shows it.
+ */
 export function withPictureResource(
   part: OoxmlPart,
   anchor: OoxmlElement,
@@ -189,6 +193,7 @@ export function withPictureResource(
   return rebuildToAnchor(anchor, blip, {
     ...blip,
     attributes: setRelationshipAttribute(embedded, 'link', undefined),
+    children: childrenWithoutImageVersions(blip),
   } as OoxmlElement);
 }
 

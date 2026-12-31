@@ -19,6 +19,7 @@ import {
   MAX_DECIMAL_ID,
   resolveAllocationActor,
 } from './actor-scoped-ids.ts';
+import { childrenWithoutImageVersions } from './blip-versions.ts';
 import { attribute, children, named, OFFICE, points, styleOf, VML } from './legacy-vml-values.ts';
 import {
   MC_NAMESPACE_URI,
@@ -439,13 +440,10 @@ export function rewriteEmbeddedObjectMarkup(
     }
     let changed = next !== node;
     const kids: OoxmlNode[] = [];
-    // A blip extension with an SVG version of the old preview is left out, so the new one shows.
-    const extensions = named(node, DRAWINGML_MAIN_NAMESPACE_URI, 'extLst');
-    for (const child of node.children) {
-      if (extensions && child.kind !== 'textValue' && first(child, '', 'svgBlip', true)) {
-        changed = true;
-        continue;
-      }
+    // Another version of the old preview is left out, so the new one shows.
+    const current = childrenWithoutImageVersions(node);
+    if (current !== node.children) changed = true;
+    for (const child of current) {
       const rewritten = visit(child, depth + 1, node);
       if (rewritten === null) return null;
       if (rewritten !== child) changed = true;

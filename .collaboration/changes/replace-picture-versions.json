@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A replaced picture kept the extensions of a:blip that show another version of the old image, such as asvg:svgBlip. A replaced or deleted picture left the relationships and parts of these versions in the package.",
+  "after": "The replacement also removes those extensions from a:blip. A replacement or a deletion also removes the image relationships and parts that nothing else in the owner part uses.",
+  "reason": "The edits use the existing replaceDrawingResource and deleteDrawing operations and the existing records for a removed node, relationship, and binary part. No shared field, operation, snapshot, or protocol message changes, and an older participant applies the same records.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-image-cleanup.test.ts"
+  ],
+  "changeset": "replace-picture-versions",
+  "migration": null
+}
