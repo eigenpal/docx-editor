@@ -13,7 +13,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * of the new one. A participant that does not read these marks shows the text right beside
  * its character.
  */
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
 import type { Token } from './paragraph-text-diff.ts';
 import type { FollowingText } from './paragraph-text-follow-types.ts';
@@ -94,6 +94,9 @@ export class NodeSides {
   }
 }
 
+/** How many format markers of its own a piece can stand behind: one for each property. */
+const MAX_MARKERS = 16;
+
 /**
  * The item that stood in front of a piece when it was typed, or after it for one placed before
  * its anchor. What stands between the two came at the same time or later, as the copies of a
@@ -106,7 +109,13 @@ function typedBeside(source: Y.Text, { items, before }: PlacedPiece): string | n
   const { client, clock } = id;
   if (before && clock < item.lastId.clock) return `${client}:${clock + 1}`;
   if (!before && clock > item.id.clock) return `${client}:${clock - 1}`;
-  const beside = before ? item.rightOrigin : item.origin;
+  let beside = before ? item.rightOrigin : item.origin;
+  // Typing in an empty paragraph writes its formatting first, and stands behind that marker.
+  for (let depth = 0; !before && beside?.client === client && depth < MAX_MARKERS; depth += 1) {
+    const marker: Y.Item | null = structAt(source.doc!, beside);
+    if (marker?.deleted !== false || !(marker.content instanceof Y.ContentFormat)) break;
+    beside = marker.origin;
+  }
   return beside && `${beside.client}:${beside.clock}`;
 }
 

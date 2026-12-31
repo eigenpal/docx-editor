@@ -2,4 +2,4 @@
 '@docx-editor.dev/pro': patch
 ---
 
-Text that one person types in a paragraph stays when another person joins that paragraph to the one before it. This includes text typed next to a tab, break, picture, field, link, content control, or deleted letter, and in an empty paragraph. Fixes #3362, #3383, #3387, and #3392.
+Text that one person types in a paragraph stays when another person joins that paragraph to the one before it. This includes text typed next to a tab, break, picture, field, link, content control, or deleted letter in a paragraph that also has other text, and in an empty paragraph. Fixes #3362, #3383, #3387, and #3392.

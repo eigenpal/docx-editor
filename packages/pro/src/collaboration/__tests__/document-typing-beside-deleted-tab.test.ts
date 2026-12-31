@@ -359,6 +359,25 @@ for (const { label, ids } of ORDERS) {
       expectLines(['abQ>c', 'end'], carol);
     });
 
+    test.each([
+      ['>cd', 'one participant joins'],
+      ['>', 'one participant joins'],
+      ['>cd>', 'one participant joins'],
+      ['>cd', 'both participants join'],
+    ])('typing in an empty paragraph before %j that %s', async (next, joined) => {
+      const room = await openRoom(ids, ['ab', '', next, 'end']);
+      const { alice, bob, type, join, expectLines } = room;
+      const carol = await room.harness.joinDetached(bob, 'carol');
+      room.pause();
+      for (const peer of joined.startsWith('both') ? [alice, bob] : [alice]) {
+        join(peer, 1);
+        join(peer, 0);
+      }
+      type(carol, 1, 0, 'Q');
+      syncInTurn([alice, bob, carol]);
+      expectLines([`abQ${next}`, 'end'], carol, await room.harness.joinDetached(bob, 'dave'));
+    });
+
     test('typing in front of a tab that both participants join behind it', async () => {
       const room = await openRoom(ids, ['One', '>fghi', '>jk', 'end']);
       const { alice, bob, type, join, expectLines } = room;
