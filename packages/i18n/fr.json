@@ -772,9 +772,9 @@
     "pendingResource": "Chargement de l'image",
     "resourceLimit": "L'image dépasse les limites de taille",
     "unsupportedFormat": "Format d'image non pris en charge ({format})",
-    "inkAnnotation": null,
-    "omittedContent": null,
-    "omittedXml": null
+    "inkAnnotation": "Annotation manuscrite",
+    "omittedContent": "Contenu incorporé non affiché",
+    "omittedXml": "Contenu XML non affiché"
   },
   "imageOverlay": {
     "handle": {

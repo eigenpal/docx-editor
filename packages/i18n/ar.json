@@ -1284,9 +1284,9 @@
     "decodeFailed": "تعذر فك ترميز الصورة",
     "resourceLimit": "تتجاوز الصورة حدود الحجم",
     "pendingResource": "جارٍ تحميل الصورة",
-    "inkAnnotation": null,
-    "omittedContent": null,
-    "omittedXml": null
+    "inkAnnotation": "تعليق توضيحي بالحبر",
+    "omittedContent": "المحتوى المضمّن غير معروض",
+    "omittedXml": "محتوى XML غير معروض"
   },
   "imageOverlay": {
     "selection": "الصورة المحددة",

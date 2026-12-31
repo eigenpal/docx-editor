@@ -1284,9 +1284,9 @@
     "decodeFailed": "Impossibile decodificare l’immagine",
     "resourceLimit": "L’immagine supera i limiti di dimensione",
     "pendingResource": "Caricamento immagine",
-    "inkAnnotation": null,
-    "omittedContent": null,
-    "omittedXml": null
+    "inkAnnotation": "Annotazione a penna",
+    "omittedContent": "Contenuto incorporato non mostrato",
+    "omittedXml": "Contenuto XML non mostrato"
   },
   "imageOverlay": {
     "selection": "Immagine selezionata",

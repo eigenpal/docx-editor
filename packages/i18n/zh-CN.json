@@ -769,9 +769,9 @@
     "pendingResource": "正在加载图像",
     "resourceLimit": "图像超出大小限制",
     "unsupportedFormat": "不受支持的图像格式（{format}）",
-    "inkAnnotation": null,
-    "omittedContent": null,
-    "omittedXml": null
+    "inkAnnotation": "手写批注",
+    "omittedContent": "未显示嵌入内容",
+    "omittedXml": "未显示 XML 内容"
   },
   "ruler": {
     "horizontal": "水平标尺",

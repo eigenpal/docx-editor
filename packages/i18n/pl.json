@@ -769,9 +769,9 @@
     "pendingResource": "Ładowanie obrazu",
     "resourceLimit": "Obraz przekracza limity rozmiaru",
     "unsupportedFormat": "Nieobsługiwany format obrazu ({format})",
-    "inkAnnotation": null,
-    "omittedContent": null,
-    "omittedXml": null
+    "inkAnnotation": "Adnotacja odręczna",
+    "omittedContent": "Nie wyświetlono osadzonej zawartości",
+    "omittedXml": "Nie wyświetlono zawartości XML"
   },
   "ruler": {
     "horizontal": "Linijka pozioma",

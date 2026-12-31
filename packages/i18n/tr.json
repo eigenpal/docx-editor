@@ -772,9 +772,9 @@
     "pendingResource": "Görüntü yükleniyor",
     "resourceLimit": "Görüntü boyut sınırlarını aşıyor",
     "unsupportedFormat": "Desteklenmeyen görüntü biçimi ({format})",
-    "inkAnnotation": null,
-    "omittedContent": null,
-    "omittedXml": null
+    "inkAnnotation": "El yazısı açıklaması",
+    "omittedContent": "Eklenmiş içerik gösterilmiyor",
+    "omittedXml": "XML içeriği gösterilmiyor"
   },
   "ruler": {
     "horizontal": "Yatay cetvel",
