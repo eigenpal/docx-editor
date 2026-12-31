@@ -194,9 +194,9 @@ export function orderPartMembers(
   adopted: number,
   liveThreadKeys: LiveThreadKeys
 ): readonly LogicalId[] {
-  // Notes that two participants pasted can have one `w:id`: every replica must order them alike.
+  // Notes that two participants pasted can have one `w:id`: every replica orders them alike, in any language.
   const bySortKey = (left: OoxmlElement, right: OoxmlElement): number =>
-    spec.sortKey(left).localeCompare(spec.sortKey(right)) || idOf(left).localeCompare(idOf(right));
+    spec.sortKey(left).localeCompare(spec.sortKey(right)) || (idOf(left) < idOf(right) ? -1 : 1);
   if (spec.adoptedAfterListed) {
     // Listed members keep their order and adopted ones follow, sorted, so a pass that
     // adopts nothing and reuses this order agrees with a full pass.
