@@ -2,7 +2,7 @@
 // Compatibility mode 12 and a document without a mode (`w:compatSetting`, 17.15.3.4) lay the
 // picture out by its extent, so the turn keeps the room of the turned picture in
 // `wp:effectExtent` (CT_EffectExtent, 20.4.2.6). Its line does not cut it, and wrapped text does
-// not cover it. Other modes use its turned box, so the turn leaves the element as it is.
+// not cover it. Other modes use its turned box, so the element holds only the room past that box.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -84,6 +84,13 @@ const QUARTER = { l: 0, t: 20, r: 0, b: 20 };
 const NONE = { l: 0, t: 0, r: 0, b: 0 };
 const withEffect = (sides: string) =>
   INLINE_PICTURE.replace(/(<wp:extent [^>]*>)/, `$1<wp:effectExtent ${sides}/>`);
+
+/** How far a `cx` by `cy` picture that turns reaches past its extent, at most a quarter turn. */
+const overhang = (cx: number, cy: number, degrees: number) => {
+  const cos = Math.cos((degrees * Math.PI) / 180);
+  const sin = Math.sin((degrees * Math.PI) / 180);
+  return { x: (cx * cos + cy * sin - cx) / 2, y: (cx * sin + cy * cos - cy) / 2 };
+};
 
 const line = (editor: DocxEditorInstance) => {
   const block = editor.surface!.layout().pages[0]!.fragments[0]!;
@@ -239,18 +246,77 @@ for (const mode of [11, 14, 15]) {
     expect(shown(editor)).toBeCloseTo(100, 4);
   });
 
-  // A square has the same frame with and without the turn, so the file no longer shows that its
-  // sides held the turn. Undo gives them back.
-  test(`in mode ${mode}, a crop to an exact square loses the room of the file until undo`, async () => {
+  // A quarter turn puts the picture exactly in its turned box, so the sides hold other room.
+  test(`in mode ${mode}, a crop to an exact square and back keeps the room of the file`, async () => {
     const side = 20 * EMU;
     const drawing = withEffect(`l="0" t="${side}" r="0" b="${side}"`);
     const editor = await select(drawing.replace('<a:xfrm>', '<a:xfrm rot="5400000">'), mode);
     const crop = { left: 40, top: 0, right: 0, bottom: 0 };
     run(editor, { type: 'setImageProperties', crop });
-    run(editor, { type: 'setImageProperties', crop: { ...crop, left: 0 } });
-    expect(await effect(editor)).toEqual(NONE);
-    run(editor, { type: 'undo' });
-    run(editor, { type: 'undo' });
     expect(await effect(editor)).toEqual(QUARTER);
+    run(editor, { type: 'setImageProperties', crop: { ...crop, left: 0 } });
+    expect(await effect(editor)).toEqual(QUARTER);
+  });
+
+  describe(`in mode ${mode}, a picture with a tilt of 30 degrees`, () => {
+    const tilted = (drawing: string) => drawing.replace('<a:xfrm>', '<a:xfrm rot="1800000">');
+    /** The room of 100 by 60 pt at 30 degrees, past its extent. */
+    const room = overhang(100, 60, 30);
+    const sides = (extra = 0) => {
+      const emu = (value: number) => Math.round((value + extra) * EMU);
+      return `l="${emu(room.x)}" t="${emu(room.y)}" r="${emu(room.x)}" b="${emu(room.y)}"`;
+    };
+    const expectRoom = async (editor: DocxEditorInstance, x: number, y: number) => {
+      const found = (await effect(editor))!;
+      for (const side of [found.l, found.r]) expect(side).toBeCloseTo(x, 3);
+      for (const side of [found.t, found.b]) expect(side).toBeCloseTo(y, 3);
+    };
+
+    test('swaps its room with a quarter turn, and gets it back with the next', async () => {
+      const editor = await select(tilted(withEffect(sides())), mode);
+      turn(editor);
+      await expectRoom(editor, room.y, room.x);
+      const { width } = line(editor).drawings![0]!.paintBounds;
+      expect(width).toBeCloseTo(60 + 2 * room.y, 1);
+      turn(editor);
+      await expectRoom(editor, room.x, room.y);
+      turn(editor, 'rotateCCW');
+      await expectRoom(editor, room.y, room.x);
+    });
+
+    test('keeps the room of an effect on a turn', async () => {
+      const editor = await select(tilted(withEffect(sides(3))), mode);
+      turn(editor);
+      await expectRoom(editor, room.y + 3, room.x + 3);
+    });
+
+    test('gets its room on a turn where the file has none', async () => {
+      const editor = await select(tilted(INLINE_PICTURE), mode);
+      turn(editor);
+      await expectRoom(editor, room.y, room.x);
+    });
+
+    test('keeps its room through a crop after a turn', async () => {
+      const editor = await select(tilted(withEffect(sides())), mode);
+      turn(editor);
+      const crop = { left: 40, top: 0, right: 0, bottom: 0 };
+      run(editor, { type: 'setImageProperties', crop });
+      const square = overhang(60, 60, 30);
+      await expectRoom(editor, square.y, square.x);
+      run(editor, { type: 'setImageProperties', crop: { ...crop, left: 0 } });
+      await expectRoom(editor, room.y, room.x);
+    });
+
+    test('swaps its room as a floating picture too', async () => {
+      const floating = tilted(
+        PICTURE.replace(/<wp:effectExtent [^>]*>/, '').replace(
+          /(<wp:extent [^>]*>)/,
+          `$1<wp:effectExtent ${sides()}/>`
+        )
+      );
+      const editor = await select(floating, mode);
+      turn(editor);
+      await expectRoom(editor, room.y, room.x);
+    });
   });
 }

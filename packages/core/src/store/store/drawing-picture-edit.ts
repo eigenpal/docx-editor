@@ -16,6 +16,7 @@
 
 import { childrenWithoutImageVersions } from '../package/blip-versions.ts';
 import { findGraphicData } from '../package/drawing-group-frame.ts';
+import { quarterTurned } from '../package/drawing-group-transform.ts';
 import {
   selectedRunLevelMcBranch,
   type DrawingTransform,
@@ -46,6 +47,13 @@ import { rebuildToAnchor } from './shape-resize.ts';
 export type PictureContentOp = 'replaceDrawingResource' | 'cropDrawing' | 'transformDrawing';
 
 type Extent = Readonly<{ cx: number; cy: number }>;
+/**
+ * The box that layout gives a picture turned nearer a quarter turn, for the compatibility mode of
+ * the document (`turned-float-layout.ts` in layout): `effect` for its extent, `box` for its
+ * turned box, which is the extent with its sides swapped. `wp:effectExtent` holds what the
+ * picture takes past that box.
+ */
+export type TurnRoom = 'effect' | 'box';
 type PictureTurn = 'rotateCW' | 'rotateCCW' | 'flipH' | 'flipV';
 
 /** The wrap elements that can hold a `wp:effectExtent` (20.4.2.17 and 20.4.2.20). */
@@ -382,6 +390,13 @@ function turnOverhang({ cx, cy }: Extent, rotationDegrees: number) {
   };
 }
 
+/** How far a picture that turns about its centre reaches past the box that layout gives it. */
+function overhangPastLayout(extent: Extent, rotationDegrees: number, room: TurnRoom | undefined) {
+  return room === 'box' && quarterTurned(rotationDegrees)
+    ? turnOverhang({ cx: extent.cy, cy: extent.cx }, rotationDegrees - 90)
+    : turnOverhang(extent, rotationDegrees);
+}
+
 /** Two points. Saved sides of `wp:effectExtent` can be more than one point below the overhang. */
 const EFFECT_ROUNDING_EMU = 25_400;
 
@@ -438,21 +453,21 @@ function withMoreEffect(
  * `wp:extent`, and a turned picture can count its corners there. Only sides that do so change,
  * and the rest of each side stays as it is. The wrap element of a floating picture can hold a
  * copy, which changes in the same way. A frame without overhang, such as a square with a quarter
- * turn, does not tell whether its sides count the turn. They do with `countsTurn`.
+ * turn, does not tell whether its sides count the turn. They do where `room` is `effect`.
  */
 export function withTurnedEffectExtent(
   anchor: OoxmlElement,
   rotationDegrees: number,
   from: Extent,
   to: Extent,
-  countsTurn = false
+  room?: TurnRoom
 ): OoxmlElement {
-  const before = turnOverhang(from, rotationDegrees);
-  const after = turnOverhang(to, rotationDegrees);
+  const before = overhangPastLayout(from, rotationDegrees, room);
+  const after = overhangPastLayout(to, rotationDegrees, room);
   const x = after.x - before.x;
   const y = after.y - before.y;
   if (Math.round(x) === 0 && Math.round(y) === 0) return anchor;
-  const untold = countsTurn && Math.round(before.x + before.y) === 0;
+  const untold = room === 'effect' && Math.round(before.x + before.y) === 0;
   const follow = (node: OoxmlNode): OoxmlNode => {
     if (!isElement(node) || node.namespaceUri !== WP_NAMESPACE_URI) return node;
     if (WRAPS_WITH_EFFECT.has(node.localName))
@@ -474,17 +489,19 @@ export function degreesAfter(degrees: number, action: PictureTurn): number {
  * the overhang of the old turn goes, if the sides count it, and that of the new turn comes. The
  * rest of each side stays, and a copy in the wrap element of a floating picture changes in the
  * same way. An anchor without the element gets one after its `wp:extent` (CT_Inline, 20.4.2.8;
- * CT_Anchor, 20.4.2.3), with sides of 0 for a square, so that a resize finds it.
+ * CT_Anchor, 20.4.2.3). Where `room` is `effect`, a square gets sides of 0, so that a resize finds
+ * the element. A picture that stays in its turned box needs none.
  */
 export function withTurnRoom(
   anchor: OoxmlElement,
   extentEmu: Extent,
   from: number,
   to: number,
+  room: TurnRoom,
   nextId: () => string
 ): OoxmlElement {
-  const before = turnOverhang(extentEmu, from);
-  const after = turnOverhang(extentEmu, to);
+  const before = overhangPastLayout(extentEmu, from, room);
+  const after = overhangPastLayout(extentEmu, to, room);
   const follow = (node: OoxmlNode): OoxmlNode => {
     if (!isElement(node) || node.namespaceUri !== WP_NAMESPACE_URI) return node;
     if (WRAPS_WITH_EFFECT.has(node.localName))
@@ -500,7 +517,8 @@ export function withTurnRoom(
     isElement(child) && child.namespaceUri === WP_NAMESPACE_URI && child.localName === localName;
   const at = updated.children.findIndex(own('extent'));
   const extent = updated.children[at] as OoxmlElement | undefined;
-  if (!extent || to % 180 === 0 || updated.children.some(own('effectExtent'))) return updated;
+  const none = to % (room === 'box' ? 90 : 180) === 0;
+  if (!extent || none || updated.children.some(own('effectExtent'))) return updated;
   const created = {
     ...extent,
     id: nextId(),
