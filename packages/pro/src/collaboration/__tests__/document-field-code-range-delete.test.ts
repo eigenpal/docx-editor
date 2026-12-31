@@ -175,9 +175,10 @@ test('editing inside the removed field while the other peer removes it converges
       await context.sync();
     });
     r.pair.resume();
-    // The removal wins over edits inside the removed range, and no field character survives
-    // without the rest of its field.
-    const xml = await expectConverged(r, REMOVED);
+    // The removal takes the paragraph inside the field codes with what Bob wrote there. The
+    // last paragraph is joined, not deleted, so the letter Bob typed in it stays, as typing
+    // beside any deleted letter does. No field character survives without its field.
+    const xml = await expectConverged(r, ['Top', 'Alpha ! tail', 'Bottom']);
     expect(xml).not.toContain('fldChar');
   } finally {
     r.close();

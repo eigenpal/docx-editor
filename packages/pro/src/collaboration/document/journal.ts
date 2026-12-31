@@ -14,10 +14,10 @@ import {
   applyInlinePlan,
   deleteCopiesOfRemoved,
   deleteEmbedsOfRemoved,
-  deleteHeldOriginals,
   recordDeletions,
   type InlineWritten,
 } from './paragraph-text-apply.ts';
+import { deleteHeldOriginals } from './paragraph-text-hidden-copies.ts';
 import {
   recordSplitAcrossParents,
   recordSplitTextSources,

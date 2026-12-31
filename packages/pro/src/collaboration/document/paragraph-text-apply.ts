@@ -33,6 +33,7 @@ import {
 import { deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
 import { asLogicalId, isNextClock, type LogicalId } from './identity.ts';
 import { rejectDangerousKey } from './limits.ts';
+import { isRecord } from './paragraph-text-codec.ts';
 import { spliceStartIn } from './paragraph-text-splice.ts';
 import type { DocumentRegistry } from './registry.ts';
 import {
@@ -54,10 +55,12 @@ import { endValues, lostValues, replaceValues } from './control-value-writes.ts'
 import { recordSplitPoints } from './split-points.ts';
 import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
 import {
+  deletedEmbeds,
   deletedIdentities,
   deleteHiddenCopies,
   goes,
   hiddenCopiesInPlan,
+  type HeldOriginals,
 } from './paragraph-text-hidden-copies.ts';
 import {
   insertCopy,
@@ -485,6 +488,20 @@ function adoptFollowingText(
     readonly positions: readonly number[];
     readonly landed: ReadonlyMap<number, number>;
   }
+  /** The nodes this paragraph's own text shows, as a tab that two participants' joins moved. */
+  let shownEmbeds: Set<unknown> | null = null;
+  const showsEmbed = (node: unknown): boolean => {
+    if (!shownEmbeds) {
+      shownEmbeds = new Set();
+      let at = 0;
+      for (const { insert } of sharedDelta(text)) {
+        if (typeof insert !== 'string' && isRecord(insert) && !shown.hidden.has(at))
+          shownEmbeds.add(insert.n);
+        at += typeof insert === 'string' ? insert.length : 1;
+      }
+    }
+    return node !== undefined && shownEmbeds.has(node);
+  };
   /** Write one piece at `start`. */
   const adoptPiece = (following: FollowingText, start: number): Written => {
     const landed = new Map<number, number>();
@@ -533,8 +550,10 @@ function adoptFollowingText(
             position: position + offset,
           });
         }
-      } else if (wanted.has(position) && op.insert !== null && typeof op.insert === 'object') {
-        const item = embedItemAt(source, position);
+      } else if (wanted.has(position) && isRecord(op.insert)) {
+        // Written here again, it stands twice, and two participants can each delete another one.
+        const held = source !== text && showsEmbed(op.insert.n);
+        const item = held ? null : embedItemAt(source, position);
         if (item) {
           pieces.push({
             kind: 'embed',
@@ -772,7 +791,7 @@ export function deleteEmbedsOfRemoved(
 
 /**
  * Record what an edit deleted and did not copy elsewhere (`paragraph-text-deletions.ts`): the
- * characters its writes deleted, and the text each paragraph it removed showed.
+ * characters and nodes its writes deleted, and the text each paragraph it removed showed.
  */
 export function recordDeletions(
   registry: DocumentRegistry,
@@ -792,38 +811,6 @@ export interface InlineWritten {
   readonly embedded: ReadonlySet<string>;
   /** The characters of an earlier cut that a paste of it copied (`markPastedCut`). */
   readonly pastedCut?: ReadonlySet<string>;
-}
-
-/**
- * Characters in their first place that a deleted paragraph's copies hid, kept until the
- * writes of the same edit show whether those writes copy them again.
- */
-export type HeldOriginals = readonly {
-  readonly holder: LogicalId;
-  readonly text: Y.Text;
-  readonly items: readonly ItemId[];
-  readonly identities: readonly string[];
-}[];
-
-/**
- * Delete the held originals that the edit's writes did not copy. An original hides behind a
- * copy of it wherever the copy is, so one the writes copied again can stay. Deleting it
- * anyway showed nothing on a replica that receives this edit before the update its copy
- * depends on: Yjs applies the deletion at once and holds the copy back, so a participant's
- * own typing vanished there until the missing update arrived.
- */
-export function deleteHeldOriginals(
-  registry: DocumentRegistry,
-  held: HeldOriginals,
-  copied: ReadonlySet<string>
-): void {
-  for (const { holder, text, items, identities } of held) {
-    const doomed = items.filter((_, at) => goes(identities[at]!, copied));
-    if (doomed.length === 0) continue;
-    deleteItemIds(text, doomed);
-    registry.inline.follow.invalidate(holder);
-    registry.inline.noteDrift();
-  }
 }
 
 /** Write a plan's paragraphs. Runs inside the journal's Yjs transaction, after its records. */
@@ -989,8 +976,10 @@ export function applyInlinePlan(
     if (registry.listingParents(id).length === 0) registry.tombstone(id);
   }
   const deleted = new Set<string>(lost);
-  for (const write of writes)
+  for (const write of writes) {
     for (const identity of deletedIdentities(write)) deleted.add(identity);
+    for (const item of deletedEmbeds(write, embedsAfter)) deleted.add(item);
+  }
   return {
     copied,
     deleted,

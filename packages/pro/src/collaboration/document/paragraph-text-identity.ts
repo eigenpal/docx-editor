@@ -314,7 +314,7 @@ function firstWrite(doc: Y.Doc, marks: MarkLookup, item: Y.Item): Y.Item {
  * collection turns it into an item that cannot be told from a deleted character. Offering
  * only characters made a replica that had not collected yet read the text differently.
  */
-function offeredIdentity(marks: MarkLookup, item: Y.Item, clock: number): Identity | null {
+export function offeredIdentity(marks: MarkLookup, item: Y.Item, clock: number): Identity | null {
   return item.deleted || item.content instanceof Y.ContentString
     ? identityIn(marks, item.id.client, clock)
     : null;

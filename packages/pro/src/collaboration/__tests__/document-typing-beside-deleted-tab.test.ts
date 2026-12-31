@@ -1,0 +1,187 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+
+// A participant types in a paragraph (`w:p`, CT_P, ECMA-376 Part 1 §17.3.1.22) beside a tab
+// (`w:tab`, §17.3.3.32) that another participant deletes before or after joining the paragraph
+// to the one before it. A join moves a tab and leaves the same trace as a deletion, so a
+// deletion is recorded. The typed text stays on its side of the tabs that remain.
+
+import { afterEach, describe, expect, test } from 'bun:test';
+import * as Y from 'yjs';
+import {
+  readOoxmlPackage,
+  writeOoxmlPackage,
+  type OoxmlElement,
+  type OoxmlPackage,
+} from '@docx-editor.dev/core/store';
+import {
+  BODY,
+  createPeerHarness,
+  nodeText,
+  walk,
+  zipDocument,
+  type Peer,
+} from './document-peer-support.ts';
+
+const cleanups: (() => void)[] = [];
+afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
+
+const ORDERS = [
+  { label: 'ascending client IDs', ids: { alice: 10, bob: 20, carol: 30 } },
+  { label: 'descending client IDs', ids: { alice: 30, bob: 20, carol: 10 } },
+  {
+    label: 'the joining participant has the lowest client ID',
+    ids: { alice: 20, bob: 10, carol: 30 },
+  },
+] as const;
+
+/** A paragraph from a line such as `x>Two`, where `>` is a tab. */
+const paragraphXml = (line: string): string =>
+  `<w:p>${[...line.matchAll(/>|[^>]+/g)]
+    .map(([part]) => `<w:r>${part === '>' ? '<w:tab/>' : `<w:t>${part}</w:t>`}</w:r>`)
+    .join('')}</w:p>`;
+
+const paragraphsOf = (pkg: OoxmlPackage): OoxmlElement[] => {
+  const found: OoxmlElement[] = [];
+  walk(pkg.parts.get('/word/document.xml')!.root, (node) => {
+    if (node.kind !== 'textValue' && node.localName === 'p') found.push(node);
+  });
+  return found;
+};
+
+const linesOf = (pkg: OoxmlPackage): string[] =>
+  paragraphsOf(pkg).map((paragraph) => {
+    let line = '';
+    walk(paragraph, (node) => {
+      if (node.kind === 'textValue') return;
+      if (node.localName === 't') line += nodeText(node);
+      else if (node.localName === 'tab') line += '>';
+    });
+    return line;
+  });
+
+async function openRoom(ids: Readonly<Record<string, number>>, lines: readonly string[]) {
+  const harness = createPeerHarness('typing-beside-deleted-tab', { offlineEditing: true }, ids);
+  cleanups.push(harness.cleanup);
+  const pair = await harness.pair(zipDocument(`${lines.map(paragraphXml).join('')}<w:sectPr/>`));
+  const idAt = (peer: Peer, index: number) => paragraphsOf(harness.packageOf(peer))[index]!.id;
+  return {
+    ...pair,
+    harness,
+    type: (peer: Peer, index: number, offset: number, value: string) =>
+      harness.apply(
+        peer,
+        [{ op: 'insertText', paragraphId: idAt(peer, index), offset, text: value }],
+        BODY
+      ),
+    remove: (peer: Peer, index: number, start: number, end: number) =>
+      harness.apply(peer, [{ op: 'deleteText', paragraphId: idAt(peer, index), start, end }], BODY),
+    join: (peer: Peer, index: number) =>
+      harness.apply(
+        peer,
+        [{ op: 'joinParagraphs', firstId: idAt(peer, index), secondId: idAt(peer, index + 1) }],
+        BODY
+      ),
+    expectLines: (expected: readonly string[], ...others: Peer[]): void => {
+      for (const peer of [pair.alice, pair.bob, ...others]) {
+        expect(peer.room.session.status()).toBe('ready');
+        harness.expectConverged(pair.alice, peer);
+        expect(linesOf(harness.packageOf(peer))).toEqual([...expected]);
+        const reopened = readOoxmlPackage(writeOoxmlPackage(harness.packageOf(peer)));
+        if (!reopened.ok) throw new Error(reopened.reason);
+        expect(linesOf(reopened.package)).toEqual([...expected]);
+      }
+    },
+  };
+}
+
+for (const { label, ids } of ORDERS) {
+  describe(`typing beside a tab another participant deletes: ${label}`, () => {
+    // Alice types `Q` at `at`. Bob deletes `from` to `to` in the second paragraph and joins it.
+    test.each([
+      { second: 'x>>Two', at: 2, from: 1, to: 2, joined: 'OnexQ>Two' },
+      { second: 'a>b>c', at: 3, from: 1, to: 3, joined: 'OneaQ>c' },
+      { second: 'ab>>', at: 3, from: 2, to: 3, joined: 'OneabQ>' },
+      { second: '>>Two', at: 1, from: 1, to: 2, joined: 'One>QTwo' },
+      { second: 'x>>Two', at: 2, from: 2, to: 3, joined: 'Onex>QTwo' },
+    ])('$second typed at $at, $from to $to deleted', async (content) => {
+      const { second, at, from, to, joined } = content;
+      for (const joinFirst of [false, true]) {
+        const room = await openRoom(ids, ['One', second, 'end']);
+        const { alice, bob, type, join, remove, expectLines } = room;
+        room.pause();
+        type(alice, 1, at, 'Q');
+        if (joinFirst) join(bob, 0);
+        if (joinFirst) remove(bob, 0, from + 3, to + 3);
+        else remove(bob, 1, from, to);
+        if (!joinFirst) join(bob, 0);
+        room.resume();
+        expectLines([joined, 'end'], await room.harness.join(bob, 'carol'));
+        alice.room.session.undo();
+        expectLines([joined.replace('Q', ''), 'end']);
+        alice.room.session.redo();
+        expectLines([joined, 'end']);
+        // The next edit writes the paragraph again.
+        type(bob, 0, 0, 'z');
+        expectLines([`z${joined}`, 'end'], await room.harness.join(alice, 'dave'));
+      }
+    });
+
+    test('undoing the deletion and the join puts the tab back', async () => {
+      const room = await openRoom(ids, ['One', 'x>>Two', 'end']);
+      const { alice, bob, type, join, remove, expectLines } = room;
+      room.pause();
+      type(alice, 1, 2, 'Q');
+      remove(bob, 1, 1, 2);
+      join(bob, 0);
+      room.resume();
+      expectLines(['OnexQ>Two', 'end']);
+      bob.room.session.undo();
+      expectLines(['One', 'x>Q>Two', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    // The undo removes the letter and its formatting marks. Neither counts as a moved tab.
+    test('typing where another letter was undone', async () => {
+      const room = await openRoom(ids, ['One', 'x>>Two', 'end']);
+      const { alice, bob, type, join, expectLines } = room;
+      type(alice, 1, 2, 'Q');
+      expectLines(['One', 'x>Q>Two', 'end']);
+      alice.room.session.undo();
+      room.pause();
+      type(alice, 1, 2, 'R');
+      join(bob, 0);
+      room.resume();
+      expectLines(['Onex>R>Two', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    // Two joins leave one tab in two paragraphs. The next edits must not delete both of them.
+    test('a tab stays when three participants join neighboring paragraphs', async () => {
+      const room = await openRoom(ids, ['>One', '>>Two', '>Red>', 'end']);
+      const { alice, bob, type, join, expectLines } = room;
+      const carol = await room.harness.joinDetached(bob, 'carol');
+      room.pause();
+      const sync = (): void => {
+        const docs = [alice, bob, carol].map((peer) => peer.ydoc);
+        const updates = docs.map((doc) => Y.encodeStateAsUpdate(doc));
+        for (const doc of docs) for (const update of updates) Y.applyUpdate(doc, update, 'sync');
+      };
+      join(bob, 0);
+      join(bob, 0);
+      join(carol, 1);
+      sync();
+      expectLines(['>One>>Two>Red>', 'end'], carol);
+      type(bob, 0, 0, 'X');
+      type(carol, 0, 0, 'Y');
+      sync();
+      const [start] = linesOf(room.harness.packageOf(bob));
+      expect(start).toMatch(/^(XY|YX)>One>>Two>Red>$/);
+      type(bob, 0, 13, 'E');
+      type(alice, 0, 0, 'F');
+      sync();
+      expectLines([`F${start!.replace('Red', 'REed')}`, 'end'], carol);
+    });
+  });
+}

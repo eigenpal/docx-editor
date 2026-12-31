@@ -9,7 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * its place.
  */
 import type * as Y from 'yjs';
-import { deletePositions, itemIdsAt, type ItemId } from './yjs-items.ts';
+import { deleteItemIds, deletePositions, itemIdsAt, type ItemId } from './yjs-items.ts';
 import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import type { Token } from './paragraph-text-diff.ts';
@@ -26,6 +26,24 @@ export function deletedIdentities(write: ParagraphWrite<Token>): Set<string> {
     if (identity) gone.add(identity);
   }
   return gone;
+}
+
+/**
+ * The items of the nodes a write deletes and the edit embeds nowhere, as a deleted `w:tab`
+ * (CT_Empty, ECMA-376 Part 1 §17.3.3.32). A join deletes a node's item too, so only a record
+ * of these tells a reader that a node is gone and not moved (`movedNode`).
+ */
+export function deletedEmbeds(
+  write: ParagraphWrite<Token> & { readonly shownIdentities: TextIdentities | null },
+  embedded: ReadonlySet<string>
+): string[] {
+  return write.steps.flatMap((step) => {
+    if (step.op !== 'del') return [];
+    const { insert, position } = write.before[step.before]!;
+    if (typeof insert === 'string' || !('n' in insert) || embedded.has(insert.n)) return [];
+    const item = position === undefined ? undefined : write.shownIdentities?.items[position];
+    return item ? [item] : [];
+  });
 }
 
 /**
@@ -117,6 +135,38 @@ export function deleteHiddenCopies(
     });
     if (doomed.length === 0) continue;
     deletePositions(text, doomed);
+    registry.inline.follow.invalidate(holder);
+    registry.inline.noteDrift();
+  }
+}
+
+/**
+ * Characters in their first place that a deleted paragraph's copies hid, kept until the
+ * writes of the same edit show whether those writes copy them again.
+ */
+export type HeldOriginals = readonly {
+  readonly holder: LogicalId;
+  readonly text: Y.Text;
+  readonly items: readonly ItemId[];
+  readonly identities: readonly string[];
+}[];
+
+/**
+ * Delete the held originals that the edit's writes did not copy. An original hides behind a
+ * copy of it wherever the copy is, so one the writes copied again can stay. Deleting it
+ * anyway showed nothing on a replica that receives this edit before the update its copy
+ * depends on: Yjs applies the deletion at once and holds the copy back, so a participant's
+ * own typing vanished there until the missing update arrived.
+ */
+export function deleteHeldOriginals(
+  registry: DocumentRegistry,
+  held: HeldOriginals,
+  copied: ReadonlySet<string>
+): void {
+  for (const { holder, text, items, identities } of held) {
+    const doomed = items.filter((_, at) => goes(identities[at]!, copied));
+    if (doomed.length === 0) continue;
+    deleteItemIds(text, doomed);
     registry.inline.follow.invalidate(holder);
     registry.inline.noteDrift();
   }

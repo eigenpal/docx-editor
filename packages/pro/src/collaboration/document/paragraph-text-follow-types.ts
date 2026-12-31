@@ -30,6 +30,8 @@ export interface FollowingText extends PlacedText {
   readonly source: LogicalId;
   readonly after: Identity;
   readonly before: boolean;
+  /** How many nodes, as tabs, stand between `after` and the text. It shows beyond them too. */
+  readonly past?: number;
   /** Where it shows, when not where a copy of `after` shows: its original's paragraph. */
   readonly target?: LogicalId;
   /** An undo or a join into an empty paragraph places it at the start of `target`. */
@@ -40,6 +42,24 @@ export interface FollowingText extends PlacedText {
   readonly besideOnly?: true;
 }
 
+/**
+ * A run a source's read found (`TextFollow.followingOf`), with the characters it was typed
+ * after when none of them has a shown copy: it waits for one of them to show as another
+ * source's following text.
+ */
+export interface FoundFollowing extends FollowingText {
+  readonly chain?: readonly Identity[];
+  /** It stands right behind the run before it (`WaitingPiece.adjoins`). */
+  readonly adjoins?: true;
+}
+
+/** A found run while the read still adds characters to it. */
+export interface OpenFollowing extends FoundFollowing {
+  readonly positions: number[];
+  readonly identities: (Identity | null)[];
+  readonly items: string[];
+}
+
 /** What one paragraph shows of its own text, and what it shows of others'. */
 export interface ShownText {
   readonly identities: TextIdentities;
@@ -47,4 +67,6 @@ export interface ShownText {
   readonly hidden: ReadonlySet<number>;
   /** Text from deleted paragraphs that shows in this one. */
   readonly incoming: readonly FollowingText[];
+  /** How many nodes were deleted right behind the item at a position, or right before it. */
+  readonly deletedNodes?: (position: number, before: boolean) => number;
 }

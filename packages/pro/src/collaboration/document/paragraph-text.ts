@@ -522,7 +522,8 @@ function decodeUncached(
       const { r: _inside, x: _outside, ...wrapper } = entry as Record<string, unknown>;
       plain.push({
         shell: shell.shell,
-        signature: JSON.stringify(wrapper),
+        // Text another paragraph held names the same wrapper from there: compare whole IDs.
+        signature: JSON.stringify({ ...wrapper, i: shell.shell.id }),
         inside: insideOf(entry, limits, paragraphId),
         outside: insideOf(entry, limits, paragraphId, 'x'),
       });
@@ -625,6 +626,20 @@ export function decodeItems(
     const slot = view.following?.at.get(position);
     for (const piece of (before ? slot?.before : slot?.after) ?? []) show(piece);
   };
+  const showEmbed = (embed: unknown, attributes: LinearAttributes, at: number): void => {
+    if (view.hidden?.has(at) || !isRecord(embed)) return;
+    if (embed.a === 1) {
+      items.push({ kind: 'anchor', attributes });
+      placements.push(undefined);
+      return;
+    }
+    const id = embed.n;
+    if (typeof id !== 'string' || rejectDangerousKey(id)) return;
+    const node = embedOf(asLogicalId(id));
+    if (!node) return;
+    items.push({ kind: 'embed', node, attributes });
+    placements.push(embed.r === 1);
+  };
   for (const piece of view.following?.atStart ?? []) show(piece);
   let position = 0;
   for (const op of delta) {
@@ -645,19 +660,10 @@ export function decodeItems(
       }
       continue;
     }
+    follow(position, true);
+    showEmbed(op.insert, attributes, position);
+    follow(position);
     position += 1;
-    if (view.hidden?.has(position - 1) || !isRecord(op.insert)) continue;
-    if (op.insert.a === 1) {
-      items.push({ kind: 'anchor', attributes });
-      placements.push(undefined);
-      continue;
-    }
-    const id = op.insert.n;
-    if (typeof id !== 'string' || rejectDangerousKey(id)) continue;
-    const node = embedOf(asLogicalId(id));
-    if (!node) continue;
-    items.push({ kind: 'embed', node, attributes });
-    placements.push(op.insert.r === 1);
   }
   // Text whose place is not shown here still shows, at the end.
   for (const piece of view.following?.atEnd ?? []) show(piece);

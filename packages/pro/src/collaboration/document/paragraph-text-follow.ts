@@ -50,8 +50,20 @@ import {
   distinctIncoming,
   positionsNow,
 } from './paragraph-text-follow-reads.ts';
-import type { FollowingText, PlacedText, ShownText } from './paragraph-text-follow-types.ts';
+import type {
+  FollowingText,
+  FoundFollowing,
+  OpenFollowing,
+  PlacedText,
+  ShownText,
+} from './paragraph-text-follow-types.ts';
 import { copyPlaceOf, FollowingCopies } from './paragraph-text-following-copies.ts';
+import {
+  deletedNodesBeside,
+  movedNode,
+  ShownNeighbors,
+  type NeighborAnchor,
+} from './paragraph-text-neighbors.ts';
 import { MovePriorities, splitReputCopies } from './paragraph-text-reput.ts';
 
 const EMPTY: ReadonlySet<LogicalId> = new Set();
@@ -60,14 +72,7 @@ const EMPTY: ReadonlySet<LogicalId> = new Set();
 const MAX_CACHED_IDENTITIES = 64;
 
 /** Where following text shows: by an anchor, or in a paragraph that `target` names. */
-type Placement = FollowAnchor & Pick<FollowingText, 'target' | 'atStart' | 'joinRank'>;
-
-/**
- * A run `followingOf` found, with the characters it was typed after when none of them has a
- * shown copy: it waits for one of them to show as another source's following text.
- */
-type FoundFollowing = FollowingText &
-  Pick<WaitingPiece, 'adjoins'> & { readonly chain?: readonly Identity[] };
+type Placement = FollowAnchor & Pick<FollowingText, 'target' | 'atStart' | 'joinRank' | 'past'>;
 
 /** Text typed in a source with the anchors it can follow by. */
 interface TypedOriginal {
@@ -138,6 +143,13 @@ export class TextFollow {
     this.joins = new TextJoinTargets(joinInto, isDeleted, isGone);
     this.holders = new CopyHolderOrder(textOf, order);
   }
+
+  private readonly neighbors = new ShownNeighbors({
+    textOf: (id) => this.textOf(id),
+    shownCopy: (identity) => this.shownCopy(identity),
+    identitiesOf: (id, text) => this.identitiesOf(id, text),
+    holdsCopyIn: (client, start, end) => this.holdsCopyIn(client, start, end),
+  });
 
   /** Which of two holders of one moved copy shows it (`copy-holder-order.ts`). */
   private readonly holders: CopyHolderOrder;
@@ -370,6 +382,8 @@ export class TextFollow {
       identities,
       hidden,
       incoming: beside.length > 0 ? [...incoming, ...beside] : incoming,
+      deletedNodes: (position, before) =>
+        deletedNodesBeside(text, identities.items[position]!, before),
     };
   }
 
@@ -600,11 +614,15 @@ export class TextFollow {
       this.followingCopies.remove(source);
       const text = this.sources.has(source) ? this.textOf(source) : null;
       const identities = text ? this.identitiesOf(source, text) : null;
-      this.dependencies.update(source, identities ? dependencyRuns(identities, into?.anchors) : []);
-      if (!identities) continue;
+      if (!identities) {
+        this.dependencies.update(source, []);
+        continue;
+      }
+      const reads = dependencyRuns(identities, into?.anchors);
       const outgoing = new Map<number, Identity | null>();
       if (!this.isDeleted(source)) outgoingBy.set(source, { identities, outgoing });
       const found = this.followingOf(source, identities, undefined, into);
+      this.dependencies.update(source, [...reads, ...this.neighbors.reads(source)]);
       for (const { chain, adjoins, ...following } of found) {
         const target = following.target ?? (chain ? null : this.shownCopy(following.after));
         if (target !== null) place(source, identities, following, target, outgoing);
@@ -612,11 +630,12 @@ export class TextFollow {
           // `movedAfter`, for a deleted source, gives an anchor no copy shows.
           const at = following.positions[0]!;
           const copied = identities.copiedAfter[at];
-          const anchors = copied ? null : identities.anchors[at];
-          const after = copied ?? anchors?.map((anchor) => anchor.identity) ?? [following.after];
-          const before = (index: number) => anchors?.[index]?.before === true;
+          const anchors: readonly NeighborAnchor[] = copied
+            ? []
+            : (identities.anchors[at] ?? []).concat(this.neighbors.around(source, identities, at));
+          const after = copied ?? anchors.map((anchor) => anchor.identity);
           this.readsOtherSources.add(source); // Also when no place shows yet.
-          waiting.push({ source, identities, following, after, before, adjoins });
+          waiting.push({ source, identities, following, after, by: (i) => anchors[i], adjoins });
         } else if (chain) {
           waiting.push({ source, identities, following, after: chain, ownSource: true, adjoins });
         }
@@ -669,27 +688,13 @@ export class TextFollow {
     asLive?: boolean,
     into = this.joins.placed(source)
   ) {
-    type Open = {
-      source: LogicalId;
-      after: Identity;
-      before: boolean;
-      target?: LogicalId;
-      atStart?: true;
-      joinRank?: readonly number[];
-      chain?: readonly Identity[];
-      adjoins?: true;
-      besideOnly?: true;
-      positions: number[];
-      identities: (Identity | null)[];
-      items: string[];
-    };
     let anchored = joinTarget(into?.anchors, this, this.originalParagraph, this.isDeleted);
-    const out: Open[] = [];
-    let open: Open | null = null;
+    const out: OpenFollowing[] = [];
+    let open: OpenFollowing | null = null;
     // Where the nearest character in front shows, for moved text with no place of its own.
     let behind: Placement | undefined;
-    /** Where the item that holds the position starts. */
-    let start = 0;
+    let start = 0; // Where the item that holds the position starts.
+    this.neighbors.startPass(source);
     const ownCopies = copiesIn(identities);
     /** Characters this paragraph holds a copy of that a move, not an undo or redo, wrote. */
     let movedCopies: Set<Identity> | null = null;
@@ -756,12 +761,20 @@ export class TextFollow {
           : live
             ? this.chainAnchors(source, anchors)
             : anchors.map(({ identity }) => identity);
-      // Last, text with a deleted anchor follows what that was typed after (`behind`).
+      // Last, text with a deleted anchor follows what that was typed after (`behind`), and
+      // typing in a joined paragraph goes beside a character that shows elsewhere.
+      const unplaced: boolean =
+        !anchor || (!anchor.target && this.shownCopy(anchor.identity) === null);
+      const beside: Placement | undefined =
+        unplaced && !continues && !live
+          ? this.neighbors.beside(source, identities, position)
+          : undefined;
       const placement: Placement | undefined =
+        beside ??
         anchor ??
-        (chain || !live || continues || this.staysBeside(source, anchors)
-          ? undefined
-          : this.leadingAnchor(source, live, identities.behind[position]));
+        (live && !continues && !chain && !this.staysBeside(source, anchors)
+          ? this.leadingAnchor(source, live, identities.behind[position])
+          : undefined);
       if (placement || chain) {
         open = {
           source,
@@ -770,9 +783,12 @@ export class TextFollow {
           ...(placement?.target ? { target: placement.target } : {}),
           ...(placement?.atStart ? { atStart: true as const } : {}),
           ...(placement?.joinRank ? { joinRank: placement.joinRank } : {}),
-          ...(chain ? { chain } : {}),
+          ...(placement?.past ? { past: placement.past } : {}),
+          ...(chain && !placement ? { chain } : {}),
           ...(adjoins ? { adjoins } : {}),
-          ...(placement && placement === behind ? { besideOnly: true as const } : {}),
+          ...(placement && (placement === behind || placement === beside)
+            ? { besideOnly: true as const }
+            : {}),
           positions: [position],
           identities: [id],
           items: [identities.items[position]!],
@@ -878,12 +894,17 @@ export class TextFollow {
     source: LogicalId,
     live: boolean,
     anchors: readonly FollowAnchor[] | null | undefined
-  ): FollowAnchor | undefined {
+  ): NeighborAnchor | undefined {
+    let past = 0;
+    const doc = this.textOf(source)?.doc;
     for (const anchor of anchors ?? []) {
       if (anchor.before && live && !this.isGone(source)) continue;
       const target = this.shownCopy(anchor.identity);
-      if (target === null) continue;
-      if (target !== source) return anchor;
+      if (target === null) {
+        if (doc && !anchor.before && movedNode(doc, anchor.identity)) past += 1;
+        continue;
+      }
+      if (target !== source) return past > 0 && !anchor.before ? { ...anchor, past } : anchor;
       if (this.shownMovedCopy(anchor.identity) === source) return undefined;
     }
     return undefined;

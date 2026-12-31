@@ -22,6 +22,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import type { LogicalId } from './identity.ts';
 import type { Identity } from './paragraph-text-identity.ts';
 import type { FollowAnchor } from './paragraph-text-moves.ts';
+import type { NeighborAnchor } from './paragraph-text-neighbors.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
 import { MAX_FOLLOW_NESTING } from './paragraph-text-placement.ts';
 
@@ -34,8 +35,8 @@ export interface WaitingPiece {
    * on goes elsewhere, and text typed after it goes along, also when Yjs put it in front.
    */
   readonly ownSource?: true;
-  /** Whether the piece stood before the character in `after` at an index, and not after it. */
-  readonly before?: (at: number) => boolean;
+  /** How the piece stood beside the character in `after` at an index. Without it, behind it. */
+  readonly by?: (at: number) => NeighborAnchor | undefined;
   /** The piece stands right behind another one of its source, and goes with it at the latest. */
   readonly adjoins?: true;
 }
@@ -87,12 +88,13 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
       const at = entry.after.findIndex((identity, index) => {
         const shown = shownIn.get(identity);
         if (shown === undefined) return false;
-        return entry.ownSource === true || shown.source !== source || !!entry.before?.(index);
+        return entry.ownSource === true || shown.source !== source || !!entry.by?.(index)?.before;
       });
       const after = entry.after[at];
       if (after === undefined) next.push(entry);
       else {
-        const following = { ...entry.following, after, before: entry.before?.(at) ?? false };
+        const { before = false, past } = entry.by?.(at) ?? {};
+        const following = { ...entry.following, after, before, ...(past ? { past } : {}) };
         placed.push({ entry, following, target: shownIn.get(after)!.target });
       }
     }

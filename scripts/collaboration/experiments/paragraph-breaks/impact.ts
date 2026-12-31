@@ -95,6 +95,8 @@ const bodyJoin = {
       document + 'paragraph-text-following-copies.ts',
       document + 'paragraph-text-moves.ts',
       document + 'paragraph-text-split-diff.ts',
+      document + 'paragraph-text-neighbors.ts',
+      document + 'history-undone-nodes.ts',
       document + 'paragraph-text-placement.ts',
     ],
     invalidation: [

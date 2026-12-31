@@ -20,6 +20,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * before everything else.
  */
 import { isNextClock } from './identity.ts';
+import type { Identity } from './paragraph-text-identity.ts';
 import type { FollowingText, ShownText } from './paragraph-text-follow.ts';
 
 /** How deep pieces nest inside other pieces. A deeper piece shows at the end. */
@@ -93,7 +94,7 @@ export function placeFollowingText(shown: ShownText): FollowingPlacement {
       atStart.push(piece);
       continue;
     }
-    const position = firstShown.get(piece.after);
+    const position = pastNodes(piece, firstShown.get(piece.after), shown.identities.ids, shown);
     const parent = parentOf.get(piece);
     let slot: MutableSlot | null = null;
     if (position !== undefined) slot = slotIn(atPosition, position);
@@ -103,13 +104,37 @@ export function placeFollowingText(shown: ShownText): FollowingPlacement {
         slots = new Map();
         inside.set(parent.piece, slots);
       }
-      slot = slotIn(slots, parent.index);
+      slot = slotIn(slots, pastNodes(piece, parent.index, parent.piece.identities));
     }
     if (!slot) atEnd.push(piece);
     else if (piece.before) slot.before.push(piece);
     else slot.after.push(piece);
   }
   return { atPosition, inside, atEnd, atStart };
+}
+
+/**
+ * The position beyond the nodes that stood between the text and its anchor, as the tab that
+ * `Q` was typed in front of in `Q>Two`. The copy of the anchor stands behind the same nodes,
+ * also when one was deleted there after the join.
+ */
+function pastNodes<At extends number | undefined>(
+  piece: FollowingText,
+  anchor: At,
+  ids: readonly (Identity | null)[],
+  { hidden, deletedNodes }: Pick<Partial<ShownText>, 'hidden' | 'deletedNodes'> = {}
+): At | number {
+  if (anchor === undefined || !piece.past) return anchor;
+  const step = piece.before ? -1 : 1;
+  let found: number = anchor;
+  let left = piece.past - (deletedNodes?.(anchor, piece.before) ?? 0);
+  for (let at = anchor + step; left > 0 && at >= 0 && at < ids.length; at += step) {
+    if (hidden?.has(at)) continue;
+    if (ids[at] !== null) break;
+    found = at;
+    left -= 1 + (deletedNodes?.(at, piece.before) ?? 0);
+  }
+  return found;
 }
 
 /** The first visible match wins. Incoming text can host only another piece. */
