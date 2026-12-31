@@ -1,0 +1,102 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+/**
+ * A choice set in a content control that shows two values.
+ *
+ * Two participants who set a dropdown (`w:sdt` with `w:dropDownList`, ECMA-376 Part 1
+ * §17.5.2.15), a combo box (§17.5.2.5), a date (§17.5.2.7) or a checkbox at the same time leave
+ * one value, but only the participant whose value stays can delete the other one
+ * (`control-value-copies.ts`). When that person has left, both values stay. A control in run
+ * content (`CT_SdtRun`, §17.5.2.31) then shows as two elements, and an edit sets only one.
+ *
+ * Whoever sets the control next saw both values and chose again, so their edit deletes the rest.
+ */
+import { asLogicalId, type LogicalId } from './identity.ts';
+import { controlTexts, type ControlText } from './control-texts.ts';
+import type { Token } from './paragraph-text-diff.ts';
+import type { Write } from './paragraph-text-fields.ts';
+import type { TextIdentities } from './paragraph-text-identity.ts';
+import type { DocumentRegistry } from './registry.ts';
+
+/** What an edit deletes besides its own steps. */
+export interface Leftovers {
+  /** The identities of the characters. */
+  readonly identities: readonly string[];
+  /** Checkbox marks: `w:sym` nodes (§17.3.3.30). */
+  readonly nodes: readonly LogicalId[];
+}
+const NONE: Leftovers = { identities: [], nodes: [] };
+
+/** The wrappers of a copy: each `w:sdt` element of one control has its own `w:sdtPr`. */
+const elementOf = (tokens: readonly Token[], { start }: ControlText): string =>
+  tokens[start]!.attributes.w ?? '';
+
+const elementsOf = (
+  tokens: readonly Token[],
+  copies: readonly ControlText[],
+  control: string
+): ReadonlySet<string> =>
+  new Set(copies.filter((copy) => copy.control === control).map((copy) => elementOf(tokens, copy)));
+
+/** The characters or mark of a copy, with its elements and its formatting, without IDs. */
+function shapeOf(tokens: readonly Token[], copy: ControlText): string {
+  const { attributes } = tokens[copy.start]!;
+  const { i: _id, ...run } = JSON.parse(attributes.r ?? '{}') as Record<string, unknown>;
+  const content = tokens.slice(copy.start, copy.end).map(({ insert }) => insert);
+  return JSON.stringify([content, attributes.w, run]);
+}
+
+/**
+ * The other values of each choice control in run content that `write` sets. Setting a value also
+ * writes the `w:sdtPr` that repeats it, such as `w:lastValue`, so the edit brings new text and
+ * another set of elements. Typing brings text only, and new properties bring no text. The value
+ * that shows first can be picked again: the same text then comes in a new `w:t` (§17.3.3.31), with
+ * the same formatting, and nothing else changes. A checkbox gets a new mark, which nobody types.
+ */
+export function leftoverValues(
+  registry: DocumentRegistry,
+  write: Write & { readonly shownIdentities: TextIdentities | null }
+): Leftovers {
+  const { id, before, after, steps, shownIdentities } = write;
+  if (!shownIdentities || !before.some(({ attributes }) => attributes.w?.includes('"sdt"')))
+    return NONE;
+  const inserts = steps.some((step) => step.op === 'ins');
+  if (!inserts && steps.some((step) => step.op === 'del')) return NONE;
+  const old = controlTexts(registry, id, before);
+  const now = controlTexts(registry, id, after);
+  const known = new Set(old.map((copy) => copy.text));
+  const kept = new Set(now.map((copy) => copy.text));
+  const gone = old.filter((copy) => !kept.has(copy.text));
+  const identities: string[] = [];
+  const nodes: LogicalId[] = [];
+  const isValue = ({ properties, revision, empty }: ControlText): boolean =>
+    properties.choice && !properties.shared && !revision && !empty;
+  const isMark = (tokens: readonly Token[], { start }: ControlText): boolean =>
+    typeof tokens[start]!.insert !== 'string';
+  const setsValue = (set: ControlText): boolean => {
+    if (known.has(set.text) || !isValue(set)) return false;
+    if (isMark(after, set)) return true;
+    if (!inserts) {
+      const shape = shapeOf(after, set);
+      return gone.some((copy) => copy.control === set.control && shapeOf(before, copy) === shape);
+    }
+    const had = elementsOf(before, old, set.control);
+    const has = elementsOf(after, now, set.control);
+    return !had.has(elementOf(after, set)) || [...had].some((element) => !has.has(element));
+  };
+  for (const set of now.filter(setsValue)) {
+    for (const copy of old) {
+      if (copy.control !== set.control || !kept.has(copy.text) || !isValue(copy)) continue;
+      if (isMark(before, copy)) nodes.push(asLogicalId(copy.text));
+      else
+        for (const token of before.slice(copy.start, copy.end)) {
+          const identity = shownIdentities.ids[token.position!];
+          if (identity) identities.push(identity);
+        }
+    }
+  }
+  return identities.length + nodes.length > 0 ? { identities, nodes } : NONE;
+}

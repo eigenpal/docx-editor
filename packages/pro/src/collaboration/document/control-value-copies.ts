@@ -98,12 +98,19 @@ const MAX_SEEN = 1024;
 /**
  * Whether the writer of `copy` had the value that `client` set at `clock`. Yjs places text
  * beside entries its writer had, and those beside entries that their own writers had. An entry
- * `client` wrote at `clock` or later is enough: whoever has it has the value too.
+ * `client` wrote at `clock` or later is enough: whoever has it has the value too. Undefined when
+ * the search passed too many entries to tell.
  */
-function sawValue(doc: Y.Doc, copy: Copy, clock: number, client = doc.clientID): boolean {
+function sawValue(
+  doc: Y.Doc,
+  copy: Copy,
+  clock: number,
+  client = doc.clientID
+): boolean | undefined {
   const seen = new Set<unknown>();
   const pending: (Y.ID | null)[] = [copy.items[0]!.origin, copy.items[0]!.rightOrigin];
-  while (pending.length > 0 && seen.size < MAX_SEEN) {
+  while (pending.length > 0) {
+    if (seen.size >= MAX_SEEN) return undefined;
     const id = pending.pop();
     if (!id) continue;
     if (id.client === client && id.clock >= clock) return true;
@@ -312,7 +319,7 @@ function sawText(text: Y.Text, doc: Y.Doc, cleared: Copy, old: Copy): boolean {
     const [client, clock] = identityOf(text, item);
     if (isBaselineClient(client)) return true;
     const had = known ? hadHere(text, cleared.text, client, clock) : undefined;
-    return had ?? sawValue(doc, cleared, clock, client);
+    return had ?? sawValue(doc, cleared, clock, client) === true;
   });
 }
 
@@ -367,13 +374,15 @@ function compare(
   if (blank !== isBlank(text, theirs)) return blank ? 'theirs' : 'value';
   if (clock === undefined) return null;
   if (!blank && !mine.properties.choice)
-    return mine.properties.bound && mine.client > theirs.client && !sawValue(doc, theirs, clock)
+    return mine.properties.bound &&
+      mine.client > theirs.client &&
+      sawValue(doc, theirs, clock) === false
       ? 'repeat'
       : null;
   // A checkbox is set with a `w:sym`, so text beside its mark is a label that somebody typed.
   if (mine.properties.symbol && !isEmbedded(theirs)) return null;
   if (replacedHere(text, theirs.text)) return 'choice';
-  if (sawValue(doc, theirs, clock)) return null;
+  if (sawValue(doc, theirs, clock) !== false) return null;
   if (split() && !wroteWithout(text, doc, theirs, mine)) return null;
   return mine.client > theirs.client ? 'choice' : 'theirs';
 }

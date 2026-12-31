@@ -658,5 +658,5 @@ for (const order of ORDERS)
     set(loser, 'Cat');
     exchange(a, b);
     expect(textOf(b)).toBe(textOf(a));
-    expect(textOf(a)).toContain('Cat');
+    expect(textOf(a)).toBe('Cat');
   });

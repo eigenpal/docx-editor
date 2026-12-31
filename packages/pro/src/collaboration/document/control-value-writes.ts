@@ -16,7 +16,7 @@ import type { TextIdentities } from './paragraph-text-identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 
 /** The most `w:t` IDs kept per paragraph and list; the oldest go first. */
-const MAX_IDS = 256;
+const MAX_IDS = 4096;
 
 /** The most placeholder texts per paragraph for which `had` is kept: each has a clock per client. */
 const MAX_HAD = 16;

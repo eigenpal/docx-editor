@@ -1,0 +1,178 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+/**
+ * A content control (`w:sdt`, ECMA-376 Part 1 §17.5.2.31) can still show two values after two
+ * participants set it at the same time, for example when the one whose value stays has left. The
+ * next value that somebody sets replaces both.
+ */
+import { afterEach, describe, expect, test } from 'bun:test';
+import * as Y from 'yjs';
+import { reviewModule } from '../../review/review-module.ts';
+import { zipDocument } from './document-peer-support.ts';
+import {
+  closePeers,
+  converged,
+  para,
+  peer,
+  run,
+  stored,
+  sync,
+  type Peer,
+} from './document-field-peers.ts';
+afterEach(closePeers);
+
+const DROPDOWN = `<w:dropDownList>${['Ann', 'Bea', 'Cat', 'Dan'].map((name) => `<w:listItem w:displayText="${name}" w:value="${name}"/>`).join('')}</w:dropDownList>`;
+const CHECKBOX =
+  '<w14:checkbox xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">' +
+  '<w14:checked w14:val="0"/><w14:checkedState w14:val="2612" w14:font="MS Gothic"/>' +
+  '<w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox>';
+const build = (type: string, content: string): Uint8Array =>
+  zipDocument(
+    para(run('First')) +
+      para(
+        `${run('A ')}<w:sdt><w:sdtPr>${type}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>${run(' Z')}`
+      ) +
+      para(run('end'))
+  );
+
+const exchange = (...people: Peer[]): void => {
+  for (let round = 0; round < 3; round += 1)
+    for (const a of people) for (const b of people) if (a !== b) sync(a, b);
+};
+const open = (name: string, client: number, from: { ydoc: Y.Doc } | Uint8Array) =>
+  from instanceof Uint8Array
+    ? peer(name, undefined, from, undefined, client, [reviewModule()])
+    : peer(name, from, undefined, undefined, client, [reviewModule()]);
+const set = (person: Peer, value: string): void => {
+  const surface = person.editor.surface!;
+  const [first] = surface.layout().contentControls!;
+  expect(surface.contentControls.setValue(first!.id, value)).toBe(true);
+};
+const step = (person: Peer, type: 'undo' | 'redo'): void =>
+  void expect(person.editor.exec({ type }).ok).toBe(true);
+/** Put the selection in the second paragraph. */
+function select(person: Peer, from: number, to = from): void {
+  const surface = person.editor.surface!;
+  const paragraphId = surface.session.paragraphIds()[1]!;
+  surface.setSelection({
+    anchor: { paragraphId, offset: from },
+    head: { paragraphId, offset: to },
+  });
+}
+/** What stands between `A ` and ` Z` in the saved document, for two people who agree. */
+async function value(a: Peer, b: Peer): Promise<string> {
+  const text = (await converged(a, b))
+    .replace(/<w:sym [^>]*w:char="(\w+)"[^>]*>/gi, (_, code: string) =>
+      String.fromCodePoint(parseInt(code, 16))
+    )
+    .replace(/<[^>]*>/g, '');
+  return /A ?(.*) Z/.exec(text)![1]!;
+}
+
+for (const [low, high] of [
+  ['first', 'second'],
+  ['second', 'first'],
+] as const) {
+  describe(`the ${high} participant has the higher client ID`, () => {
+    const clients = low === 'first' ? ([11, 22] as const) : ([22, 11] as const);
+    const two = async (bytes: Uint8Array) => {
+      const a = await open('Alice', clients[0], bytes);
+      const b = await open('Bob', clients[1], a);
+      exchange(a, b);
+      return { a, b };
+    };
+
+    for (const [name, type, content, first, second, next, shown] of [
+      ['another value', DROPDOWN, run('Ann'), 'Bea', 'Cat', 'Dan', 'Dan'],
+      ['the value shown first', DROPDOWN, run('Ann'), 'Bea', 'Cat', 'Cat', 'Cat'],
+      ['the value shown second', DROPDOWN, run('Ann'), 'Bea', 'Cat', 'Bea', 'Bea'],
+      ['a checkbox state', CHECKBOX, run('☐'), 'true', 'true', 'false', '☐'],
+    ] as const)
+      test(`${name} replaces what a person who left set and what another person set`, async () => {
+        const { a, b } = await two(build(type, content));
+        set(a, first);
+        set(b, second);
+        const room = stored(Y.encodeStateAsUpdate(a.ydoc));
+        a.destroy();
+        const c = await open('Carol', 33, room);
+        exchange(b, c);
+        const before = await value(b, c);
+        set(c, next);
+        exchange(b, c);
+        expect(await value(b, c)).toBe(shown);
+        step(c, 'undo');
+        exchange(b, c);
+        expect(await value(b, c)).toBe(before);
+        step(c, 'redo');
+        exchange(b, c);
+        expect(await value(b, c)).toBe(shown);
+      });
+
+    for (const next of ['Ann', 'Cat', 'Dan'])
+      test(`${next} replaces a value that a comment on the old one stands around`, async () => {
+        const { a, b } = await two(build(DROPDOWN, run('Ann')));
+        select(a, 3, 4);
+        expect(a.editor.addComment('Check this').ok).toBe(true);
+        exchange(a, b);
+        const [loser, winner] = low === 'first' ? [a, b] : [b, a];
+        set(loser, 'Dan');
+        set(winner, 'Bea');
+        exchange(a, b);
+        expect(await value(a, b)).toBe('Bea');
+        set(a, next);
+        exchange(a, b);
+        expect(await value(a, b)).toBe(next);
+        step(a, 'undo');
+        exchange(a, b);
+        expect(await value(a, b)).toBe('Bea');
+      });
+
+    test('the next value replaces both when one person split the paragraph', async () => {
+      const { a, b } = await two(build(DROPDOWN, run('Ann')));
+      set(a, 'Bea');
+      select(b, 1);
+      expect(b.editor.exec({ type: 'splitParagraph' }).ok).toBe(true);
+      set(b, 'Cat');
+      exchange(a, b);
+      set(a, 'Dan');
+      exchange(a, b);
+      expect((await converged(a, b)).replace(/<[^>]*>/g, '')).toBe('FirstA Dan Zend');
+    });
+
+    test('the next value replaces both in a control that the file left empty', async () => {
+      const { a, b } = await two(build(DROPDOWN, ''));
+      set(a, 'Bea');
+      set(b, 'Cat');
+      exchange(a, b);
+      set(b, 'Dan');
+      exchange(a, b);
+      expect(await value(a, b)).toBe('Dan');
+    });
+
+    test('bold on one of two values, and a letter typed in it, keep the other one', async () => {
+      const combo = DROPDOWN.replaceAll('dropDownList', 'comboBox');
+      const { a, b } = await two(build(combo, ''));
+      set(a, 'Bea');
+      set(b, 'Cat');
+      exchange(a, b);
+      const both = await value(a, b);
+      expect(['BeaCat', 'CatBea']).toContain(both);
+      select(a, 2, 5);
+      expect(a.editor.exec({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+      exchange(a, b);
+      expect(await value(a, b)).toBe(both);
+      select(a, 3);
+      expect(a.editor.exec({ type: 'insertText', text: 'x' }).ok).toBe(true);
+      exchange(a, b);
+      expect(await value(a, b)).toBe(`${both[0]}x${both.slice(1)}`);
+      select(b, 3);
+      expect(b.editor.exec({ type: 'toggleMark', mark: 'italic' }).ok).toBe(true);
+      expect(b.editor.exec({ type: 'insertText', text: 'y' }).ok).toBe(true);
+      exchange(a, b);
+      expect(await value(a, b)).toBe(`${both[0]}yx${both.slice(1)}`);
+    });
+  });
+}
