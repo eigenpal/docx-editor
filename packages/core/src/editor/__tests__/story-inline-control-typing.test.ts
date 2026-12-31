@@ -116,6 +116,39 @@ function answers(story: Story, name: string) {
   return found;
 }
 
+/** The control for every range that crosses the edge between the two paragraphs in a block. */
+function rangesInBlock(story: Story) {
+  const block =
+    `<w:sdt><w:sdtPr><w:tag w:val="block"/></w:sdtPr><w:sdtContent><w:p>${run('bbbb')}</w:p>` +
+    `${paragraph('value')}</w:sdtContent></w:sdt><w:p>${run('bail')}</w:p>`;
+  const { editor, surface } = openIn(story, block);
+  const scope = { body: undefined, header: 'headerFooter', footnote: 'note' }[story];
+  const ids = new Set(
+    editor
+      .findMatches('b')
+      .filter((match) => match.scope?.kind === scope)
+      .map((match) => match.blockId)
+  );
+  const [first, second, after] = [...ids] as [string, string, string];
+  const found: Record<string, unknown> = {};
+  const ask = (name: string, anchor: [string, number], head: [string, number]) => {
+    surface.setSelection({
+      anchor: { paragraphId: anchor[0], offset: anchor[1] },
+      head: { paragraphId: head[0], offset: head[1] },
+    });
+    found[name] = surface.contentControls.atCaret()?.tag ?? null;
+  };
+  for (const near of [0, 2, 4]) {
+    for (let inside = 0; inside <= 6; inside += 1) {
+      ask(`first ${near} to second ${inside}`, [first, near], [second, inside]);
+      ask(`second ${inside} to first ${near}`, [second, inside], [first, near]);
+      ask(`after ${near} to second ${inside}`, [after, near], [second, inside]);
+      ask(`second ${inside} to after ${near}`, [second, inside], [after, near]);
+    }
+  }
+  return found;
+}
+
 describe.each(['header', 'footnote'] as const)(
   'a paragraph with inline controls in a %s',
   (story) => {
@@ -130,6 +163,13 @@ describe.each(['header', 'footnote'] as const)(
       select(7, 7);
       expect(editor.exec({ type: 'insertText', text: 'Y' }).ok).toBe(true);
       expect(text()).toBe('Xab[cd]efY');
+    });
+
+    test('a range over two paragraphs names the control that the body names', () => {
+      const expected = rangesInBlock('body');
+      expect(expected['second 2 to first 0']).toBe('block');
+      expect(expected['second 3 to after 2']).toBe('one');
+      expect(rangesInBlock(story)).toEqual(expected);
     });
 
     test('text beside an inline control in a block control still belongs to the block control', () => {

@@ -2299,11 +2299,9 @@ export function mountPaginatedSurface(
   /**
    * The content control the caret is inside, or null.
    *
-   * Two resolutions, because the boundary records the fast one needs exist for the body
-   * alone. In the body, geometry: a paragraph can hold several inline controls and only the
-   * caret's x/y says which. Anywhere else, the caret's own PARAGRAPH, walked in that story's
-   * part — which is the honest answer where no records exist, and is what a block control
-   * needs in any case.
+   * Two resolutions. In the body, geometry: a paragraph can hold several inline controls and
+   * the caret's x/y says which. Anywhere else, the ranges of the controls in that story's own
+   * part, which give the same answer without a page position.
    *
    * The story check is not an optimisation. Page-content coordinates mean nothing without
    * knowing whose box they are in: a header caret's y lands in the top band of the BODY

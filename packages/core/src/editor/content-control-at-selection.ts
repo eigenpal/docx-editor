@@ -76,8 +76,9 @@ function endingAt(
 }
 
 /**
- * The control a selection is in, for a header, a footer or a note: those stories have no
- * boundary records in the layout, so the model ranges answer. An inline control (`w:sdt`,
+ * The control a selection is in, for a header, a footer or a note. A caret's page position is
+ * not enough there: a note has no boundary records in the layout, and a header's y falls in the
+ * band of the body. So the model ranges answer. An inline control (`w:sdt`,
  * CT_SdtRun, ECMA-376 Part 1 §17.5.2.31) owns only its own span of the paragraph; text beside
  * it belongs to the control around the paragraph, or to none. The rules at an edge are those
  * of {@link contentControlAtSelection}.
@@ -114,19 +115,39 @@ export function contentControlInPartAtSelection(
         range.end === offset &&
         (width === 'empty' ? range.start === offset : range.start < offset && !placeholder)
     );
-  const inline = collapsed
-    ? (edge('content') ??
+  /** The innermost control around the whole paragraph. */
+  const around = (id: string) => {
+    const holders = new Set(
+      contentControlRecordsInPart(part, new Set([id])).map((record) => record.id)
+    );
+    return deepest((record) => record.level !== 'inline' && holders.has(record.id));
+  };
+  if (collapsed) {
+    return (
+      edge('content') ??
       covering(paragraphId, offset) ??
       covering(paragraphId, offset - 1) ??
-      edge('empty'))
-    : (covering(paragraphId, offset) ??
+      edge('empty') ??
+      around(paragraphId)
+    );
+  }
+  if (sameParagraph) {
+    return (
+      covering(paragraphId, offset) ??
       (headFirst ? null : covering(paragraphId, offset - 1)) ??
-      covering(anchor.paragraphId, headFirst ? anchor.offset - 1 : anchor.offset));
-  if (inline) return inline;
-  const around = new Set(
-    contentControlRecordsInPart(part, new Set([paragraphId])).map((record) => record.id)
+      covering(paragraphId, headFirst ? anchor.offset - 1 : anchor.offset) ??
+      around(paragraphId)
+    );
+  }
+  // Across paragraphs a block control that holds the head wins over an inline control that only
+  // touches the head, or that is at the anchor.
+  return (
+    covering(paragraphId, offset) ??
+    around(paragraphId) ??
+    covering(paragraphId, offset - 1) ??
+    covering(anchor.paragraphId, anchor.offset) ??
+    around(anchor.paragraphId)
   );
-  return deepest((record) => record.level !== 'inline' && around.has(record.id));
 }
 
 /** Cache body chrome reads by the layout and selection identities that determine them. */
