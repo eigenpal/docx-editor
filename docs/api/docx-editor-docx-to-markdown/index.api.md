@@ -537,7 +537,7 @@ export interface InlineDrawingRecord {
     // (undocumented)
     readonly crop: SourceCrop;
     // @internal
-    readonly cutInCell?: true;
+    readonly cutInCell?: 'ink' | 'extent';
     // (undocumented)
     readonly distB: number;
     // (undocumented)
