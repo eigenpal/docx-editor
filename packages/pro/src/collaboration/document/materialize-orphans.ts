@@ -17,7 +17,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 
 import { idOf, type LogicalId } from './identity.ts';
-import type { PartMemberSpec } from './materialize-part-members.ts';
+import { repeatedSeparators, type PartMemberSpec } from './materialize-part-members.ts';
 import type { DocumentRegistry } from './registry.ts';
 import {
   isElementRecord,
@@ -183,7 +183,8 @@ export function adoptLooseMembers(
  *
  * Each peer that made the part wrote its own members, so two can stand for one comment's
  * thread: the rule that hides a repeat in one child list hides it here too, as it hides an
- * entry whose comment is gone.
+ * entry whose comment is gone. The separators of a notes part repeat in the same way. They are not
+ * returned: a local edit must leave them out of the part, so that they stay hidden.
  */
 export function orderPartMembers(
   registry: DocumentRegistry,
@@ -203,14 +204,17 @@ export function orderPartMembers(
   } else {
     members.sort(bySortKey);
   }
+  const record = registry.record(idOf(root));
+  const listed = new Set(record && isElementRecord(record) ? record.childIds : []);
+  const separators = repeatedSeparators(members, listed);
   const { hidden } = partitionChildIds(
     root,
     members.map(idOf),
     (id) => sharedChildShell(registry, id),
     liveThreadKeys
   );
-  if (hidden.length === 0) return hidden;
-  const losers = new Set(hidden);
+  if (hidden.length === 0 && separators.length === 0) return hidden;
+  const losers = new Set([...hidden, ...separators]);
   members.splice(0, members.length, ...members.filter((member) => !losers.has(idOf(member))));
   return hidden;
 }

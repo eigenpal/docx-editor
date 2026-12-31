@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The undo of a paste or a picture insert deleted the picture relationship, picture file, style, and note separators that the step created. When another participant's content used one of them, a picture lost its file, a paragraph lost its style, or a note reference lost its notes part. When two participants added the first note at once, the notes part showed each separator twice.",
+  "after": "The undo leaves the picture relationships, picture files, content types, styles, and note separators that the step created in shared state. It marks the relationship and the style with the existing undone mark. Read rule: an undone picture relationship, with the file that only it targets, shows only while its owner part names it, and an undone style shows only while content names its ID and no listed style has that ID. A separator that a notes part adopts from a second part under the same name is hidden when the part shows one with the same ID and type. The redo clears the mark and puts back an entry that was deleted in the meantime.",
+  "reason": "Records already carry the undone mark, and relationship records are open maps, so a released participant applies every update and ignores the mark on a relationship. In the same room it keeps an unused picture file in its copies, and does not show an undone style until the redo. Its edits stay valid shared updates. The read rule uses only shared records and shown content, so every replica of this release, a late joiner, and an export show one document. The rule writes nothing.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-undo-shared-resources.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-shared-relationship.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-removed-part-relationships.test.ts"
+  ],
+  "changeset": "undo-keeps-shared-resources",
+  "migration": null
+}

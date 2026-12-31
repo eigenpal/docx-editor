@@ -12,7 +12,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // keys and cannot collide at all.
 
 import type * as Y from 'yjs';
-import { FIELD_SEP, isNodeMap, type EncodedRelationship } from './schema.ts';
+import { FIELD_SEP, isNodeMap, nodeRecordUndone, type EncodedRelationship } from './schema.ts';
 import { rejectDangerousKey } from './limits.ts';
 
 type RelationshipMap = Y.Map<Y.Map<Y.Map<unknown>>>;
@@ -79,6 +79,7 @@ export function readRelationships(map: RelationshipMap): readonly EncodedRelatio
         rawTarget: readString(value.get('rawTarget')),
         targetMode: value.get('targetMode') === 'External' ? 'External' : 'Internal',
         order: typeof order === 'number' && Number.isSafeInteger(order) ? order : 0,
+        ...(nodeRecordUndone(value) ? { undone: true as const } : {}),
       });
     });
   });

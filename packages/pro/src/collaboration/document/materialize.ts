@@ -42,6 +42,7 @@ import { partMemberSpecFor, shownMemberChildren } from './materialize-part-membe
 import { adoptLooseMembers, orderPartMembers, reportOrphans } from './materialize-orphans.ts';
 import { rescuedPartEntries, typeUntypedParts } from './materialize-rescued-parts.ts';
 import { PackageProjectionCache } from './materialize-package-cache.ts';
+import { UndoneStyles } from './undone-resources.ts';
 import { MaterializeSplitProjection } from './materialize-split-projection.ts';
 import { appendMergedChildren, shownRecord } from './section-merged-record.ts';
 import {
@@ -121,6 +122,7 @@ export class PackageMaterializer {
   private readonly hiddenMembers = new Map<LogicalId, readonly LogicalId[]>();
   /** The comments whose thread entries show. */
   private readonly threads = new ThreadEntryView();
+  private readonly undoneStyles: UndoneStyles;
   private readonly contests: ListingContests;
   private readonly splitProjection = new MaterializeSplitProjection();
   /**
@@ -172,6 +174,7 @@ export class PackageMaterializer {
     readonly blobs: BlobBytesStore
   ) {
     this.packageCache = new PackageProjectionCache(registry);
+    this.undoneStyles = new UndoneStyles(registry);
     this.contests = new ListingContests(registry);
     this.stop = registry.observeDirty((paths) => {
       for (const id of paths.logicalIds) this.pendingDirty.add(id);
@@ -376,16 +379,12 @@ export class PackageMaterializer {
       for (const [name, part] of phaseParts) built.set(name, part);
     }
     for (const entry of all) parts.set(entry.name, built.get(entry.name)!);
+    this.undoneStyles.update(everyId, marked, placed);
+    this.undoneStyles.show(parts, (id) => this.materialize(id, placed, new Set(), incremental));
     const opaque = opaquePartReaderOf(this.registry).addTo(this.registry, parts);
     for (const name of opaque.unreadable) this.push('unreadable-part', asLogicalId(name));
     if (opaque.overBudget) return { ok: false, code: 'too-many-nodes', issues: [...this.issues] };
-    dropRelsOfRemovedParts(this.registry.schema, parts, this.partCache);
-    projectRelsParts(
-      parts,
-      this.packageCache.groupedByOwner(this.customXmlRels, parts),
-      this.relsProjection,
-      this.partCache
-    );
+    this.projectRels(parts);
     const candidates = candidatesNow();
     this.applyCustomXmlStores(parts, placed, incremental);
     for (const name of [...this.partCache.keys()]) {
@@ -754,7 +753,8 @@ export class PackageMaterializer {
 
   /** The children a member part's root shows, in order, or null (`shownMemberChildren`). */
   shownPartChildren(rootId: LogicalId): readonly LogicalId[] | null {
-    return shownMemberChildren(this.partCache.values(), rootId);
+    const styles = this.undoneStyles.shownChildren(rootId);
+    return styles ?? shownMemberChildren(this.partCache.values(), rootId);
   }
 
   /** The members a part root adopted and hides as repeats of ones it shows, in order. */
@@ -959,19 +959,19 @@ export class PackageMaterializer {
     }
     this.customXmlRels = customXmlRepairRelationships(this.registry, stores);
     this.customXmlOverrides = customXmlPropsOverrides(stores);
+    this.projectRels(parts);
+  }
+
+  private projectRels(parts: Map<string, OoxmlPart>): void {
     dropRelsOfRemovedParts(this.registry.schema, parts, this.partCache);
-    projectRelsParts(
-      parts,
-      this.packageCache.groupedByOwner(this.customXmlRels, parts),
-      this.relsProjection,
-      this.partCache
-    );
+    const byOwner = this.packageCache.groupedByOwner(this.customXmlRels, parts);
+    projectRelsParts(parts, byOwner, this.relsProjection, this.partCache);
   }
 
   private assemblePackage(parts: Map<string, OoxmlPart>): MaterializeResult {
     const assembly = this.packageCache.relationshipAssembly(this.customXmlRels, parts);
     if (!assembly) return { ok: false, code: 'invalid-relationships', issues: [...this.issues] };
-    const partBytes = this.packageCache.resolvePartBytes(this.blobs);
+    const partBytes = this.packageCache.shownPartBytes(this.blobs);
     if (!partBytes) return { ok: false, code: 'missing-blob', issues: [...this.issues] };
     const overrides = new Map(this.packageCache.contentTypeOverrides());
     for (const [name, mediaType] of this.customXmlOverrides) overrides.set(name, mediaType);

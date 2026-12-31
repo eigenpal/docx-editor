@@ -255,8 +255,8 @@ for (const order of [
       return rels ? [...strFromU8(rels).matchAll(/Id="([^"]+)"/g)].map((match) => match[1]) : [];
     };
 
-    // Both peers create the notes part at once; the directory keeps one entry, and the peer whose
-    // entry won undoes its note. The view shows the other peer's part from its root, and a
+    // Both peers create the notes part at once; the directory keeps one entry, and in one order
+    // that entry goes. The view shows the other peer's part from its root, and a
     // relationship added to it then stays.
     test('keeps the relationships of a rescued notes part', async () => {
       const { alice, bob, pause, resume } = await harness.pair(
@@ -272,10 +272,11 @@ for (const order of [
       alice.port.flushPendingJournals();
       bob.port.flushPendingJournals();
       expect(harness.packageOf(alice).parts.has(FOOTNOTES)).toBe(true);
-      // With Alice's client ID lower, Bob's entry wins and goes with the undo: the view shows
-      // Alice's part from its root, under a name whose entry is removed.
+      // With Alice's client ID lower, Bob's entry wins. An earlier version removes it with the
+      // undo: the view shows Alice's part from its root, under a name whose entry is removed.
       const parts = recordsOf(alice).getMap(PACKAGE_PARTS_KEY);
-      expect(parts.has(FOOTNOTES)).toBe(order.alice === 2);
+      if (order.alice === 1) parts.delete(FOOTNOTES);
+      expect(harness.packageOf(bob).parts.has(FOOTNOTES)).toBe(true);
       const result = alice.store.transact({ kind: 'body' } as never, (ctx) =>
         ctx.applyPackage((pkg) => {
           const added = withRelationship(

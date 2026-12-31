@@ -1033,6 +1033,7 @@ An interrupted Redo can finish a replacement on the local document before the pr
 | You move a table or join paragraphs while another participant replaces the start of a paragraph. | The replacement stays before the remaining text. |
 | You drag whole body paragraphs to another place while another participant types in them. | Their typing follows the paragraphs. Undo puts the paragraphs and the typing back. |
 | Two participants insert pictures, from the editor or the document API. | Both pictures stay. |
+| You undo a paste while another participant uses the same picture, style, or notes. | Your content goes. Their picture, style, and notes stay. |
 | You delete a paragraph while another participant inserts a picture in it. | The deletion wins. The media part and its relationship stay in the package. |
 
 Plain-text paste, tracked edits, and copies use separate paste behavior. A drag of part of a paragraph leaves concurrent typing beside the text that stays. The move can track up to 4,096 paragraphs and 262,144 characters, including paragraph boundaries.

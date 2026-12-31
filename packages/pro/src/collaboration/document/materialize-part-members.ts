@@ -133,6 +133,41 @@ export function partMemberSpecFor(root: OoxmlElement): PartMemberSpec | null {
 }
 
 /**
+ * The adopted separators among `members` that repeat one the part shows.
+ *
+ * Each participant who adds the first note of a document creates the separators too
+ * (`w:footnote` and `w:endnote` with a `w:type`, `CT_FtnEdn`, ECMA-376 Part 1, 17.11.2 and
+ * 17.11.10). A notes part needs one of each `w:id`. A listed one stays before an adopted one,
+ * and then the one with the lowest logical ID, on every replica.
+ */
+export function repeatedSeparators(
+  members: readonly OoxmlElement[],
+  listed: ReadonlySet<LogicalId>
+): readonly LogicalId[] {
+  const keyOf = (node: OoxmlElement): string | null => {
+    if (node.localName !== 'footnote' && node.localName !== 'endnote') return null;
+    const type = attributeValue(node, 'type');
+    return type && type !== 'normal' ? `${type} ${attributeValue(node, 'id')}` : null;
+  };
+  const shown = new Set<string>();
+  const adopted: OoxmlElement[] = [];
+  for (const member of members) {
+    const key = keyOf(member);
+    if (key === null) continue;
+    if (listed.has(idOf(member))) shown.add(key);
+    else adopted.push(member);
+  }
+  adopted.sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+  const repeats: LogicalId[] = [];
+  for (const member of adopted) {
+    const key = keyOf(member)!;
+    if (shown.has(key)) repeats.push(idOf(member));
+    else shown.add(key);
+  }
+  return repeats;
+}
+
+/**
  * The children a member part's root shows, in order, or null for a part without members. The
  * view can adopt members no parent lists, and a local edit counts them.
  */

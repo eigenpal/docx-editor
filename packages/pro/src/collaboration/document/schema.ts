@@ -172,6 +172,8 @@ export interface EncodedRelationship {
   readonly rawTarget: string;
   readonly targetMode: 'Internal' | 'External';
   readonly order: number;
+  /** An undo took it out. It shows while content names it (`undone-resources.ts`). */
+  readonly undone?: true;
 }
 
 export type RepairIssueCode =
@@ -492,6 +494,7 @@ export function makeRelationshipEntry(record: EncodedRelationship): Y.Map<unknow
   rec.set('rawTarget', record.rawTarget);
   rec.set('targetMode', record.targetMode);
   rec.set('order', record.order);
+  if (record.undone) rec.set(NODE_UNDONE_FIELD, true);
   return rec;
 }
 
