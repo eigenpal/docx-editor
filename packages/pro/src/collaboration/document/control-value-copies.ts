@@ -19,12 +19,15 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * author of the value they set deletes the old one: nobody chose it again. Text that was part
  * of the value they set, and that somebody deleted since, returns to it.
  *
+ * Text whose author already had the value is an edit of it, not another value, and stays. When
+ * this replica cannot tell, both stay: showing two values is better than losing typed text.
+ *
  * Suggestions (tracked changes, §17.13.5) all stay, for the reviewer to accept or reject.
  */
 import * as Y from 'yjs';
 import { controlTexts, isSplit, paragraphOfText, type ControlText } from './control-texts.ts';
 import { rememberWritten } from './control-value-attributes.ts';
-import { promptedHere, replacedHere, writtenHere } from './control-value-writes.ts';
+import { promptedHere, replacedHere, writtenAt } from './control-value-writes.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
 import { tokensOfText, type Token } from './paragraph-text-diff.ts';
 import { itemIdentity } from './paragraph-text-identity.ts';
@@ -79,22 +82,46 @@ class Losses {
 /** How many entries the search for what a writer had seen passes. */
 const MAX_SEEN = 1024;
 
-/** Whether the writer of `copy` had `mine` in front of them: it is where they inserted. */
-function sawCopy(doc: Y.Doc, copy: Copy, mine: Copy): boolean {
-  const own = (id: Y.ID): boolean =>
-    mine.items.some(
-      (item) =>
-        item.id.client === id.client &&
-        id.clock >= item.id.clock &&
-        id.clock < item.id.clock + item.length
-    );
-  for (const side of ['origin', 'rightOrigin'] as const) {
-    let at = copy.items[0]![side];
-    for (let steps = 0; at && steps < MAX_SEEN; steps += 1) {
-      if (own(at)) return true;
-      if (at.client !== copy.client) break;
-      at = structAt(doc, at)?.[side] ?? null;
-    }
+/**
+ * Whether the writer of `copy` had the value that this replica set at `clock`. Yjs places text
+ * beside entries its writer had, and those beside entries that their own writers had. An entry
+ * this replica wrote at `clock` or later is enough: whoever has it has the value too.
+ */
+function sawValue(doc: Y.Doc, copy: Copy, clock: number): boolean {
+  const seen = new Set<unknown>();
+  const pending: (Y.ID | null)[] = [copy.items[0]!.origin, copy.items[0]!.rightOrigin];
+  while (pending.length > 0 && seen.size < MAX_SEEN) {
+    const id = pending.pop();
+    if (!id) continue;
+    if (id.client === doc.clientID && id.clock >= clock) return true;
+    const item = structAt(doc, id);
+    if (!item || seen.has(item)) continue;
+    seen.add(item);
+    pending.push(item.origin, item.rightOrigin);
+  }
+  return false;
+}
+
+/**
+ * Whether the writer of `theirs` cannot have had `mine`: it now stands between two entries that
+ * were neighbors when they wrote. The markers of the same edit come before its text.
+ */
+function wroteWithout(text: Y.Text, doc: Y.Doc, theirs: Copy, mine: Copy): boolean {
+  const { rightOrigin } = theirs.items[0]!;
+  let { origin } = theirs.items[0]!;
+  let left = origin && structAt(doc, origin);
+  for (let steps = 0; left && steps < MAX_SEEN; steps += 1) {
+    if (left.id.client !== theirs.client || !(left.content instanceof Y.ContentFormat)) break;
+    origin = left.origin;
+    left = origin && structAt(doc, origin);
+  }
+  const right = rightOrigin && structAt(doc, rightOrigin);
+  // An entry that is gone says nothing.
+  if ((origin && !left) || (rightOrigin && !right) || (left && left === right)) return false;
+  let item = left ? left.right : firstItem(text);
+  for (let steps = 0; item && item !== right && steps < MAX_SEEN; steps += 1) {
+    if (mine.items.includes(item)) return true;
+    item = item.right;
   }
   return false;
 }
@@ -134,9 +161,6 @@ function withItems(
 
 /** The format key that holds the wrappers around a run, such as an inline `w:sdt`. */
 const KEY_WRAP = 'w';
-
-/** The most values kept per text in `decided`; the oldest go first. */
-const MAX_DECIDED = 256;
 
 /** The most deletions kept per text; the oldest go first. */
 const MAX_DELETIONS = 1024;
@@ -225,20 +249,6 @@ function wasBeside(text: Y.Text, old: Copy, mine: Copy): boolean {
   });
 }
 
-/** The clients whose value already lost against a value of this replica, by the value's `w:t`. */
-const decided = new WeakMap<Y.Text, Map<string, Set<number>>>();
-
-function decide(text: Y.Text, mine: Copy, client: number): void {
-  let values = decided.get(text);
-  if (!values) decided.set(text, (values = new Map()));
-  let clients = values.get(mine.text);
-  if (!clients) {
-    if (values.size >= MAX_DECIDED) values.delete(values.keys().next().value!);
-    values.set(mine.text, (clients = new Set()));
-  }
-  clients.add(client);
-}
-
 /** Whether a text holds content this replica wrote and content that `transaction` brought. */
 function isShared(text: Y.Text, transaction: Y.Transaction): boolean {
   let own = false;
@@ -283,25 +293,25 @@ function compare(
   mine: Copy,
   theirs: Copy,
   /**
-   * Whether `theirs` can be a later choice, made with `mine` in view. An anchor in the value
-   * splits it, and a choice set in another piece does not name `mine` (`sawCopy`). An author who
-   * already lost against `mine` can know it, so both stay.
+   * Whether a comment anchor or a bookmark splits the value. Text on the other side of it does
+   * not name `mine` (`sawValue`), so both stay unless their author cannot have had `mine`.
    */
-  maybeLater: () => boolean
+  split: () => boolean
 ): 'value' | 'choice' | 'repeat' | 'theirs' | null {
   if (wasBeside(text, theirs, mine)) return null;
   if (givesWay(text, mine, theirs)) return 'theirs';
   if (givesWay(text, theirs, mine)) return 'choice';
   const blank = isBlank(text, mine);
   if (blank !== isBlank(text, theirs)) return blank ? 'theirs' : 'value';
-  const whole = writtenHere(text, mine.text);
-  if (!whole) return null;
+  const clock = writtenAt(text, mine.text);
+  if (clock === undefined) return null;
   if (!blank && !mine.properties.choice)
-    return mine.properties.bound && mine.client > theirs.client && !sawCopy(doc, theirs, mine)
+    return mine.properties.bound && mine.client > theirs.client && !sawValue(doc, theirs, clock)
       ? 'repeat'
       : null;
   if (replacedHere(text, theirs.text)) return 'choice';
-  if (sawCopy(doc, theirs, mine) || maybeLater()) return null;
+  if (sawValue(doc, theirs, clock)) return null;
+  if (split() && !wroteWithout(text, doc, theirs, mine)) return null;
   return mine.client > theirs.client ? 'choice' : 'theirs';
 }
 
@@ -327,7 +337,6 @@ export function collapseControlValues(
     const { hidden } = registry.inline.viewOf(paragraph).shown(type);
     const tokens = tokensOfText(type, hidden);
     const copies = withItems(type, tokens, hidden, controlTexts(registry, paragraph, tokens));
-    const made: [mine: Copy, client: number][] = [];
     for (const mine of copies) {
       if (mine.client !== doc.clientID) continue;
       const step = stepOf(mine.items[0]!);
@@ -336,14 +345,8 @@ export function collapseControlValues(
         if (theirs.control !== mine.control || theirs.text === mine.text) continue;
         if (theirs.client === mine.client || !theirs.items.some((i) => hasArrived(i, transaction)))
           continue;
-        const outcome = compare(
-          type,
-          doc,
-          mine,
-          theirs,
-          () =>
-            decided.get(type)?.get(mine.text)?.has(theirs.client) === true &&
-            isSplit(registry, paragraph, tokens, mine.control)
+        const outcome = compare(type, doc, mine, theirs, () =>
+          isSplit(registry, paragraph, tokens, mine.control)
         );
         if (!outcome) continue;
         if (outcome === 'repeat') {
@@ -355,10 +358,7 @@ export function collapseControlValues(
         if (shared) rememberWritten(registry, type, theirs.text, theirs.client, shared);
         if (outcome === 'theirs') continue;
         losses.drop(step, type, theirs);
-        if (outcome === 'choice') {
-          losses.choose(step, theirs.client);
-          made.push([mine, theirs.client]);
-        }
+        if (outcome === 'choice') losses.choose(step, theirs.client);
         for (const [key, value] of values ?? [])
           if (value !== null) losses.attributes.set(key, { step, value });
         if (!isBlank(type, theirs)) continue;
@@ -367,8 +367,6 @@ export function collapseControlValues(
             losses.nodes.set(flag, step);
       }
     }
-    // One update can bring several pieces of one value, so a decision counts from the next one.
-    for (const [mine, client] of made) decide(type, mine, client);
   }
   for (const { step, text, theirs } of repeats)
     if (losses.choices.get(step)?.has(theirs.client)) losses.drop(step, text, theirs);

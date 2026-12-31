@@ -214,18 +214,19 @@ export function controlTexts(
   return found;
 }
 
-/** Whether a control in the line holds a comment anchor or a bookmark, which splits its value. */
+/** Whether a control holds a comment anchor or a bookmark, which splits its value. */
 export function isSplit(
   registry: DocumentRegistry,
   paragraph: LogicalId,
   tokens: readonly Token[],
   control: string
 ): boolean {
+  const around = controlAround(registry, paragraph)?.id;
   return tokens.some(({ insert, attributes }) => {
-    if (typeof insert === 'string' || !('n' in insert) || !attributes.w?.includes('"sdt"'))
-      return false;
+    if (typeof insert === 'string' || !('n' in insert)) return false;
+    if (around !== control && !attributes.w?.includes('"sdt"')) return false;
     const { wrap } = decodeAttributes(attributes, registry.limits, paragraph);
-    if (wrap[innermostControl(wrap)]?.id !== control) return false;
+    if ((wrap[innermostControl(wrap)]?.id ?? around) !== control) return false;
     return !isSymbol(registry, asLogicalId(insert.n));
   });
 }

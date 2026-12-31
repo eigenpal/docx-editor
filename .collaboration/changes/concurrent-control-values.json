@@ -2,10 +2,11 @@
   "impact": "compatible",
   "fields": [],
   "before": "Two participants who set one dropdown, combo box, date or checkbox content control at the same time each replaced its text, and both texts stayed. A control in run content was saved as two w:sdt elements. A date could join parts of both values, and placeholder text could join a value.",
-  "after": "An edit that sets such a control replaces the whole value. The author of the value that stays then deletes the other one, with the existing text deletion records and node tombstones, in the undo step that set the value. A value stays over placeholder or empty text, a value that a participant set stays over one that an undo or redo put back, and otherwise the value of the higher client ID stays. Values inside tracked insertions and deletions all stay, as before. When a comment anchor or bookmark splits the value of an inline control, a value that a participant sets after they already lost stays beside the first one, as before. An undo shows the other value with its own w:lastValue, w:fullDate or w14:checked.",
+  "after": "An edit that sets such a control replaces the whole value. The author of the value that stays then deletes the other one, with the existing text deletion records and node tombstones, in the undo step that set the value. A value stays over placeholder or empty text, a value that a participant set stays over one that an undo or redo put back, and otherwise the value of the higher client ID stays. Values inside tracked insertions and deletions all stay, as before. Text that a participant adds after they received the value stays. When a comment anchor or bookmark splits the value and the shared state does not show that both were set at the same time, both stay, as before. An undo shows the other value with its own w:lastValue, w:fullDate or w14:checked.",
   "reason": "No stored field, identity or update meaning changes. A released participant applies the same deletion records, tombstones and attribute writes as any other edit. When the author of the value that stays runs a released version, both values stay in shared state on every replica, as before.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-control-value-concurrency.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-control-value-turns.test.ts",
     "packages/pro/src/collaboration/__tests__/document-session-bound-control-copies.test.ts",
     "packages/pro/src/collaboration/__tests__/document-field-concurrency.test.ts"
   ],

@@ -7,7 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * The edits that replace the value of a content control (`w:sdt`, ECMA-376 Part 1 §17.5.2.29 to
  * §17.5.2.32) whole.
  */
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
 import { controlTexts, type ControlText } from './control-texts.ts';
 import { rememberReplaced } from './control-value-attributes.ts';
 import { tokensOfText, type Step, type Token } from './paragraph-text-diff.ts';
@@ -20,16 +20,20 @@ const MAX_IDS = 256;
 
 /** The `w:t` elements this replica wrote and replaced as whole values. IDs only, no text. */
 interface WholeValues {
-  readonly written: Set<string>;
+  /** With the clock of this replica when it set the value. A new `w:t` for a part keeps it. */
+  readonly written: Map<string, number>;
   readonly replaced: Set<string>;
   /** The written ones that are placeholder text (`w:showingPlcHdr`, §17.5.2.39). */
   readonly prompts: Set<string>;
 }
 const wholeValues = new WeakMap<Y.Text, WholeValues>();
 
-/** Whether this replica wrote `id`, a `w:t` of `text`, as the whole value of a control. */
-export const writtenHere = (text: Y.Text, id: string): boolean =>
-  wholeValues.get(text)?.written.has(id) === true;
+/**
+ * This replica's clock when it set the value that `id`, a `w:t` of `text`, holds or is a part
+ * of. Undefined for text that it did not write as the whole value of a control.
+ */
+export const writtenAt = (text: Y.Text, id: string): number | undefined =>
+  wholeValues.get(text)?.written.get(id);
 
 /** Whether this replica replaced the whole value that `id`, a `w:t` of `text`, held. */
 export const replacedHere = (text: Y.Text, id: string): boolean =>
@@ -42,9 +46,18 @@ export const replacedHere = (text: Y.Text, id: string): boolean =>
 export const promptedHere = (text: Y.Text, id: string): boolean =>
   wholeValues.get(text)?.prompts.has(id) === true;
 
+function makeRoom(ids: Set<string> | Map<string, number>, id: string): void {
+  if (!ids.has(id) && ids.size >= MAX_IDS) ids.delete(ids.keys().next().value!);
+}
+
 function remember(ids: Set<string>, id: string): void {
-  if (ids.size >= MAX_IDS) ids.delete(ids.values().next().value!);
+  makeRoom(ids, id);
   ids.add(id);
+}
+
+function rememberAt(ids: Map<string, number>, id: string, clock: number): void {
+  makeRoom(ids, id);
+  ids.set(id, clock);
 }
 
 const contentOf = (tokens: readonly Token[], { text, start, end }: ControlText): string => {
@@ -123,16 +136,18 @@ function inheritWhole(
   before: readonly ControlText[],
   after: readonly ControlText[]
 ): void {
-  const written = new Set<string>();
+  const written = new Map<string, number>();
   const prompts = new Set<string>();
   for (const { control, text, revision } of before) {
-    if (revision || replacing.has(control) || !values.written.has(text)) continue;
-    written.add(control);
+    const clock = values.written.get(text);
+    if (revision || replacing.has(control) || clock === undefined) continue;
+    written.set(control, Math.min(clock, written.get(control) ?? clock));
     if (values.prompts.has(text)) prompts.add(control);
   }
   for (const { control, text, revision } of after) {
-    if (revision || !written.has(control)) continue;
-    remember(values.written, text);
+    const clock = written.get(control);
+    if (revision || clock === undefined) continue;
+    rememberAt(values.written, text, clock);
     if (prompts.has(control)) remember(values.prompts, text);
   }
 }
@@ -164,17 +179,18 @@ function controlReplacements(
   const whole = ({ properties }: ControlText): boolean =>
     properties.choice || properties.prompt(registry.doc.clientID) || (linked && properties.bound);
   const values = earlier ?? {
-    written: new Set(),
+    written: new Map(),
     replaced: new Set(),
     prompts: new Set(),
   };
+  const clock = Y.getState(registry.doc.store, registry.doc.clientID);
   const inserted = new Set<number>();
   const replaced = new Set<string>();
   for (const copy of after) {
     if (known.has(copy.text) || !replacing.has(copy.control) || !whole(copy)) continue;
     if (copy.revision === 'deleted') continue;
     replaced.add(copy.control);
-    remember(values.written, copy.text);
+    rememberAt(values.written, copy.text, clock);
     if (copy.properties.prompt(registry.doc.clientID)) remember(values.prompts, copy.text);
     for (let at = copy.start; at < copy.end; at += 1) inserted.add(at);
   }
