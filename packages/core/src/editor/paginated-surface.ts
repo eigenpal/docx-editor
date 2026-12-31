@@ -4500,11 +4500,10 @@ export function mountPaginatedSurface(
   let destroyed = false;
   const surface: ScaleMutableSurface & RevisionFilterRead = {
     session,
-    // The internal gated write — see the `ScaleMutableSurface` note. The content-control
-    // commands wrote `session.applyTreeOps` directly, which skipped the collaboration gate
-    // and actor binding every other lane goes through.
+    // The internal gated write, as the control's own menu writes: suggesting mode proposes the
+    // value (`w:ins`, ECMA-376 Part 1 §17.13.5.18). The command names its target, not a selection.
     applyGatedTreeOps: (ops, before, after, scope) =>
-      applyJournaledOps(ops, before, after, scope ?? storyScope()),
+      applyOps(ops, before, after, scope ?? storyScope(), false),
     publishRefusal,
     storyScope,
     imageDecodePort: () => decodePort,

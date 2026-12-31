@@ -986,9 +986,9 @@ export type ScaleMutableSurface = PaginatedSurface &
     automationTrackedOps(ops: readonly TreeDocOp[]): readonly TreeDocOp[];
     /**
      * The gated, attributed session write for command lanes that live OUTSIDE this file —
-     * today the content-control commands. Same collaboration gate and actor attribution as
-     * the typing lane (`applyJournaledOps`); the command's own mode/lock gate has already
-     * run. Internal, reached by cast like `setScale` — see `applyGatedSurfaceTreeOps` in
+     * today the content-control commands. Same mode rules, tracked-change attribution,
+     * collaboration gate and actor as every other edit (`applyOps`), without a check of the
+     * selection. Internal, reached by cast like `setScale` — see `applyGatedSurfaceTreeOps` in
      * `content-controls.ts` for the accessor.
      */
     applyGatedTreeOps(

@@ -11,7 +11,8 @@ import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { strFromU8, unzipSync } from 'fflate';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
-import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { createDocxEditor, type EditorModule } from '@docx-editor.dev/core/editor';
+import { reviewModule } from '../../review/review-module.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
@@ -37,14 +38,14 @@ const BODY =
   '<w:sdtContent><w:r><w:t>☐</w:t></w:r></w:sdtContent></w:sdt></w:p>' +
   '<w:p><w:r><w:t>other</w:t></w:r></w:p>';
 
-async function peers() {
-  const pair = await harness.pair(zipDocument(BODY));
+async function peers(body = BODY, extra: readonly EditorModule[] = []) {
+  const pair = await harness.pair(zipDocument(body));
   const [alice, bob] = [pair.alice, pair.bob].map((peer) => {
     peer.detach();
     const editor = createDocxEditor({
       container: document.createElement('div'),
       document: peer.room.document,
-      modules: [collaborationModule({ session: peer.room.session })],
+      modules: [collaborationModule({ session: peer.room.session }), ...extra],
     });
     editors.push(editor);
     return editor;
@@ -212,3 +213,189 @@ test('a peer deleting the paragraph while a value is suggested in it converges',
   converge();
   expect(bob.surface!.session.bodyText()).toContain('other');
 });
+
+test('a value a command sets while suggesting is a suggestion on both peers', async () => {
+  const { pair, alice, bob, flush, converge } = await peers();
+  const before = await xml(bob);
+  pair.pause();
+  caret(alice, 0, 7);
+  const command = { type: 'setContentControlValue', value: '2' } as const;
+  expect(alice.exec(command)).toEqual({ ok: true, changed: true });
+  caret(bob, 2, 5);
+  bob.surface!.type('!');
+  flush();
+  pair.resume();
+  converge();
+  for (const editor of [alice, bob]) {
+    const saved = await xml(editor);
+    expect(saved).toMatch(/<w:del [^>]*w:author="Alice"[^>]*><w:r><w:delText>One</);
+    expect(saved).toMatch(/<w:ins [^>]*w:author="Alice"[^>]*><w:r><w:t>Two</);
+    expect(saved).toContain('w:lastValue="2"');
+  }
+  const suggested = await xml(bob);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(await xml(bob)).not.toContain('w:author="Alice"');
+  expect(await xml(bob)).toContain('w:lastValue="1"');
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(await xml(bob)).toBe(suggested);
+  expect(bob.surface!.session.applyTreeOps([{ op: 'rejectAllRevisions' }]).committed).toBe(true);
+  converge();
+  expect(await xml(alice)).toBe(before);
+});
+
+test('a command and a menu suggesting values for one dropdown at once converge', async () => {
+  const { pair, alice, bob, flush, converge } = await peers();
+  pair.pause();
+  caret(alice, 0, 7);
+  expect(alice.exec({ type: 'setContentControlValue', value: '2' }).ok).toBe(true);
+  expect(bob.surface!.contentControls.setValue(controls(bob)[0], '3')).toBe(true);
+  flush();
+  pair.resume();
+  converge();
+  const saved = await xml(alice);
+  expect(saved).toMatch(/<w:ins [^>]*w:author="Alice"[^>]*><w:r><w:t>Two</);
+  expect(saved).toMatch(/<w:ins [^>]*w:author="Bob"[^>]*><w:r><w:t>Three</);
+});
+
+test('a peer deleting the control while a command suggests its value converges', async () => {
+  const { pair, alice, bob, flush, converge } = await peers();
+  bob.surface!.setEditingMode('edit');
+  pair.pause();
+  caret(alice, 0, 7);
+  expect(alice.exec({ type: 'setContentControlValue', value: '2' }).ok).toBe(true);
+  const [dropdown] = controls(bob);
+  expect(bob.surface!.contentControls.remove(dropdown)).toBe(true);
+  flush();
+  pair.resume();
+  converge();
+});
+
+const PROMPTED =
+  '<w:p><w:r><w:t xml:space="preserve">Name: </w:t></w:r><w:sdt><w:sdtPr><w:showingPlcHdr/>' +
+  '<w:text/></w:sdtPr><w:sdtContent><w:r><w:rPr><w:rStyle w:val="PlaceholderText"/></w:rPr>' +
+  '<w:t>Type here</w:t></w:r></w:sdtContent></w:sdt></w:p><w:p><w:r><w:t>other</w:t></w:r></w:p>';
+
+// The value and its properties used to reach the room twice, and the second write removed the
+// property after `w:showingPlcHdr`: the control lost its type (`w:text`, §17.5.2.44).
+const PROMPTED_BLOCK = PROMPTED.replace(
+  /^.*?<w:sdt>(.*?)<w:sdtContent>(.*?)<\/w:sdtContent><\/w:sdt><\/w:p>/,
+  '<w:sdt>$1<w:sdtContent><w:p>$2</w:p></w:sdtContent></w:sdt>'
+);
+
+test.each([
+  ['inline', PROMPTED, 8],
+  ['block', PROMPTED_BLOCK, 1],
+] as const)('a value suggested over an %s prompt keeps the control', async (_, body, offset) => {
+  for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const) {
+    const { pair, alice, bob, flush, converge } = await peers(body);
+    const before = await xml(bob);
+    pair.pause();
+    caret(alice, 0, offset);
+    expect(alice.exec({ type: 'setContentControlValue', value: 'Ann' }).ok).toBe(true);
+    caret(bob, 1, 5);
+    bob.surface!.type('!');
+    flush();
+    pair.resume();
+    converge();
+    const suggested = await xml(bob);
+    expect(suggested).toMatch(/<w:sdtContent>.*<w:del [^>]*w:author="Alice".*Type here/);
+    expect(suggested).toContain('<w:sdtPr><w:text/></w:sdtPr>');
+    expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+    converge();
+    expect(await xml(bob)).toContain('<w:showingPlcHdr/>');
+    expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+    converge();
+    expect(await xml(bob)).toBe(suggested);
+    expect(bob.surface!.session.applyTreeOps([{ op }]).committed).toBe(true);
+    converge();
+    const decided = await xml(alice);
+    if (op === 'rejectAllRevisions') expect(decided).toBe(before);
+    else {
+      expect(decided).toMatch(/<w:text\/><\/w:sdtPr><w:sdtContent>.*Ann.*<\/w:sdtContent>/);
+      expect(decided).not.toContain('Type here');
+    }
+  }
+});
+
+test('two values suggested over one prompt at once converge, and accept keeps the control', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(PROMPTED);
+  pair.pause();
+  for (const [editor, value] of [
+    [alice, 'Ann'],
+    [bob, 'Ben'],
+  ] as const) {
+    caret(editor, 0, 8);
+    expect(editor.exec({ type: 'setContentControlValue', value }).ok).toBe(true);
+  }
+  flush();
+  pair.resume();
+  converge();
+  expect(alice.surface!.session.applyTreeOps([{ op: 'acceptAllRevisions' }]).committed).toBe(true);
+  converge();
+  const accepted = await xml(bob);
+  expect(accepted).toMatch(/<w:sdtContent>.*(Ann|Ben).*<\/w:sdtContent>/);
+  expect(accepted).not.toContain('Type here');
+});
+
+test('two values suggested in one commented control at once keep the comment once', async () => {
+  const body = PROMPTED.replace('<w:showingPlcHdr/>', '').replace(
+    /<w:sdtContent>.*<\/w:sdtContent>/,
+    '<w:sdtContent><w:commentRangeStart w:id="3"/><w:r><w:t>Old</w:t></w:r>' +
+      '<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r></w:sdtContent>'
+  );
+  for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const) {
+    const { pair, alice, bob, flush, converge } = await peers(body);
+    const before = await xml(bob);
+    pair.pause();
+    for (const [editor, value] of [
+      [alice, 'Ann'],
+      [bob, 'Ben'],
+    ] as const) {
+      caret(editor, 0, 8);
+      expect(editor.exec({ type: 'setContentControlValue', value }).ok).toBe(true);
+    }
+    flush();
+    pair.resume();
+    converge();
+    const suggested = await xml(alice);
+    expect(alice.surface!.session.applyTreeOps([{ op }]).committed).toBe(true);
+    converge();
+    const decided = await xml(bob);
+    // `w:commentReference` (§17.13.4.5) names its comment once.
+    for (const saved of [suggested, decided])
+      expect(saved.split('<w:commentReference ')).toHaveLength(2);
+    if (op === 'rejectAllRevisions') expect(decided).toBe(before);
+    else expect(decided).toMatch(/<w:sdtContent>.*(Ann|Ben).*<\/w:sdtContent>/);
+  }
+});
+
+test.each(['First one', 'First', 'st o'])(
+  "a peer's comment on '%s' of a suggested value covers the value that replaces it",
+  async (words) => {
+    const { alice, bob, converge } = await peers(PROMPTED_BLOCK, [reviewModule()]);
+    caret(alice, 0, 1);
+    const set = (value: string) => alice.exec({ type: 'setContentControlValue', value });
+    expect(set('First one').ok).toBe(true);
+    converge();
+    const paragraphId = bob.surface!.session.paragraphIds()[0]!;
+    const from = 'Type here'.length + 'First one'.indexOf(words);
+    bob.surface!.setSelection({
+      anchor: { paragraphId, offset: from },
+      head: { paragraphId, offset: from + words.length },
+    });
+    expect(bob.exec({ type: 'addComment', text: 'Check this.', author: 'Bob' }).ok).toBe(true);
+    converge();
+    const covered = async (editor: typeof alice) =>
+      (await xml(editor)).match(/<w:commentRangeStart [^>]*>(.*)<w:commentRangeEnd /s)![1];
+    expect(await covered(alice)).toContain(words);
+    caret(alice, 0, 1);
+    expect(set('Second').ok).toBe(true);
+    converge();
+    for (const editor of [alice, bob]) expect(await covered(editor)).toContain('Second');
+    expect(bob.surface!.session.applyTreeOps([{ op: 'acceptAllRevisions' }]).committed).toBe(true);
+    converge();
+    expect(await covered(alice)).toContain('Second');
+  }
+);
