@@ -137,6 +137,58 @@ describe('text merged down from an exact row of a nested table', () => {
     }
   });
 
+  test('keeps the rows on the page when the text ends above the page break', () => {
+    const spaced = (text: string) =>
+      p(text).replace('<w:p>', '<w:p><w:pPr><w:spacing w:after="100"/></w:pPr>');
+    // Two lines, and one line whose space after ends below its row. Both end in the second row.
+    for (const [text, shown] of [
+      [lines('m', 2), names('m', 2)],
+      [spaced('m0'), ['m0']],
+    ] as const)
+      for (const last of ['auto', 'exact'] as const) {
+        const rows = Array.from({ length: LINES_PER_PAGE + 1 }, (_, index) =>
+          row(
+            index === LINES_PER_PAGE ? last : 'exact',
+            index ? covered : head(text),
+            p(`y${index}`)
+          )
+        );
+        const beside = names('y', LINES_PER_PAGE + 1);
+        const [first, second] = visibleText(layoutOf(nestedBelow(3, table(2, ...rows))));
+        expect(first!.toSorted()).toEqual([...names('b', 3), ...shown, ...beside.slice(0, 3)]);
+        expect(second).toEqual([...beside.slice(3), 'after']);
+      }
+  });
+
+  test('counts the cell spacing between the rows the text runs through', () => {
+    // Where the merge opens the page, the spacing leaves no room for its last row. A text that
+    // needs that row must not count on it.
+    for (let above = 0; above < LINES_PER_PAGE; above += 1)
+      for (let height = 1; height < LINES_PER_PAGE; height += 1) {
+        const inner = table(
+          2,
+          row('auto', p('x0'), p('x1')),
+          row('exact', head(lines('m', height)), p('y0')),
+          ...Array.from({ length: 4 }, (_, index) => row('auto', covered, p(`y${index + 1}`)))
+        ).replace('<w:tblCellMar>', '<w:tblCellSpacing w:w="30" w:type="dxa"/><w:tblCellMar>');
+        const seen = visibleText(layoutOf(nestedBelow(above, inner))).flat();
+        expect(names('m', height).filter((line) => !seen.includes(line))).toEqual([]);
+      }
+  });
+
+  test('moves an exact row that is taller than its text and does not fit', () => {
+    // The text fits below the lines above, but the exact row around it does not.
+    const inner = table(
+      2,
+      row('exact', head(lines('m', 3)), p('y0')).replace('w:val="200"', 'w:val="800"'),
+      row('auto', covered, lines('z', 3)).replace('<w:trPr>', '<w:trPr><w:cantSplit/>')
+    );
+    for (let above = 0; above < LINES_PER_PAGE; above += 1) {
+      const seen = visibleText(layoutOf(nestedBelow(above, inner))).flat();
+      expect(names('m', 3).filter((line) => !seen.includes(line))).toEqual([]);
+    }
+  });
+
   test('stays in a merged cell that ends on this page', () => {
     const inner = table(
       2,

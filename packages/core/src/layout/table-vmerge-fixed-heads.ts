@@ -13,7 +13,11 @@ import type {
   SemanticTableStructure,
 } from './semantic-table.ts';
 import { resolveVMergeSpans } from './table-vmerge.ts';
-import { soloHeadRow, type RowVMergeLayoutOptions } from './table-vmerge-heights.ts';
+import {
+  soloHeadRow,
+  type RowVMergeLayoutOptions,
+  type VMergeSpan,
+} from './table-vmerge-heights.ts';
 
 interface FixedHead {
   readonly cell: SemanticTableCell;
@@ -93,4 +97,47 @@ export function fixedMergeGrowth(
       return bottom === undefined ? undefined : { heightFloorPt: bottom - y };
     },
   };
+}
+
+/**
+ * Options that place the exact row at `rowIndex` with its merged text in the rows below it, when
+ * the merge itself does not fit above `maxBottom`. The table can then break after that text,
+ * between the rows of the merge, as a top-level table does. The exact row keeps its height
+ * (`ST_HeightRule`, §17.18.37), and the text needs no room on the next page.
+ *
+ * `undefined` when the exact row does not fit whole above `maxBottom`, or when the text of a merge
+ * does not end in it or in covered rows that fit. A covered row that heads another merge can move
+ * by itself, so it does not count.
+ * `measureBelow` measures a covered row, which does not open the fragment as the head row can.
+ */
+export function fixedHeadTextAbove(
+  rows: readonly SemanticTableRow[],
+  rowIndex: number,
+  spans: readonly VMergeSpan[],
+  y: number,
+  maxBottom: number,
+  measure: (row: SemanticTableRow) => number,
+  measureBelow: (row: SemanticTableRow) => number
+): RowVMergeLayoutOptions | undefined {
+  const row = rows[rowIndex]!;
+  if (row.height.rule !== 'exact' || spans.length === 0) return undefined;
+  const heights = new Map<string, number>();
+  // The shortest merge bounds the rows that every head can use.
+  const endRow = Math.min(...spans.map((span) => span.endRow));
+  let tallest = 0;
+  for (const cell of row.cells) {
+    if (!spans.some((span) => span.headCellId === cell.id)) continue;
+    const height = measure(soloHeadRow(row, cell));
+    heights.set(cell.id, height);
+    tallest = Math.max(tallest, height);
+  }
+  let covered = measure(row);
+  if (y + Math.max(tallest, covered) > maxBottom + 0.001) return undefined;
+  for (let index = rowIndex + 1; covered < tallest - 0.001; index++) {
+    if (index > endRow || rows[index]!.cells.some((cell) => cell.headsVerticalMerge))
+      return undefined;
+    covered += measureBelow(rows[index]!);
+    if (y + covered > maxBottom + 0.001) return undefined;
+  }
+  return { detachedSpanHeightPtByCellId: heights };
 }

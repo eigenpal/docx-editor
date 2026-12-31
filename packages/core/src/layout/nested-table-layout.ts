@@ -13,7 +13,11 @@ import {
   type CellPlaceCursor,
   type TableFlowDeps,
 } from './semantic-table-layout.ts';
-import { fixedMergeGrowth, fixedMergeHeads } from './table-vmerge-fixed-heads.ts';
+import {
+  fixedHeadTextAbove,
+  fixedMergeGrowth,
+  fixedMergeHeads,
+} from './table-vmerge-fixed-heads.ts';
 import { vMergePlanFor } from './table-vmerge-plan.ts';
 import { publishDeferredRowAnchors, type DeferredRowAnchor } from './table-anchor-republish.ts';
 import {
@@ -175,21 +179,36 @@ export function emitNestedTable(
         ? undefined
         : admitVMergeSpansAt(vMergePlan, rowIndex, y, maxBottom);
     if (bounded) {
-      const measure = (probe: SemanticTableRow, detached?: RowVMergeLayoutOptions): number =>
+      const measure = (
+        probe: SemanticTableRow,
+        detached?: RowVMergeLayoutOptions,
+        measureDeps = rowProbeDeps
+      ): number =>
         measureRowHeight(
           probe,
           structure.columnWidthsPt,
           tableLeft,
           depth,
-          rowProbeDeps,
+          measureDeps,
           structure.cellSpacingPt,
           detached,
           y
         );
+      if (!continued && !vMerge)
+        vMerge = fixedHeadTextAbove(
+          structure.rows,
+          rowIndex,
+          vMergePlan?.spansAt(rowIndex) ?? [],
+          y,
+          maxBottom,
+          measure,
+          (below) => measure(below, undefined, probeDeps)
+        );
       // A merge the band cannot hold breaks between its rows only when its text fits its
-      // head row. A taller text moves the merge to the next page from its head. A row that
-      // an earlier merge covers keeps the split path, as does a row that also heads an
-      // admitted merge, unless the row is exact and would hide the text of the other merge.
+      // head row, or an exact head row and the rows below it. A taller text moves the merge to
+      // the next page from its head. A row that an earlier merge covers keeps the split path, as
+      // does a row that also heads an admitted merge, unless the row is exact and would hide the
+      // text of the other merge.
       const gainsBand = rawRows.length > 0 || !freshBand;
       const fixedHead = fixedHeads?.has(rowIndex) === true;
       // Inside a merged cell a table that moves can be clipped whole, so there an exact row
