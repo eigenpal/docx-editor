@@ -11,6 +11,8 @@
 // joins that insertion. Deleting a column that is only the author's own pending insertion takes
 // the insertion back.
 
+import { containingCell as bookmarkMarkerCell } from '../package/bookmark-columns.ts';
+import { affectsColumnBookmark } from '../package/bookmark-list.ts';
 import {
   applyEdits,
   createNodeIdAllocator,
@@ -182,6 +184,26 @@ function trackedColumnRejection(
   return planned.kind === 'refuse' ? planned.reason : null;
 }
 
+function wouldRetargetBookmark(part: OoxmlPart, op: ColumnOp): boolean {
+  let column: number | undefined;
+  return affectsColumnBookmark(part, op.tableId, (range, pair) => {
+    const { gridColumns, rows } = range.table.topology;
+    column ??=
+      'gridColumnId' in op
+        ? gridColumns.findIndex((entry) => entry.id === op.gridColumnId)
+        : rows[0]!.cells.findIndex((cell) => cell.id === op.referenceCellId);
+    if (column < 0) return false;
+    if (op.op === 'insertTableColumn') return column + (op.where === 'right' ? 1 : 0) <= range.last;
+    return (
+      column <= range.last ||
+      [pair.startNodeId, pair.endNodeId].some((id) => {
+        const cell = bookmarkMarkerCell(part, id, range.table);
+        return !!cell && cell.startCol === column && cell.endCol === column;
+      })
+    );
+  });
+}
+
 export function validateColumnOp(part: OoxmlPart, op: ColumnOp): TreeOpRejection | null {
   if (op.revision !== undefined && invalidRevisionAttribution(op.revision)) {
     return 'invalid-property-value';
@@ -189,7 +211,9 @@ export function validateColumnOp(part: OoxmlPart, op: ColumnOp): TreeOpRejection
   const direct = addressesMergedColumns(part, op)
     ? validateMergedColumnOp(part, op)
     : validateTableColumnOp(part, op);
-  if (direct || op.revision === undefined) return direct;
+  if (direct) return direct;
+  if (wouldRetargetBookmark(part, op)) return 'unsupported';
+  if (op.revision === undefined) return null;
   return trackedColumnRejection(part, op, op.revision);
 }
 
@@ -268,7 +292,10 @@ function applyTrackedDeletion(
 
 export function applyColumnOp(part: OoxmlPart, op: ColumnOp, options?: EditOptions): TreeOpResult {
   const { revision } = op;
-  if (revision === undefined) return applyDirect(part, op, options);
+  if (revision === undefined) {
+    if (wouldRetargetBookmark(part, op)) return { ok: false, reason: 'unsupported' };
+    return applyDirect(part, op, options);
+  }
   const rejection = validateColumnOp(part, op);
   if (rejection) return { ok: false, reason: rejection };
   if (isOwnPendingTableInsertion(part.root, op.tableId, revision.author)) {

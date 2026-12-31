@@ -1101,7 +1101,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/bookmarks',
     notes:
-      'Add, find, navigate to, and delete bookmarks through the interface or document API. Internal links skip leading page or column breaks, even during opening, and marks follow joined header, footer, and note paragraphs. Protected bookmarks and bookmarks inside data-bound controls refuse changes.',
+      'Add, find, select, and delete bookmarks through the editor or document API. Table bookmarks select only the specified columns. The editor refuses a selection that cuts through a merged cell.',
   },
   {
     id: 'fields.page-numbers',

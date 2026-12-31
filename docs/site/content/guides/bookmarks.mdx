@@ -21,9 +21,9 @@ A name starts with a letter, holds only letters, digits, and underscores, and ha
 
 | Command | Purpose | Refusal codes |
 | --- | --- | --- |
-| `insertBookmark` | Adds or moves a bookmark at the selection. | `invalidArgs` for an invalid name |
+| `insertBookmark` | Adds or moves a bookmark at the selection. | `invalidArgs` for an invalid name, `unsupported` for a cell selection |
 | `deleteBookmark` | Removes a bookmark. The text stays. | `notFound` |
-| `goToBookmark` | Selects the bookmark and scrolls to it. | `notFound` |
+| `goToBookmark` | Selects the bookmark and scrolls to it. | `notFound`, `unsupported` for a range the editor cannot select |
 | `keepFirstBookmark` | Removes duplicate copies of a name. | `notFound`, `unsupported` with no copies |
 | `toggleBookmarks` | Shows or hides bookmark marks. | None |
 | `openBookmarkDialog` | Opens the registered `bookmark` popup. | `unsupported` with no registered dialog |
@@ -41,6 +41,10 @@ editor.exec({ type: 'openGoTo' });
 ```
 
 A jump selects the bookmark and opens the header, footer, or note that holds it. A read-only editor scrolls to the bookmark without opening that story or moving the caret.
+
+A table bookmark can cover specific columns across several rows. **Go To** selects those cells, even when the XML markers sit in other columns. Formatting applies to the selected cells. Typing replaces the contents of the first selected cell. The editor refuses a selection that cuts through a merged cell or crosses a missing cell.
+
+Use a text selection to create or move a bookmark. The editor refuses to save a cell selection as a continuous text range. It also refuses column edits that would change the bookmarked cells or remove a marker.
 
 You can follow an internal link while the document opens. The caret moves past leading page or column breaks at the destination. If you select a bookmark with **Go To**, scrolling to its page preserves the selected text.
 

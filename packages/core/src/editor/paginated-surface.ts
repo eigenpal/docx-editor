@@ -1206,6 +1206,16 @@ export function mountPaginatedSurface(
     // Show the text after a leading page break; `goTo` still selects the whole bookmark.
     goToPosition: (position, options) => goToTextStart(surface, editingLayout(), position, options),
     setSelection: (next) => setSelection(next),
+    layout: (through) => {
+      if (through) {
+        if (layoutSession.notes !== null || layoutSession.notePageBottomReserves !== null)
+          completeProgressiveOpen(surface);
+        else openThroughCaret(surface, through, layoutSession);
+      }
+      return editingLayout();
+    },
+    holdsCellSelection: () => cellSelection !== null,
+    setCellSelection,
     beforeChange: flushPendingInputAndLayout,
     repaint: () => render(false),
     options,

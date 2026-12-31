@@ -1,4 +1,5 @@
 import { layoutProjectionOf } from '../layout/revision-projection.ts';
+import { bookmarkCellSelection } from './bookmark-cell-selection.ts';
 import { caretAt } from '@docx-editor.dev/core/layout';
 import {
   batchNeedsPagination,
@@ -548,6 +549,20 @@ function sessionPort(
     select(range, mode) {
       const surface = editor.surface;
       if (!surface) return false;
+      if (mode === 'select' && range.columnBookmark) {
+        const cells = bookmarkCellSelection(surface.layout(), range.columnBookmark.cells, () => {
+          completeProgressiveOpen(surface);
+          return surface.layout();
+        });
+        if (!cells) return false;
+        if (
+          !editor.exec({ type: 'setSelection', range: { anchor: range.start, head: range.start } })
+            .ok
+        )
+          return false;
+        surface.setCellSelection(cells);
+        return true;
+      }
       const anchor = mode === 'end' ? range.end : range.start;
       const head = mode === 'start' ? range.start : range.end;
       return editor.exec({

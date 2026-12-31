@@ -13,6 +13,8 @@
 // bookmark and is not listed, a repeated name keeps its first occurrence, and the list stops at
 // a fixed count.
 
+import { findNode } from './ooxml-edit.ts';
+import { tableAncestorOf } from '../store/tree-op-table-shared.ts';
 import { MAX_INLINE_CONTAINER_DEPTH, WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from './ooxml-tree.ts';
 import { bookmarkMarkerOffset } from '../store/field-range-markers.ts';
@@ -20,6 +22,13 @@ import { paragraphOffsetIndex } from '../store/tree-op-segments.ts';
 import { currentFieldResultsMode } from './field-result-mode.ts';
 import { DESCENDANT_ID, paragraphContentFlags } from './paragraph-content-flags.ts';
 import { createRecentRootCache } from '../store/recent-root-cache.ts';
+import {
+  bookmarkColumns,
+  type ColumnRange,
+  columnRange,
+  type BookmarkColumns,
+  type BookmarkGrids,
+} from './bookmark-columns.ts';
 import { bookmarkNameKey, isHiddenBookmarkName } from './bookmark-names.ts';
 
 /** File names longer than this are not listed. Bounds a hostile name, not an authored one. */
@@ -98,6 +107,8 @@ interface PairView {
   /** Removals at this root: the entries of `ledger.removed` with a lower sequence number. */
   readonly removedCount: number;
   list?: readonly BookmarkRecord[];
+  /** One bounded grid read per bookmarked table, including tables without w:tblPr. */
+  grids?: BookmarkGrids;
 }
 
 const pairsByMode = {
@@ -256,7 +267,42 @@ export function retainUnmarkedTable(
   if (edges && !cleared.has(edges.last.id)) unmarkedTables.set(after, edges);
 }
 
+// Keep marker coordinates for removing the actual XML pair. Consumers that
+// select text resolve the grid limits separately, without a second part walk.
+interface PairedBookmark extends BookmarkRecord {
+  readonly columns?: BookmarkColumns;
+}
+
+export function hasBookmarkColumns(pair: PairedBookmark): boolean {
+  return pair.columns !== undefined;
+}
+
+export function bookmarkColumnRange(part: OoxmlPart, pair: PairedBookmark) {
+  if (!pair.columns) return undefined;
+  return columnRange(part, pair, pair.columns, (pairView(part).grids ??= new Map()));
+}
+
+// A w:gridCol (CT_TblGridCol, §17.4.16) moves with its cells. The
+// w:bookmarkStart limits (CT_BookmarkRange, §17.13.6.2) are ordinals,
+// not cell ids. Refuse changes that silently assign different cells to
+// those ordinals or remove either marker. Ordinary bookmarks are unaffected.
+export function affectsColumnBookmark(
+  part: OoxmlPart,
+  tableId: string,
+  affected: (range: ColumnRange, pair: BookmarkRecord) => boolean
+): boolean {
+  const table = findNode(part, tableId);
+  if (!table || table.kind !== 'table' || unmarkedTables.has(table)) return false;
+  return listBookmarkPairs(part).some((pair) => {
+    if (!hasBookmarkColumns(pair) || tableAncestorOf(part, pair.startNodeId)?.id !== tableId)
+      return false;
+    const range = bookmarkColumnRange(part, pair);
+    return range === null || (range !== undefined && affected(range, pair));
+  });
+}
+
 interface OpenStart {
+  readonly columns?: BookmarkColumns;
   readonly name: string;
   readonly nodeId: string;
   readonly start: BookmarkPosition | null;
@@ -287,7 +333,7 @@ function scanBookmarkPairs(part: OoxmlPart): PairView {
     readonly order: number;
     readonly key: string;
     readonly detachable: boolean;
-    readonly record: Omit<BookmarkRecord, 'copies'>;
+    readonly record: Omit<PairedBookmark, 'copies'>;
   }[] = [];
   const copies = new Map<string, number>();
   const startOrder = new Map<string, number>();
@@ -310,8 +356,9 @@ function scanBookmarkPairs(part: OoxmlPart): PairView {
     if (id === undefined || name === undefined) return;
     if (name.length === 0 || name.length > MAX_LISTED_NAME_LENGTH) return;
     if (open.has(id)) return;
+    const columns = table && node.kind === 'bookmarkStart' ? bookmarkColumns(node) : undefined;
     const afterEnd = before === undefined || before.kind === 'bookmarkEnd';
-    open.set(id, { name, nodeId: node.id, start: at, afterEnd });
+    open.set(id, { name, nodeId: node.id, start: at, afterEnd, columns });
     startOrder.set(id, order++);
     if (at === null) pendingStarts.push(id);
   };
@@ -339,6 +386,7 @@ function scanBookmarkPairs(part: OoxmlPart): PairView {
         name: started.name,
         hidden: isHiddenBookmarkName(started.name),
         markerId: id,
+        ...(started.columns ? { columns: started.columns } : {}),
         start,
         end,
         startNodeId: started.nodeId,

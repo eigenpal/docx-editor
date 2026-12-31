@@ -263,6 +263,9 @@ export interface AutomationDocumentPort {
     range: {
       readonly start: { readonly paragraphId: string; readonly offset: number };
       readonly end: { readonly paragraphId: string; readonly offset: number };
+      readonly columnBookmark?: {
+        readonly cells: import('../store/package/bookmark-columns.ts').BookmarkCells;
+      };
     },
     mode: 'select' | 'start' | 'end'
   ): boolean;

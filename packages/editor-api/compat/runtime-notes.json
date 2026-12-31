@@ -861,7 +861,7 @@
   },
   "Word.Document#getBookmarkRange": {
     "status": "partial",
-    "notes": "Searches the main text, then headers, footers, and notes, compared without case. A missing name fails the sync with ItemNotFound. The range is a snapshot like every Range in this API."
+    "notes": "Searches the main text, then headers, footers, and notes, compared without case. A missing name fails the sync with ItemNotFound. The range is a snapshot like every Range in this API. Table column bookmarks restrict text, paragraph, font, and selection operations to the included cells. Operations that require a continuous span, including replacement and deletion, fail with NotSupported."
   },
   "Word.Document#getBookmarkRangeOrNullObject": {
     "status": "partial",

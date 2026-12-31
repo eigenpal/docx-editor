@@ -12,7 +12,10 @@ import { findNode } from '../store/package/ooxml-edit.ts';
 // package it was resolved against. That is deliberate: it is what makes "this handle is stale"
 // a detectable condition instead of a silent misplacement.
 
-import type { AutomationHandleTable } from './handles.ts';
+import type { AutomationHandleTable, ColumnBookmarkMarkers } from './handles.ts';
+import { bookmarkPairAt } from '../store/package/bookmark-list.ts';
+import type { BookmarkCells } from '../store/package/bookmark-columns.ts';
+import { resolveBookmark } from './bookmark-range.ts';
 import type { AutomationEndpoint, AutomationHandle, AutomationSpan } from './protocol.ts';
 import type {
   AutomationParagraphRef,
@@ -32,6 +35,7 @@ import { storyKey, type AutomationStoryId } from './stories.ts';
  * are the same shape, and a planner has nothing to stop it writing one where the other belongs.
  */
 export interface ResolvedPoint {
+  readonly columnMarkers?: ColumnBookmarkMarkers;
   readonly story: AutomationStoryId;
   readonly paragraphId: string;
   readonly index: number;
@@ -39,6 +43,10 @@ export interface ResolvedPoint {
 }
 
 export interface ResolvedRange {
+  readonly columnBookmark?: {
+    readonly markers: ColumnBookmarkMarkers;
+    readonly cells: BookmarkCells;
+  };
   readonly start: ResolvedPoint;
   readonly end: ResolvedPoint;
 }
@@ -46,7 +54,7 @@ export interface ResolvedRange {
 /** A stretch of a document. `null` where a span covers a story that holds no paragraph. */
 export type ResolvedSpan = ResolvedRange | null;
 
-export type ResolutionCode = 'invalid-handle' | 'invalid-offset';
+export type ResolutionCode = 'invalid-handle' | 'invalid-offset' | 'unsupported-capability';
 
 export type Resolution<T> =
   | { readonly ok: true; readonly value: T }
@@ -100,7 +108,13 @@ export function resolveParagraphHandle(
   // A handle whose paragraph left the story is STALE, not merely unknown: the deletion that
   // removed it is exactly why the caller must be told rather than silently retargeted.
   if (index < 0) return fail('invalid-handle', 'paragraph-not-in-body');
-  return ok({ story: resolved.story, paragraphId: resolved.paragraphId, index, offset: 0 });
+  return ok({
+    story: resolved.story,
+    paragraphId: resolved.paragraphId,
+    index,
+    offset: 0,
+    ...(resolved.columnMarkers ? { columnMarkers: resolved.columnMarkers } : {}),
+  });
 }
 
 /** An explicit `{ paragraph, offset }` endpoint. */
@@ -186,7 +200,8 @@ function wholeStory(reads: AutomationStoryReads): ResolvedSpan {
 export function resolveSpanRef(
   span: AutomationSpanRef,
   handles: AutomationHandleTable,
-  reads: AutomationPackageReads
+  reads: AutomationPackageReads,
+  support?: 'cells'
 ): Resolution<ResolvedSpan> {
   if ('body' in span) {
     const story = storyOfHandle(span.body, 'body', handles, reads);
@@ -209,6 +224,28 @@ export function resolveSpanRef(
   if (storyKey(start.value.story) !== storyKey(end.value.story))
     return fail('invalid-handle', 'span-crosses-stories');
   if (!ordered(start.value, end.value)) return fail('invalid-offset', 'span-start-after-end');
+  // Only operations that iterate selected paragraphs, or select the exact
+  // rectangle, can use a column bookmark. No consumer gets its linear hull.
+  const a = start.value.columnMarkers;
+  const b = end.value.columnMarkers;
+  if (a || b) {
+    if (!a || !b || a[0] !== b[0] || a[1] !== b[1])
+      return fail('invalid-handle', 'mismatched-bookmark-ends');
+    if (support !== 'cells') return fail('unsupported-capability', 'table-column-bookmark');
+    const story = reads.story(start.value.story);
+    if (!story) return fail('invalid-handle', 'missing-bookmark-story');
+    const pair = bookmarkPairAt(story.part, a[0], a[1]);
+    const range = pair && resolveBookmark(story, pair);
+    if (
+      !range?.columnBookmark ||
+      range.start.paragraphId !== start.value.paragraphId ||
+      range.start.offset !== start.value.offset ||
+      range.end.paragraphId !== end.value.paragraphId ||
+      range.end.offset !== end.value.offset
+    )
+      return fail('invalid-handle', 'changed-table-bookmark');
+    return ok(range);
+  }
   return ok({ start: start.value, end: end.value });
 }
 
@@ -259,6 +296,7 @@ export function spanParagraphIds(
   reads: AutomationStoryReads
 ): readonly string[] {
   if (!span) return [];
+  if (span.columnBookmark) return span.columnBookmark.cells.paragraphIds;
   const ids = reads.paragraphIds;
   // Resolved positions use whole-story indexes. A cell-scoped read exposes only
   // its own paragraphs, so those positions need indexes within this array.
@@ -341,11 +379,19 @@ export function spanText(
 export function spanValue(range: ResolvedRange, handles: AutomationHandleTable): AutomationSpan {
   return {
     start: {
-      paragraph: handles.paragraph(range.start.paragraphId, range.start.story),
+      paragraph: handles.paragraph(
+        range.start.paragraphId,
+        range.start.story,
+        range.columnBookmark?.markers
+      ),
       offset: range.start.offset,
     },
     end: {
-      paragraph: handles.paragraph(range.end.paragraphId, range.end.story),
+      paragraph: handles.paragraph(
+        range.end.paragraphId,
+        range.end.story,
+        range.columnBookmark?.markers
+      ),
       offset: range.end.offset,
     },
   };

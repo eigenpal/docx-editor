@@ -17,7 +17,11 @@
 // mark then never reaches the pages, so it cannot move the caret.
 
 import type { SurfaceOverlayFrame } from './surface-overlay-sheet.ts';
-import type { SemanticSelection } from '@docx-editor.dev/core/layout';
+import { bookmarkCells, columnContains } from '../store/package/bookmark-columns.ts';
+import { bookmarkColumnRange } from '../store/package/bookmark-list.ts';
+import { bookmarkCellSelection } from './bookmark-cell-selection.ts';
+import type { CellSelection } from '../layout/semantic-cell-selection.ts';
+import type { SemanticLayout, SemanticSelection } from '@docx-editor.dev/core/layout';
 import {
   bookmarkNameKey,
   bookmarkNameProblem,
@@ -78,6 +82,9 @@ export interface SurfaceBookmarkDeps {
     options?: { readonly orShow?: boolean; readonly center?: boolean }
   ) => boolean | 'shown';
   readonly setSelection: (selection: SemanticSelection) => void;
+  readonly layout: (through?: { paragraphId: string; offset: number }) => SemanticLayout;
+  readonly holdsCellSelection: () => boolean;
+  readonly setCellSelection: (selection: CellSelection) => void;
   /** Settle pending input and layout before the marks change. */
   readonly beforeChange: () => void;
   readonly repaint: () => void;
@@ -137,8 +144,12 @@ export function bookmarkNameRefusal(name: string): string | null {
   return name.startsWith('_') ? 'a bookmark name starts with a letter' : null;
 }
 
+export const CELL_BOOKMARK_REFUSAL =
+  'a bookmark needs a text selection instead of a cell selection';
+
 interface Located {
   readonly record: BookmarkRecord;
+  readonly part: OoxmlPart;
   readonly storyKey: string;
   readonly scope: StoryScope;
   readonly partName: string;
@@ -187,7 +198,7 @@ function directory(session: StoryScopeLookup): Directory {
     const place = placeOf(scope, part);
     const storyKey = JSON.stringify(scope);
     for (const record of bookmarks) {
-      const entry = { record, scope, storyKey, partName: part.name, place };
+      const entry = { record, part, scope, storyKey, partName: part.name, place };
       entries.push(entry);
       const key = bookmarkNameKey(record.name);
       const prior = names.get(key);
@@ -255,7 +266,10 @@ export function createSurfaceBookmarks(deps: SurfaceBookmarkDeps): SurfaceBookma
   };
 
   const insertRefusal = (name: string): string | null =>
-    bookmarkNameRefusal(name) ?? deps.writeRefusal();
+    // The writer accepts one text interval. A rectangular selection can skip cells.
+    bookmarkNameRefusal(name) ??
+    deps.writeRefusal() ??
+    (deps.holdsCellSelection() ? CELL_BOOKMARK_REFUSAL : null);
 
   type Point = ReturnType<SurfaceBookmarkDeps['orderedRange']>['from'];
   let latest:
@@ -280,8 +294,11 @@ export function createSurfaceBookmarks(deps: SurfaceBookmarkDeps): SurfaceBookma
     const interval = {
       lower: -Infinity,
       upper: Infinity,
-      holds({ record, storyKey }: Located) {
+      holds({ record, part, storyKey }: Located) {
         if (storyKey !== story) return false;
+        const columns = bookmarkColumnRange(part, record);
+        if (columns !== undefined)
+          return columns !== null && columnContains(part, columns, at.paragraphId);
         const { start, end } = record;
         if (start.paragraphId === at.paragraphId) transition(start.offset);
         if (end.paragraphId === at.paragraphId) transition(end.offset + 1);
@@ -429,6 +446,16 @@ export function createSurfaceBookmarks(deps: SurfaceBookmarkDeps): SurfaceBookma
       deps.beforeChange();
       const entry = find(name);
       if (!entry) return false;
+      const columns = bookmarkColumnRange(entry.part, entry.record);
+      if (columns !== undefined) {
+        const cells = columns && bookmarkCells(columns);
+        if (!cells) return false;
+        const rectangle = bookmarkCellSelection(deps.layout(), cells, () => deps.layout(cells.end));
+        if (!rectangle) return false;
+        const went = deps.goToPosition(cells.start, { orShow: true, center: true });
+        if (went === true) deps.setCellSelection(rectangle);
+        return !!went;
+      }
       const { start, end } = entry.record;
       // A header, footer or note the document cannot open (read-only) is shown, not entered.
       // Centered, as a Find result is: a jump to the top edge lands under the chrome there.
@@ -455,17 +482,27 @@ export function createSurfaceBookmarks(deps: SurfaceBookmarkDeps): SurfaceBookma
       const include = options.include ?? 'visible';
       const marks: BookmarkMark[] = [];
       const seen = new Set<string>();
-      for (const { record, scope, partName } of located()) {
+      for (const { record, part, scope, partName } of located()) {
         // Only the bookmark a name means: copies a merge left are not shown.
         const key = bookmarkNameKey(record.name);
         if (seen.has(key)) continue;
         seen.add(key);
         const info = { name: record.name, hidden: record.hidden, story: storyOf(scope) };
         if (include === 'visible' ? record.hidden : include !== 'all' && !include(info)) continue;
+        const columns = bookmarkColumnRange(part, record);
+        const repeats = scope.kind === 'headerFooter' ? partName : undefined;
+        if (columns !== undefined) {
+          const cells = columns && bookmarkCells(columns);
+          if (cells)
+            marks.push(
+              { ...info, edge: 'start', ...cells.start, repeats },
+              { ...info, edge: 'end', ...cells.end, repeats }
+            );
+          continue;
+        }
         const point =
           record.start.paragraphId === record.end.paragraphId &&
           record.start.offset === record.end.offset;
-        const repeats = scope.kind === 'headerFooter' ? partName : undefined;
         if (point) {
           marks.push({ ...info, edge: 'point', ...record.start, repeats });
           continue;
