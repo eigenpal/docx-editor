@@ -19,10 +19,20 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * meantime, and that removes the file from the document. So the redo puts back what is missing.
  */
 import * as Y from 'yjs';
-import { partNameKey, resolveInternalTarget } from '@docx-editor.dev/core/store';
+import { partNameKey, resolveInternalTarget, WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
+import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
-import { isNodeMap, NODE_UNDONE_FIELD } from './schema.ts';
-import { holderItem, itemsIn } from './yjs-items.ts';
+import {
+  isElementRecord,
+  isNodeMap,
+  namespaceIdOf,
+  NODE_UNDONE_FIELD,
+  parseAttributeMapKey,
+  unpackAttributeValue,
+} from './schema.ts';
+import { isStyle } from './undo-replied-comment.ts';
+import { STYLE_REFERENCES } from './undone-resources.ts';
+import { holderItem, itemsIn, mapEntry } from './yjs-items.ts';
 
 const IMAGE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
 
@@ -96,6 +106,47 @@ export function picturesOfStep(registry: DocumentRegistry, step: Step): KeptPict
   return { entries };
 }
 
+/**
+ * The styles in `created` that content named before the step that created them.
+ *
+ * A file can name a style that it does not define (`w:pStyle`, CT_String, §17.3.1.27). A paste
+ * then defines the style, and that content takes it. If the undo marked the style, it would show
+ * for that content. So such a style gets no mark, and the undo removes it. `first` holds each
+ * client's clock after the first change of the step (`noteStepStates`).
+ */
+export function stylesNamedBefore(
+  registry: DocumentRegistry,
+  created: ReadonlySet<string>,
+  first: unknown
+): ReadonlySet<string> {
+  const named = new Set<string>();
+  if (!(first instanceof Map)) return named;
+  const styles = new Map<string, string>();
+  for (const id of created) {
+    const record = registry.record(id as LogicalId);
+    if (!record || !isElementRecord(record) || !isStyle(record)) continue;
+    const styleId = record.attributes.find((entry) => entry.localName === 'styleId')?.value;
+    if (styleId) styles.set(styleId, id);
+  }
+  if (styles.size === 0) return named;
+  const wml = namespaceIdOf(WML_NAMESPACE_URI);
+  for (const [key, value] of registry.schema.attributes) {
+    if (typeof value !== 'string') continue;
+    const style = styles.get(unpackAttributeValue(value).value);
+    if (style === undefined || named.has(style)) continue;
+    const parsed = parseAttributeMapKey(key);
+    if (parsed?.localName !== 'val' || parsed.namespaceId !== wml) continue;
+    if (created.has(parsed.logicalId) || registry.isTombstoned(parsed.logicalId)) continue;
+    const written = mapEntry(registry.schema.attributes, key)?.id;
+    if (!written || written.clock >= ((first.get(written.client) as number | undefined) ?? 0))
+      continue;
+    const record = registry.record(parsed.logicalId);
+    if (record && isElementRecord(record) && STYLE_REFERENCES.has(record.localName))
+      named.add(style);
+  }
+  return named;
+}
+
 /** The items of `pictures` that the undo leaves in place, or null for none. */
 export function undoKeepsPictures(
   registry: DocumentRegistry,
@@ -127,10 +178,14 @@ export function markPicturesUndone(registry: DocumentRegistry, pictures: KeptPic
   }
 }
 
-/** Put back each entry of `pictures` that the document lost since the undo. */
+/** Put back each entry of `pictures` that the document lost since the undo, and take its mark out. */
 export function restorePictures(registry: DocumentRegistry, pictures: KeptPictures): void {
   for (const { map, key, value } of pictures.entries) {
     const target = registry.schema[map] as Y.Map<unknown>;
     if (!target.has(key)) target.set(key, shared(value));
+    const holder = map === 'relationships' ? registry.schema.relationships.get(key) : undefined;
+    if (!isNodeMap(holder)) continue;
+    for (const record of holder.values())
+      if (isNodeMap(record) && record.has(NODE_UNDONE_FIELD)) record.delete(NODE_UNDONE_FIELD);
   }
 }

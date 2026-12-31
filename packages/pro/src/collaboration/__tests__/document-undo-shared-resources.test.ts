@@ -50,15 +50,17 @@ const picture = (id: string) =>
   '<pic:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
   '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
 
-const withPicture = (bytes: Uint8Array) =>
-  zipSync({ ...unzipSync(bytes), 'word/media/image1.png': PNG });
+/** Another picture file: a reader ignores the bytes after the last chunk. */
+const OTHER_PNG = Uint8Array.from([...PNG, 0]);
+const withPicture = (bytes: Uint8Array, file = PNG) =>
+  zipSync({ ...unzipSync(bytes), 'word/media/image1.png': file });
 const PNG_DEFAULT = '<Default Extension="png" ContentType="image/png"/>';
-const PICTURE = withPicture(
-  zipDocument(paragraph(text('Pic') + picture('rId2')), {
-    overrides: PNG_DEFAULT,
-    documentRels: rels(relationship('rId2', 'image', 'media/image1.png')),
-  })
-);
+const PICTURE_DOCUMENT = zipDocument(paragraph(text('Pic') + picture('rId2')), {
+  overrides: PNG_DEFAULT,
+  documentRels: rels(relationship('rId2', 'image', 'media/image1.png')),
+});
+const PICTURE = withPicture(PICTURE_DOCUMENT);
+const OTHER_PICTURE = withPicture(PICTURE_DOCUMENT, OTHER_PNG);
 
 const HOST = zipDocument(
   `${paragraph(text('One'))}${paragraph(text('Two'))}${paragraph(text('End'))}<w:sectPr/>`
@@ -98,6 +100,15 @@ const noteFragment = (kind: 'footnote' | 'endnote', value: string) =>
         `<w:${kind} w:id="1">${paragraph(text(`${value} note`))}</w:${kind}></w:${kind}s>`,
     },
   });
+
+const LINK = zipDocument(
+  paragraph(`<w:hyperlink xmlns:r="${R}" r:id="rId2">${text('link')}</w:hyperlink>`),
+  {
+    documentRels: rels(
+      `<Relationship Id="rId2" Type="${R}/hyperlink" Target="https://example.com/" TargetMode="External"/>`
+    ),
+  }
+);
 
 function paste(peer: Peer, fragmentBytes: Uint8Array, index: number, lastMarkCovered = false) {
   const pasted = peer.store.applyFragmentPaste(BODY, {
@@ -241,7 +252,11 @@ describe('a picture that two participants paste', () => {
     expectPictures(0, alice, bob, carol);
     const dave = await harness.join(alice, 'dave');
     paste(dave, PICTURE, 2);
-    expectPictures(1, alice, bob, carol, dave);
+    // The hidden file keeps its name, for a redo.
+    for (const pkg of views(alice, bob, carol, dave)) {
+      expect(pictures(pkg)).toEqual(['media/image2.png']);
+      expect(pictureFiles(pkg).media).toEqual(['/word/media/image2.png']);
+    }
   });
 
   test('stays while an editor shows it', async () => {
@@ -286,6 +301,69 @@ test('the undo of a paste keeps a picture that the document had before', async (
   expectPictures(2, alice, bob);
   undo(alice);
   expectPictures(1, alice, bob);
+});
+
+describe('after the undo of a paste, new content', () => {
+  /** The length of the file that each picture in the body shows. */
+  const shownFiles = (pkg: OoxmlPackage) =>
+    pictures(pkg).map((target) => target && pkg.partBytes.get(`/word/${target}`)!.length);
+  const expectFiles = (files: Uint8Array[], ...peers: Peer[]) => {
+    for (const pkg of views(...peers)) {
+      expect(shownFiles(pkg)).toEqual(files.map((file) => file.length));
+      expect(pictureFiles(pkg).media).toHaveLength(new Set(files).size);
+    }
+  };
+
+  test('does not take the file name or the relationship of the picture', async () => {
+    const { alice, bob } = await harness.pair(HOST);
+    paste(alice, PICTURE, 0);
+    undo(alice);
+    paste(bob, OTHER_PICTURE, 1);
+    paste(alice, OTHER_PICTURE, 0);
+    expectFiles([OTHER_PNG, OTHER_PNG], alice, bob);
+    undo(bob);
+    expectFiles([OTHER_PNG], alice, bob);
+    redo(bob);
+    undo(alice);
+    expectFiles([OTHER_PNG], alice, bob);
+  });
+
+  test('keeps a picture that another participant pasted before the undo arrived', async () => {
+    const { alice, bob, pause, resume } = await harness.pair(HOST);
+    paste(alice, PICTURE, 0);
+    pause();
+    paste(bob, PICTURE, 1);
+    undo(alice);
+    paste(alice, OTHER_PICTURE, 0);
+    resume();
+    expectFiles([OTHER_PNG, PNG], alice, bob);
+  });
+
+  test('does not bring the picture file back', async () => {
+    const { alice, bob } = await harness.pair(STYLE_HOST);
+    paste(alice, PICTURE, 0);
+    undo(alice);
+    paste(alice, noteFragment('footnote', 'a'), 0);
+    paste(bob, LINK, 1);
+    expectFiles([], alice, bob);
+  });
+});
+
+test('the undo removes a style that the document named and did not define', async () => {
+  const quoted = paragraph(text('One'), '<w:pPr><w:pStyle w:val="Quote"/></w:pPr>');
+  const host = styled(`${quoted}${paragraph(text('Two'))}<w:sectPr/>`, NORMAL);
+  const { alice, bob } = await harness.pair(host);
+  const expectStyles = (...listed: string[]) => {
+    for (const pkg of views(alice, bob))
+      expect(values(pkg, '/word/styles.xml', 'style', 'styleId').sort()).toEqual(listed);
+  };
+  for (let turn = 0; turn < 2; turn += 1) {
+    if (turn === 0) paste(alice, QUOTED, 1, true);
+    else redo(alice);
+    expectStyles('Normal', 'Quote', 'QuoteBase');
+    undo(alice);
+    expectStyles('Normal');
+  }
 });
 
 describe('a style that two participants paste', () => {

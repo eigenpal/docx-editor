@@ -133,13 +133,18 @@ export function reservedTargetCheck(pkg: OoxmlPackage): (name: string) => boolea
     const owner = relsOwnerOf(name);
     if (owner) names.add(owner);
   }
-  for (const [owner, records] of pkg.relationships) {
-    names.add(partNameKey(owner));
+  const reserveTargets = (records: readonly RelationshipRecord[]): void => {
     for (const record of records) {
       if (record.targetMode !== 'Internal') continue;
       const target = resolveInternalTarget(record.ownerPart, record.rawTarget);
       if (target.ok) names.add(partNameKey(target.partName));
     }
+  };
+  for (const [owner, records] of pkg.relationships) {
+    names.add(partNameKey(owner));
+    reserveTargets(records);
   }
+  // A hidden file keeps its name: a redo shows it again.
+  reserveTargets(pkg.hiddenRelationships ?? []);
   return (name) => names.has(partNameKey(name));
 }

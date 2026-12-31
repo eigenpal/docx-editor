@@ -17,6 +17,7 @@ import {
   partNameKey,
   resolveRelationship,
   type OoxmlExternalTarget,
+  type OoxmlPackage,
   type OoxmlPart,
   type RelationshipRecord,
 } from '@docx-editor.dev/core/store';
@@ -62,6 +63,8 @@ export class PackageProjectionCache {
     readonly value: readonly EncodedRelationship[];
     /** The part-name keys of the files that only hidden, undone relationships target. */
     readonly unused: ReadonlySet<string>;
+    /** Those relationships, which new IDs and part names avoid. */
+    readonly kept: Pick<OoxmlPackage, 'hiddenRelationships'>;
   } | null = null;
   private defaults: ReadonlyMap<string, string> | null = null;
   private overrides: ReadonlyMap<string, string> | null = null;
@@ -139,9 +142,19 @@ export class PackageProjectionCache {
             ? records
             : records.filter((record) => !drop.has(record.ownerPart) && !unused.has(record)),
         unused: unusedTargets(records, unused),
+        kept: unused.size === 0 ? {} : { hiddenRelationships: [...unused] },
       };
     }
     return this.visible.value;
+  }
+
+  /**
+   * The relationships that `shown` found unused, as a package names them. A new picture must not
+   * take the ID or the file name of one: the undo of that picture, or the redo of the hidden
+   * one, would then show the wrong file.
+   */
+  hidden(): Pick<OoxmlPackage, 'hiddenRelationships'> {
+    return this.removed?.undone ? (this.visible?.kept ?? {}) : {};
   }
 
   /** The records by owner; with `parts`, only the records the package shows (`shown`). */

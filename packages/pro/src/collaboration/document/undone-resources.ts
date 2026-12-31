@@ -32,6 +32,7 @@ import {
 } from '@docx-editor.dev/core/store';
 import { idOf, type LogicalId } from './identity.ts';
 import { attributeValue } from './materialize-freeze.ts';
+import { shownMemberChildren } from './materialize-part-members.ts';
 import { withChildren } from './node-shapes.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { isElementRecord, nodeRecordUndone, type EncodedRelationship } from './schema.ts';
@@ -41,7 +42,7 @@ const R_NAMESPACE_URI = 'http://schemas.openxmlformats.org/officeDocument/2006/r
 const GLOSSARY = '/word/glossary/';
 
 /** The elements whose `w:val` is a style ID (CT_String). */
-const STYLE_REFERENCES = new Set([
+export const STYLE_REFERENCES = new Set([
   'pStyle',
   'rStyle',
   'tblStyle',
@@ -50,6 +51,8 @@ const STYLE_REFERENCES = new Set([
   'next',
   'styleLink',
   'numStyleLink',
+  'clickAndTypeStyle',
+  'defaultTableStyle',
 ]);
 
 interface Names {
@@ -184,10 +187,11 @@ export class UndoneStyles {
     parts.set(listed.name, this.shown!.part);
   }
 
-  /** The children the styles root shows while it shows an undone style, or null. */
-  shownChildren(rootId: LogicalId): readonly LogicalId[] | null {
+  /** The children a member part's root in `parts` shows, with the undone styles, or null. */
+  shownChildren(rootId: LogicalId, parts: Iterable<OoxmlPart>): readonly LogicalId[] | null {
     const root = this.shown?.part.root;
-    return root && idOf(root) === rootId ? root.children.map(idOf) : null;
+    if (root && idOf(root) === rootId) return root.children.map(idOf);
+    return shownMemberChildren(parts, rootId);
   }
 
   private named(

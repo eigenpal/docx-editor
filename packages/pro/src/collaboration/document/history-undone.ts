@@ -26,7 +26,7 @@ import {
 import { hasQueuedTyping, separateQueuedTyping } from './queued-text-history.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
-import { recordRestoredOutsideStrikes } from './paragraph-text-restored-strikes.ts';
+import { FIRST_STATE, recordRestoredOutsideStrikes } from './paragraph-text-restored-strikes.ts';
 import { relistSplitEntries } from './split-points.ts';
 import {
   commentStepOf,
@@ -48,6 +48,7 @@ import {
   markPicturesUndone,
   picturesOfStep,
   restorePictures,
+  stylesNamedBefore,
   undoKeepsPictures,
   type KeptPictures,
 } from './undo-shared-resources.ts';
@@ -127,6 +128,8 @@ function eitherKeeps(
 
 /** The meta key under which a history step keeps the pictures its undo left in shared state. */
 const PICTURES = 'docx-kept-pictures';
+/** The styles that a history step removes on undo with no mark (`stylesNamedBefore`). */
+const UNMARKED = 'docx-unmarked-styles';
 /** The meta key under which a history step keeps the records its undo marked. */
 const MARKED = 'docx-undone-records';
 
@@ -471,6 +474,10 @@ export function stepHistory(
     direction === 'undo'
       ? copiesOf(registry, popped, commentContent)
       : (runsOf<DeletedRun>(popped, COPY_RUNS) ?? []);
+  // A later undo of the step finds the styles it created in `popped` no more.
+  const unmarked =
+    (popped?.meta.get(UNMARKED) as ReadonlySet<string> | undefined) ??
+    stylesNamedBefore(registry, created, popped?.meta.get(FIRST_STATE));
   const pictures =
     (popped?.meta.get(PICTURES) as KeptPictures | undefined) ??
     (direction === 'undo' ? picturesOfStep(registry, popped as YjsStep | undefined) : null);
@@ -667,6 +674,7 @@ export function stepHistory(
     if (moves) pushed.meta.set(MOVED_CELLS, moves);
   }
   if (popped && pushed) {
+    pushed.meta.set(UNMARKED, unmarked);
     // A no-op must never skip over the check on the following redo step.
     const stories = carryRemovedStories(popped, pushed, created);
     if (carryOmissions(popped, pushed, created) || stories) markGroupStep(pushed);
@@ -689,7 +697,7 @@ export function stepHistory(
     registry,
     direction,
     direction === 'redo' ? popped : pushed,
-    [...registry.takeUnlisted(), ...unlistedMembers],
+    [...registry.takeUnlisted(), ...unlistedMembers].filter((id) => !unmarked.has(id)),
     repair
   );
   // The next edit is a step of its own. Yjs merges an edit made within its capture window into

@@ -264,6 +264,7 @@ export interface OoxmlPackage {
     readonly contentTypes: ContentTypeIndex;
     // (undocumented)
     readonly externalTargets: readonly OoxmlExternalTarget[];
+    readonly hiddenRelationships?: readonly RelationshipRecord[];
     readonly mainDocumentPart: string;
     readonly partBytes: ReadonlyMap<string, Uint8Array>;
     readonly parts: ReadonlyMap<string, OoxmlPart>;

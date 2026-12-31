@@ -34,6 +34,8 @@ import { restoredHops, strikeSees } from './paragraph-text-strikes.ts';
 
 /** The meta key under which a history step keeps each client's clock after its last change. */
 const STEP_STATE = 'docx-step-state';
+/** The meta key for each client's clock after the step's first change. */
+export const FIRST_STATE = 'docx-step-first-state';
 
 interface StepItem {
   readonly meta: Map<unknown, unknown>;
@@ -46,6 +48,7 @@ export function noteStepStates(manager: Y.UndoManager): void {
     const state = new Map<number, number>();
     for (const client of store.clients.keys()) state.set(client, Y.getState(store, client));
     stackItem.meta.set(STEP_STATE, state);
+    if (!stackItem.meta.has(FIRST_STATE)) stackItem.meta.set(FIRST_STATE, state);
   };
   manager.on('stack-item-added', note);
   manager.on('stack-item-updated', note);

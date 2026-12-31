@@ -38,7 +38,7 @@ import {
   isCustomXmlPropsPartName,
   planCustomXmlStores,
 } from './materialize-custom-xml.ts';
-import { partMemberSpecFor, shownMemberChildren } from './materialize-part-members.ts';
+import { partMemberSpecFor } from './materialize-part-members.ts';
 import { adoptLooseMembers, orderPartMembers, reportOrphans } from './materialize-orphans.ts';
 import { rescuedPartEntries, typeUntypedParts } from './materialize-rescued-parts.ts';
 import { PackageProjectionCache } from './materialize-package-cache.ts';
@@ -753,8 +753,7 @@ export class PackageMaterializer {
 
   /** The children a member part's root shows, in order, or null (`shownMemberChildren`). */
   shownPartChildren(rootId: LogicalId): readonly LogicalId[] | null {
-    const styles = this.undoneStyles.shownChildren(rootId);
-    return styles ?? shownMemberChildren(this.partCache.values(), rootId);
+    return this.undoneStyles.shownChildren(rootId, this.partCache.values());
   }
 
   /** The members a part root adopted and hides as repeats of ones it shows, in order. */
@@ -993,6 +992,7 @@ export class PackageMaterializer {
         externalTargets: assembly.externalTargets,
         contentTypes,
         mainDocumentPart,
+        ...this.packageCache.hidden(),
       }),
       issues: [...this.issues],
     };
