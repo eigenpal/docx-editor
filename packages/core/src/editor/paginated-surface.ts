@@ -621,7 +621,7 @@ export function mountPaginatedSurface(
         : activeNote
           ? noteCaretHost(pagesLayer, activeNote.id, notePageIndex)
           : null;
-      const objectSelected = cellSelection !== null || drawingKeys.selectedDrawingKeepsText();
+      const objectSelected = cellSelection !== null || drawingKeys.selectedDrawingShowsFrame();
       return {
         layout: editingLayout(),
         selection: hiddenMarks.shownSelection(selection),

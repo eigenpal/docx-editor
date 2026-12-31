@@ -106,3 +106,26 @@ test('a deleted picture gives the caret back', async () => {
   expect(frame(opened)).toBeNull();
   expect(caret(opened)).not.toBeNull();
 });
+
+test.each([
+  ['inline', INLINE_PICTURE],
+  ['floating', PICTURE],
+])('a locked %s picture without a selection frame keeps the caret', async (_name, drawing) => {
+  // a:graphicFrameLocks/@noSelect (CT_GraphicalObjectFrameLocking, §20.1.2.2.19).
+  const locks = '<wp:cNvGraphicFramePr><a:graphicFrameLocks noSelect="1"/></wp:cNvGraphicFramePr>';
+  const opened = await open(
+    body(drawing.replace(/(<wp:cNvGraphicFramePr\/>)?<a:graphic>/, `${locks}<a:graphic>`))
+  );
+  const { surface } = opened;
+  const page = surface.layout().pages[0]!;
+  const record =
+    page.anchoredDrawings?.[0] ??
+    page.fragments.flatMap((fragment) =>
+      'lines' in fragment ? fragment.lines.flatMap((line) => line.drawings ?? []) : []
+    )[0]!;
+  opened.editor.focus();
+  surface.selectDrawing(record.drawingNodeId, surface.session.paragraphIds()[0]!);
+  expect(frame(opened)).toBeNull();
+  expect(caret(opened)).not.toBeNull();
+  expect(nativeCaret(opened)).toBe('transparent');
+});
