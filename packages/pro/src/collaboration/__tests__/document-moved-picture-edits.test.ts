@@ -452,6 +452,55 @@ for (const { label, ids } of ORDERS) {
       expectLines(['One', 'Two', joined], await room.harness.join(bob, 'carol'));
     });
 
+    test.each([
+      { shared: false, last: 'Two', lines: ['One', '*Two', 'Three', 'FourxFive'] },
+      { shared: true, last: 'One', lines: ['*One', 'Two', 'Three', 'FourxFive'] },
+      { shared: true, last: 'Two', lines: ['One', '*Two', 'Three', 'FourxFive'] },
+    ])('text typed where the picture stood stays, $last, shared: $shared', async (step) => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, apply, paragraph, join, move } = room;
+      if (!step.shared) room.pause();
+      move(alice, 'Five', 0);
+      if (step.shared) room.pause();
+      move(alice, step.last, 0);
+      apply(alice, {
+        op: 'insertText',
+        paragraphId: paragraph(alice, 'Five'),
+        offset: 0,
+        text: 'x',
+      });
+      join(bob, 3);
+      room.resume();
+      expectLines(step.lines, await room.harness.join(bob, 'carol'));
+    });
+
+    // The join copies the picture, and no stored data tells that copy from a move that the
+    // joining participant did not see. So the copy shows, at the place the picture had.
+    test.each([1, 2, 3, 4])('a move inside joined paragraph %s keeps one picture', async (at) => {
+      const words = ['One', 'Two', 'Three', 'Four', 'Five'];
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, join, move } = room;
+      const word = words[at]!;
+      move(alice, word, word.length);
+      room.pause();
+      move(alice, word, 2);
+      join(bob, at - 1);
+      room.resume();
+      words.splice(at - 1, 2, `${words[at - 1]}${word}*`);
+      expectLines(words, await room.harness.join(bob, 'carol'));
+    });
+
+    test('a move out of the joined paragraph keeps one picture', async () => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, join, move } = room;
+      move(alice, 'Three', 2);
+      room.pause();
+      move(alice, 'Five', 2);
+      join(bob, 1);
+      room.resume();
+      expectLines(['One', 'TwoTh*ree', 'Four', 'Five'], await room.harness.join(bob, 'carol'));
+    });
+
     test('the picture goes in front of text that a join brought', async () => {
       const room = await openRoom(ids, 'long');
       const { alice, bob, expectLines, join, move } = room;

@@ -2,12 +2,13 @@
   "impact": "compatible",
   "fields": [],
   "before": "A picture, tab or break that a participant moved to the start of a paragraph named no character. When another participant joined that paragraph to the one before it at the same time, the picture disappeared for everyone. When two texts held one picture, it showed in the first paragraph by ID, also when that paragraph was out of the document.",
-  "after": "An embed that goes in at the start of a paragraph, in front of text, carries the existing follow mark that names the character it stands in front of. When another participant joins that paragraph away, the embed follows that character, as typed text does. An embed that an undo or redo puts back uses the mark of the item that its existing replace mark names. When several texts hold one picture, it shows in the first one by ID that is in the document. When none of them is in the document, it shows out of the first one whose text follows into a paragraph that is. An embed whose follow marks name only characters that show as following text themselves goes beside the nearest one, so it also survives two participants who join several paragraphs in a row.",
+  "after": "An embed that goes in at the start of a paragraph, in front of text, carries the existing follow mark that names the character it stands in front of. When another participant joins that paragraph away, the embed follows that character, as typed text does. An embed that an undo or redo puts back uses the mark of the item that its existing replace mark names. When several texts hold one picture, it shows in the first one by ID that is in the document. When none of them is in the document, it shows out of the first one whose text follows into a paragraph that is. An embed whose follow marks name only characters that show as following text themselves goes beside the nearest one, so it also survives two participants who join several paragraphs in a row. Text typed where a picture stood that has moved on names only that picture, so it goes with the text in front of it. A join copies a picture that the joined paragraph already holds, and no stored data tells that copy from a move that the joining participant did not see. When another participant moves that picture at the same time, one picture shows, but it can show where the join put it.",
   "reason": "No stored field, mark, or update meaning changes. Released versions already write this follow mark on text and embeds next to moved text, and already read it. A released participant in the same room writes no mark for its own picture, so that picture can still disappear in such a join, as before.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-moved-picture-edits.test.ts",
     "packages/pro/src/collaboration/__tests__/document-embed-copies.test.ts",
-    "packages/pro/src/collaboration/__tests__/document-undo-relisted-pictures.test.ts"
+    "packages/pro/src/collaboration/__tests__/document-undo-relisted-pictures.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-text-follow-chain.test.ts"
   ],
   "changeset": "follow-moved-picture",
   "migration": null
