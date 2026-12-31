@@ -278,9 +278,25 @@ describe('the selection frame of a floating picture whose effect extent holds it
       expect(frame.width).toBeCloseTo(80, 4);
       expect(frame.height).toBeCloseTo(120, 4);
       // The area that takes a click counts the turn one time.
+      expect(drawing.hitBounds.width).toBeCloseTo(124, 4);
       expect(drawing.hitBounds.height).toBeCloseTo(124, 4);
     });
   }
+
+  test('is on a tilted picture in mode 15', async () => {
+    const tilt = Math.PI / 6;
+    const width = 120 * Math.cos(tilt) + 80 * Math.sin(tilt);
+    const height = 120 * Math.sin(tilt) + 80 * Math.cos(tilt);
+    const [x, y] = [(width - 120) / 2, (height - 80) / 2];
+    const layout = await layOutFixture({
+      mode: 15,
+      float: { kind: 'picture', rot: QUARTER / 3, size: SIZE, effect: { l: x, t: y, r: x, b: y } },
+    });
+    const drawing = layout.pages[0]!.anchoredDrawings![0]!;
+    const frame = findDrawingOverlayFrameInLayout(layout, drawing.drawingNodeId)!;
+    expect(frame.width).toBeCloseTo(width, 1);
+    expect(frame.height).toBeCloseTo(height, 1);
+  });
 
   test('keeps the room of another effect around the turned box in mode 15', async () => {
     const layout = await layOutFixture({
