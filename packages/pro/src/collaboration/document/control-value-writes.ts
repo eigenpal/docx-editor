@@ -121,10 +121,15 @@ function keepsPart(old: Held, now: Held): boolean {
   return old.value.startsWith(now.pieces[0]!) || old.value.endsWith(now.pieces.at(-1)!);
 }
 
+/** Whether a copy is the choice of a control around the paragraph (§17.5.2.34). */
+const isChoiceAround = ({ properties }: ControlText): boolean =>
+  properties.choice && properties.shared !== undefined;
+
 /**
  * The controls whose content an edit replaces: they stay, their value changes, and nothing of
- * the old value stays in it. A comment on a part of a value, or formatting on it, splits the
- * `w:t` into new ones and leaves the value as it is.
+ * the old value stays in it. A choice in a control that held nothing counts too. A comment on
+ * a part of a value, or formatting on it, splits the `w:t` into new ones and leaves the value
+ * as it is.
  */
 function replacedControls(
   { before, after }: Pick<Write, 'before' | 'after'>,
@@ -134,9 +139,11 @@ function replacedControls(
   const known = new Set(held.map((copy) => copy.text));
   const old = heldBy(before, held);
   const replaced = new Set<string>();
+  const filled = new Set(holds.filter(isChoiceAround).map((copy) => copy.control));
   for (const [control, now] of heldBy(after, holds)) {
     const was = old.get(control);
-    if (was && was.value !== now.value && !keepsPart(was, now)) replaced.add(control);
+    if (was ? was.value !== now.value && !keepsPart(was, now) : filled.has(control))
+      replaced.add(control);
   }
   for (const { control, text, revision } of holds)
     if (known.has(text) && revision !== 'deleted') replaced.delete(control);
@@ -187,7 +194,8 @@ function controlReplacements(
   const edited = write.steps.some((step) => step.op !== 'eq');
   if (!edited && !earlier) return null;
   const before = controlTexts(registry, write.id, write.before);
-  if (before.length === 0) return null;
+  // Only a control around the paragraph can get a choice in a paragraph that held nothing.
+  if (before.length === 0 && write.before.length > 0) return null;
   const after = controlTexts(registry, write.id, write.after);
   const replacing = replacedControls(write, before, after);
   if (earlier) inheritWhole(earlier, replacing, before, after);
@@ -233,7 +241,7 @@ function controlReplacements(
 function makesChoice(registry: DocumentRegistry, write: Write): boolean {
   if (!write.text || !write.steps.some((step) => step.op !== 'eq')) return false;
   const before = controlTexts(registry, write.id, write.before);
-  if (before.length === 0) return false;
+  if (before.length === 0 && write.before.length > 0) return false;
   const after = controlTexts(registry, write.id, write.after);
   const replacing = replacedControls(write, before, after);
   return after.some((copy) => copy.properties.choice && replacing.has(copy.control));

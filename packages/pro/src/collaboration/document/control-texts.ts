@@ -234,6 +234,8 @@ export function isSplit(
   const around = controlAround(registry, paragraph)?.id;
   return tokens.some(({ insert, attributes }) => {
     if (typeof insert === 'string' || !('n' in insert)) return false;
+    // A checkbox mark that lost against another one is still in the text.
+    if (registry.isTombstoned(asLogicalId(insert.n))) return false;
     if (around !== control && !attributes.w?.includes('"sdt"')) return false;
     const { wrap } = decodeAttributes(attributes, registry.limits, paragraph);
     if ((wrap[innermostControl(wrap)]?.id ?? around) !== control) return false;

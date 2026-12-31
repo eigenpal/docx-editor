@@ -34,12 +34,18 @@ import { promptedHere, replacedHere, setHere, writtenAt } from './control-value-
 import { asLogicalId, type LogicalId } from './identity.ts';
 import { tokensOfText, type Token } from './paragraph-text-diff.ts';
 import { itemIdentity } from './paragraph-text-identity.ts';
-import { TEXT_DELETIONS_KEY, deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
+import {
+  TEXT_DELETIONS_KEY,
+  deletedRunsOf,
+  deletionsChangedIn,
+  textDeletionsOf,
+  type DeletedRun,
+} from './paragraph-text-deletions.ts';
 import { textMarksOf } from './paragraph-text-marks.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { NODE_DELETED_FIELD, childArrayOf, isNodeMap } from './schema.ts';
 import { joinStep } from './tombstone-guard.ts';
-import { firstItem, mapEntry, structAt } from './yjs-items.ts';
+import { firstItem, itemsWrittenSince, mapEntry, structAt } from './yjs-items.ts';
 
 const ONE_VALUE = Symbol('docx-control-value-copy');
 type Step = Y.UndoManager['undoStack'][number];
@@ -50,6 +56,8 @@ interface Copy extends ControlText {
   readonly client: number;
   /** An undo or redo put it back: its writer did not set it again. */
   readonly putBack: boolean;
+  /** Several people typed in the text, and this is what one of them wrote. */
+  readonly partial: boolean;
 }
 
 const isEmbedded = ({ items }: Copy): boolean => items[0]!.content instanceof Y.ContentEmbed;
@@ -131,7 +139,7 @@ function wroteWithout(text: Y.Text, doc: Y.Doc, theirs: Copy, mine: Copy): boole
   return false;
 }
 
-/** The copies with the live items that hold them. A copy that two people wrote in is left out. */
+/** The copies with the live items that hold them. Text that several people typed gives several. */
 function withItems(
   text: Y.Text,
   tokens: readonly Token[],
@@ -151,14 +159,17 @@ function withItems(
       if (position + item.length > start && !hidden.has(position)) items.push(item);
       position += item.length;
     }
-    const client = items[0]?.id.client;
-    if (client === undefined || items.some((part) => part.id.client !== client)) continue;
-    // An embed has no restore mark, only the one for the item it replaces.
-    const putBack = items.every(
-      ({ id }) =>
-        !!marks?.origin('restore', client, id.clock) || !!marks?.origin('replace', client, id.clock)
-    );
-    copies.push({ ...found, items, client, putBack });
+    const clients = new Set(items.map((part) => part.id.client));
+    for (const client of clients) {
+      const own = clients.size === 1 ? items : items.filter((part) => part.id.client === client);
+      // An embed has no restore mark, only the one for the item it replaces.
+      const putBack = own.every(
+        ({ id }) =>
+          !!marks?.origin('restore', client, id.clock) ||
+          !!marks?.origin('replace', client, id.clock)
+      );
+      copies.push({ ...found, items: own, client, putBack, partial: clients.size > 1 });
+    }
   }
   return copies;
 }
@@ -253,16 +264,29 @@ function wasBeside(text: Y.Text, old: Copy, mine: Copy): boolean {
   });
 }
 
-/** Whether a text holds content this replica wrote and content that `transaction` brought. */
-function isShared(text: Y.Text, transaction: Y.Transaction): boolean {
+/** Whether a text holds content this replica wrote and content that `brought` finds. */
+function isShared(text: Y.Text, client: number, brought: (item: Y.Item) => boolean): boolean {
   let own = false;
-  let arrived = false;
-  for (let item = firstItem(text); item && !(own && arrived); item = item.right) {
+  let other = false;
+  for (let item = firstItem(text); item && !(own && other); item = item.right) {
     if (item.deleted || !item.countable) continue;
-    if (item.id.client === transaction.doc.clientID) own = true;
-    else if (hasArrived(item, transaction)) arrived = true;
+    if (item.id.client === client) own = true;
+    other ||= brought(item);
   }
-  return own && arrived;
+  return own && other;
+}
+
+/** The items whose deletion records `runs` name, which can show again now. */
+function itemsIn(doc: Y.Doc, runs: readonly DeletedRun[]): ReadonlySet<Y.Item> {
+  const found = new Set<Y.Item>();
+  for (const { client, from, to } of runs)
+    for (let clock = from; clock < to;) {
+      const item = structAt(doc, { client, clock });
+      if (!item) break;
+      if (!item.deleted && item.parent instanceof Y.Text) found.add(item);
+      clock = item.id.clock + item.length;
+    }
+  return found;
 }
 
 const hasArrived = (item: Y.Item, { beforeState }: Y.Transaction): boolean =>
@@ -348,13 +372,63 @@ function compare(
   return mine.client > theirs.client ? 'choice' : 'theirs';
 }
 
+/**
+ * What becomes of placeholder text of this replica that shows again beside text it typed since:
+ * a control has no placeholder text once somebody types in it, so it goes.
+ */
+function besideOwnPrompt(text: Y.Text, mine: Copy, theirs: Copy): 'value' | null {
+  if (theirs.revision || mine.empty || mine.revision === 'deleted') return null;
+  if (mine.revision && theirs.struck) return null;
+  return promptedHere(text, theirs.text) && !promptedHere(text, mine.text) ? 'value' : null;
+}
+
+/** What changed around the values that this replica compares. */
+interface Change {
+  readonly texts: ReadonlySet<Y.Text>;
+  /** Whether the change brought an item, or shows it again. */
+  readonly brought: (item: Y.Item) => boolean;
+  /** For a change from another participant. */
+  readonly transaction?: Y.Transaction;
+}
+
+/** Decide between the values that an update from another participant puts side by side. */
 export function collapseControlValues(
   transaction: Y.Transaction,
   registry: DocumentRegistry,
   history: Y.UndoManager
 ): void {
   if (transaction.local || history.undoStack.length === 0) return;
-  const doc = transaction.doc;
+  // An undo can withdraw the deletion of placeholder text that somebody typed beside since.
+  const again = itemsIn(transaction.doc, deletionsChangedIn(transaction));
+  const texts = new Set<Y.Text>();
+  for (const [type] of transaction.changed) if (type instanceof Y.Text) texts.add(type);
+  for (const { parent } of again) texts.add(parent as Y.Text);
+  const brought = (item: Y.Item): boolean =>
+    again.has(item) ||
+    (item.id.client !== transaction.doc.clientID && hasArrived(item, transaction));
+  collapse({ texts, brought, transaction }, registry, history);
+}
+
+/**
+ * An undo or redo of this replica can put its text back beside the placeholder text of a
+ * participant who did not have that text. Call it after the step, with the clock before it.
+ */
+export function collapseBesidePutBack(
+  registry: DocumentRegistry,
+  history: Y.UndoManager,
+  from: number
+): void {
+  const { doc } = registry;
+  const texts = new Set<Y.Text>();
+  for (const item of itemsWrittenSince(doc, from))
+    if (item.countable && item.parent instanceof Y.Text) texts.add(item.parent);
+  if (texts.size === 0) return;
+  collapse({ texts, brought: (item) => item.id.client !== doc.clientID }, registry, history);
+}
+
+function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoManager): void {
+  const { transaction, brought } = change;
+  const { doc } = registry;
   const losses = new Losses();
   const stepOf = (id: Y.ID): Step | undefined =>
     history.undoStack.find((entry) => Y.isDeleted(entry.insertions, id));
@@ -382,10 +456,10 @@ export function collapseControlValues(
     const tokens = tokensOfText(text, none);
     const known = new Set(shown.map((copy) => copy.text));
     for (const theirs of withItems(text, tokens, none, controlTexts(registry, paragraph, tokens))) {
-      if (known.has(theirs.text) || theirs.revision) continue;
+      if (known.has(theirs.text) || theirs.revision || theirs.partial) continue;
+      if (theirs.client === doc.clientID || !theirs.items.some(brought)) continue;
       const flags = flagsBy(theirs.client, theirs.properties.shared?.deletedPrompts);
       if (flags.length === 0 && !isBlank(text, theirs)) continue;
-      if (!theirs.items.some((item) => hasArrived(item, transaction))) continue;
       const mine = shown.find(
         (copy) =>
           copy.control === theirs.control &&
@@ -401,28 +475,31 @@ export function collapseControlValues(
     }
   }
 
-  for (const [type] of transaction.changed) {
-    if (!(type instanceof Y.Text) || type.length > registry.limits.maxTextLength) continue;
-    rememberDeletions(type, transaction);
-    if (!isShared(type, transaction)) continue;
+  for (const type of change.texts) {
+    if (type.length > registry.limits.maxTextLength) continue;
+    if (transaction?.changed.has(type as never)) rememberDeletions(type, transaction);
+    if (!isShared(type, doc.clientID, brought)) continue;
     const paragraph = paragraphOfText(registry, type);
     if (!paragraph) continue;
     const { hidden } = registry.inline.viewOf(paragraph).shown(type);
     const tokens = tokensOfText(type, hidden);
     const copies = withItems(type, tokens, hidden, controlTexts(registry, paragraph, tokens));
-    if (hidden.size > 0) dropHiddenPrompts(type, copies);
+    if (transaction && hidden.size > 0) dropHiddenPrompts(type, copies);
     for (const mine of copies) {
       if (mine.client !== doc.clientID) continue;
       const step = stepOfCopy(type, mine);
       if (!step) continue;
       for (const theirs of copies) {
         if (theirs.control !== mine.control || theirs.text === mine.text) continue;
-        if (theirs.client === mine.client || !theirs.items.some((i) => hasArrived(i, transaction)))
-          continue;
-        const outcome = compare(type, doc, mine, theirs, () =>
-          isSplit(registry, paragraph, tokens, mine.control)
-        );
-        if (!outcome) continue;
+        if (theirs.partial || !theirs.items.some(brought)) continue;
+        const outcome =
+          theirs.client === mine.client
+            ? besideOwnPrompt(type, mine, theirs)
+            : compare(type, doc, mine, theirs, () =>
+                isSplit(registry, paragraph, tokens, mine.control)
+              );
+        // Text that several people typed is no choice. It only removes placeholder text.
+        if (!outcome || ((mine.partial || !transaction) && outcome !== 'value')) continue;
         if (outcome === 'repeat') {
           repeats.push({ step, text: type, theirs });
           continue;
@@ -448,7 +525,7 @@ export function collapseControlValues(
   }
   for (const { step, text, theirs } of repeats)
     if (losses.choices.get(step)?.has(theirs.client)) losses.drop(step, text, theirs);
-  if (losses.choices.size > 0) storedValues(transaction, registry, losses, stepOf);
+  if (transaction && losses.choices.size > 0) storedValues(transaction, registry, losses, stepOf);
   const { attributes } = registry.schema;
   for (const [key, { value }] of losses.attributes)
     if (attributes.get(key) === value) losses.attributes.delete(key);
