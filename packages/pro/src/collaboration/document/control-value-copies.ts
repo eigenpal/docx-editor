@@ -22,7 +22,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * Suggestions (tracked changes, §17.13.5) all stay, for the reviewer to accept or reject.
  */
 import * as Y from 'yjs';
-import { controlTexts, paragraphOfText, type ControlText } from './control-texts.ts';
+import { controlTexts, isSplit, paragraphOfText, type ControlText } from './control-texts.ts';
 import { rememberWritten } from './control-value-attributes.ts';
 import { promptedHere, replacedHere, writtenHere } from './control-value-writes.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
@@ -132,8 +132,14 @@ function withItems(
   return copies;
 }
 
+/** The format key that holds the wrappers around a run, such as an inline `w:sdt`. */
+const KEY_WRAP = 'w';
+
+/** The most values kept per text in `decided`; the oldest go first. */
+const MAX_DECIDED = 256;
+
 /** The most deletions kept per text; the oldest go first. */
-const MAX_DELETIONS = 256;
+const MAX_DELETIONS = 1024;
 
 /** Characters that another participant deleted while a value of this replica was beside them. */
 interface Deletion {
@@ -150,23 +156,53 @@ function identityOf(text: Y.Text, item: Y.Item): [client: number, clock: number]
   return [client!, clock!];
 }
 
-/** Keep what `transaction` deletes in `text`, if this replica has content there. IDs only. */
+/**
+ * Keep what `transaction` deletes in `text`, if this replica has content there. IDs only. When
+ * that content is in a control in the line (`w` holds its wrapper), only text in one counts.
+ */
 function rememberDeletions(text: Y.Text, transaction: Y.Transaction): void {
   const { doc, deleteSet } = transaction;
   if (deleteSet.clients.size === 0) return;
-  const found: Deletion[] = [];
+  const inside: Deletion[] = [];
+  const outside: Deletion[] = [];
+  let wrapped = false;
   let own = false;
+  let ownInside = false;
   const at = Y.getState(doc.store, doc.clientID);
   for (let item = firstItem(text); item; item = item.right) {
     const { client, clock } = item.id;
-    if (!item.deleted) own ||= item.countable && client === doc.clientID;
-    else if (!hasArrived(item, transaction) && Y.isDeleted(deleteSet, item.id))
+    if (!item.deleted) {
+      if (item.content instanceof Y.ContentFormat) {
+        if (item.content.key === KEY_WRAP) wrapped = item.content.value !== null;
+      } else if (item.countable && client === doc.clientID) {
+        own = true;
+        ownInside ||= wrapped;
+      }
+    } else if (!hasArrived(item, transaction) && Y.isDeleted(deleteSet, item.id)) {
+      const found = wrapped ? inside : outside;
+      const [by, from] = identityOf(text, item);
+      found.push({ client, from: clock, to: clock + item.length, at });
       // Text that an undo put back keeps the identity of the text it came from.
-      for (const [by, from] of [[client, clock] as const, identityOf(text, item)])
+      if (by !== client || from !== clock)
         found.push({ client: by, from, to: from + item.length, at });
+    }
   }
+  const found = ownInside ? inside : [...inside, ...outside];
   if (!own || found.length === 0) return;
-  deletions.set(text, [...(deletions.get(text) ?? []), ...found].slice(-MAX_DELETIONS));
+  const kept = deletions.get(text) ?? [];
+  for (const next of found) {
+    const last = kept.at(-1);
+    // Text deleted one character at a time is one entry.
+    if (last && last.client === next.client && last.at === next.at) {
+      if (next.from <= last.to && next.to >= last.from) {
+        const from = Math.min(last.from, next.from);
+        kept[kept.length - 1] = { ...last, from, to: Math.max(last.to, next.to) };
+        continue;
+      }
+    }
+    kept.push(next);
+  }
+  deletions.set(text, kept.slice(-MAX_DELETIONS));
 }
 
 /**
@@ -187,6 +223,20 @@ function wasBeside(text: Y.Text, old: Copy, mine: Copy): boolean {
         mine.items.some((part) => part.id.clock < gone.at)
     );
   });
+}
+
+/** The clients whose value already lost against a value of this replica, by the value's `w:t`. */
+const decided = new WeakMap<Y.Text, Map<string, Set<number>>>();
+
+function decide(text: Y.Text, mine: Copy, client: number): void {
+  let values = decided.get(text);
+  if (!values) decided.set(text, (values = new Map()));
+  let clients = values.get(mine.text);
+  if (!clients) {
+    if (values.size >= MAX_DECIDED) values.delete(values.keys().next().value!);
+    values.set(mine.text, (clients = new Set()));
+  }
+  clients.add(client);
 }
 
 /** Whether a text holds content this replica wrote and content that `transaction` brought. */
@@ -231,7 +281,13 @@ function compare(
   text: Y.Text,
   doc: Y.Doc,
   mine: Copy,
-  theirs: Copy
+  theirs: Copy,
+  /**
+   * Whether `theirs` can be a later choice, made with `mine` in view. An anchor in the value
+   * splits it, and a choice set in another piece does not name `mine` (`sawCopy`). An author who
+   * already lost against `mine` can know it, so both stay.
+   */
+  maybeLater: () => boolean
 ): 'value' | 'choice' | 'repeat' | 'theirs' | null {
   if (wasBeside(text, theirs, mine)) return null;
   if (givesWay(text, mine, theirs)) return 'theirs';
@@ -245,7 +301,7 @@ function compare(
       ? 'repeat'
       : null;
   if (replacedHere(text, theirs.text)) return 'choice';
-  if (sawCopy(doc, theirs, mine)) return null;
+  if (sawCopy(doc, theirs, mine) || maybeLater()) return null;
   return mine.client > theirs.client ? 'choice' : 'theirs';
 }
 
@@ -271,6 +327,7 @@ export function collapseControlValues(
     const { hidden } = registry.inline.viewOf(paragraph).shown(type);
     const tokens = tokensOfText(type, hidden);
     const copies = withItems(type, tokens, hidden, controlTexts(registry, paragraph, tokens));
+    const made: [mine: Copy, client: number][] = [];
     for (const mine of copies) {
       if (mine.client !== doc.clientID) continue;
       const step = stepOf(mine.items[0]!);
@@ -279,7 +336,15 @@ export function collapseControlValues(
         if (theirs.control !== mine.control || theirs.text === mine.text) continue;
         if (theirs.client === mine.client || !theirs.items.some((i) => hasArrived(i, transaction)))
           continue;
-        const outcome = compare(type, doc, mine, theirs);
+        const outcome = compare(
+          type,
+          doc,
+          mine,
+          theirs,
+          () =>
+            decided.get(type)?.get(mine.text)?.has(theirs.client) === true &&
+            isSplit(registry, paragraph, tokens, mine.control)
+        );
         if (!outcome) continue;
         if (outcome === 'repeat') {
           repeats.push({ step, text: type, theirs });
@@ -290,7 +355,10 @@ export function collapseControlValues(
         if (shared) rememberWritten(registry, type, theirs.text, theirs.client, shared);
         if (outcome === 'theirs') continue;
         losses.drop(step, type, theirs);
-        if (outcome === 'choice') losses.choose(step, theirs.client);
+        if (outcome === 'choice') {
+          losses.choose(step, theirs.client);
+          made.push([mine, theirs.client]);
+        }
         for (const [key, value] of values ?? [])
           if (value !== null) losses.attributes.set(key, { step, value });
         if (!isBlank(type, theirs)) continue;
@@ -299,6 +367,8 @@ export function collapseControlValues(
             losses.nodes.set(flag, step);
       }
     }
+    // One update can bring several pieces of one value, so a decision counts from the next one.
+    for (const [mine, client] of made) decide(type, mine, client);
   }
   for (const { step, text, theirs } of repeats)
     if (losses.choices.get(step)?.has(theirs.client)) losses.drop(step, text, theirs);
@@ -316,7 +386,8 @@ export function collapseControlValues(
     for (const [id, step] of losses.nodes) {
       const record = registry.schema.nodes.get(id);
       if (!record || registry.isTombstoned(id)) continue;
-      registry.tombstone(id);
+      // The node stays in its parent's list, so an undo of the step shows it there again.
+      record.set(NODE_DELETED_FIELD, true);
       joinStep(step, record, NODE_DELETED_FIELD);
     }
     const map = doc.getMap(TEXT_DELETIONS_KEY);

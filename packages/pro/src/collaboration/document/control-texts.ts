@@ -164,6 +164,12 @@ function isSymbol(registry: DocumentRegistry, id: LogicalId): boolean {
   return !registry.isTombstoned(id);
 }
 
+function innermostControl(wrap: readonly Element[]): number {
+  let within = wrap.length - 1;
+  while (within >= 0 && !isWmlName(wrap[within]!, 'sdt')) within -= 1;
+  return within;
+}
+
 /**
  * The pieces of content control values in a paragraph's tokens, in text order. A comment
  * anchor, a bookmark, a footnote reference or a picture inside a control is no value.
@@ -188,8 +194,7 @@ export function controlTexts(
     }
     if (!around && !attributes.w?.includes('"sdt"')) continue;
     const { wrap, run, text } = decodeAttributes(attributes, registry.limits, paragraph);
-    let within = wrap.length - 1;
-    while (within >= 0 && !isWmlName(wrap[within]!, 'sdt')) within -= 1;
+    const within = innermostControl(wrap);
     const shell = wrap[within];
     const embedded = typeof insert !== 'string' && 'n' in insert;
     const id = embedded ? insert.n : (text?.id ?? run?.id);
@@ -207,6 +212,22 @@ export function controlTexts(
     });
   }
   return found;
+}
+
+/** Whether a control in the line holds a comment anchor or a bookmark, which splits its value. */
+export function isSplit(
+  registry: DocumentRegistry,
+  paragraph: LogicalId,
+  tokens: readonly Token[],
+  control: string
+): boolean {
+  return tokens.some(({ insert, attributes }) => {
+    if (typeof insert === 'string' || !('n' in insert) || !attributes.w?.includes('"sdt"'))
+      return false;
+    const { wrap } = decodeAttributes(attributes, registry.limits, paragraph);
+    if (wrap[innermostControl(wrap)]?.id !== control) return false;
+    return !isSymbol(registry, asLogicalId(insert.n));
+  });
 }
 
 /** The paragraph whose inline text `type` is, or null. */

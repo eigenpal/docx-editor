@@ -567,6 +567,44 @@ for (const [place, build] of Object.entries(PLACES)) {
         expect(await reads(a, b)).toEqual({ text: 'Cat', attribute: 'Cat' });
       });
 
+      test('a deleted part of a value returns after many later deletions in the line', async () => {
+        const { a, b } = await two(build(COMBO, 'Ann Lee'), order);
+        set(b, 'Bea Orr');
+        exchange(a, b);
+        comment(b, place, 3, 2);
+        exchange(a, b);
+        select(a, place, 3, 2);
+        if (!a.editor.exec({ type: 'deleteText' }).ok) a.editor.surface!.deleteBackward();
+        exchange(a, b);
+        expect(textOf(b)).toBe('Bearr');
+        const after = place === 'in a line' ? 6 : 5;
+        typeAt(a, place, after, 'x'.repeat(140));
+        exchange(a, b);
+        for (let left = 140; left > 0; left -= 1) {
+          select(a, place, after + left, 0);
+          a.editor.surface!.deleteBackward();
+          sync(a, b);
+        }
+        exchange(a, b);
+        expect(textOf(b)).toBe('Bearr');
+        for (let steps = 0; steps < 200 && textOf(a) !== 'Bea Orr'; steps += 1)
+          if (!a.editor.exec({ type: 'undo' }).ok) break;
+        exchange(a, b);
+        expect(await marked(a, b)).toBe('Bea Orr');
+      });
+
+      test('a value set over a cleared control gives the placeholder back when undone', async () => {
+        const { a, b } = await two(build(`<w:showingPlcHdr/>${COMBO}`, 'Pick one'), order);
+        set(a, 'Bea');
+        set(b, 'Cat');
+        exchange(a, b);
+        step(a, 'undo');
+        step(b, 'undo');
+        exchange(a, b);
+        expect(textOf(a)).toBe('Pick one');
+        expect(count(await converged(a, b), /<w:showingPlcHdr\/>/g)).toBe(1);
+      });
+
       test('a pick stays in the control when the value that lost before it is undone', async () => {
         const { a, b } = await two(build(COMBO, 'Ann'), order);
         // The value of the higher client ID stays.
@@ -595,3 +633,20 @@ for (const [place, build] of Object.entries(PLACES)) {
     });
   }
 }
+
+for (const order of ORDERS)
+  test(`a later pick stays when a comment had split the control, clients ${order.join(' and ')}`, async () => {
+    const { a, b } = await two(PLACES['in a line'](COMBO, 'Ann Lee'), order);
+    // The value of the higher client ID stays.
+    const [winner, loser] = order[0] > order[1] ? [a, b] : [b, a];
+    comment(loser, 'in a line', 3, 2);
+    exchange(a, b);
+    set(loser, 'Dan');
+    set(winner, 'Bea');
+    exchange(a, b);
+    expect(textOf(a)).toBe('Bea');
+    set(loser, 'Cat');
+    exchange(a, b);
+    expect(textOf(b)).toBe(textOf(a));
+    expect(textOf(a)).toContain('Cat');
+  });
