@@ -159,6 +159,29 @@ for (const order of ORDERS) {
   });
 }
 
+for (const order of ORDERS) {
+  describe(`a comment on a control, clients ${order.join(' and ')}`, () => {
+    // `w:commentRangeStart` (§17.13.4.4) splits the content that the new value replaces.
+    for (const [name, type, old, mine] of KINDS)
+      for (const start of [2, 3])
+        test(`a ${name} set while a comment is added at ${start} stays one control`, async () => {
+          const { a, b } = await two(PLACES['in a line'](type, old), order);
+          const surface = a.editor.surface!;
+          const paragraphId = surface.session.paragraphIds()[0]!;
+          surface.setSelection({
+            anchor: { paragraphId, offset: start },
+            head: { paragraphId, offset: 2 + old.length },
+          });
+          expect(a.editor.addComment('Check this').ok).toBe(true);
+          const target = b.editor.surface!;
+          const [control] = target.layout().contentControls!;
+          expect(target.contentControls.setValue(control!.id, mine)).toBe(true);
+          exchange(a, b);
+          expect((await reads(a, b)).text).toBe(mine);
+        });
+  });
+}
+
 for (const [place, build] of Object.entries(PLACES)) {
   for (const order of ORDERS) {
     describe(`a control ${place}, clients ${order.join(' and ')}`, () => {
