@@ -43,12 +43,15 @@ export function createFormGuidance(host: Host, status: HTMLElement, helpLabel: (
       showing = false;
       return;
     }
-    const hit = outside
-      ? null
-      : focused && pages.contains(focused)
-        ? fieldAtControl(focused)
-        : selected;
-    const id = hit?.field.fieldNodeId;
+    // Keep the translated selection label live while the options dialog has focus.
+    // Document help and status belong only to the focused pages.
+    const hit =
+      outside && !fallback
+        ? null
+        : focused && pages.contains(focused)
+          ? fieldAtControl(focused)
+          : selected;
+    const id = outside ? undefined : hit?.field.fieldNodeId;
     if (current !== id) showing = false;
     current = id;
     const options =
@@ -57,13 +60,14 @@ export function createFormGuidance(host: Host, status: HTMLElement, helpLabel: (
     const hint = options?.help ? helpLabel() + ' (F1)' : '';
     const text =
       showing && options?.help ? options.help : [options?.status, hint].filter(Boolean).join('  ');
-    if (text) status.dataset.fieldGuidance = showing ? 'help' : 'status';
+    const guidance = outside ? '' : text;
+    if (guidance) status.dataset.fieldGuidance = showing ? 'help' : 'status';
     else delete status.dataset.fieldGuidance;
-    if (hit) status.setAttribute('role', 'status');
+    const message = guidance || (!options?.status && !focused ? fallback : '');
+    if (message) status.setAttribute('role', 'status');
     else status.removeAttribute('role');
-    const message = text || (!outside && !focused ? fallback : '');
     if (status.textContent !== message) status.textContent = message;
-    return !!options?.help;
+    return !outside && !!options?.help;
   }
   function enter(event: FocusEvent) {
     outside = false;

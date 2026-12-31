@@ -84,6 +84,27 @@ test('show status on entry, help on F1, and restore status on Escape without mov
   expect(editor.surface!.session.bodyText()).toBe('24\nEnd');
 });
 
+test.each(['', '<w:helpText w:val="Info"/>'])(
+  'a selection without a document status keeps its accessible label outside the pages (%s)',
+  (props) => {
+    const { pages, status, select } = open(para(field(props)) + para(run('End')));
+    select(0, 0, 2);
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toContain('Whole field selected');
+    expect(status.hasAttribute('data-field-guidance')).toBe(false);
+    pages.focus();
+    select(0, 1);
+    pages.blur();
+    expect(status.textContent).toContain('Caret inside');
+    expect(status.textContent).not.toContain('F1');
+    expect(status.hasAttribute('data-field-guidance')).toBe(false);
+    expect(key(pages, 'F1')).toBe(false);
+    select(1, 0);
+    expect(status.textContent).toBe('');
+    expect(status.hasAttribute('role')).toBe(false);
+  }
+);
+
 test('literal values never add markup or invoke macros', async () => {
   const payload =
     '<w:entryMacro w:val="Enter"/><w:exitMacro w:val="Exit"/>' +

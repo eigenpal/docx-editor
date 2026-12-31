@@ -881,7 +881,7 @@
   },
   "exclusions": {},
   "reviews": {
-    "packages/core/src/editor/surface-form-guidance.ts@7fb83a038c5d95602d05ace307792d7b7fc05e46": "The pages register focusin and focusout for field status. The fieldStatusEnter and fieldStatusLeave cases exercise both registrations and capture the corresponding handlers.",
+    "packages/core/src/editor/surface-form-guidance.ts@0cdb7034e485798c28d9195458e18f634301de8f": "The pages register focusin and focusout for field status. The fieldStatusEnter and fieldStatusLeave cases exercise both registrations and capture the corresponding handlers.",
     "packages/core/src/editor/surface-input.ts@986bb3580dfab02ffdc2a5b7d2d5e020a0bf121d": "Copy, cut, and paste keep the same handlers. Chart selections now reach the clipboard writer. Chart range tests cover the keyboard events and undo.",
     "packages/core/src/editor/clipboard-refusal-display.ts@f1c8acbfb6ab0152aa356bf0a983fc7bebab0247": "Cut and paste keep their refusal listeners. Copy no longer has a refusal dialog. Paste reports unsupported tracked changes through the same listener. Tests cover commands and keyboard events.",
     "packages/core/src/editor/paginated-surface.ts@0f4d4cb1b79e305f254a1c4cdc150def0bfa772b": "onTocRowClick still handles Ctrl-click and Meta-click on unlinked rows. The editor now rejects targets in hidden field instructions.",
