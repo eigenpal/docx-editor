@@ -169,12 +169,10 @@ interface DefaultGroup {
 
 type PartLike = Component;
 
-/**
- * Shaped parts that render as a "⋯" panel row themselves. See `usePanelRow`. Image
- * properties is a plain command button here, so the panel's command row already serves it.
- */
+/** Shaped parts that render as a "⋯" panel row themselves. See `usePanelRow`. */
 const PANEL_ROW_SLOTS: ReadonlySet<ArrangementKey> = new Set<ChromeSlotId>([
   'image.insert',
+  'image.properties',
   'image.wrap',
   'image.altText',
 ]);
@@ -201,6 +199,8 @@ const SHAPED_PARTS: Partial<Record<ChromeSlotId, PartLike>> = {
   // Opens a dialog rather than running its slot, so it is drawn like a picker everywhere.
   'table.splitCell': ToolbarTableSplitCell,
   'image.insert': ToolbarImageInsert,
+  // Its command needs the values from the dialog, so a plain command button does nothing.
+  'image.properties': ToolbarImageProperties,
   'image.wrap': ToolbarImageWrap,
   'insert.chart': ToolbarChartInsert,
   'image.altText': ToolbarImageAltText,
