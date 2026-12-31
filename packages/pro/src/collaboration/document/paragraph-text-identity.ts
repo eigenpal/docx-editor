@@ -270,7 +270,7 @@ function typedBefore(doc: Y.Doc, identity: Identity, marks: MarkLookup): Identit
  * moved. Characters first typed here don't count: a split that moved them on left this text.
  * Then the characters the anchor itself was typed after, which a join can have deleted instead
  * of moved. Those can also stand on the other side of a split, where this text never stood, so
- * they count only when an undo put them back in a later paragraph (`putBack`).
+ * they count only while they show in a later paragraph, after an undo or a split (`onlyLater`).
  */
 function anchorsBehind(
   doc: Y.Doc,
@@ -287,7 +287,7 @@ function anchorsBehind(
     ...here.map((identity) => ({ identity, before: false })),
     ...typedBefore(doc, follow.identity, marks)
       .filter((identity) => !passed.has(identity))
-      .map((identity) => ({ identity, before: false, putBack: true as const })),
+      .map((identity) => ({ identity, before: false, onlyLater: true as const })),
   ];
 }
 

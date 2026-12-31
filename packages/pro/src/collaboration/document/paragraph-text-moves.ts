@@ -34,8 +34,8 @@ export const ORIGIN_KEY = 'o';
 export interface FollowAnchor {
   readonly identity: string;
   readonly before: boolean;
-  /** Read, never stored: it counts while an undo or redo shows it in a later paragraph. */
-  readonly putBack?: true;
+  /** Read, never stored: it counts only while it shows in a later paragraph. */
+  readonly onlyLater?: true;
 }
 
 const ANCHOR = /^(\^?)(\d{1,16}:\d{1,16})$/;

@@ -887,8 +887,9 @@ export class TextFollow {
       if (anchor.before && live && !this.isGone(source)) continue;
       const target = this.shownCopy(anchor.identity);
       if (target === null) continue;
-      if (anchor.putBack) {
-        // An undone join leaves its text in a later paragraph. An earlier one is before a split.
+      if (anchor.onlyLater) {
+        // An undone join or a split leaves the text in a later paragraph. A character in an
+        // earlier one is on the other side of a split.
         this.readsOrder.add(source);
         if (this.holders.compare(target, source, null) < 0) return undefined;
       }
