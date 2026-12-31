@@ -545,6 +545,22 @@ describe('sets drawing metadata', () => {
 });
 
 describe('sets drawing locks', () => {
+  // `a` is bound on `a:graphic` only, a sibling of `wp:cNvGraphicFramePr`, as many files have it.
+  test('locks a drawing whose frame properties do not bind the drawing prefix', () => {
+    const xml = inlinePictureDrawing()
+      .replace(` xmlns:a="${A}"`, '')
+      .replace('<a:graphic>', `<a:graphic xmlns:a="${A}">`);
+    const part = parse(xml);
+    const next = apply(part, {
+      op: 'setDrawingLocks',
+      drawingNodeId: drawingOf(part).id,
+      locks: { changeAspect: true },
+    });
+    const reopened = parse(serializeOoxmlPart(next));
+    expect(canonicalOoxmlFingerprint(reopened)).toBe(canonicalOoxmlFingerprint(next));
+    expect(serializeOoxmlPart(reopened)).toContain('noChangeAspect="1"');
+  });
+
   test('writes graphicFrameLocks and anchor locked flag', () => {
     const part = parse(inlinePictureDrawing());
     const drawing = drawingOf(part);
