@@ -187,6 +187,30 @@ describe('a shape, group, or text box on a line of an exact height in a table ce
   });
 });
 
+describe('an upright callout whose tail points past its extent in a table cell', () => {
+  // The tail ends 50 pt below the extent (`a:avLst`, CT_GeomGuideList, 20.1.9.5).
+  const tail =
+    '<a:prstGeom prst="wedgeRectCallout"><a:avLst><a:gd name="adj1" fmla="val 0"/><a:gd name="adj2" fmla="val 112500"/></a:avLst></a:prstGeom>';
+  const callout = (kind: FloatKind) =>
+    object(kind, 0).replace('<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>', tail);
+
+  for (const mode of [12, 15, undefined]) {
+    for (const kind of ['shape', 'textbox'] as const) {
+      test(`a ${kind} that fits keeps its tail in ${mode ? `mode ${mode}` : 'a document without a mode'}`, async () => {
+        const placed = await inCell(cell(holding(callout(kind))), mode);
+        const { y, height } = placed.drawing;
+        expect(y + height + 40).toBeGreaterThan(placed.cell.box.y + placed.cell.box.height);
+        expect(ink(placed.drawing).y + ink(placed.drawing).height).toBeGreaterThan(y + height + 49);
+      });
+    }
+  }
+
+  test('a text box that does not fit is cut with its tail', async () => {
+    const placed = await inCell(cell(holding(callout('textbox')), { height: 60 }), 15);
+    expect(bottom(placed.drawing)).toBeCloseTo(placed.cell.box.y + 60, 1);
+  });
+});
+
 describe('a turned picture in a text box', () => {
   const content = holding(object('picture', QUARTER)) + line('C') + line('D');
   const story = async (anchor: 't' | 'ctr' | 'b') =>

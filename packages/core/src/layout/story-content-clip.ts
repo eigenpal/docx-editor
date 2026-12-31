@@ -27,20 +27,31 @@ export interface StoryContentArea {
 const isPicture = (drawing: InlineDrawingRecord): boolean =>
   drawing.placeholderGraphicKind === null && !drawing.textArt;
 
+/**
+ * The top and bottom that decide whether `drawing` fits its area. An upright text box fits by its
+ * extent and effect extent (`wp:effectExtent`, CT_EffectExtent, 20.4.2.6), as a shape without
+ * text does: its paint bounds also hold its outline, which a callout's tail takes past them.
+ */
+function fitSpan(drawing: InlineDrawingRecord): { readonly top: number; readonly bottom: number } {
+  const { y, height } = drawing.paintBounds;
+  if (!drawing.textboxStory) return { top: y, bottom: y + height };
+  const { effectInsets } = drawing.geometry;
+  return {
+    top: Math.max(y, drawing.y - effectInsets.top),
+    bottom: Math.min(y + height, drawing.y + drawing.height + effectInsets.bottom),
+  };
+}
+
 function cutDrawing(drawing: InlineDrawingRecord, area: StoryContentArea): InlineDrawingRecord {
   const picture = isPicture(drawing);
   if (!picture && !(area.cell && drawing.cutInCell)) return drawing;
   const height = Math.max(0, area.bottom - area.top);
-  const { geometry, paintBounds } = drawing;
+  const { geometry } = drawing;
+  const span = fitSpan(drawing);
   // The ink of a turned shape reaches past the paint bounds, so it always records how far it may.
   const turned =
     !picture && !!(objectTurnDegrees(drawing) || drawing.textboxStory?.chromeRotationDegrees);
-  if (
-    !turned &&
-    paintBounds.y >= area.top - 0.001 &&
-    paintBounds.y + paintBounds.height <= area.bottom + 0.001
-  )
-    return drawing;
+  if (!turned && span.top >= area.top - 0.001 && span.bottom <= area.bottom + 0.001) return drawing;
   const cut = clipInlineDrawingRecordToRegion(drawing, {
     x: -FAR,
     y: area.top,
