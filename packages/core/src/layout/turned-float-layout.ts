@@ -25,11 +25,15 @@
 // `wp:wrapTight` 20.4.2.19 and `wp:wrapThrough` 20.4.2.18) is drawn on the unturned extent and
 // turns with the object about the extent centre.
 //
-// A picture in line with the text (`wp:inline`, CT_Inline, 20.4.2.8) follows the same rule for its
-// box on the line in every mode, and paints in its turned box about the centre of that box.
+// An object in line with the text (`wp:inline`, CT_Inline, 20.4.2.8) follows the same rule for its
+// room on the line: its turned box in mode 11, 14, and 15 and later, and else its unturned extent.
+// It paints turned about the centre of that room in every mode. Layout marks an inline object
+// only where it keeps its extent though it turns nearer a quarter turn.
 //
-// Legacy VML shapes keep their own rules. A part over the drawing scan budget has no atom map
-// (`drawingAtomIdentities`), so its turned objects keep the extent layout.
+// Legacy VML shapes keep their own rules. The mark of a floating object needs its atom. An object
+// inside a text box is not in the atom map, and a part over the drawing scan budget has no map
+// (`drawingAtomIdentities`), so floating objects there keep the extent layout. The mark of an
+// inline object needs only its projection.
 
 import { quarterTurned } from '../store/package/drawing-group-transform.ts';
 import {
@@ -40,8 +44,8 @@ import {
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { isElement } from '../store/package/drawing-projection-walk.ts';
-import { isLegacyVmlAtom } from '../store/package/legacy-vml-projection.ts';
 import type { DrawingGeometry, DrawingPoint } from './drawing-geometry.ts';
+import { drawingTurnDegrees, takesTurnedRoom } from './inline-picture-extent.ts';
 import type { LayoutBox } from './semantic-records.ts';
 
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
@@ -99,16 +103,21 @@ function anchorObjectTurn(anchor: OoxmlElement): FloatTurn | null {
 }
 
 /**
- * How a floating object with a turn lays out, and its turn; null for a projection that keeps
- * its own rules: no turn, inline, or a legacy VML shape.
+ * How an object with a turn lays out, and the turn of a floating one; null for a projection that
+ * needs no mark: no turn, a legacy VML shape, or an inline object that takes its turned box.
  */
 function turnLayoutOf(
   projection: DrawingProjection,
   atom: OoxmlNode | undefined,
   applies: boolean
-): { readonly turnLayout: 'turned' | 'extent'; readonly layoutTurn: FloatTurn } | null {
-  if (projection.kind !== 'anchored' || projection.legacyGraphic) return null;
-  if (!atom || isLegacyVmlAtom(atom)) return null;
+): Pick<DrawingProjection, 'turnLayout' | 'layoutTurn'> | null {
+  if (projection.legacyVml) return null;
+  if (projection.kind === 'inline') {
+    const degrees = drawingTurnDegrees(projection);
+    if (applies || degrees === undefined || !quarterTurned(degrees)) return null;
+    return { turnLayout: 'extent' };
+  }
+  if (projection.kind !== 'anchored' || !atom) return null;
   const anchor = anchorOfAtom(atom, projection.compatibilityBranchNodeId);
   const turn = anchor ? anchorObjectTurn(anchor) : null;
   if (!turn || turn.rotationDegrees === 0) return null;
@@ -119,19 +128,18 @@ function turnLayoutOf(
 }
 
 /**
- * Mark how each turned floating object lays out: by its turned box when `applies` (the
- * document's compatibility mode lays quarter-turned floats out turned) and it turns nearer a
- * quarter turn, else by its extent. Other projections keep their identity.
+ * Mark how each turned object lays out: by its turned box when `applies` (the document's
+ * compatibility mode lays quarter-turned drawings out turned) and it turns nearer a quarter
+ * turn, else by its extent. Other projections keep their identity.
  */
-export function markTurnedFloats(
+export function markTurnedDrawings(
   projections: ReadonlyMap<string, DrawingProjection>,
   atoms: ReadonlyMap<string, OoxmlNode> | null,
   applies: boolean
 ): ReadonlyMap<string, DrawingProjection> {
-  if (!atoms) return projections;
   let marked: Map<string, DrawingProjection> | null = null;
   for (const [atomId, projection] of projections) {
-    const layout = turnLayoutOf(projection, atoms.get(atomId), applies);
+    const layout = turnLayoutOf(projection, atoms?.get(atomId), applies);
     if (!layout) continue;
     marked ??= new Map(projections);
     marked.set(atomId, Object.freeze({ ...projection, ...layout }));
@@ -152,8 +160,8 @@ export function markTurnedFloats(
  */
 const markedByPart = new WeakMap<OoxmlPart, ReadonlyMap<string, DrawingProjection>>();
 
-/** Remember the marked projections of `part` (see {@link markedFloatsOf}). */
-export function rememberMarkedFloats(
+/** Remember the marked projections of `part` (see {@link markedDrawingsOf}). */
+export function rememberMarkedDrawings(
   part: OoxmlPart,
   projections: ReadonlyMap<string, DrawingProjection>
 ): void {
@@ -161,7 +169,7 @@ export function rememberMarkedFloats(
 }
 
 /** The marked projections `part` last laid out with, if a drawing context marked it. */
-export function markedFloatsOf(
+export function markedDrawingsOf(
   part: OoxmlPart
 ): ReadonlyMap<string, DrawingProjection> | undefined {
   return markedByPart.get(part);
@@ -222,7 +230,7 @@ export function layoutBoxEdge(
 /**
  * A picture with a turn paints in the box its turned extent covers, about the extent centre: the
  * picture keeps its size and only turns. Null for a projection that paints in its extent box. An
- * inline picture at a right angle does: its extent box is already the turned one
+ * inline picture at a right angle does where its room on the line is already the turned box
  * (`inlinePictureExtent`).
  */
 export function turnedPicturePaintBox(
@@ -244,15 +252,16 @@ export function turnedPicturePaintBox(
 
 /**
  * The painted area of a picture whose geometry is built in its turned box. The effect extent
- * (`wp:effectExtent`, 20.4.2.6) starts at the extent. For a picture in line with the text it
- * already holds the turned box, so the area is the larger of the two on each side.
+ * (`wp:effectExtent`, 20.4.2.6) starts at the box the picture lays out by. Where that is the
+ * extent, the effect extent already holds the turned box, so the area is the larger of the two on
+ * each side.
  */
 export function turnedPicturePaintBounds(
   projection: DrawingProjection,
   geometry: Pick<DrawingGeometry, 'contentBounds' | 'paintBounds' | 'effectInsets'>,
   extent: Readonly<{ anchorX: number; anchorY: number; extentWidth: number; extentHeight: number }>
 ): LayoutBox {
-  if (projection.kind !== 'inline') return geometry.paintBounds;
+  if (projection.turnLayout === 'turned') return geometry.paintBounds;
   const { contentBounds: box, effectInsets: effect } = geometry;
   const x = Math.min(box.x, extent.anchorX - effect.left);
   const y = Math.min(box.y, extent.anchorY - effect.top);
@@ -262,14 +271,15 @@ export function turnedPicturePaintBounds(
 }
 
 /**
- * The turn of an inline picture (`CT_Inline`, 20.4.2.8) from its box on the line, or null at a
- * right angle. Nearer a quarter turn that box is already the turned one (`inlinePictureExtent`).
+ * The turn of an inline picture (`CT_Inline`, 20.4.2.8) from its box on the line, or null where it
+ * fills that box. Nearer a quarter turn the box is already the turned one (`inlinePictureExtent`),
+ * unless layout marked the picture to keep its extent.
  */
 function inlinePictureTilt(projection: DrawingProjection): number | null {
   if (projection.kind !== 'inline' || !projection.picture || projection.groupPicture) return null;
   const degrees = projection.picture.transform.rotationDegrees;
-  if (degrees % 90 === 0) return null;
-  return quarterTurned(degrees) ? degrees - 90 : degrees;
+  const tilt = takesTurnedRoom(projection, degrees) ? degrees - 90 : degrees;
+  return tilt % 180 === 0 ? null : tilt;
 }
 
 /** The size of the upright box around a box that turns `degrees` about its centre. */

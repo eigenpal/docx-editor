@@ -46,7 +46,7 @@ import {
   type SuggestedColumn,
 } from './undo-column-copies.ts';
 import { removeStrandedCopies, undoneTexts, type UndoneText } from './undo-stranded-copies.ts';
-import { deleteSetRuns, fieldOf, structAt } from './yjs-items.ts';
+import { deleteSetRuns, fieldOf, itemsIn, structAt } from './yjs-items.ts';
 import { textMarksOf } from './paragraph-text-marks.ts';
 import { withdrawnAnchor } from './history-withdrawn-anchor.ts';
 import { clearStaleRunProperties, INLINE_FIELD } from './paragraph-text.ts';
@@ -60,15 +60,15 @@ import {
 } from './tombstone-guard.ts';
 import { noteUndoneParagraphTargets, undoKeeps } from './undo-unlisted-text.ts';
 import {
-  carryTableNodes,
-  createdTableNodes,
-  holdTableNodes,
+  carryCreatedNodes,
+  createdNodes,
+  holdNodes,
   isWithdrawn,
-  returnTableNodes,
-  withdrawRelistedTableNodes,
+  returnNodes,
+  withdrawRelistedNodes,
   withCopiedCells,
-  withdrawTableNodes,
-} from './undo-withdrawn-tables.ts';
+  withdrawNodes,
+} from './undo-withdrawn-nodes.ts';
 import {
   deletedProposals,
   proposalCopies,
@@ -196,7 +196,7 @@ export function reconcileTombstones(
     history,
     localEdit ? markCellMove : undefined
   );
-  withdrawRelistedTableNodes(transaction, registry, history);
+  withdrawRelistedNodes(transaction, registry, history);
   const step = localEdit && history.undoStack.at(-1);
   // A no-op above this step must not let Yjs redo the deletion without a check.
   if (step) {
@@ -251,7 +251,7 @@ export function canRedoStep(
       if (first !== undefined) break;
       if (depth >= registry.limits.maxTreeDepth || !registry.hasNode(id)) return false;
       visited.set(id, cell);
-      // The redo takes back the deletion that the undo wrote on a table node it took out.
+      // The redo takes back the deletion that the undo wrote on a node it took out.
       if (registry.isTombstoned(id) && !isWithdrawn(registry, history, id)) {
         id = registry.replacedByOf(id);
         if (id === null) return false;
@@ -425,7 +425,7 @@ export function stepHistory(
       moves.created.add(record.logicalId);
     }
   }
-  let tables = createdTableNodes(registry, popped, created);
+  let nodes = createdNodes(registry, popped, created);
   const commentStep = popped?.meta.get(COMMENT_STEP) === true;
   const comments =
     direction === 'undo' && commentStep
@@ -488,9 +488,9 @@ export function stepHistory(
         noteUndoneParagraphTargets(registry.doc, registry.schema.nodes, popped, (write) =>
           registry.doc.transact(write, RESTORE_ORIGIN)
         );
-        if (tables.length > 0) {
+        if (nodes.length > 0) {
           registry.doc.transact(
-            () => withdrawTableNodes(registry, history, popped, tables),
+            () => withdrawNodes(registry, history, popped, nodes),
             RESTORE_ORIGIN
           );
         }
@@ -555,12 +555,12 @@ export function stepHistory(
   // Yjs passes over a step that changed nothing and reverts the one below it.
   const reverted = (stepped as HistoryStep | null) ?? popped;
   if (reverted !== popped) {
-    tables = createdTableNodes(
+    nodes = createdNodes(
       registry,
       reverted,
       direction === 'undo' ? createdBy(registry, reverted) : []
     );
-  } else tables = withCopiedCells(tables, columns.suggested);
+  } else nodes = withCopiedCells(nodes, columns.suggested);
   // The restore marks and the deletion records follow the history step in one transaction,
   // so each paragraph they touch reads its text again once, not once per write. No undo
   // stack tracks that transaction.
@@ -576,8 +576,8 @@ export function stepHistory(
       pushed.meta.set(REMOVED_COLUMN_COPIES, removedCells);
     }
     if (columns.crossed.length > 0) pushed?.meta.set(CROSSED_COLUMNS, columns.crossed);
-    if (direction === 'undo') holdTableNodes(registry, history, reverted, tables);
-    else returnTableNodes(registry, history, tables);
+    if (direction === 'undo') holdNodes(registry, history, reverted, nodes);
+    else returnNodes(registry, history, nodes);
     removeStaleProposals(registry, stale);
     const relisted = relistUndoneProposals(registry, proposals);
     for (const text of formatted) clearStaleRunProperties(text);
@@ -648,7 +648,7 @@ export function stepHistory(
       : [];
   if (pushed && members.size > 0) pushed.meta.set(STEP_MEMBERS, [...members]);
   if (pushed && deleted.length > 0) pushed.meta.set(DELETED_PROPOSALS, deleted);
-  if (pushed) carryTableNodes(pushed, tables);
+  if (pushed) carryCreatedNodes(pushed, nodes);
   if (pushed && commentStep) {
     pushed.meta.set(COMMENT_STEP, true);
     pushed.meta.set(STEP_SINCE, since);
@@ -740,14 +740,12 @@ function hasShownCopy(
 function createdBy(registry: DocumentRegistry, step: StackItemShape | undefined): Set<string> {
   const created = new Set<string>();
   const nodes = registry.schema.nodes as unknown;
-  for (const run of deleteSetRuns((step as { insertions?: unknown } | undefined)?.insertions)) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(registry.doc, { client: run.client, clock });
-      if (!item) break;
-      if ((item.parent as unknown) === nodes && item.parentSub !== null) {
-        created.add(item.parentSub);
-      }
-      clock = item.id.clock + item.length;
+  for (const { item } of itemsIn(
+    registry.doc,
+    (step as { insertions?: unknown } | undefined)?.insertions
+  )) {
+    if ((item.parent as unknown) === nodes && item.parentSub !== null) {
+      created.add(item.parentSub);
     }
   }
   return created;
@@ -765,11 +763,8 @@ function isParagraphCharacter(item: Y.Item): boolean {
 function textsOfStep(registry: DocumentRegistry, step: StackItemShape | undefined): Set<Y.Text> {
   const texts = new Set<Y.Text>();
   const shape = step as { insertions?: unknown; deletions?: unknown } | undefined;
-  for (const run of [...deleteSetRuns(shape?.insertions), ...deleteSetRuns(shape?.deletions)]) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(registry.doc, { client: run.client, clock });
-      if (!item) break;
-      clock = item.id.clock + item.length;
+  for (const deleteSet of [shape?.insertions, shape?.deletions]) {
+    for (const { item } of itemsIn(registry.doc, deleteSet)) {
       if (item.content instanceof Y.ContentFormat && item.parent instanceof Y.Text)
         if (fieldOf(item.parent) === INLINE_FIELD) texts.add(item.parent);
     }

@@ -317,33 +317,35 @@ describe('a turned picture keeps the room it needs', () => {
     expect(await saved(editor)).toContain(effect(18));
   });
 
-  // A square has the same frame with and without the turn, so the file no longer shows that its
-  // sides held the turn. Undo gives them back.
-  test('but an exact square loses it, until undo', async () => {
+  // A square has the same frame with and without the turn, so its sides do not show that they
+  // hold the turn. This document has no compatibility mode, so they always do.
+  test('through an exact square and back, and through undo', async () => {
     const editor = await select(withEffect(INLINE_PICTURE, effect(20)));
     run(editor, crop({ left: 40 }));
-    run(editor, crop({}));
     expect(await saved(editor)).toContain(effect(0));
+    run(editor, crop({}));
+    expect(await saved(editor)).toContain(effect(20));
     run(editor, { type: 'undo' });
     run(editor, { type: 'undo' });
     expect(await saved(editor)).toContain(effect(20));
   });
 
-  // The turn leaves the sides at 0, so a new size has no room to follow.
-  for (const [name, left] of [
-    ['to a square', 40],
-    ['to a tall part', 60],
-    ['to a wide part', 20],
+  // The turn adds the room to the sides, and a new size keeps it right.
+  for (const [name, left, room] of [
+    ['to a square', 40, effect(0)],
+    ['to a tall part', 60, effect(0, 0, 10)],
+    ['to a wide part', 20, effect(10)],
   ] as const) {
-    test(`but not after a turn in the editor and a crop ${name}`, async () => {
+    test(`after a turn in the editor and a crop ${name}`, async () => {
       const drawing = INLINE_PICTURE.replace(/(<wp:extent [^>]*>)/, `$1${effect(0)}`);
       const editor = await select(drawing);
       run(editor, { type: 'transformImage', action: 'rotateCW' });
       const height = lineHeight(editor);
+      expect(await saved(editor)).toContain(effect(20));
       run(editor, crop({ left }));
-      expect(await saved(editor)).toContain(effect(0));
+      expect(await saved(editor)).toContain(room);
       run(editor, crop({}));
-      expect(await saved(editor)).toContain(effect(0));
+      expect(await saved(editor)).toContain(effect(20));
       expect(lineHeight(editor)).toBe(height);
       run(editor, set({ widthEmu: 200 * EMU, heightEmu: 120 * EMU }));
       expect(lineHeight(editor)).toBeCloseTo(height + 100, 6);

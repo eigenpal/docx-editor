@@ -10,6 +10,7 @@ import type { StoryScope } from '@docx-editor.dev/core/store';
 import type { ImageDecodePort, SupportedImageMime } from '../store/package/image-resources.ts';
 import { carryIndexToHistoryRoot } from '../store/package/ooxml-edit.ts';
 import { paragraphIndexIn } from '../layout/document-order.ts';
+import { withTurnRoomOps } from '../layout/turn-room-ops.ts';
 import { storyParagraphOrder } from './surface-scope.ts';
 import {
   plainRangeAcceptsPicture,
@@ -210,7 +211,8 @@ export function createImageOps(deps: {
       historyGroup: deps.historyGroup ?? (() => undefined),
       inFieldScope: deps.inFieldScope ?? ((run) => run()),
     }),
-    applyDrawingOps(ops) {
+    applyDrawingOps(requested) {
+      const ops = withTurnRoomOps(requested, deps.session.currentPackage());
       if (deps.editingMode() === 'view') return refuseViewing();
       if (refusesObjectResize(ops))
         return { committed: false, rejected: true, opCount: 0, reason: 'drawing-locked' };
@@ -259,7 +261,10 @@ export function createImageOps(deps: {
       deps.commit(() => {
         // The relationship of a link takes its id from the participant, as for a text link.
         result = runWithTransactionActor(deps.actorId(), () =>
-          deps.session.applyImageProperties(deps.storyScope(), input)
+          deps.session.applyImageProperties(deps.storyScope(), {
+            ...input,
+            ops: withTurnRoomOps(input.ops, deps.session.currentPackage()),
+          })
         );
         return {
           committed: result.ok,
