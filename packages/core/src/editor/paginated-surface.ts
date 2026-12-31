@@ -151,6 +151,7 @@ import { controlTabTarget } from './content-control-tab.ts';
 import { typingInDropdown } from './content-control-keys.ts';
 import {
   contentControlAtSelection,
+  contentControlInPartAtSelection,
   controlOutsidePrompt,
   memoizedContentControlSelection,
 } from './content-control-at-selection.ts';
@@ -213,7 +214,6 @@ import {
   reviewItemKey,
   reviewThreadRootOf,
   caretAt,
-  contentControlHoldingParagraph,
   contentControlRecordsInPart,
   contentControlsInLayout,
   createDocumentLinkProjectors,
@@ -2338,7 +2338,7 @@ export function mountPaginatedSurface(
   }
 
   /**
-   * The innermost control holding the caret's paragraph, in the open story's own part.
+   * The innermost control at the selection, in the open story's own part.
    *
    * Deepest wins, matching the geometry path's innermost-by-nesting rule: a control inside a
    * control is the one the caret is actually in.
@@ -2346,7 +2346,7 @@ export function mountPaginatedSurface(
   function contentControlInStoryAtCaret(scope: StoryScope): ContentControlBoundaryRecord | null {
     const part = session.partFor(scope);
     if (!part) return null;
-    return contentControlHoldingParagraph(part, selection.head.paragraphId);
+    return contentControlInPartAtSelection(part, selection);
   }
 
   /**

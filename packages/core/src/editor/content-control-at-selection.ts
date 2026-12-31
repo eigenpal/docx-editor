@@ -1,5 +1,6 @@
 import { isContentControl } from '../store/package/content-control-walk.ts';
 import { parentNodeOf } from '../store/package/ooxml-edit.ts';
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { contentControlRecordsInPart } from '../layout/content-control-boundary-layout.ts';
 // The content control a selection is IN, for the chrome's active state.
 //
@@ -74,6 +75,60 @@ function endingAt(
   return best;
 }
 
+/**
+ * The control a selection is in, for a header, a footer or a note: those stories have no
+ * boundary records in the layout, so the model ranges answer. An inline control (`w:sdt`,
+ * CT_SdtRun, ECMA-376 Part 1 §17.5.2.31) owns only its own span of the paragraph; text beside
+ * it belongs to the control around the paragraph, or to none. The rules at an edge are those
+ * of {@link contentControlAtSelection}.
+ */
+export function contentControlInPartAtSelection(
+  part: OoxmlPart,
+  { anchor, head }: SemanticSelection
+): ContentControlBoundaryRecord | null {
+  const records = contentControlRecordsInPart(
+    part,
+    new Set([head.paragraphId, anchor.paragraphId])
+  );
+  if (records.length === 0) return null;
+  const deepest = (owns: (record: ContentControlBoundaryRecord) => boolean) =>
+    records.reduce<ContentControlBoundaryRecord | null>(
+      (best, record) =>
+        owns(record) && (!best || record.nestingDepth >= best.nestingDepth) ? record : best,
+      null
+    );
+  /** The innermost inline control that holds the character after `offset`. */
+  const covering = (paragraphId: string, offset: number) =>
+    deepest(
+      ({ range }) =>
+        range?.paragraphId === paragraphId && range.start <= offset && offset < range.end
+    );
+  const { paragraphId, offset } = head;
+  const sameParagraph = anchor.paragraphId === paragraphId;
+  const collapsed = sameParagraph && anchor.offset === offset;
+  const headFirst = sameParagraph && offset < anchor.offset;
+  const edge = (width: 'content' | 'empty') =>
+    deepest(
+      ({ range, placeholder }) =>
+        range?.paragraphId === paragraphId &&
+        range.end === offset &&
+        (width === 'empty' ? range.start === offset : range.start < offset && !placeholder)
+    );
+  const inline = collapsed
+    ? (edge('content') ??
+      covering(paragraphId, offset) ??
+      covering(paragraphId, offset - 1) ??
+      edge('empty'))
+    : (covering(paragraphId, offset) ??
+      (headFirst ? null : covering(paragraphId, offset - 1)) ??
+      covering(anchor.paragraphId, headFirst ? anchor.offset - 1 : anchor.offset));
+  if (inline) return inline;
+  const around = new Set(
+    contentControlRecordsInPart(part, new Set([paragraphId])).map((record) => record.id)
+  );
+  return deepest((record) => record.level !== 'inline' && around.has(record.id));
+}
+
 /** Cache body chrome reads by the layout and selection identities that determine them. */
 export function memoizedContentControlSelection(
   layoutOf: () => SemanticLayout,
@@ -97,7 +152,7 @@ export function memoizedContentControlSelection(
 
 /** The retained caret is outside this prompt, but can remain inside an enclosing control. */
 export function controlOutsidePrompt(
-  part: import('../store/package/ooxml-tree.ts').OoxmlPart,
+  part: OoxmlPart,
   promptId: string,
   layout: SemanticLayout
 ): ContentControlBoundaryRecord | null {
