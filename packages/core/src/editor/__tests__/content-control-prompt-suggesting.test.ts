@@ -254,6 +254,8 @@ describe('a control that holds a comment', () => {
   const START = '<w:commentRangeStart w:id="3"/>';
   const END = '<w:commentRangeEnd w:id="3"/>';
   const REFERENCE = '<w:r><w:commentReference w:id="3"/></w:r>';
+  const PROOF_START = '<w:proofErr w:type="spellStart"/>';
+  const PROOF_END = '<w:proofErr w:type="spellEnd"/>';
 
   /** `body` with comment 3 in `word/comments.xml`. */
   const commented = (body: string): Uint8Array =>
@@ -272,6 +274,11 @@ describe('a control that holds a comment', () => {
     prompt: PLACES.inline(control('<w:showingPlcHdr/><w:text/>', anchored)),
     'part of the value': PLACES.inline(
       control('<w:text/>', START + run('Ol') + END + REFERENCE + run('d'))
+    ),
+    'proofing marks inline': PLACES.inline(control('<w:text/>', PROOF_START + anchored + PROOF_END)),
+    'proofing marks in a block': control(
+      '<w:text/>',
+      `<w:p>${PROOF_START}${START}${run('Old')}${END}${PROOF_END}${REFERENCE}</w:p>`
     ),
   };
   for (const [name, body] of Object.entries(bodies))

@@ -22,7 +22,7 @@ import type {
   OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import { contentControlPropertiesOf as readControl } from '../package/content-control-nodes.ts';
-import { decodeCheckboxGlyph, isInlineControl } from './content-control-checkbox.ts';
+import { decodeCheckboxGlyph, isInlineControl, isWml } from './content-control-checkbox.ts';
 import { resolveRevisions } from './tree-op-revisions.ts';
 import {
   applySetContentControlValue as applyStructuredValue,
@@ -212,6 +212,10 @@ function withoutPromptFlag(
   return cleared.ok ? cleared.part : null;
 }
 
+/** Whether the node holds no content: properties, or a proofing mark (`w:proofErr`, 17.13.8.1). */
+const isContentless = (node: OoxmlNode): boolean =>
+  node.kind === 'paragraphProperties' || node.kind === 'textValue' || isWml(node, 'proofErr');
+
 /** One end of a range, or the anchor of a comment, as a key that a strike does not change. */
 const markerName = (marker: { key: string; end: string }) => `${marker.key}/${marker.end}`;
 
@@ -227,7 +231,7 @@ function coveringMarkers(children: readonly OoxmlNode[]): ReadonlySet<string> {
   for (const child of children) {
     const marker = markerKey(child);
     if (!marker) {
-      if (child.kind !== 'paragraphProperties' && child.kind !== 'textValue') content += 1;
+      if (!isContentless(child)) content += 1;
     } else if (marker.end === 'start') open.set(marker.key, content);
     else {
       const covers = content > (open.get(marker.key) ?? 0);
@@ -268,7 +272,7 @@ function beforeTrailingRangeEnds(
     const child = children[index]!;
     const marker = markerKey(child);
     if (!marker) {
-      if (!isStruck(child)) trailing = false;
+      if (!isStruck(child) && !isContentless(child)) trailing = false;
     } else if (covering.has(markerName(marker))) {
       if (marker.end === 'start') trailing = false;
       else if (trailing) at = index;
@@ -285,8 +289,9 @@ function beforeTrailingRangeEnds(
  * The control's content with the range markers and comment anchors of its pending insertions
  * beside those insertions. A comment on part of a pending value puts them inside its `w:ins`
  * (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.18), where the strike leaves them behind the new
- * value. The insertion splits at each marker, and its parts keep one attribution, so they are
- * still one change.
+ * value. The insertion splits at each marker, and its parts keep one attribution. They are
+ * still one change unless the new value lands between them, where a comment on the first part
+ * ends.
  */
 function withMarkersBesideInsertions(
   part: OoxmlPart,
