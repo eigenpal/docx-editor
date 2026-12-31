@@ -185,6 +185,7 @@ import { applyTrackedContentControl } from './tracked-content-control-insert.ts'
 import {
   applyContentControlValueOp,
   trackedTextAtControlEdge,
+  trackedTextOverPrompt,
 } from './tracked-content-control-value.ts';
 import { applyInsertContentControl as applyAutomationInsertContentControl } from './tree-op-content-control-insert.ts';
 import {
@@ -474,8 +475,10 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
       const bias = effectiveTextBias(paragraph, op.offset, op.bias);
       if (op.revision) {
         const { offset, text, revision } = op;
-        const edge = op.inside && trackedTextAtControlEdge(part, paragraph, op, options);
-        if (edge) return edge;
+        const inControl =
+          trackedTextOverPrompt(part, op, options, applyTreeOp) ??
+          trackedTextAtControlEdge(part, paragraph, op, options);
+        if (inControl) return inControl;
         return afterTrackedTextEdit(
           part,
           paragraph,

@@ -113,6 +113,24 @@ export function retractedRangesOf(
   return mergedRanges(ranges);
 }
 
+/** How much of `[start, end)` is struck already (`w:del`, ECMA-376 Part 1, 17.13.5.14). */
+export function struckLengthOf(paragraph: OoxmlParagraphNode, start: number, end: number): number {
+  const offsets = paragraphOffsetIndex(paragraph);
+  let struck = 0;
+  const walk = (nodes: readonly OoxmlNode[]): void => {
+    for (const node of nodes) {
+      if (node.kind === 'textValue') continue;
+      const span = offsets.spanOf(node);
+      if (!span || span.end <= start || span.start >= end) continue;
+      if (node.kind === 'revisionDelete')
+        struck += Math.min(end, span.end) - Math.max(start, span.start);
+      else walk(node.children);
+    }
+  };
+  walk(paragraph.children);
+  return struck;
+}
+
 /**
  * The ranges in document order with overlaps joined. A simple field that is one unit reports
  * that unit for itself and for each of its result runs, so the unit is counted once.

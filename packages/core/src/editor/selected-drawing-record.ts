@@ -9,6 +9,8 @@ import { lineAtIndexedPosition, paragraphLinesFor } from '../layout/paragraph-li
 import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
 import { hasPendingFormat } from './format-capture.ts';
 import type { AnchoredDrawingRecord, InlineDrawingRecord } from '../layout/drawing-layout.ts';
+import type { SemanticSelection } from '../layout/semantic-interaction.ts';
+import type { SemanticLayout } from '../layout/semantic-records.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 
 /** The layout record of a selected drawing, inline or floating. */
@@ -113,5 +115,26 @@ export function resolveSelectedDrawingRecord(
     inlineDrawingAtOffset(line, anchor.paragraphId, anchor.offset, wanted) ??
     namedDrawingOnOtherLine(surface, anchor.paragraphId, anchor.offset, wanted) ??
     anchoredDrawingAtSelection(surface, anchor.paragraphId, anchor.offset, wanted)
+  );
+}
+
+/**
+ * Whether the selection, in one paragraph, holds an inline drawing (`wp:inline`, ECMA-376
+ * Part 1 §20.4.2.8). The browser composes over such a range without removing the drawing's
+ * painted element, so the readback cannot see the drawing go: the composition commits through
+ * typing instead, which replaces the whole range.
+ */
+export function rangeHoldsInlineDrawing(
+  layout: SemanticLayout,
+  { anchor, head }: SemanticSelection
+): boolean {
+  if (anchor.paragraphId !== head.paragraphId) return false;
+  const from = Math.min(anchor.offset, head.offset);
+  const to = Math.max(anchor.offset, head.offset);
+  return paragraphLinesFor(layout, head.paragraphId).some(({ line }) =>
+    (line.drawings ?? []).some(
+      (drawing) =>
+        drawing.paragraphId === head.paragraphId && drawing.start >= from && drawing.start < to
+    )
   );
 }

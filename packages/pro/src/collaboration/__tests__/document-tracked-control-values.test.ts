@@ -284,16 +284,24 @@ const PROMPTED_BLOCK = PROMPTED.replace(
   '<w:sdt>$1<w:sdtContent><w:p>$2</w:p></w:sdtContent></w:sdt>'
 );
 
+/** Suggest a value at the caret, with the command or by typing over the prompt. */
+function suggest(editor: Editor, value: string, how: 'command' | 'typing') {
+  if (how === 'typing') editor.surface!.type(value);
+  else expect(editor.exec({ type: 'setContentControlValue', value }).ok).toBe(true);
+}
+
 test.each([
-  ['inline', PROMPTED, 8],
-  ['block', PROMPTED_BLOCK, 1],
-] as const)('a value suggested over an %s prompt keeps the control', async (_, body, offset) => {
+  ['inline', 'command', PROMPTED, 8],
+  ['block', 'command', PROMPTED_BLOCK, 1],
+  ['inline', 'typing', PROMPTED, 8],
+  ['block', 'typing', PROMPTED_BLOCK, 1],
+] as const)('a value over an %s prompt by %s keeps the control', async (_, how, body, offset) => {
   for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const) {
     const { pair, alice, bob, flush, converge } = await peers(body);
     const before = await xml(bob);
     pair.pause();
     caret(alice, 0, offset);
-    expect(alice.exec({ type: 'setContentControlValue', value: 'Ann' }).ok).toBe(true);
+    suggest(alice, 'Ann', how);
     caret(bob, 1, 5);
     bob.surface!.type('!');
     flush();
@@ -319,25 +327,30 @@ test.each([
   }
 });
 
-test('two values suggested over one prompt at once converge, and accept keeps the control', async () => {
-  const { pair, alice, bob, flush, converge } = await peers(PROMPTED);
-  pair.pause();
-  for (const [editor, value] of [
-    [alice, 'Ann'],
-    [bob, 'Ben'],
-  ] as const) {
-    caret(editor, 0, 8);
-    expect(editor.exec({ type: 'setContentControlValue', value }).ok).toBe(true);
+test.each(['command', 'typing'] as const)(
+  'two values over one prompt at once by %s converge and keep the control',
+  async (how) => {
+    const { pair, alice, bob, flush, converge } = await peers(PROMPTED);
+    pair.pause();
+    for (const [editor, value] of [
+      [alice, 'Ann'],
+      [bob, 'Ben'],
+    ] as const) {
+      caret(editor, 0, 8);
+      suggest(editor, value, how);
+    }
+    flush();
+    pair.resume();
+    converge();
+    expect(alice.surface!.session.applyTreeOps([{ op: 'acceptAllRevisions' }]).committed).toBe(
+      true
+    );
+    converge();
+    const accepted = await xml(bob);
+    expect(accepted).toMatch(/<w:sdtContent>.*(Ann|Ben).*<\/w:sdtContent>/);
+    expect(accepted).not.toContain('Type here');
   }
-  flush();
-  pair.resume();
-  converge();
-  expect(alice.surface!.session.applyTreeOps([{ op: 'acceptAllRevisions' }]).committed).toBe(true);
-  converge();
-  const accepted = await xml(bob);
-  expect(accepted).toMatch(/<w:sdtContent>.*(Ann|Ben).*<\/w:sdtContent>/);
-  expect(accepted).not.toContain('Type here');
-});
+);
 
 test('two values suggested in one commented control at once keep the comment once', async () => {
   const body = PROMPTED.replace('<w:showingPlcHdr/>', '').replace(

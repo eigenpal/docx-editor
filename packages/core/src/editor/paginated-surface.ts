@@ -141,7 +141,7 @@ import {
 import { pictureReplaceable } from './image-state-rules.ts';
 import { createContentControlPictureWidget } from './content-control-picture-widget.ts';
 import {
-  insertOwnerOf,
+  typedTextOwner,
   typedInsertText,
   selectedPromptTyping,
   typingDestination,
@@ -2326,6 +2326,8 @@ export function mountPaginatedSurface(
     return scope.kind === 'body' ? bodyControlAtCaret() : contentControlInStoryAtCaret(scope);
   }
 
+  const insertOwner = () =>
+    typedTextOwner(contentControlAtCaret(), selection.head, session, trackedAuthorOrNone());
   function resolveBodyContentControlAtCaret(): ContentControlBoundaryRecord | null {
     const found = contentControlAtSelection(currentLayout, selection, measurer);
     // Belt and braces: the records are the body's, so a match from another part is a bug in
@@ -3595,8 +3597,8 @@ export function mountPaginatedSurface(
     later: (task) => afterNextPaint(timers, fieldScope.wrap(landing.wrap(task))),
     modelTextOf: (id) => paragraphTextOf(partOfNodeId(session, id) ?? session.part(), id),
     insertionLanding: (id, at) => offsetPastDeletion(editingLayout(), id, at),
-    insertOwner: () => insertOwnerOf(contentControlAtCaret(), session),
-    compositionUsesTyping: () => typingSelectionPlan().composesAsTyping === true,
+    insertOwner,
+    compositionUsesTyping: () => typingSelectionPlan({ text: true }).composesAsTyping === true,
     compositionDropped: () => drawingKeys.selectedDrawingKeepsText(),
     promptLanding: typedLanding,
     // The composition readback writes through the SAME lane as every other edit. Calling the
@@ -4228,6 +4230,7 @@ export function mountPaginatedSurface(
     deleteRangePlan,
     replacementOffset,
   } = createSurfaceRangeEditOps({
+    insertOwner,
     session,
     layout: editingLayout,
     selection: () => selection,
@@ -4347,7 +4350,7 @@ export function mountPaginatedSurface(
     typingSelectionPlan,
     orderReplacement,
     retainPromptBoundary,
-    insertOwner: () => insertOwnerOf(contentControlAtCaret(), session),
+    insertOwner,
     inTextBox: () => Boolean(textboxEditing?.active()),
     paragraphIds: editingParagraphIds,
     layout: editingLayout,
@@ -4441,11 +4444,9 @@ export function mountPaginatedSurface(
     // Insert at the selection's START, not its head: deleting a selection removes the range from
     // its start, so inserting at the head (maybe the far end) puts the text where the removed
     // characters used to be rather than where the user was typing.
-    const plan = typingSelectionPlan();
-    const tracked = !!trackedAuthorOrNone();
-    const prompt = selectedPromptTyping(currentLayout, selection, session, tracked);
-    const caretOwner = () => insertOwnerOf(contentControlAtCaret(), session);
-    const { ops, target, inside } = typingDestination(plan, prompt, caretOwner);
+    const plan = typingSelectionPlan({ text: true });
+    const prompt = selectedPromptTyping(selection, session, !!trackedAuthorOrNone());
+    const { ops, target, inside } = typingDestination(plan, prompt, insertOwner);
     const insertion = typedInsertText(target, text, inside);
     // Text that replaces a range goes into the first replaced character's run.
     const insertOps = orderReplacement(target.paragraphId, [
@@ -4460,14 +4461,17 @@ export function mountPaginatedSurface(
     // selection it takes the first replaced character's run properties instead.
     const pendingOps = consumePendingFormatOps(
       target.paragraphId,
-      target.offset,
+      plan.landsAt ?? target.offset,
       text.length,
       undefined,
       ops.length > 0 ? insertOps : undefined
     );
     // Typing at a prompt's edge replaces the prompt, so the text lands where the prompt
     // began; a caret counted from the pressed offset sat past the paragraph's new end.
-    const landing = typedLanding(target.paragraphId, target.offset, text.length, inside);
+    const landing =
+      plan.landsAt === undefined
+        ? typedLanding(target.paragraphId, target.offset, text.length, inside)
+        : plan.landsAt + text.length;
     const redoMark = { paragraphId: target.paragraphId, start: landing, end: landing };
     // Letters in a right-to-left script start a `w:rtl` run, joined to the caret format.
     const formatOps = typedDirectionOps(target, landing, text, pendingOps);

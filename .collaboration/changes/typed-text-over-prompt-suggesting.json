@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Text typed over the placeholder of a content control in suggesting mode went beside the struck control, or between the placeholder's characters with w:showingPlcHdr still set. Accepting the changes removed the control, or left the placeholder text in it.",
+  "after": "The typed text reaches the shared document as the suggested value that the control's menu and the setContentControlValue command already send: a tracked deletion of the placeholder and a tracked insertion of the text, both inside the control, without w:showingPlcHdr.",
+  "reason": "The insertText operation with a revision and an owning control is already in use for text at the end of a control. Shared data, operation fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-tracked-control-values.test.ts",
+    "packages/core/src/editor/__tests__/content-control-prompt-typing-suggesting.test.ts"
+  ],
+  "changeset": "typed-text-over-prompt-suggesting",
+  "migration": null
+}
