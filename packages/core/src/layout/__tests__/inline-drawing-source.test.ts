@@ -15,6 +15,7 @@ import {
   drawingProjectionLayoutToken,
   vectorShapeLayoutToken,
 } from '../inline-drawing-source.ts';
+import { markTurnedDrawings } from '../turned-float-layout.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
@@ -671,7 +672,9 @@ describe('drawing slot invalidation after tree edits', () => {
       revision += 1;
       bundle.sync(session);
       const after = bundle.bodyContext.projectionForAtom!(atomId)!;
-      const expected = indexInlineDrawingProjectionsInPart(nextPart).get(atomId)!;
+      // Layout marks each projection for the document's compatibility mode, here none.
+      const fresh = indexInlineDrawingProjectionsInPart(nextPart);
+      const expected = markTurnedDrawings(fresh, null, false).get(atomId)!;
       expect(after).toEqual(expected);
       expect(drawingProjectionLayoutToken(after)).not.toBe(beforeToken);
       // Property edits preserve the content root; their own token fields must invalidate.

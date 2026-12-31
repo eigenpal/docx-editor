@@ -55,6 +55,8 @@ export interface DrawingGeometry {
    * A shape that paints past its extent stays cut at the region edge on these sides.
    */
   readonly regionCuts?: DrawingRegionCuts;
+  /** How far past the top and bottom of the extent a table cell lets a drawing paint. */
+  readonly inkRoom?: { readonly top: number; readonly bottom: number };
   /**
    * Set for a picture that paints in its turned box: the geometry is built in the box its turned
    * extent covers (`turnedPicturePaintBox`), so that box is the frame the picture shows.

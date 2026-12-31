@@ -45,11 +45,17 @@ import type {
 } from './semantic-table.ts';
 import type {
   BlockFragmentRecord,
+  TableCellFragmentRecord,
   TableFragmentRecord,
   TableRowFragmentRecord,
 } from './semantic-records.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 import { movedListMarker } from './list-marker-move.ts';
+import {
+  cutDrawingsToContent,
+  holdsLineDrawing,
+  type StoryContentArea,
+} from './story-content-clip.ts';
 import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 /**
@@ -168,6 +174,42 @@ function fragmentMergeSpans(
 }
 
 /**
+ * The area a placed cell gives its lines, on the axis the lines stack: down the cell, or across it
+ * for vertical text (`w:textDirection`, CT_TextDirection, ECMA-376 Part 1 §17.4.72).
+ */
+function cellContentArea(
+  cell: TableCellFragmentRecord,
+  authored: SemanticTableCell,
+  insets: CellContentInsets,
+  terminalBudget: number
+): StoryContentArea {
+  const { y, width, height } = cell.box;
+  if (authored.textDirection !== 'horizontal') {
+    const top = y + (authored.textDirection === 'tbRl' ? insets.right : insets.left);
+    return { top, bottom: top + width - insets.left - insets.right, cell: true };
+  }
+  const below = terminalBudget > 0 ? terminalBudget + authored.margins.bottom : insets.bottom;
+  return { top: y + insets.top, bottom: y + height - below, cell: true };
+}
+
+/** `row` with the drawings of its cells cut to `areaOf` each cell; the same row without a cut. */
+function withContentCuts(
+  row: TableRowFragmentRecord,
+  areaOf: (cell: TableCellFragmentRecord) => StoryContentArea | null
+): TableRowFragmentRecord {
+  let changed = false;
+  const cells = row.cells.map((cell) => {
+    if (!holdsLineDrawing(cell.blocks)) return cell;
+    const area = areaOf(cell);
+    const blocks = area ? cutDrawingsToContent(cell.blocks, area) : cell.blocks;
+    if (blocks === cell.blocks) return cell;
+    changed = true;
+    return { ...cell, blocks };
+  });
+  return changed ? { ...row, cells } : row;
+}
+
+/**
  * After all rows of a table fragment are placed: expand vMerge restart boxes, re-apply
  * vAlign over the full span, and publish collapsed border edges.
  */
@@ -219,6 +261,16 @@ export function finalizeTableRows(
         (previous || cell.blocks.length === 0 || authoredById.get(cell.id)?.vAlign === 'top')
     );
   };
+  // The part of an exact row's box that its closing rule takes below its authored height.
+  const terminalBudgetOf = (terminalIndex: number): number => {
+    const source = sourceRows[terminalIndex];
+    const row = rows[terminalIndex]!;
+    if (!terminalDeps || !source || row.isHeaderRepeat || row.isContinuation) return 0;
+    if (source.height?.rule !== 'exact') return 0;
+    const budget = exactTerminalBorderPt(source, terminalDeps);
+    const height = source.height.valuePt + exactOpeningExtensionPt(source, terminalDeps) + budget;
+    return Math.abs(row.box.height - height) < 0.001 ? budget : 0;
+  };
   const expanded: TableRowFragmentRecord[] = rows.map((row, rowIndex) =>
     settled(row)
       ? row
@@ -240,24 +292,7 @@ export function finalizeTableRows(
               height = last.box.y + last.box.height - cell.box.y;
             }
             const authored = authoredById.get(cell.id);
-            const terminalIndex = rowIndex + span - 1;
-            const terminalSource = sourceRows[terminalIndex];
-            const terminalRow = rows[terminalIndex]!;
-            const terminalHeight = terminalSource?.height;
-            const terminalBudget =
-              terminalDeps &&
-              terminalSource &&
-              !terminalRow.isHeaderRepeat &&
-              !terminalRow.isContinuation &&
-              terminalHeight?.rule === 'exact' &&
-              Math.abs(
-                terminalRow.box.height -
-                  (terminalHeight.valuePt +
-                    exactOpeningExtensionPt(terminalSource, terminalDeps) +
-                    exactTerminalBorderPt(terminalSource, terminalDeps))
-              ) < 0.001
-                ? exactTerminalBorderPt(terminalSource, terminalDeps)
-                : 0;
+            const terminalBudget = terminalBudgetOf(rowIndex + span - 1);
             // A merged `btLr` head lays its text along the rows its merge covers in this fragment.
             let blocks =
               (span > 1 && relayOutMergedVerticalCell(cell.blocks, height)) || cell.blocks;
@@ -359,6 +394,23 @@ export function finalizeTableRows(
   // (CT_TblBorders, §17.4.38) already supplied the layout insets. Only the
   // published fragment needs to decide which cell paints each shared edge.
   if (purpose === 'pagination') return expanded;
+
+  // Every row, settled ones too: a cut drawing stays inside the same area when it is cut again.
+  for (const [rowIndex, row] of expanded.entries()) {
+    expanded[rowIndex] = withContentCuts(row, (cell) => {
+      const authored = authoredById.get(cell.id);
+      if (!authored) return null;
+      const insets =
+        occurrenceInsets?.get(rows[rowIndex]!)?.get(cell.id) ??
+        sharedCellContentInsets(authored, tableBordersCollapse(structure));
+      return cellContentArea(
+        cell,
+        authored,
+        insets,
+        terminalBudgetOf(rowIndex + (cell.rowSpan ?? 1) - 1)
+      );
+    });
+  }
 
   const mergeMember = (rowIndex: number, gridColumn: number): SemanticTableCell | undefined => {
     const member = rows[rowIndex]?.cells.find(

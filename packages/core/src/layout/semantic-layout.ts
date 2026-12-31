@@ -2305,9 +2305,9 @@ function* layoutBlocksPass(
     const ownTableBefore = breakLinesOnly ? 0 : collapsedBefore;
     // The top rule and its gap are flow height above the first line, exactly as the bottom
     // rule is flow height below the last — pagination has to see both or a boxed paragraph
-    // overhangs the bottom margin by the height of its own frame.
-    // The space above a `w:between` rule drops at the top of a page, as a space before does.
-    const pageTopGap = atTopOfPage ? groupOpeningGapPt(boundaryAbove) : 0;
+    // overhangs the bottom margin. The space above a `w:between` rule drops at a page top.
+    const ruleExtent = topExtent - groupOpeningGapPt(boundaryAbove);
+    const pageTopGap = atTopOfPage ? topExtent - ruleExtent : 0;
     if (topExtent > 0 && !breakLinesOnly) cursorY += topExtent - pageTopGap;
     firstParagraphOfSection = false;
     keepTailAt = keepChains.tailBreak(index, lines.length, cursorY, contentHeight());
@@ -2709,8 +2709,8 @@ function* layoutBlocksPass(
         props: entry.props,
         styleCascade,
         measurer,
-        spaceBefore: pending.length === 0 ? fragmentBefore + fragmentTopExtent : 0,
-        spaceAfter: borderExtent + spacing.after,
+        spaceBefore: pending.length ? 0 : fragmentBefore + Math.min(fragmentTopExtent, ruleExtent),
+        spaceAfter: borderExtent + spacing.after + groupOpeningGapPt(boundaryBelow),
         clipDrawing: clipLineDrawing,
       });
       lineCounter += 1;

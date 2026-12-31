@@ -23,6 +23,7 @@ import { pathWriter } from './vector-path.ts';
 import { paintVectorShape } from './vector-shapes.ts';
 import { paintTextArt } from './text-art.ts';
 import { outlinePath, turnAbout } from './textbox-shape.ts';
+import { textContentClip } from './group-text.ts';
 import { lumTransfer, type LumTransfer } from '@docx-editor.dev/core/output';
 import { MetafileForms } from './metafile-pdf.ts';
 import { decodeThroughTransfer } from './lum-decode.ts';
@@ -301,12 +302,7 @@ export class ImageWriter {
     const extent = { x, y, width: d.width, height: d.height };
     const out = new Commands(this.work);
     out.push(`q ${rect(bounds, -visit.page.box.x, -visit.page.box.y, height)} W n`);
-    const content = {
-      x: x + story.contentOffset.x,
-      y: y + story.contentOffset.y,
-      width: story.contentWidth,
-      height: Math.max(0, story.contentHeight),
-    };
+    const content = textContentClip(story, x, y);
     // Turned text lays out upright and turns about its frame's pivot when painted.
     const turn = story.contentRotation;
     const contentTurn = turn

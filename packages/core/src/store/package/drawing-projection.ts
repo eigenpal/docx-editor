@@ -278,7 +278,7 @@ export interface DrawingProjection {
   /**
    * Set by layout, never by a reader: how a turned floating DrawingML shape positions and wraps
    * text, by its turned box or by its unturned extent (`turned-float-layout.ts`). On an inline
-   * drawing, only `extent`: it keeps its extent on the line though it turns nearer a quarter turn.
+   * drawing, only `extent`: its mode gives turned objects the room of their extent.
    */
   readonly turnLayout?: 'turned' | 'extent';
   /**
