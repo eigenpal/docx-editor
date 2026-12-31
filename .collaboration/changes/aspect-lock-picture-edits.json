@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor refused a crop, a rotation, and a flip of a picture whose a:graphicFrameLocks holds noChangeAspect.",
+  "after": "Only noResize refuses these edits. They write the same drawing markup as for a picture without a lock, and noChangeAspect stays in the file.",
+  "reason": "The change removes a local check before an edit. The edits use the existing drawing operations and the existing node and attribute records. No shared field, operation, snapshot, or protocol message changes. An older participant applies the same records, and continues to refuse its own crop of such a picture.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-picture-content-edit.test.ts"
+  ],
+  "changeset": "aspect-lock-picture-edits",
+  "migration": null
+}

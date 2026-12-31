@@ -170,7 +170,7 @@ function capabilityFlags(
   shapeResizes = true,
   pictureFixed = false
 ): Pick<SelectedImageState, 'canResize' | 'canMove' | 'canChangeWrap' | 'canCrop'> {
-  const locks = chart === 'locked' ? { resize: true, move: true, changeAspect: true } : gateLocks;
+  const locks = chart === 'locked' ? { resize: true, move: true } : gateLocks;
   // An inline text box flows with its line: it resizes in place but is never dragged.
   const fixed = projection.kind === 'inline' && projection.textboxStory !== null;
   return Object.freeze({
@@ -185,7 +185,6 @@ function capabilityFlags(
       projection.picture !== null &&
       !pictureFixed &&
       !locks.resize &&
-      !locks.changeAspect &&
       !projection.hidden,
   });
 }
@@ -642,7 +641,7 @@ export function gateImageCommand(
       return null;
     }
     case 'transformImage':
-      if (image.locks.changeAspect || image.locks.resize) {
+      if (image.locks.resize) {
         return { ok: false, code: 'locked', reason: 'the drawing is locked' };
       }
       return null;
