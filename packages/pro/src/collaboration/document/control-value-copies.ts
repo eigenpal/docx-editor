@@ -14,18 +14,21 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *
  * The author of the value that stays deletes the other one, in the undo step that set the
  * value. An undo of that step therefore shows the other participant's value.
+ *
+ * An undo or redo can also put an old value back beside one another participant set. The
+ * author of the value they set deletes the old one: nobody chose it again.
+ *
+ * Suggestions (tracked changes, §17.13.5) all stay, for the reviewer to accept or reject.
  */
 import * as Y from 'yjs';
 import { controlTexts, paragraphOfText, type ControlText } from './control-texts.ts';
 import { rememberWritten } from './control-value-attributes.ts';
 import { promptedHere, replacedHere, writtenHere } from './control-value-writes.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
-import { tokensOfText } from './paragraph-text-diff.ts';
-import {
-  TEXT_DELETIONS_KEY,
-  textDeletionsOf,
-  type DeletedRun,
-} from './paragraph-text-deletions.ts';
+import { tokensOfText, type Token } from './paragraph-text-diff.ts';
+import { itemIdentity } from './paragraph-text-identity.ts';
+import { TEXT_DELETIONS_KEY, deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
+import { textMarksOf } from './paragraph-text-marks.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { NODE_DELETED_FIELD, childArrayOf, isNodeMap } from './schema.ts';
 import { joinStep } from './tombstone-guard.ts';
@@ -38,18 +41,21 @@ type Step = Y.UndoManager['undoStack'][number];
 interface Copy extends ControlText {
   readonly items: readonly Y.Item[];
   readonly client: number;
+  /** An undo or redo put it back: its writer did not set it again. */
+  readonly putBack: boolean;
 }
 
 /** What the steps of this replica delete, collected before anything is written. */
 class Losses {
-  readonly runs = new Map<Step, DeletedRun[]>();
+  /** The identities of characters: an undo writes them again as new items (`itemIdentity`). */
+  readonly runs = new Map<Step, string[]>();
   readonly nodes = new Map<LogicalId, Step>();
   /** Attributes to write again: Yjs kept the write of the participant whose value goes. */
   readonly attributes = new Map<string, { readonly step: Step; readonly value: string }>();
   /** Per step that made a choice, the clients whose choice it replaces. */
   readonly choices = new Map<Step, Set<number>>();
 
-  drop(step: Step, copy: Copy): void {
+  drop(step: Step, text: Y.Text, copy: Copy): void {
     // Empty text has nothing to hide, and beside a value it does not show.
     if (copy.empty) return;
     if (copy.items[0]!.content instanceof Y.ContentEmbed) {
@@ -58,8 +64,8 @@ class Losses {
     }
     let runs = this.runs.get(step);
     if (!runs) this.runs.set(step, (runs = []));
-    for (const { id, length } of copy.items)
-      runs.push({ client: id.client, from: id.clock, to: id.clock + length });
+    for (const item of copy.items)
+      for (let at = 0; at < item.length; at += 1) runs.push(itemIdentity(text, item, at));
   }
 
   choose(step: Step, client: number): void {
@@ -93,20 +99,34 @@ function sawCopy(doc: Y.Doc, copy: Copy, mine: Copy): boolean {
 }
 
 /** The copies with the live items that hold them. A copy that two people wrote in is left out. */
-function withItems(text: Y.Text, texts: readonly ControlText[]): Copy[] {
+function withItems(
+  text: Y.Text,
+  tokens: readonly Token[],
+  hidden: ReadonlySet<number>,
+  texts: readonly ControlText[]
+): Copy[] {
   const copies: Copy[] = [];
+  const marks = text.doc ? textMarksOf(text.doc) : null;
   let position = 0;
   let item = firstItem(text);
   for (const found of texts) {
+    if (found.revision) continue;
     const items: Y.Item[] = [];
-    for (; item && position < found.end; item = item.right) {
+    const start = tokens[found.start]!.position!;
+    const end = tokens[found.end - 1]!.position! + 1;
+    for (; item && position < end; item = item.right) {
       if (item.deleted || !item.countable) continue;
-      if (position + item.length > found.start) items.push(item);
+      if (position + item.length > start && !hidden.has(position)) items.push(item);
       position += item.length;
     }
     const client = items[0]?.id.client;
     if (client === undefined || items.some((part) => part.id.client !== client)) continue;
-    copies.push({ ...found, items, client });
+    // An embed has no restore mark, only the one for the item it replaces.
+    const putBack = items.every(
+      ({ id }) =>
+        !!marks?.origin('restore', client, id.clock) || !!marks?.origin('replace', client, id.clock)
+    );
+    copies.push({ ...found, items, client, putBack });
   }
   return copies;
 }
@@ -131,6 +151,17 @@ const isBlank = (text: Y.Text, copy: Copy): boolean =>
   copy.empty || copy.properties.prompt(copy.client) || promptedHere(text, copy.text);
 
 /**
+ * Whether `old`, which an undo or redo put back, gives way to `set`, which another participant
+ * set. Text that two people set in a text control stays, as text they type does.
+ */
+const givesWay = (text: Y.Text, old: Copy, set: Copy): boolean =>
+  old.putBack &&
+  !set.putBack &&
+  // Empty text shows nothing beside a value, so there is nothing to choose between.
+  !set.empty &&
+  (old.properties.choice || isBlank(text, old) || isBlank(text, set));
+
+/**
  * What becomes of two copies of one control's value, seen by the author of `mine`:
  * - `value`: mine stays, because the other one is no value.
  * - `choice`: mine stays, because of its author.
@@ -144,6 +175,8 @@ function compare(
   mine: Copy,
   theirs: Copy
 ): 'value' | 'choice' | 'repeat' | 'theirs' | null {
+  if (givesWay(text, mine, theirs)) return 'theirs';
+  if (givesWay(text, theirs, mine)) return 'choice';
   const blank = isBlank(text, mine);
   if (blank !== isBlank(text, theirs)) return blank ? 'theirs' : 'value';
   const whole = writtenHere(text, mine.text);
@@ -168,14 +201,16 @@ export function collapseControlValues(
   const stepOf = (item: Y.Item): Step | undefined =>
     history.undoStack.find((entry) => Y.isDeleted(entry.insertions, item.id));
   /** Copies of a text control that repeats a value: decided once every choice is known. */
-  const repeats: { readonly step: Step; readonly theirs: Copy }[] = [];
+  const repeats: { readonly step: Step; readonly text: Y.Text; readonly theirs: Copy }[] = [];
 
   for (const [type] of transaction.changed) {
     if (!(type instanceof Y.Text) || type.length > registry.limits.maxTextLength) continue;
     if (!isShared(type, transaction)) continue;
     const paragraph = paragraphOfText(registry, type);
     if (!paragraph) continue;
-    const copies = withItems(type, controlTexts(registry, paragraph, tokensOfText(type)));
+    const { hidden } = registry.inline.viewOf(paragraph).shown(type);
+    const tokens = tokensOfText(type, hidden);
+    const copies = withItems(type, tokens, hidden, controlTexts(registry, paragraph, tokens));
     for (const mine of copies) {
       if (mine.client !== doc.clientID) continue;
       const step = stepOf(mine.items[0]!);
@@ -187,14 +222,14 @@ export function collapseControlValues(
         const outcome = compare(type, doc, mine, theirs);
         if (!outcome) continue;
         if (outcome === 'repeat') {
-          repeats.push({ step, theirs });
+          repeats.push({ step, text: type, theirs });
           continue;
         }
         const { shared } = mine.properties;
         const values = shared && rememberWritten(registry, type, mine.text, mine.client, shared);
         if (shared) rememberWritten(registry, type, theirs.text, theirs.client, shared);
         if (outcome === 'theirs') continue;
-        losses.drop(step, theirs);
+        losses.drop(step, type, theirs);
         if (outcome === 'choice') losses.choose(step, theirs.client);
         for (const [key, value] of values ?? [])
           if (value !== null) losses.attributes.set(key, { step, value });
@@ -205,8 +240,8 @@ export function collapseControlValues(
       }
     }
   }
-  for (const { step, theirs } of repeats)
-    if (losses.choices.get(step)?.has(theirs.client)) losses.drop(step, theirs);
+  for (const { step, text, theirs } of repeats)
+    if (losses.choices.get(step)?.has(theirs.client)) losses.drop(step, text, theirs);
   if (losses.choices.size > 0) storedValues(transaction, registry, losses, stepOf);
   const { attributes } = registry.schema;
   for (const [key, { value }] of losses.attributes)
@@ -226,7 +261,7 @@ export function collapseControlValues(
     }
     const map = doc.getMap(TEXT_DELETIONS_KEY);
     for (const [step, runs] of losses.runs)
-      for (const key of textDeletionsOf(doc).record(runs)) joinStep(step, map, key);
+      for (const key of textDeletionsOf(doc).record(deletedRunsOf(runs))) joinStep(step, map, key);
   }, ONE_VALUE);
 }
 

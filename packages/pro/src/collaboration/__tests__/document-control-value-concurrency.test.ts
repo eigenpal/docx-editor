@@ -10,8 +10,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
+import { reviewModule } from '../../review/review-module.ts';
 import { zipDocument } from './document-peer-support.ts';
 import {
+  caret,
   closePeers,
   converged,
   para,
@@ -57,6 +59,37 @@ const set = (person: Peer, value: string): void => {
 };
 const step = (person: Peer, type: 'undo' | 'redo'): void =>
   void expect(person.editor.exec({ type }).ok).toBe(true);
+/** Select `length` characters of the value from `from`. */
+function select(person: Peer, place: string, from: number, length: number): void {
+  const surface = person.editor.surface!;
+  const paragraphId = surface.session.paragraphIds()[0]!;
+  const start = (place === 'in a line' ? 2 : 0) + from;
+  surface.setSelection({
+    anchor: { paragraphId, offset: start },
+    head: { paragraphId, offset: start + length },
+  });
+}
+const comment = (person: Peer, place: string, from: number, length: number): void => {
+  select(person, place, from, length);
+  expect(person.editor.addComment('Check this')).toEqual({ ok: true, changed: true });
+};
+const suggest = (person: Peer, value: string): void => {
+  expect(person.editor.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);
+  set(person, value);
+};
+/** The document's text, with `{-deleted}` and `{+inserted}` suggestions. */
+async function marked(a: Peer, b: Peer): Promise<string> {
+  return (await converged(a, b))
+    .replace(/<w:sym [^>]*w:char="(\w+)"[^>]*>/g, '$1')
+    .replace(/<w:del [^>]*>/g, '{-')
+    .replace(/<w:ins [^>]*>/g, '{+')
+    .replace(/<\/w:(?:del|ins)>/g, '}')
+    .replace(/<[^>]*>/g, '')
+    .replace(/end$/, '')
+    .replace(/^A | Z$/g, '');
+}
+const count = (xml: string, tag: RegExp): number => xml.match(tag)?.length ?? 0;
+const ANCHORS = /<w:comment(?:RangeStart|RangeEnd|Reference) /g;
 const exchange = (...people: Peer[]): void => {
   for (let round = 0; round < 3; round += 1)
     for (const a of people) for (const b of people) if (a !== b) sync(a, b);
@@ -77,8 +110,8 @@ async function reads(a: Peer, b: Peer): Promise<{ text: string; attribute: strin
 }
 
 async function two(bytes: Uint8Array, [first, second]: readonly [number, number]) {
-  const a = await peer('Alice', undefined, bytes, undefined, first);
-  const b = await peer('Bob', a, undefined, undefined, second);
+  const a = await peer('Alice', undefined, bytes, undefined, first, [reviewModule()]);
+  const b = await peer('Bob', a, undefined, undefined, second, [reviewModule()]);
   exchange(a, b);
   return { a, b };
 }
@@ -193,6 +226,206 @@ for (const [place, build] of Object.entries(PLACES)) {
           exchange(a, b);
           expect((await reads(a, b)).text).toBe('');
         });
+
+      test('a pick replaces what another person types in a combo box, also when reopened', async () => {
+        const { a, b } = await two(build(COMBO, 'Ann'), order);
+        caret(a, 0, place === 'in a line' ? 4 : 2);
+        expect(a.editor.exec({ type: 'insertText', text: 'x' }).ok).toBe(true);
+        set(b, 'Cat');
+        exchange(a, b);
+        expect(await reads(a, b)).toEqual({ text: 'Cat', attribute: 'Cat' });
+        const reopened = await peer('Rex', undefined, new Uint8Array(await a.editor.save()));
+        expect(textOf(reopened)).toBe('Cat');
+        step(b, 'undo');
+        exchange(a, b);
+        expect((await reads(a, b)).text).toBe('Anxn');
+      });
+
+      // Review marks and bookmarks inside the control are no values (`CT_MarkupRange`).
+      for (const [name, from, length] of [
+        ['the value', 0, 3],
+        ['a part of the value', 1, 1],
+      ] as const) {
+        test(`a comment on ${name} stays when another person picks`, async () => {
+          const { a, b } = await two(build(DROPDOWN, 'Ann'), order);
+          set(a, 'Bea');
+          comment(b, place, from, length);
+          exchange(a, b);
+          const xml = await converged(a, b);
+          expect([textOf(a), textOf(b)]).toEqual(['Bea', 'Bea']);
+          expect(xml).toContain('w:lastValue="Bea"');
+          expect(count(xml, ANCHORS)).toBe(3);
+        });
+
+        test(`a pick after a comment on ${name} keeps the comment`, async () => {
+          const { a, b } = await two(build(DROPDOWN, 'Ann'), order);
+          set(a, 'Bea');
+          exchange(a, b);
+          comment(b, place, from, length);
+          exchange(a, b);
+          expect(await reads(a, b)).toEqual({ text: 'Bea', attribute: 'Bea' });
+          set(a, 'Dan');
+          exchange(a, b);
+          expect(await reads(a, b)).toEqual({ text: 'Dan', attribute: 'Dan' });
+          expect(count(await savedXml(b), ANCHORS)).toBe(3);
+        });
+      }
+
+      test('two people comment on one value, and both comments stay', async () => {
+        const { a, b } = await two(build(DROPDOWN, 'Ann'), order);
+        comment(a, place, 0, 3);
+        comment(b, place, 0, 3);
+        exchange(a, b);
+        expect((await reads(a, b)).text).toBe('Ann');
+        expect(count(await savedXml(a), ANCHORS)).toBe(6);
+      });
+
+      test('a bookmark in the value stays when another person picks', async () => {
+        const { a, b } = await two(build(DATE, '2026-05-01'), order);
+        set(a, '2026-06-02');
+        select(b, place, 0, 10);
+        expect(b.editor.exec({ type: 'insertBookmark', name: 'Due' }).ok).toBe(true);
+        exchange(a, b);
+        expect(await reads(a, b)).toEqual({ text: '2026-06-02', attribute: '2026-06-02' });
+        expect(count(await savedXml(a), /<w:bookmark(?:Start|End) /g)).toBe(2);
+      });
+
+      for (const [name, type, before, mine, theirs, later] of [
+        ['dropdown', DROPDOWN, 'Ann', 'Bea', 'Cat', 'Dan'],
+        ['date', DATE, '2026-05-01', '2026-06-02', '2026-07-03', '2026-08-04'],
+        ['combo box', COMBO, 'Ann', 'Bea', 'Cat', ''],
+      ] as const) {
+        const next = later === '' ? 'cleared' : 'set again';
+        test(`an undo of a ${name} ${next} since does not bring the other value back`, async () => {
+          const { a, b } = await two(build(type, before), order);
+          set(a, mine);
+          set(b, theirs);
+          exchange(a, b);
+          set(b, later);
+          exchange(a, b);
+          const shown = { text: later, attribute: later };
+          expect(await reads(a, b)).toEqual(shown);
+          step(a, 'undo');
+          exchange(a, b);
+          expect(await reads(a, b)).toEqual(shown);
+          step(b, 'undo');
+          exchange(a, b);
+          expect(await reads(a, b)).toEqual({ text: theirs, attribute: theirs });
+        });
+      }
+
+      test('an undo after the control was deleted with its line returns no value', async () => {
+        const { a, b } = await two(build(DROPDOWN, 'Ann'), order);
+        set(a, 'Bea');
+        set(b, 'Cat');
+        exchange(a, b);
+        select(b, 'around a paragraph', 0, place === 'in a line' ? 7 : 3);
+        expect(b.editor.exec({ type: 'deleteText' }).ok).toBe(true);
+        exchange(a, b);
+        // A control around the paragraph stays and shows its prompt.
+        const left = textOf(a);
+        expect(left).not.toMatch(/Ann|Bea|Cat/);
+        step(a, 'undo');
+        exchange(a, b);
+        await converged(a, b);
+        expect(textOf(a)).toBe(left);
+      });
+
+      for (const [name, type, before, mine, theirs] of [
+        ['dropdown', DROPDOWN, 'Ann', 'Bea', 'Cat'],
+        ['date', DATE, '2026-05-01', '2026-06-02', '2026-07-03'],
+      ] as const)
+        for (const at of ['at the same time', 'before'] as const)
+          test(`a ${name} set ${at} replaces the value an undo puts back`, async () => {
+            const { a, b } = await two(build(type, before), order);
+            const shown = { text: theirs, attribute: theirs };
+            set(a, mine);
+            exchange(a, b);
+            if (at === 'at the same time') step(a, 'undo');
+            set(b, theirs);
+            exchange(a, b);
+            if (at === 'before') {
+              step(a, 'undo');
+              exchange(a, b);
+            }
+            expect(await reads(a, b)).toEqual(shown);
+            step(a, 'redo');
+            exchange(a, b);
+            expect(await reads(a, b)).toEqual(shown);
+          });
+
+      test('a pick replaces the value another person redoes at the same time', async () => {
+        const { a, b } = await two(build(DROPDOWN, 'Ann'), order);
+        set(a, 'Bea');
+        step(a, 'undo');
+        exchange(a, b);
+        step(a, 'redo');
+        set(b, 'Cat');
+        exchange(a, b);
+        expect(await reads(a, b)).toEqual({ text: 'Cat', attribute: 'Cat' });
+        step(b, 'undo');
+        exchange(a, b);
+        expect(await reads(a, b)).toEqual({ text: 'Bea', attribute: 'Bea' });
+      });
+
+      for (const [name, type, before, mine, theirs, shown] of [
+        ['dropdown', DROPDOWN, 'Ann', 'Bea', 'Cat', 'Cat'],
+        ['combo box', COMBO, 'Ann', 'Bea', 'Cat', 'Cat'],
+        ['date', DATE, '2026-05-01', '2026-07-03', '2026-06-02', '2026-06-02'],
+        ['checkbox', CHECKBOX, '☐', null, 'true', '2612'],
+      ] as const) {
+        const suggestion = `{-${before}}{+${shown}}`;
+
+        for (const [action, result] of [
+          ['acceptAllRevisions', shown],
+          ['rejectAllRevisions', before],
+        ] as const)
+          test(`an undo of ${action} returns the whole suggestion in a ${name}`, async () => {
+            const { a, b } = await two(build(type, before), order);
+            suggest(b, theirs);
+            exchange(a, b);
+            expect(await marked(a, b)).toBe(suggestion);
+            expect(a.editor.exec({ type: action }).ok).toBe(true);
+            exchange(a, b);
+            expect(await marked(a, b)).toBe(result);
+            step(a, 'undo');
+            exchange(a, b);
+            expect(await marked(a, b)).toBe(suggestion);
+            step(a, 'redo');
+            exchange(a, b);
+            expect(await marked(a, b)).toBe(result);
+          });
+
+        if (mine === null) continue;
+        test(`a pick over a suggestion in a ${name} is whole, through undo and redo`, async () => {
+          const { a, b } = await two(build(type, before), order);
+          suggest(b, theirs);
+          exchange(a, b);
+          set(a, mine);
+          exchange(a, b);
+          expect(await marked(a, b)).toBe(`{-${before}}${mine}`);
+          step(a, 'undo');
+          exchange(a, b);
+          expect(await marked(a, b)).toBe(suggestion);
+          step(a, 'redo');
+          exchange(a, b);
+          expect(await marked(a, b)).toBe(`{-${before}}${mine}`);
+        });
+
+        test(`a suggestion in a ${name} stays beside a pick at the same time`, async () => {
+          const { a, b } = await two(build(type, before), order);
+          set(a, mine);
+          suggest(b, theirs);
+          exchange(a, b);
+          expect(await marked(a, b)).toBe(`${mine}{+${shown}}`);
+          step(a, 'undo');
+          exchange(a, b);
+          expect(await marked(a, b)).toBe(`${before}{+${shown}}`);
+          step(a, 'redo');
+          exchange(a, b);
+          expect(await marked(a, b)).toBe(`${mine}{+${shown}}`);
+        });
+      }
 
       test('text that two people set in a plain text control stays, both parts', async () => {
         const { a, b } = await two(build(PLAIN, 'Ann'), order);

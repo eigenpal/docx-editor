@@ -49,7 +49,7 @@ import {
   encodeAttributes,
   type InlineAttributes,
 } from './paragraph-text.ts';
-import { replaceValues } from './control-value-writes.ts';
+import { lostValues, replaceValues } from './control-value-writes.ts';
 import { recordSplitPoints } from './split-points.ts';
 import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
 import {
@@ -916,6 +916,7 @@ export function applyInlinePlan(
     writes[index] = { ...writes[index]!, steps };
   });
   const hiddenCopies = hiddenCopiesInPlan(writes);
+  const lost = lostValues(registry, writes);
   const copied = markMoves(
     writes,
     (token, origin) => ({ ...token, attributes: { ...token.attributes, [ORIGIN_KEY]: origin } }),
@@ -980,7 +981,7 @@ export function applyInlinePlan(
       if (registry.listingParents(id).length === 0) registry.tombstone(id);
     }
   }
-  const deleted = new Set<string>();
+  const deleted = new Set<string>(lost);
   for (const write of writes)
     for (const identity of deletedIdentities(write)) deleted.add(identity);
   return {

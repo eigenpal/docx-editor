@@ -9,7 +9,7 @@ import { expect } from 'bun:test';
 import * as Y from 'yjs';
 import { strFromU8, unzipSync } from 'fflate';
 import { Awareness } from 'y-protocols/awareness';
-import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { createDocxEditor, type EditorModule } from '@docx-editor.dev/core/editor';
 import {
   canonicalOoxmlFingerprint,
   readOoxmlPackage,
@@ -44,7 +44,8 @@ export async function peer(
   host?: { ydoc: Y.Doc },
   bytes: Uint8Array = fixture,
   fieldDate?: Date,
-  clientId?: number
+  clientId?: number,
+  modules: readonly EditorModule[] = []
 ) {
   const ydoc = new Y.Doc();
   if (clientId !== undefined) ydoc.clientID = clientId;
@@ -63,7 +64,7 @@ export async function peer(
     container,
     document: room.document,
     fieldDate,
-    modules: [collaborationModule({ session: room.session })],
+    modules: [...modules, collaborationModule({ session: room.session })],
     author: name,
   });
   const destroy = () => {

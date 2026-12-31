@@ -29,12 +29,16 @@ export interface ControlText {
   readonly end: number;
   /** Text with no characters: what clearing a control without placeholder text leaves. */
   readonly empty: boolean;
+  /** A tracked change holds it: a suggestion, which the control can hold beside its value. */
+  readonly revision: 'inserted' | 'deleted' | null;
   readonly properties: ControlProperties;
 }
 
 export interface ControlProperties {
   /** The content is one choice: a dropdown item, a combo box entry, a date, a checkbox state. */
   readonly choice: boolean;
+  /** A checkbox: its value can be a `w:sym` (§17.3.3.30) instead of text. */
+  readonly symbol: boolean;
   /** `w:dataBinding` (§17.5.2.6): other controls can repeat the value. */
   readonly bound: boolean;
   /** Whether the copy `client` wrote is placeholder text (`w:showingPlcHdr`, §17.5.2.39). */
@@ -51,7 +55,8 @@ export interface SharedProperties {
 
 // §17.5.2.15, §17.5.2.5, §17.5.2.7, and the `w14:checkbox` extension. A picture, a group and
 // text hold content that two people can both add to, so they are not here.
-const CHOICES: ReadonlySet<string> = new Set(['dropDownList', 'comboBox', 'date', 'checkbox']);
+const CHECKBOX = 'checkbox';
+const CHOICES: ReadonlySet<string> = new Set(['dropDownList', 'comboBox', 'date', CHECKBOX]);
 /** The attribute of each element that repeats the value of its control. */
 const VALUE_ATTRIBUTES: ReadonlyMap<string, string> = new Map([
   ['dropDownList', 'lastValue'],
@@ -76,6 +81,7 @@ function propertiesOfShell(shell: object & { children?: readonly OoxmlNode[] }):
   const prompt = children.some((child) => isWmlName(child, 'showingPlcHdr'));
   read = {
     choice: children.some((child) => CHOICES.has(child.localName)),
+    symbol: children.some((child) => child.localName === CHECKBOX),
     bound: children.some((child) => isWmlName(child, 'dataBinding')),
     prompt: () => prompt,
   };
@@ -97,6 +103,7 @@ function controlAround(
   const prompts: LogicalId[] = [];
   const valueKeys: string[] = [];
   let choice = false;
+  let symbol = false;
   let bound = false;
   for (const sdtPr of control.childIds) {
     if (registry.kindOf(sdtPr) !== 'contentControlProperties') continue;
@@ -109,6 +116,7 @@ function controlAround(
       if (child.localName === 'dataBinding') bound = true;
       if (!CHOICES.has(child.localName)) continue;
       choice = true;
+      if (child.localName === CHECKBOX) symbol = true;
       for (const id of [childId, ...child.childIds]) {
         const holder = registry.record(id);
         if (!holder || !isElementRecord(holder)) continue;
@@ -121,6 +129,7 @@ function controlAround(
     id,
     properties: {
       choice,
+      symbol,
       bound,
       prompt: (client) =>
         prompts.some((flag) => mapEntry(registry.schema.nodes, flag)?.id.client === client),
@@ -129,7 +138,36 @@ function controlAround(
   };
 }
 
-/** The pieces of content control values in a paragraph's tokens, in text order. */
+// `w:ins` (§17.13.5.18), `w:del` (§17.13.5.14), `w:moveTo` (§17.13.5.25), `w:moveFrom` (§17.13.5.22).
+const REVISIONS: ReadonlyMap<string, ControlText['revision']> = new Map([
+  ['ins', 'inserted'],
+  ['moveTo', 'inserted'],
+  ['del', 'deleted'],
+  ['moveFrom', 'deleted'],
+]);
+
+/** The tracked change inside the control that `wrap[control]` is, or null. */
+function revisionInside(wrap: readonly Element[], control: number): ControlText['revision'] {
+  let revision: ControlText['revision'] = null;
+  for (const { localName, namespaceUri } of wrap.slice(control + 1)) {
+    const found = namespaceUri === WML_NAMESPACE_URI ? REVISIONS.get(localName) : undefined;
+    // Inserted text that is then deleted is deleted text.
+    if (found && revision !== 'deleted') revision = found;
+  }
+  return revision;
+}
+
+/** Whether the embedded node is a `w:sym` that no participant deleted. */
+function isSymbol(registry: DocumentRegistry, id: LogicalId): boolean {
+  const record = registry.record(id);
+  if (!record || !isElementRecord(record) || record.localName !== 'sym') return false;
+  return !registry.isTombstoned(id);
+}
+
+/**
+ * The pieces of content control values in a paragraph's tokens, in text order. A comment
+ * anchor, a bookmark, a footnote reference or a picture inside a control is no value.
+ */
 export function controlTexts(
   registry: DocumentRegistry,
   paragraph: LogicalId,
@@ -150,17 +188,22 @@ export function controlTexts(
     }
     if (!around && !attributes.w?.includes('"sdt"')) continue;
     const { wrap, run, text } = decodeAttributes(attributes, registry.limits, paragraph);
-    const shell = wrap.filter((entry) => isWmlName(entry, 'sdt')).pop();
+    let within = wrap.length - 1;
+    while (within >= 0 && !isWmlName(wrap[within]!, 'sdt')) within -= 1;
+    const shell = wrap[within];
     const embedded = typeof insert !== 'string' && 'n' in insert;
     const id = embedded ? insert.n : (text?.id ?? run?.id);
-    if (!id || (!shell && !around)) continue;
+    const properties = shell ? propertiesOfShell(shell) : around?.properties;
+    if (!id || !properties) continue;
+    if (embedded && !(properties.symbol && isSymbol(registry, asLogicalId(id)))) continue;
     found.push({
       control: shell?.id ?? around!.id,
       text: id,
       start,
       end: at,
       empty: typeof insert !== 'string' && !embedded,
-      properties: shell ? propertiesOfShell(shell) : around!.properties,
+      revision: revisionInside(wrap, within),
+      properties,
     });
   }
   return found;
