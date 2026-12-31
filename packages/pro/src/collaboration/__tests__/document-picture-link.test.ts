@@ -8,7 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // document binds `r:` only inside the picture.
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, expect, test } from 'bun:test';
-import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { createDocxEditor, executeImageCommand } from '@docx-editor.dev/core/editor';
 import {
   relationshipTargetIn,
   serializeOoxmlPart,
@@ -17,6 +17,7 @@ import {
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
+import { decodePort } from '../../../../core/src/editor/__tests__/drawing-image-paste-fixture.ts';
 
 const harness = createPeerHarness('picture-link-room', { offlineEditing: true });
 type Editor = ReturnType<typeof createDocxEditor>;
@@ -69,7 +70,7 @@ function mount(
   modules: Parameters<typeof createDocxEditor>[0]['modules'] = []
 ): Editor {
   const container = globalThis.document.createElement('div');
-  const editor = createDocxEditor({ container, document, modules });
+  const editor = createDocxEditor({ container, document, modules, imageDecodePort: decodePort });
   editors.push(editor);
   return editor;
 }
@@ -155,24 +156,73 @@ test('a link on a picture that another participant deletes converges', async () 
   expectBoth([undefined]);
 });
 
+/** Links the first letter. */
+function linkText(editor: Editor, href: string): void {
+  const paragraphId = editor.surface!.session.paragraphIds()[0]!;
+  editor.surface!.setSelection({
+    anchor: { paragraphId, offset: 0 },
+    head: { paragraphId, offset: 1 },
+  });
+  expect(editor.exec({ type: 'insertHyperlink', href }).ok).toBe(true);
+}
+
+/** The addresses of all `element` links, through their relationships. */
+function targetsOf(editor: Editor, element: 'w:hyperlink' | 'a:hlinkClick') {
+  const { part, currentPackage } = editor.surface!.session;
+  const ids = serializeOoxmlPart(part()).matchAll(
+    new RegExp(`<${element}[^>]* r:id="([^"]+)"`, 'g')
+  );
+  return [...ids].map(
+    ([, id]) => relationshipTargetIn(currentPackage(), '/word/document.xml', id!)?.target
+  );
+}
+
 test('a text link that reuses the old address of a picture link keeps its target', async () => {
   const { peers, alice, bob, flush, expectBoth } = await room();
   setLink(alice, URL_A);
   expectBoth([URL_A]);
   peers.pause();
   setLink(alice, URL_B);
-  const paragraphId = bob.surface!.session.paragraphIds()[0]!;
-  bob.surface!.setSelection({
-    anchor: { paragraphId, offset: 0 },
-    head: { paragraphId, offset: 1 },
-  });
-  expect(bob.exec({ type: 'insertHyperlink', href: URL_A }).ok).toBe(true);
+  linkText(bob, URL_A);
   flush();
   peers.resume();
   expectBoth([URL_B]);
-  for (const editor of [alice, bob]) {
-    const { part, currentPackage } = editor.surface!.session;
-    const id = /<w:hyperlink[^>]* r:id="([^"]+)"/.exec(serializeOoxmlPart(part()))![1]!;
-    expect(relationshipTargetIn(currentPackage(), '/word/document.xml', id)?.target).toBe(URL_A);
-  }
+  for (const editor of [alice, bob]) expect(targetsOf(editor, 'w:hyperlink')).toEqual([URL_A]);
+});
+
+test('undo of a picture link keeps the target of a text link that reuses its address', async () => {
+  const { alice, bob, expectBoth } = await room();
+  setLink(alice, URL_A);
+  expectBoth([URL_A]);
+  linkText(bob, URL_A);
+  expectBoth([URL_A]);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  expectBoth([null]);
+  for (const editor of [alice, bob]) expect(targetsOf(editor, 'w:hyperlink')).toEqual([URL_A]);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  expectBoth([URL_A]);
+});
+
+test('undo of a picture link keeps the target of a new picture that reuses it', async () => {
+  const { alice, bob, flush } = await room();
+  setLink(alice, URL_A);
+  flush();
+  const paragraphId = bob.surface!.session.paragraphIds()[0]!;
+  bob.surface!.setSelection({
+    anchor: { paragraphId, offset: 0 },
+    head: { paragraphId, offset: 0 },
+  });
+  const inserted = await executeImageCommand(bob, {
+    type: 'insertImage',
+    data: PNG,
+    mime: 'image/png',
+    widthPoints: 30,
+    heightPoints: 30,
+    hyperlink: URL_A,
+  });
+  expect(inserted.ok).toBe(true);
+  flush();
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  flush();
+  for (const editor of [alice, bob]) expect(targetsOf(editor, 'a:hlinkClick')).toEqual([URL_A]);
 });

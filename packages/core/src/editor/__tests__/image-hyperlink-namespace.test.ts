@@ -141,3 +141,18 @@ test('a new link comes before the extension list of the picture', async () => {
   expect(link(editor, URL_A)).toMatchObject({ ok: true });
   expect(await savedXml(editor)).toMatch(/<wp:docPr [^>]*><a:hlinkClick [^>]*\/><a:extLst/);
 });
+
+const TOO_LONG = `https://example.com/${'a'.repeat(2048)}`;
+for (const address of ['', 'example', '#place', 'javascript:alert(1)', TOO_LONG]) {
+  test(`can and exec refuse the picture link "${address.slice(0, 24)}" for one reason`, () => {
+    const editor = mount(pictureDocx());
+    selectPicture(editor);
+    const refusal = {
+      ok: false,
+      code: 'invalidArgs',
+      reason: 'the picture link is not an absolute address with an allowed scheme',
+    } as const;
+    expect(editor.can({ type: 'setImageProperties', hyperlink: address })).toMatchObject(refusal);
+    expect(link(editor, address)).toMatchObject(refusal);
+  });
+}

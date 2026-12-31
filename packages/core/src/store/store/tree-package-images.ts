@@ -20,6 +20,7 @@ import {
   packageTransactionPublished,
   runObservedStoreTransaction,
 } from '../package/canonical-primitive-capture.ts';
+import { runWithTransactionActor } from '../package/actor-scoped-ids.ts';
 import { carryIndexToHistoryRoot, findNode } from '../package/ooxml-edit.ts';
 import { isRunLevelMcAlternateContent } from '../package/drawing-projection.ts';
 import {
@@ -31,11 +32,11 @@ import {
   withEmbeddedImage,
   type ExternalImageFetchPort,
 } from '../package/drawing-package-edit.ts';
-import { ensureHyperlinkRelationship } from '../package/hyperlink-part.ts';
 import { resolveImageRelationship } from '../package/relationships.ts';
 import type { ImageDecodePort, SupportedImageMime } from '../package/image-resources.ts';
 import type { OoxmlDrawingNode, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { applyDrawingHyperlinkRel } from './drawing-hyperlink.ts';
+import { ensurePersistentHyperlinkRelationship } from './persistent-hyperlink.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import { parentOf } from './tree-op-nodes.ts';
 import { readEmbeddedObjectMarkup } from '../package/embedded-object.ts';
@@ -107,6 +108,13 @@ function imageIntentBlockedDuringComposition(
   return null;
 }
 
+/** The address of a link is not one that this engine writes (`authorableHyperlinkTarget`). */
+const UNWRITABLE_LINK: ImageIntentResult = {
+  ok: false,
+  reason: 'invalidArgs',
+  detail: 'invalid-hyperlink',
+};
+
 function drawingProjection(
   pkg: ReturnType<TreePackageStore['currentPackage']>,
   ownerPartName: string,
@@ -141,8 +149,8 @@ export interface ImageTransactOptions {
   readonly commitGuard?: () => boolean;
   /**
    * Collaboration actor handed to `storyStore.transact`, which binds it for the whole
-   * synchronous `build` — so `withEmbeddedImage`, its relationship mint and the hyperlink
-   * mint all read the same actor without an argument of their own.
+   * synchronous `build` — so `withEmbeddedImage` and its relationship mint read the same
+   * actor without an argument of their own.
    */
   readonly actorId?: string;
   /** The store history group token (a symbol) the unit is a frame of; omitted, its own step. */
@@ -315,6 +323,18 @@ export async function insertImage(
     };
   }
 
+  // The transaction below refuses an edit that became stale, so such an edit adds no relationship.
+  const current =
+    store.packageRevision === input.expectedPackageRevision && input.commitGuard?.() !== false;
+  let hyperlinkRelationshipId: string | null = null;
+  if (input.hyperlink && current) {
+    const { hyperlink } = input;
+    hyperlinkRelationshipId = runWithTransactionActor(input.actorId, () =>
+      ensurePersistentHyperlinkRelationship(store, ownerPartName, hyperlink)
+    );
+    if (hyperlinkRelationshipId === null) return UNWRITABLE_LINK;
+  }
+
   let createdMediaPart = preflight.partName;
 
   const outcome = withFieldResultsMode(fieldResults, () =>
@@ -327,14 +347,6 @@ export async function insertImage(
         if (!embedded.ok) return null;
         pkg = embedded.pkg;
         createdMediaPart = embedded.partName;
-
-        let hyperlinkRelationshipId: string | undefined;
-        if (input.hyperlink) {
-          const ensured = ensureHyperlinkRelationship(pkg, input.hyperlink, owner);
-          if (!ensured) return null;
-          pkg = ensured.pkg;
-          hyperlinkRelationshipId = ensured.relationshipId;
-        }
 
         if (!ctx.applyPackage(() => pkg)) return null;
         // After the package write, which replaces the story's package wholesale.
@@ -789,15 +801,13 @@ export function setDrawingMetadataWithHyperlink(
   const blocked = imageIntentBlockedDuringComposition(store, resolved.store);
   if (blocked) return blocked;
 
-  return transactPackageImage(store, scope, (ctx, owner) => {
-    let hyperlinkRelationshipId: string | null = null;
-    if (hyperlink !== null) {
-      const ensured = ensureHyperlinkRelationship(store.currentPackage(), hyperlink, owner);
-      if (!ensured) return null;
-      if (!ctx.applyPackage(() => ensured.pkg)) return null;
-      hyperlinkRelationshipId = ensured.relationshipId;
-    }
+  const relationshipId =
+    hyperlink === null
+      ? null
+      : ensurePersistentHyperlinkRelationship(store, resolved.story.partName, hyperlink);
+  if (hyperlink !== null && relationshipId === null) return UNWRITABLE_LINK;
 
+  return transactPackageImage(store, scope, (ctx, owner) => {
     if (
       !ctx.apply({
         op: 'setDrawingMetadata',
@@ -810,14 +820,9 @@ export function setDrawingMetadataWithHyperlink(
       return null;
     }
 
-    if (hyperlink !== null && hyperlinkRelationshipId !== null) {
-      if (!applyDrawingHyperlinkRel(ctx, owner, drawingNodeId, hyperlinkRelationshipId))
-        return null;
-    } else if (hyperlink === null) {
-      if (!applyDrawingHyperlinkRel(ctx, owner, drawingNodeId, null)) return null;
-    }
-
-    return drawingNodeId;
+    return applyDrawingHyperlinkRel(ctx, owner, drawingNodeId, relationshipId)
+      ? drawingNodeId
+      : null;
   });
 }
 
@@ -827,7 +832,10 @@ export interface ApplyImagePropertiesInput {
   readonly hyperlink: string | null;
 }
 
-/** Atomic image properties including owner hyperlink relationship wiring. */
+/**
+ * Image properties and the link of a drawing as one undo step. The relationship of the link is
+ * not part of that step (see `persistent-hyperlink.ts`).
+ */
 export function applyImagePropertiesIntent(
   store: TreePackageStore,
   scope: StoryScope,
@@ -844,16 +852,14 @@ export function applyImagePropertiesIntent(
   const blocked = imageIntentBlockedDuringComposition(store, resolved.store);
   if (blocked) return blocked;
 
+  const relationshipId =
+    input.hyperlink === null
+      ? null
+      : ensurePersistentHyperlinkRelationship(store, resolved.story.partName, input.hyperlink);
+  if (input.hyperlink !== null && relationshipId === null) return UNWRITABLE_LINK;
+
   let rescaleRefused = false;
   const outcome = transactPackageImage(store, scope, (ctx, owner) => {
-    let hyperlinkRelationshipId: string | null = null;
-    if (input.hyperlink !== null) {
-      const ensured = ensureHyperlinkRelationship(store.currentPackage(), input.hyperlink, owner);
-      if (!ensured) return null;
-      if (!ctx.applyPackage(() => ensured.pkg)) return null;
-      hyperlinkRelationshipId = ensured.relationshipId;
-    }
-
     for (const op of input.ops) {
       // A diagram resize also rescales the diagram's saved drawing part.
       if (!stageDiagramRescale(ctx, owner, op)) {
@@ -863,18 +869,9 @@ export function applyImagePropertiesIntent(
       if (!ctx.apply(op)) return null;
     }
 
-    if (
-      !applyDrawingHyperlinkRel(
-        ctx,
-        owner,
-        input.drawingNodeId,
-        input.hyperlink === null ? null : hyperlinkRelationshipId
-      )
-    ) {
-      return null;
-    }
-
-    return input.drawingNodeId;
+    return applyDrawingHyperlinkRel(ctx, owner, input.drawingNodeId, relationshipId)
+      ? input.drawingNodeId
+      : null;
   });
   if (!rescaleRefused) return outcome;
   return { ok: false, reason: 'invalidArgs', detail: DIAGRAM_RESCALE_REFUSAL };
