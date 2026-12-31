@@ -678,7 +678,10 @@ function placeCellParagraph(
       );
       const band = {
         top: lineIndex === lineStart ? y - appliedBefore - topExtent : y,
-        bottom: y + pendingLine.height + (isLastLine ? spacing.after : 0),
+        bottom:
+          y +
+          pendingLine.height +
+          (isLastLine ? paragraphBorderExtentPt(closingEdge) + spacing.after : 0),
         ...(options?.inTableCell || deps.textBoxStory
           ? { contentTop: top - (options?.contentAbove ?? 0), cell: options?.inTableCell }
           : {}),

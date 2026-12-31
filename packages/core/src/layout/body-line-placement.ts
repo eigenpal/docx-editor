@@ -81,7 +81,7 @@ export interface BodyLinePlacement {
   readonly measurer: TextMeasurer;
   /** The paragraph's space, top border, and border gap above the line that opens it, in points. */
   readonly spaceBefore: number;
-  /** The paragraph's space after its last line, in points. */
+  /** The paragraph's bottom border gap, bottom border, and space after its last line, in points. */
   readonly spaceAfter: number;
   /** Clip a placed inline picture to its column and to the page's body band. */
   readonly clipDrawing: (drawing: InlineDrawingRecord) => InlineDrawingRecord;

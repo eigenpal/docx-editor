@@ -49,8 +49,8 @@ export function clipInlineDrawingRecordVertically(
  * Clip a picture that paints in its turned box (`turnedPicturePaintBox`) to its line. The line
  * keeps room for less than that box, so the box can reach over the lines above and below. The cut
  * is at the line's edges, or past the paragraph's own space before its first line and after its
- * last one (`w:spacing`, CT_Spacing, ECMA-376 Part 1, 17.3.1.33). The top border and its gap
- * (`w:pBdr`, CT_PBdr, 17.3.1.24) count as space before. Any other drawing keeps its identity: a
+ * last one (`w:spacing`, CT_Spacing, ECMA-376 Part 1, 17.3.1.33). A top or bottom border and its
+ * gap (`w:pBdr`, CT_PBdr, 17.3.1.24) count as that space. Any other drawing keeps its identity: a
  * shape and a text box paint over the neighbouring lines.
  */
 export function clipTurnedPictureToLine(

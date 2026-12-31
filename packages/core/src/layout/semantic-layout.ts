@@ -2710,7 +2710,7 @@ function* layoutBlocksPass(
         styleCascade,
         measurer,
         spaceBefore: pending.length === 0 ? fragmentBefore + fragmentTopExtent : 0,
-        spaceAfter: spacing.after,
+        spaceAfter: borderExtent + spacing.after,
         clipDrawing: clipLineDrawing,
       });
       lineCounter += 1;

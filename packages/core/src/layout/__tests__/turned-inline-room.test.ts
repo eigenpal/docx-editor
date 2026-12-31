@@ -205,12 +205,13 @@ describe('a turned picture that reaches past its line', () => {
     expect(top(drawing)).toBeCloseTo(line.box.y - 6, 4);
   });
 
-  test('shows through the top border and its gap', async () => {
+  test('shows through the borders of its paragraph and their gaps', async () => {
     const bordered =
-      '<w:pPr><w:pBdr><w:top w:val="single" w:sz="8" w:space="4" w:color="000000"/></w:pBdr><w:spacing w:before="0" w:after="0"/></w:pPr>';
+      '<w:pPr><w:pBdr><w:top w:val="single" w:sz="8" w:space="4" w:color="000000"/><w:bottom w:val="single" w:sz="8" w:space="4" w:color="000000"/></w:pBdr><w:spacing w:before="0" w:after="0"/></w:pPr>';
     const paragraph = holding(object('picture', QUARTER), bordered);
     const body = await placed(lead + paragraph + lead, 12);
     expect(top(body.drawing)).toBeCloseTo(body.line.box.y - 5, 4);
+    expect(bottom(body.drawing)).toBeCloseTo(lineBottom(body.line) + 5, 4);
     const layout = await layOutFixture({
       float: {},
       story: 'header',
@@ -219,6 +220,7 @@ describe('a turned picture that reaches past its line', () => {
     });
     const header = placedIn(layout.pages[0]!.header!.fragments);
     expect(top(header.drawing)).toBeCloseTo(header.line.box.y - 5, 4);
+    expect(bottom(header.drawing)).toBeCloseTo(lineBottom(header.line) + 5, 4);
   });
 
   test('is cut at its line in a header', async () => {
