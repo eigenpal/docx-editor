@@ -16,8 +16,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import { asLogicalId, type LogicalId } from './identity.ts';
 import { controlTexts, type ControlText } from './control-texts.ts';
-import type { Token } from './paragraph-text-diff.ts';
-import type { Write } from './paragraph-text-fields.ts';
+import type { Step, Token } from './paragraph-text-diff.ts';
+import { replaceWhole, type Write } from './paragraph-text-fields.ts';
 import type { TextIdentities } from './paragraph-text-identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 
@@ -28,7 +28,13 @@ interface Leftovers {
   /** Checkbox marks: `w:sym` nodes (§17.3.3.30). */
   readonly nodes: readonly LogicalId[];
 }
-const NONE: Leftovers = { identities: [], nodes: [] };
+
+/** `Leftovers`, and the edit that sets the value, as one that replaces the first value whole. */
+interface Found extends Leftovers {
+  readonly steps: readonly Step[];
+  /** The characters of the first value, which those steps delete. */
+  readonly discarded: readonly number[];
+}
 
 /** Each `w:sdt` element of one control has its own `w:sdtPr`. A change inside it is no other one. */
 const elementOf = ({ shell }: ControlText): string => JSON.stringify(shell) ?? '';
@@ -56,12 +62,12 @@ function shapeOf(tokens: readonly Token[], copy: ControlText): string {
 function leftoversOf(
   registry: DocumentRegistry,
   write: Write & { readonly shownIdentities: TextIdentities | null }
-): Leftovers {
+): Found | null {
   const { id, before, after, steps, shownIdentities } = write;
   if (!shownIdentities || !before.some(({ attributes }) => attributes.w?.includes('"sdt"')))
-    return NONE;
+    return null;
   const inserts = steps.some((step) => step.op === 'ins');
-  if (!inserts && steps.some((step) => step.op === 'del')) return NONE;
+  if (!inserts && steps.some((step) => step.op === 'del')) return null;
   const old = controlTexts(registry, id, before);
   const now = controlTexts(registry, id, after);
   const known = new Set(old.map((copy) => copy.text));
@@ -86,7 +92,10 @@ function leftoversOf(
     const has = elementsOf(now, set.control);
     return !had.has(elementOf(set)) || [...had].some((element) => !has.has(element));
   };
+  const inserted = new Set<number>();
+  const discarded = new Set<number>();
   for (const set of now.filter(setsValue)) {
+    const others = identities.length + nodes.length;
     for (const copy of old) {
       if (copy.control !== set.control || !kept.has(copy.text) || !isValue(copy)) continue;
       if (isMark(before, copy)) nodes.push(asLogicalId(copy.text));
@@ -96,16 +105,38 @@ function leftoversOf(
           if (identity) identities.push(identity);
         }
     }
+    if (identities.length + nodes.length === others) continue;
+    for (let at = set.start; at < set.end; at += 1) inserted.add(at);
+    for (const copy of gone)
+      if (copy.control === set.control && !copy.revision)
+        for (let at = copy.start; at < copy.end; at += 1) discarded.add(at);
   }
-  return identities.length + nodes.length > 0 ? { identities, nodes } : NONE;
+  if (inserted.size === 0) return null;
+  // The new value keeps no character of the first one. Another participant can delete that one at
+  // the same time, and would take the characters both have in common from the new value.
+  const whole = replaceWhole(write, discarded, inserted);
+  return { identities, nodes, steps: whole, discarded: [...discarded] };
 }
 
-/** The other values of the controls that `writes` set. Read them before the edit's own writes. */
-export const leftoverValues = (
+/**
+ * The other values of the controls that `writes` set. Read them before the edit's own writes. Each
+ * such edit becomes a whole replacement, in place, and adds what it deletes to `discarded`.
+ */
+export function leftoverValues<
+  W extends Write & { readonly shownIdentities: TextIdentities | null },
+>(
   registry: DocumentRegistry,
-  writes: readonly (Write & { readonly shownIdentities: TextIdentities | null })[]
-): readonly Leftovers[] =>
-  writes.map((write) => leftoversOf(registry, write)).filter((found) => found !== NONE);
+  writes: W[],
+  discarded: { paragraph: number; index: number }[]
+): readonly Leftovers[] {
+  return writes.flatMap((write, paragraph) => {
+    const found = leftoversOf(registry, write);
+    if (!found) return [];
+    writes[paragraph] = { ...write, steps: found.steps };
+    for (const index of found.discarded) discarded.push({ paragraph, index });
+    return [found];
+  });
+}
 
 /** Delete `leftovers`: the marks here, and the characters with the others in `lost`. */
 export function deleteLeftovers(

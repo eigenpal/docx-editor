@@ -213,6 +213,22 @@ for (const [low, high] of [
             }
         });
 
+    for (const next of ['2024-02-03', '2025-11-16', '2024-12-31'])
+      for (const undoer of ['a', 'b'] as const)
+        test(`${next} keeps its first characters while ${undoer} undoes a value that starts the same`, async () => {
+          const DATE = '<w:date><w:dateFormat w:val="yyyy-MM-dd"/></w:date>';
+          const { a, b } = await two(build(DATE, ''));
+          set(a, '2024-02-03');
+          set(b, '2025-11-16');
+          exchange(a, b);
+          expect((await value(a, b)).length).toBe(20);
+          const [undoes, sets] = undoer === 'a' ? [a, b] : [b, a];
+          step(undoes, 'undo');
+          set(sets, next);
+          exchange(a, b);
+          expect(await value(a, b)).toBe(next);
+        });
+
     test('a checkbox that somebody sets keeps the label in its control', async () => {
       const { a, b } = await two(build(CHECKBOX, run('☐') + run(' I agree')));
       set(a, 'true');

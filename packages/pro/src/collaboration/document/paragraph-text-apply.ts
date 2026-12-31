@@ -917,7 +917,7 @@ export function applyInlinePlan(
   const scopeOf = (paragraph: number): string => storyRootOf(registry, writes[paragraph]!.id);
   const moves = cuts.length > 0 || pastedCut !== undefined;
   const discarded = moves ? [] : replaceValues(registry, writes);
-  const leftovers = moves ? [] : leftoverValues(registry, writes);
+  const leftovers = moves ? [] : leftoverValues(registry, writes, discarded);
   const split = diffSplits(registry, writes, cuts, (index, steps) => {
     writes[index] = { ...writes[index]!, steps };
   });
