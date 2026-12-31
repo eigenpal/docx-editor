@@ -34,6 +34,8 @@ export interface WaitingPiece {
    * on goes elsewhere, and text typed after it goes along, also when Yjs put it in front.
    */
   readonly ownSource?: true;
+  /** Whether the piece stood before the character in `after` at an index, and not after it. */
+  readonly before?: (at: number) => boolean;
 }
 
 /**
@@ -73,13 +75,14 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
     const next: Entry[] = [];
     for (const entry of left) {
       const { source } = entry.following;
-      const after = entry.after.find((identity) => {
+      const at = entry.after.findIndex((identity) => {
         const shown = shownIn.get(identity);
         return shown !== undefined && (entry.ownSource === true || shown.source !== source);
       });
+      const after = entry.after[at];
       if (after === undefined) next.push(entry);
       else {
-        const following = { ...entry.following, after, before: false };
+        const following = { ...entry.following, after, before: entry.before?.(at) ?? false };
         placed.push({ entry, following, target: shownIn.get(after)!.target });
       }
     }

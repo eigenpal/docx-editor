@@ -62,17 +62,20 @@ const relationships = (...entries: string[]) =>
 const IMAGE = `<Relationship Id="rId1" Type="${OFFICE}/image" Target="media/image1.png"/>`;
 const PNG = '<Default Extension="png" ContentType="image/png"/>';
 
+const body = (paragraphs: string) => ({
+  scope: BODY,
+  part: '/word/document.xml',
+  bytes: zipDocument(`${paragraphs}<w:sectPr/>`, {
+    overrides: PNG,
+    documentRels: relationships(IMAGE),
+    extraXml: { 'word/media/image1.png': 'image' },
+  }),
+});
+
 /** The story that holds the picture, and a document with it. */
 const STORIES = {
-  body: {
-    scope: BODY,
-    part: '/word/document.xml',
-    bytes: zipDocument(`${PARAGRAPHS}<w:sectPr/>`, {
-      overrides: PNG,
-      documentRels: relationships(IMAGE),
-      extraXml: { 'word/media/image1.png': 'image' },
-    }),
-  },
+  body: body(PARAGRAPHS),
+  long: body(`${PARAGRAPHS}${p('Four')}${p('Five')}`),
   header: {
     scope: { kind: 'headerFooter', rId: 'rId7' },
     part: '/word/header1.xml',
@@ -432,6 +435,33 @@ for (const { label, ids } of ORDERS) {
       bob.room.session.undo();
       room.harness.expectConverged(alice, bob);
       expect(linesOf(room.harness.packageOf(bob), 'body').join('/').match(/\*/g)).toHaveLength(1);
+    });
+
+    test.each([
+      { at: 0, joined: 'ThreeFour*Five' },
+      { at: 2, joined: 'ThreeFourFi*ve' },
+      { at: 4, joined: 'ThreeFourFive*' },
+    ])('two participants join in a row, offset $at', async ({ at, joined }) => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, join, move } = room;
+      room.pause();
+      move(alice, 'Five', at);
+      join(alice, 2);
+      join(bob, 3);
+      room.resume();
+      expectLines(['One', 'Two', joined], await room.harness.join(bob, 'carol'));
+    });
+
+    test('one of two moves of the picture goes to a paragraph that is joined', async () => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, apply, paragraph, join, move } = room;
+      room.pause();
+      move(alice, 'Two', 1);
+      join(alice, 2);
+      apply(bob, { op: 'deleteBlock', blockId: paragraph(bob, 'Two') });
+      move(bob, 'Four', 1);
+      room.resume();
+      expectLines(['One', 'ThreeF*our', 'Five'], await room.harness.join(bob, 'carol'));
     });
   });
 }

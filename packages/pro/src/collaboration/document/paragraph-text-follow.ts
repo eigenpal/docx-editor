@@ -653,23 +653,24 @@ export class TextFollow {
         if (target !== null) place(source, identities, following, target, outgoing);
         else if (this.isDeleted(source)) {
           // `movedAfter`, for a deleted source, gives an anchor no copy shows.
-          const after = identities.copiedAfter[following.positions[0]!] ?? [following.after];
-          waiting.push({ source, identities, following, after });
+          const at = following.positions[0]!;
+          const copied = identities.copiedAfter[at];
+          const anchors = copied ? null : identities.anchors[at];
+          const after = copied ?? anchors?.map((anchor) => anchor.identity) ?? [following.after];
+          const before = (index: number) => anchors?.[index]?.before === true;
+          waiting.push({ source, identities, following, after, before });
         } else if (chain) {
           waiting.push({ source, identities, following, after: chain, ownSource: true });
         }
       }
     }
-    // A deleted source passes nothing on (`outgoingOf`); a live one hides what it passes on.
-    placeAfterFollowing(waiting, this.incomingOf, (entry, following, target) =>
-      place(
-        entry.source,
-        entry.identities,
-        following,
-        target,
-        outgoingBy.get(entry.source)?.outgoing ?? new Map()
-      )
-    );
+    // A deleted source passes nothing on (`outgoingOf`), and can follow elsewhere with any other
+    // placement. A live one hides what it passes on.
+    placeAfterFollowing(waiting, this.incomingOf, (entry, following, target) => {
+      const { source, identities } = entry;
+      if (entry.before) this.readsOtherSources.add(source);
+      place(source, identities, following, target, outgoingBy.get(source)?.outgoing ?? new Map());
+    });
     for (const [source, { identities, outgoing }] of outgoingBy) {
       if (outgoing.size === 0) continue;
       const positions = [...outgoing.keys()].sort((left, right) => left - right);
@@ -785,12 +786,15 @@ export class TextFollow {
         (live || continues
           ? undefined
           : this.movedAfter(source, identities, position, into, anchored));
-      // In a live paragraph, text whose anchors have no shown copy elsewhere can still follow
-      // one of them that shows as following text (`chainAnchorsOf`).
+      // Text whose anchors have no shown copy elsewhere can still follow one of them that shows
+      // as following text (`chainAnchorsOf`).
+      const anchors = identities.anchors[position];
       const chain: readonly Identity[] | undefined =
-        anchor || !live || continues
+        anchor || continues || !anchors?.length
           ? undefined
-          : this.chainAnchors(source, identities.anchors[position]);
+          : live
+            ? this.chainAnchors(source, anchors)
+            : anchors.map(({ identity }) => identity);
       // Last, text whose anchor a participant deleted follows the characters that anchor was
       // typed after, when one of them shows elsewhere (`TextIdentities.behind`).
       const behind: Placement | undefined =
@@ -867,7 +871,8 @@ export class TextFollow {
   followingIds(source: LogicalId, live: boolean): (Identity | null)[] {
     const text = this.textOf(source);
     const runs = text ? this.followingOf(source, this.identitiesOf(source, text), live) : [];
-    return runs.flatMap((run) => run.identities);
+    // Text of a deleted paragraph that only may follow (`chain`) is deleted with it.
+    return runs.flatMap((run) => (run.chain && !live ? [] : run.identities));
   }
 
   /** Whether an original typed in `source` follows by one of its anchors, as `followingOf` reads them. */

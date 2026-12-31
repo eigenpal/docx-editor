@@ -472,8 +472,14 @@ export class InlineIndex {
    * session has to install the shared view.
    */
   private noteOthers(others: ReadonlySet<LogicalId>): void {
+    if (others.size === 0) return;
     for (const other of others) this.affected.add(other);
-    if (others.size > 0) this.noteDrift();
+    // Which removed paragraph shows a picture depends on whose text follows (`showingHolder`).
+    for (const [id, listed] of this.listed) {
+      if (listed.size === 0)
+        for (const holder of this.holders.get(id)!) this.holderAffected(holder);
+    }
+    this.noteDrift();
   }
 
   /** A join boundary appeared or disappeared without a text edit. */
@@ -493,11 +499,17 @@ export class InlineIndex {
    * The holder whose text shows an ID. An embedded node shows out of the first holder by ID
    * that is in the document, so a paragraph that a peer deleted or joined away never takes a
    * picture (`w:drawing`, CT_Drawing, ECMA-376 Part 1 §17.3.3.9) from the paragraph another
-   * peer moved it to. With no holder in the document, it shows where the first one's text does.
+   * peer moved it to. With no holder in the document, it shows out of the first one whose text
+   * follows into a paragraph there, so a deleted paragraph does not take it from a joined one.
    */
   private showingHolder(id: string, holders: ReadonlySet<LogicalId>): LogicalId {
     const listed = this.listed.get(id);
-    return firstHolder(listed && listed.size > 0 ? listed : holders);
+    if (!listed) return firstHolder(holders);
+    if (listed.size > 0) return firstHolder(listed);
+    const following = new Holders();
+    for (const holder of holders)
+      if (this.follow.placedTargetsFor(holder).size > 0) following.add(holder);
+    return firstHolder(following.size > 0 ? following : holders);
   }
 
   /** Run a change of an embedded node's holders, and note each holder it shows or hides in. */
