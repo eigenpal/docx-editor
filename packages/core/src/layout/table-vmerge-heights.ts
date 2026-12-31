@@ -247,7 +247,7 @@ interface MergeHead {
 }
 
 /** Just the merged cell, at its own grid column: what the span has to be tall enough for. */
-function soloHeadRow(row: SemanticTableRow, cell: SemanticTableCell): SemanticTableRow {
+export function soloHeadRow(row: SemanticTableRow, cell: SemanticTableCell): SemanticTableRow {
   return { ...row, height: { rule: 'auto' }, cells: [cell] };
 }
 
