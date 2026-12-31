@@ -316,6 +316,26 @@ function insideShellPart(chain: readonly ScratchNode[], index: number): boolean 
   return false;
 }
 
+/**
+ * The node an effect changes the inside of, or null. The inside of a node a paragraph's text
+ * embeds, such as a `w:drawing` (CT_Drawing, ECMA-376 Part 1 §17.3.3.9), is in records, so the
+ * effect changes nothing in that text. A rewrite of the text would do harm: after a join, the
+ * text of the paragraph that went can still hold the embed, and the rewrite removed it there.
+ */
+function changedInside(effect: SharedEffect): LogicalId | null {
+  switch (effect.kind) {
+    case 'putNode':
+      return effect.descriptor.logicalId;
+    case 'setAttribute':
+    case 'setNamespaceBinding':
+      return effect.logicalId;
+    case 'spliceChildren':
+      return effect.parentLogicalId;
+    default:
+      return null;
+  }
+}
+
 function referencedIds(effect: SharedEffect): LogicalId[] {
   switch (effect.kind) {
     case 'putNode':
@@ -339,8 +359,9 @@ function referencedIds(effect: SharedEffect): LogicalId[] {
  * `shownUnder` comes from the last view built from shared state. A local move of a picture
  * (`w:drawing`, `CT_Drawing`, ECMA-376 Part 1 §17.3.3.9) to another paragraph does not build
  * a new view, so `shownUnder` can still name the paragraph the picture left. It counts only
- * while that paragraph's text holds the embed: a rewrite of the paragraph that does hold it
- * otherwise drops the picture for every participant.
+ * while that paragraph's text holds the embed, or while `shownUnder` is a record that lists it.
+ * Otherwise a rewrite of the paragraph that does hold it drops the picture for every
+ * participant.
  */
 function showsElsewhere(
   registry: DocumentRegistry,
@@ -349,7 +370,10 @@ function showsElsewhere(
   shownUnder: LogicalId | null
 ): boolean {
   if (shownUnder === null || shownUnder === paragraphId) return false;
-  return registry.inline.holdersOf(id).has(shownUnder) || registry.listingParents(id).length > 0;
+  return (
+    registry.inline.holdersOf(id).has(shownUnder) ||
+    registry.listingParents(id).includes(shownUnder)
+  );
 }
 
 /**
@@ -383,7 +407,9 @@ export function routeInlineEffects(
   };
   const touched = new Set<LogicalId>();
   for (const effect of effects) {
+    const inside = changedInside(effect);
     for (const id of referencedIds(effect)) {
+      if (id === inside && registry.inline.isEmbed(id)) continue;
       const paragraph = paragraphOf(id);
       if (paragraph) touched.add(paragraph);
     }
