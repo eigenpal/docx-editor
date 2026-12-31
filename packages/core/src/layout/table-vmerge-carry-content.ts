@@ -71,7 +71,7 @@ const TEXT_NAMES = new Set([
 /**
  * Whether a merged cell's content flows as lines and blocks that a cursor can continue on the
  * next page. `inFlow` also admits content that sits in the line or block flow (`inFlowBlock`).
- * Merges over rows that can grow admit only text, because the older path sizes their rows.
+ * A merge whose head row can grow admits only text, because the older path sizes that row.
  * `budget` bounds the nodes visited across every head of one table.
  */
 export function flowsAcrossPages(

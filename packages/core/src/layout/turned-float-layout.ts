@@ -27,8 +27,9 @@
 //
 // An object in line with the text (`wp:inline`, CT_Inline, 20.4.2.8) follows the same rule for its
 // room on the line: its turned box in mode 11, 14, and 15 and later, and else its unturned extent.
-// It paints turned about the centre of that room in every mode. Layout marks an inline object
-// only where it keeps its extent though it turns nearer a quarter turn.
+// It paints turned about the centre of that room in every mode. Where the mode gives a turned
+// object the room of its extent, layout marks every inline shape, group, and text box, and each
+// turned picture. The mark of an upright one tells a table cell how to cut it.
 //
 // A legacy VML shape on the line (`rotation` in its `style`, Part 4, 19.1.2.19) has its own rule,
 // at any angle (`legacyTurnedRoom`). A floating one keeps its own wrap (`float-wrap-input.ts`).
@@ -116,8 +117,7 @@ function turnLayoutOf(
 ): Partial<DrawingProjection> | null {
   if (projection.legacyVml) return legacyTurnedRoom(projection, applies);
   if (projection.kind === 'inline') {
-    const degrees = drawingTurnDegrees(projection);
-    if (applies || degrees === undefined || !quarterTurned(degrees)) return null;
+    if (applies || (projection.picture && !drawingTurnDegrees(projection))) return null;
     return { turnLayout: 'extent' };
   }
   if (projection.kind !== 'anchored' || !atom) return null;

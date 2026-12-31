@@ -42,7 +42,7 @@
 import type { OoxmlProperty } from '@docx-editor.dev/core/store';
 import { bodyLineId } from './body-line-id.ts';
 import { shiftInlineDrawingRecord, type InlineDrawingRecord } from './drawing-layout.ts';
-import { clipTurnedPictureToLine } from './inline-drawing-clip.ts';
+import { clipPictureToLine } from './inline-drawing-clip.ts';
 import { alignLineWithPictures } from './line-picture-alignment.ts';
 import {
   alignBodyLineSpans,
@@ -393,13 +393,13 @@ function place(placement: BodyLinePlacement): PlacedBodyLine {
   );
   const { spans: alignedSpans, offset: alignOffset } = content;
   // Clip where alignment put each picture: paper or mid-gap sideways, the body band vertically,
-  // and a turned picture at its line.
+  // and a picture at its line.
   const top = y - placement.spaceBefore;
   const bottom = y + pendingLine.height + (placement.isLastLine ? placement.spaceAfter : 0);
   const alignedDrawings =
     content.drawings.length > 0
       ? content.drawings.map((drawing) =>
-          placement.clipDrawing(clipTurnedPictureToLine(drawing, top, bottom))
+          placement.clipDrawing(clipPictureToLine(drawing, top, bottom))
         )
       : content.drawings;
   return {

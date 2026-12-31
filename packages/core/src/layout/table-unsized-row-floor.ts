@@ -21,6 +21,52 @@ export function isLoneMergeRestart(cell: SemanticTableCell): boolean {
 }
 
 /**
+ * `row` without the content of the merge heads `headIds`, whose text a carry places beside the
+ * later rows (`table-vmerge-fragment-carry.ts`). The text does not size the row. When only merged
+ * cells (`w:vMerge`, `CT_VMerge`, §17.4.84) hold the row, it keeps the height of its first cell's
+ * end paragraph ({@link unsizedRowFloorPt}). That floor is padded as an `atLeast` minimum is, so
+ * it is one here. An `exact` height (§17.18.37) stays.
+ */
+export function rowWithoutHeadContent(
+  row: SemanticTableRow,
+  headIds: ReadonlySet<string>,
+  columnWidthsPt: readonly number[],
+  deps: TableFlowDeps
+): SemanticTableRow {
+  const cells = row.cells.map((cell) =>
+    headIds.has(cell.id) ? { ...cell, blocks: [], vMergeContinue: true } : cell
+  );
+  const first = row.cells[0];
+  const merged = cells.every((cell) => cell.vMergeContinue || isLoneMergeRestart(cell));
+  if (!merged || first === undefined || row.height.rule === 'exact') return { ...row, cells };
+  const width = columnWidthsPt
+    .slice(first.gridColumn, first.gridColumn + first.gridSpan)
+    .reduce((sum, column) => sum + column, -first.margins.left - first.margins.right);
+  const floorPt = mergedRowFirstCellHeight(first, width, deps);
+  const valuePt = Math.max(floorPt, row.height.rule === 'atLeast' ? row.height.valuePt : 0);
+  return { ...row, cells, height: { rule: 'atLeast', valuePt } };
+}
+
+/**
+ * The height of a row: `floorPt` when the merges that cover it planned one, else as measured. A
+ * merge plans its rows where they stand in the table. A carried row that opens a page also holds
+ * the table's top border there (`w:tblBorders`, `CT_TblBorders`, §17.4.38), so with `opens` the
+ * row is measured too.
+ */
+export function mergedRowHeightPt(
+  floorPt: number | undefined,
+  row: SemanticTableRow,
+  opens: boolean,
+  measure: () => number
+): number {
+  if (floorPt === undefined) return measure();
+  // Merged text that is still in its head cell does not size the row.
+  const holdsHead = row.cells.some((cell) => cell.headsVerticalMerge && cell.blocks.length > 0);
+  if (!opens || holdsHead) return floorPt;
+  return Math.max(floorPt, measure());
+}
+
+/**
  * Whether a lone restart can floor its row above the row's own content: only merge restarts,
  * continuations, and waiting `btLr` cells hold the row, and one restart is lone. A row with
  * an ordinary cell keeps the ordinary rules.

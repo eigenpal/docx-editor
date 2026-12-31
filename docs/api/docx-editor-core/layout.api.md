@@ -24,7 +24,7 @@ export type AffineMatrix = readonly [number, number, number, number, number, num
 export type AnchoredDrawingLayoutFallback = 'unresolvable-frame' | 'page-defer-exhausted';
 
 // @public (undocumented)
-export interface AnchoredDrawingRecord extends Omit<InlineDrawingRecord, 'kind' | 'baselineOffset' | 'runPositionPt' | 'keepsExtentRoom' | 'advanceStart' | 'advanceEnd' | 'distL' | 'distR' | 'distT' | 'distB'> {
+export interface AnchoredDrawingRecord extends Omit<InlineDrawingRecord, 'kind' | 'baselineOffset' | 'runPositionPt' | 'keepsExtentRoom' | 'cutInCell' | 'advanceStart' | 'advanceEnd' | 'distL' | 'distR' | 'distT' | 'distB'> {
     // (undocumented)
     readonly allowOverlap: boolean;
     // (undocumented)
@@ -957,6 +957,10 @@ export interface DrawingGeometry {
     // (undocumented)
     readonly hitBounds: LayoutBox;
     readonly imageTransformCorners?: readonly DrawingPoint[];
+    readonly inkRoom?: {
+        readonly bottom: number;
+        readonly top: number;
+    };
     // (undocumented)
     readonly paintBounds: LayoutBox;
     readonly regionCuts?: DrawingRegionCuts;
@@ -2048,6 +2052,8 @@ export interface InlineDrawingRecord {
     readonly chartFallbackResource?: ImageResourceState;
     // (undocumented)
     readonly crop: SourceCrop;
+    // @internal
+    readonly cutInCell?: 'ink' | 'extent';
     // (undocumented)
     readonly distB: number;
     // (undocumented)
@@ -5558,6 +5564,7 @@ export interface TextboxStoryLayout {
         x: number;
         y: number;
     }>;
+    readonly contentRise?: number;
     readonly contentRotation?: Readonly<{
         degrees: number;
         pivot: Readonly<{

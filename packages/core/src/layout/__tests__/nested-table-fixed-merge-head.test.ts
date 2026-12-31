@@ -74,10 +74,10 @@ const merged = (count: number, first: Rule = 'exact', last: Rule = 'auto') =>
   table(1, row(first, head(lines('m', count))), row(last, covered));
 
 describe('text merged down from an exact row of a nested table', () => {
-  test('moves to the next page when the rest of this page cannot hold it', () => {
+  test('continues on the next page when the rest of this page cannot hold it', () => {
     expect(visibleText(layoutOf(nestedBelow(3, merged(4))))).toEqual([
-      names('b', 3),
-      [...names('m', 4), 'after'],
+      [...names('b', 3), 'm0', 'm1', 'm2'],
+      ['m3', 'after'],
     ]);
   });
 
@@ -120,7 +120,7 @@ describe('text merged down from an exact row of a nested table', () => {
     expect(pages.flat()).toEqual(expect.arrayContaining([...names('m', count), 'n1', 'y']));
   });
 
-  test('moves to the next page beside a cell taller than the text', () => {
+  test('starts on the page beside a cell taller than the text', () => {
     const tall: Record<string, string> = {
       text: lines('x', 5),
       'nested table': merged(LINES_PER_PAGE + 3) + '<w:p/>',
@@ -132,8 +132,11 @@ describe('text merged down from an exact row of a nested table', () => {
         row('exact', covered, p('y'))
       );
       const pages = visibleText(layoutOf(nestedBelow(LINES_PER_PAGE - 1, inner)));
-      expect([kind, pages[0]]).toEqual([kind, names('b', LINES_PER_PAGE - 1)]);
-      expect([kind, pages[1]]).toEqual([kind, expect.arrayContaining(['n0', 'n1', 'y'])]);
+      // The fixed row fits, so it stays. Its merged text goes on in the row after the break.
+      const above = names('b', LINES_PER_PAGE - 1);
+      expect([kind, pages[0]!.slice(0, above.length)]).toEqual([kind, above]);
+      expect([kind, pages[0]]).toEqual([kind, expect.arrayContaining(['n0'])]);
+      expect([kind, pages[1]]).toEqual([kind, expect.arrayContaining(['n1', 'y'])]);
     }
   });
 
@@ -229,15 +232,18 @@ describe('text merged down from an exact row of a nested table', () => {
         row('auto', covered, covered)
       );
       const pages = visibleText(layoutOf(nestedBelow(3, inner)));
-      expect(pages).toEqual([names('b', 3), [...names('m', m), ...names('n', n), 'after']]);
+      expect(pages).toEqual([
+        [...names('b', 3), ...names('m', Math.min(m, 3)), ...names('n', Math.min(n, 3))],
+        [m > n ? 'm3' : 'n3', 'after'],
+      ]);
     }
   });
 
   test('is measured for a merge two tables deep', () => {
     const inner = table(1, row('auto', merged(4) + p('end')));
     expect(visibleText(layoutOf(nestedBelow(3, inner)))).toEqual([
-      names('b', 3),
-      [...names('m', 4), 'end', 'after'],
+      [...names('b', 3), 'm0', 'm1', 'm2'],
+      ['m3', 'end', 'after'],
     ]);
   });
 

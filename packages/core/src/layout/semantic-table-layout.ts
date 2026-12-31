@@ -677,17 +677,22 @@ function placeCellParagraph(
         maxBottom
       );
       const band = {
-        top: lineIndex === lineStart ? y - appliedBefore - topExtent : y,
+        top:
+          lineIndex === lineStart
+            ? y - appliedBefore - topExtent + groupOpeningGapPt(boundaryAbove)
+            : y,
         bottom:
           y +
           pendingLine.height +
-          (isLastLine ? paragraphBorderExtentPt(closingEdge) + spacing.after : 0),
-        ...(options?.inTableCell || deps.textBoxStory
-          ? { contentTop: top - (options?.contentAbove ?? 0), cell: options?.inTableCell }
-          : {}),
+          (isLastLine
+            ? paragraphBorderExtentPt(closingEdge) +
+              spacing.after +
+              groupOpeningGapPt(boundaryBelow)
+            : 0),
       };
+      const room = options?.inTableCell ? 'cell' : deps.textBoxStory ? 'textbox' : band;
       alignedDrawings = alignedDrawings.map((drawing) =>
-        clipStoryLineDrawing(drawing, cellClip, band)
+        clipStoryLineDrawing(drawing, cellClip, room)
       );
     }
     const collapsed = collapseHeight || (isLastLine && !!hideTail);
@@ -1502,8 +1507,14 @@ export function layoutRowFragmentBounded(
       cellDeps = withCellFloatBox(flowDeps, cell.blocks, undefined, rowTop);
     }
     // The rest of a merge can be shorter than a page, so moving a nested row there clips text.
-    if (isDetached || cell.headsVerticalMerge)
+    // Text in a merge head whose row can grow continues with the row on the next page, unless a
+    // merged cell around it clips.
+    if (isDetached || cell.headsVerticalMerge) {
+      const clippedAround = flowDeps.nestedMinimumYields && !flowDeps.mergedTextContinues;
       cellDeps = { ...cellDeps, nestedMinimumYields: true };
+      if (!isDetached && row.height.rule !== 'exact' && !clippedAround)
+        cellDeps = { ...cellDeps, mergedTextContinues: true };
+    }
     const flowTo = (right: number, relayout = false): ReturnType<typeof flowBlocksInBoxBounded> =>
       flowBlocksInBoxBounded(
         cell.blocks,

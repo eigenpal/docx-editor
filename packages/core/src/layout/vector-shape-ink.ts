@@ -105,14 +105,22 @@ function inkGrowth(drawing: Drawing): DrawingInsets {
   // outside its extent is cut only at the edge of a region that cut into its extent (`cut`,
   // its depth inside the extent); a negative effect extent cuts nothing, so that side grows
   // back past the extent, or back to the region edge.
-  const cuts = drawing.geometry.regionCuts;
-  const grow = (overhangEmu: number, scale: number, room: number, cut: number) => {
+  // `inkRoom` is how far past the extent a table cell lets a drawing paint.
+  const { regionCuts: cuts, inkRoom } = drawing.geometry;
+  const grow = (
+    overhangEmu: number,
+    scale: number,
+    room: number,
+    cut: number,
+    inkRoom = Infinity
+  ) => {
+    const overhang = Math.min(overhangEmu * scale, inkRoom);
     if (open) {
-      const extra = cut > 0 ? -room - cut : overhangEmu * scale - room;
+      const extra = cut > 0 ? -room - cut : overhang - room;
       return Number.isFinite(extra) && extra > 0 ? extra : 0;
     }
     if (room < -CLIP_EPSILON) return 0;
-    const extra = overhangEmu * scale - Math.max(0, room);
+    const extra = overhang - Math.max(0, room);
     return Number.isFinite(extra) && extra > 0 ? extra : 0;
   };
   // An inline picture's frame never paints above the picture's top edge; it reaches past the
@@ -120,7 +128,9 @@ function inkGrowth(drawing: Drawing): DrawingInsets {
   const inlinePicture = drawing.kind === 'inlineDrawing' && drawing.placeholderGraphicKind === null;
   const growth = {
     left: grow(reachEmu.left, scaleX, content.x - paint.x, cuts?.left ?? 0),
-    top: inlinePicture ? 0 : grow(reachEmu.top, scaleY, content.y - paint.y, cuts?.top ?? 0),
+    top: inlinePicture
+      ? 0
+      : grow(reachEmu.top, scaleY, content.y - paint.y, cuts?.top ?? 0, inkRoom?.top),
     right: grow(
       reachEmu.right,
       scaleX,
@@ -131,7 +141,8 @@ function inkGrowth(drawing: Drawing): DrawingInsets {
       reachEmu.bottom,
       scaleY,
       paint.y + paint.height - (content.y + content.height),
-      cuts?.bottom ?? 0
+      cuts?.bottom ?? 0,
+      inkRoom?.bottom
     ),
   };
   return growth.left || growth.top || growth.right || growth.bottom
