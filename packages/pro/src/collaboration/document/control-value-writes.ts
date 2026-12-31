@@ -261,11 +261,48 @@ function controlReplacements(
     const { shared } = copy.properties;
     if (shared) rememberReplaced(registry, write.text, copy.text, shared);
   }
-  if (inserted.size === 0) return null;
+  if (inserted.size === 0) return promptBeside(registry, write, before, after);
   if (values.spans.length >= MAX_IDS) values.spans.shift();
   values.spans.push({ from: clock, to: Infinity });
   wholeValues.set(write.text, values);
   return { steps: replaceWhole(write, discarded, inserted), discarded: [...discarded] };
+}
+
+/**
+ * Placeholder text (`w:showingPlcHdr`, §17.5.2.39) that takes the place of one of two values of a
+ * control, while the other value stays. The two texts can start with the same letter. That letter
+ * must not stay: the value would lose it when somebody deletes the placeholder text.
+ */
+function promptBeside(
+  registry: DocumentRegistry,
+  write: Write,
+  before: readonly ControlText[],
+  after: readonly ControlText[]
+): { readonly steps: readonly Step[]; readonly discarded: readonly number[] } | null {
+  const known = new Set(before.map((copy) => copy.text));
+  const kept = new Set(after.map((copy) => copy.text));
+  const prompts = after.filter(
+    (copy) =>
+      !known.has(copy.text) && !copy.revision && copy.properties.prompt(registry.doc.clientID)
+  );
+  if (prompts.length === 0) return null;
+  const stays = new Set(
+    before
+      .filter((copy) => copy.properties.choice && !copy.revision && !copy.empty)
+      .filter((copy) => kept.has(copy.text))
+      .map((copy) => copy.control)
+  );
+  const controls = new Set(prompts.map((copy) => copy.control).filter((id) => stays.has(id)));
+  const gone = before.filter(
+    (copy) => controls.has(copy.control) && !copy.revision && !kept.has(copy.text)
+  );
+  if (gone.length === 0) return null;
+  const at = (copies: readonly ControlText[]): Set<number> =>
+    new Set(
+      copies.flatMap(({ start, end }) => Array.from({ length: end - start }, (_, i) => start + i))
+    );
+  const discarded = at(gone);
+  return { steps: replaceWhole(write, discarded, at(prompts)), discarded: [...discarded] };
 }
 
 /** Whether the edit replaces the value of a dropdown, combo box, date or checkbox. */

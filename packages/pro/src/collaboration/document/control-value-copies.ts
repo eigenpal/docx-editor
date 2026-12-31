@@ -62,27 +62,43 @@ interface Copy extends ControlText {
 
 const isEmbedded = ({ items }: Copy): boolean => items[0]!.content instanceof Y.ContentEmbed;
 
+/**
+ * The steps that withdraw a deletion. After an undo put a value back, its redo (`again`) removes
+ * the value once more, so placeholder text that the value removed shows again then.
+ */
+interface Withdrawal {
+  readonly step: Step;
+  readonly again?: Step;
+}
+
+function joinSteps({ step, again }: Withdrawal, record: Y.Map<unknown>, field: string): void {
+  joinStep(step, record, field);
+  if (again) joinStep(again, record, field);
+}
+
 /** What the steps of this replica delete, collected before anything is written. */
 class Losses {
   /** The identities of characters: an undo writes them again as new items (`itemIdentity`). */
-  readonly runs = new Map<Step, string[]>();
-  readonly nodes = new Map<LogicalId, Step>();
+  readonly runs = new Map<Step, { readonly by: Withdrawal; readonly identities: string[] }[]>();
+  readonly nodes = new Map<LogicalId, Withdrawal>();
   /** Attributes to write again: Yjs kept the write of the participant whose value goes. */
   readonly attributes = new Map<string, { readonly step: Step; readonly value: string }>();
   /** Per step that made a choice, the clients whose choice it replaces. */
   readonly choices = new Map<Step, Set<number>>();
 
-  drop(step: Step, text: Y.Text, copy: Copy): void {
+  drop(step: Step, text: Y.Text, copy: Copy, again?: Step): void {
     // Empty text has nothing to hide, and beside a value it does not show.
     if (copy.empty) return;
     if (isEmbedded(copy)) {
-      this.nodes.set(asLogicalId(copy.text), step);
+      this.nodes.set(asLogicalId(copy.text), { step, again });
       return;
     }
     let runs = this.runs.get(step);
     if (!runs) this.runs.set(step, (runs = []));
+    let run = runs.find(({ by }) => by.again === again);
+    if (!run) runs.push((run = { by: { step, again }, identities: [] }));
     for (const item of copy.items)
-      for (let at = 0; at < item.length; at += 1) runs.push(itemIdentity(text, item, at));
+      for (let at = 0; at < item.length; at += 1) run.identities.push(itemIdentity(text, item, at));
   }
 
   choose(step: Step, client: number): void {
@@ -455,6 +471,11 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
     }
     return undefined;
   }
+  /** The redo step that removes a copy which an undo put back. */
+  const againOf = ({ items, putBack }: Copy): Step | undefined =>
+    putBack
+      ? history.redoStack.find((entry) => items.some(({ id }) => Y.isDeleted(entry.insertions, id)))
+      : undefined;
   /** Copies of a text control that repeats a value: decided once every choice is known. */
   const repeats: { readonly step: Step; readonly text: Y.Text; readonly theirs: Copy }[] = [];
 
@@ -485,8 +506,9 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
       );
       const step = mine && stepOfCopy(text, mine);
       if (!step) continue;
-      losses.drop(step, text, theirs);
-      for (const flag of flags) losses.nodes.set(flag, step);
+      const again = againOf(mine);
+      losses.drop(step, text, theirs, again);
+      for (const flag of flags) losses.nodes.set(flag, { step, again });
     }
   }
 
@@ -526,15 +548,19 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
           // The person who put back text they did not write has no step to delete this one in.
           if (!isBlank(type, mine) || !isReturned(type, theirs)) continue;
           losses.drop(step, type, mine);
-          for (const flag of flagsBy(mine.client, shared?.prompts)) losses.nodes.set(flag, step);
+          for (const flag of flagsBy(mine.client, shared?.prompts))
+            losses.nodes.set(flag, { step });
           continue;
         }
-        losses.drop(step, type, theirs);
+        const blank = isBlank(type, theirs);
+        const again = blank ? againOf(mine) : undefined;
+        losses.drop(step, type, theirs, again);
         if (outcome === 'choice') losses.choose(step, theirs.client);
         for (const [key, value] of values ?? [])
           if (value !== null) losses.attributes.set(key, { step, value });
-        if (!isBlank(type, theirs)) continue;
-        for (const flag of flagsBy(theirs.client, shared?.prompts)) losses.nodes.set(flag, step);
+        if (!blank) continue;
+        for (const flag of flagsBy(theirs.client, shared?.prompts))
+          losses.nodes.set(flag, { step, again });
       }
     }
   }
@@ -551,16 +577,17 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
       attributes.set(key, value);
       joinStep(step, attributes as Y.Map<unknown>, key);
     }
-    for (const [id, step] of losses.nodes) {
+    for (const [id, by] of losses.nodes) {
       const record = registry.schema.nodes.get(id);
       if (!record) continue;
       // The node stays in its parent's list, so an undo of the step shows it there again.
       record.set(NODE_DELETED_FIELD, true);
-      joinStep(step, record, NODE_DELETED_FIELD);
+      joinSteps(by, record, NODE_DELETED_FIELD);
     }
     const map = doc.getMap(TEXT_DELETIONS_KEY);
-    for (const [step, runs] of losses.runs)
-      for (const key of textDeletionsOf(doc).record(deletedRunsOf(runs))) joinStep(step, map, key);
+    for (const { by, identities } of [...losses.runs.values()].flat())
+      for (const key of textDeletionsOf(doc).record(deletedRunsOf(identities)))
+        joinSteps(by, map, key);
   }, ONE_VALUE);
 }
 
@@ -592,6 +619,6 @@ function storedValues(
     }
     if (!step) continue;
     const clients = losses.choices.get(step);
-    for (const { id, client } of arrived) if (clients?.has(client)) losses.nodes.set(id, step);
+    for (const { id, client } of arrived) if (clients?.has(client)) losses.nodes.set(id, { step });
   }
 }

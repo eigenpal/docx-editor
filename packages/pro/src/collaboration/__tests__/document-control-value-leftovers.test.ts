@@ -175,6 +175,44 @@ for (const [low, high] of [
         expect(await value(a, b)).toBe(both);
       });
 
+    // `Cat` and the prompt `Choose an item.` start with the same letter.
+    for (const own of [true, false])
+      for (const turns of [true, false])
+        test(`undo and redo of both deletions, ${own ? 'own' : 'other'} value, ${turns ? 'in turn' : 'at once'}`, async () => {
+          const { a, b } = await two(build(DROPDOWN, ''));
+          set(a, 'Bea');
+          set(b, 'Cat');
+          exchange(a, b);
+          const both = await value(a, b);
+          const people = [
+            [a, own ? 'Bea' : 'Cat'],
+            [b, own ? 'Cat' : 'Bea'],
+          ] as const;
+          const controls = async (): Promise<number> =>
+            (await converged(a, b)).split('<w:sdt>').length - 1;
+          for (const [person, name] of people) {
+            const start = 2 + (await value(person, person)).indexOf(name);
+            select(person, start, start + 3);
+            expect(person.editor.exec({ type: 'deleteText' }).ok).toBe(true);
+            if (turns) exchange(a, b);
+          }
+          exchange(a, b);
+          // One prompt or two, and nothing else.
+          const cleared = /^(Choose an item\.){1,2}$/;
+          expect(await value(a, b)).toMatch(cleared);
+          for (let round = 0; round < 2; round += 1)
+            for (const type of ['undo', 'redo'] as const) {
+              for (const [person] of people) {
+                step(person, type);
+                if (turns) exchange(a, b);
+              }
+              exchange(a, b);
+              if (type === 'undo') expect(await value(a, b)).toBe(both);
+              else expect(await value(a, b)).toMatch(cleared);
+              expect(await controls()).toBeGreaterThan(0);
+            }
+        });
+
     test('a checkbox that somebody sets keeps the label in its control', async () => {
       const { a, b } = await two(build(CHECKBOX, run('☐') + run(' I agree')));
       set(a, 'true');
