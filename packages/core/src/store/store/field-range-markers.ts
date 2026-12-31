@@ -1,0 +1,151 @@
+// The range markers inside a field that is one character to an edit.
+//
+// `w:fldSimple` (CT_SimpleField, ECMA-376 Part 1, 17.16.19) and the result of a `w:fldChar`
+// field (CT_FldChar, 17.16.18) can hold `w:bookmarkStart` and `w:bookmarkEnd` (17.13.6.2 and
+// 17.13.6.1) and other range markers. The whole field is one character, so an edit that
+// deletes or replaces it needs two things to treat the markers as it does around plain text
+// (`tree-op-bookmark-edits.ts`):
+//
+// - where each marker stands in the field: before the result, after it, or between two parts;
+// - the markers put in the place of a `w:fldSimple` that the edit removes, as the markers of a
+//   `w:fldChar` field stay between the runs around it.
+
+import { isFieldChrome, isFldChar, isFldSimple } from '../package/field-nodes.ts';
+import { FieldResultsModeMemo } from '../package/field-result-mode.ts';
+import {
+  findNode,
+  parentNodeOf,
+  removeNode,
+  replaceChildren,
+  type EditOptions,
+  type OoxmlEditResult,
+} from '../package/ooxml-edit.ts';
+import { MAX_INLINE_CONTAINER_DEPTH } from '../package/ooxml-shared.ts';
+import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import { isCommentAnchorRun, isRangeMarker } from './retained-range-markers.ts';
+import { paragraphOffsetIndex, type Segment } from './tree-op-segments.ts';
+
+/** A field that is one character, or null for text, a picture, and a note reference. */
+const isFieldSegment = (segment: Segment): boolean =>
+  segment.removeNodeIds !== undefined &&
+  (isFldSimple(segment.node) || isFldChar(segment.node, 'begin'));
+
+/** The range markers in one field, each with the number of result parts before it. */
+interface OpenField {
+  readonly start: number;
+  /** The node that ends the field: its `end` character, or the `w:fldSimple` itself. */
+  readonly endId: string;
+  readonly markers: { readonly id: string; readonly partsBefore: number }[];
+  nesting: number;
+  inResult: boolean;
+  parts: number;
+}
+
+/**
+ * The offset of each range marker inside a field that is one character. A marker before the
+ * result has the field's start and a marker after it has the field's end. A marker between two
+ * parts of the result has the middle of the character, so an edit of the whole field encloses it.
+ */
+export function fieldMarkerOffsets(paragraph: OoxmlParagraphNode): ReadonlyMap<string, number> {
+  let offsets = markerOffsets.get(paragraph);
+  if (!offsets) markerOffsets.set(paragraph, (offsets = readFieldMarkerOffsets(paragraph)));
+  return offsets;
+}
+
+/** A paragraph node never changes, so its offsets are read once for each field results mode. */
+const markerOffsets = new FieldResultsModeMemo<OoxmlParagraphNode, ReadonlyMap<string, number>>();
+
+function readFieldMarkerOffsets(paragraph: OoxmlParagraphNode): ReadonlyMap<string, number> {
+  const offsets = new Map<string, number>();
+  const fields = new Map(
+    paragraphOffsetIndex(paragraph)
+      .segments.filter(isFieldSegment)
+      .map((segment) => [segment.node.id, segment])
+  );
+  if (fields.size === 0) return offsets;
+  let open: OpenField | null = null;
+  const close = (field: OpenField): void => {
+    for (const { id, partsBefore } of field.markers) {
+      const inside = partsBefore === 0 ? 0 : partsBefore === field.parts ? 1 : 0.5;
+      offsets.set(id, field.start + inside);
+    }
+    open = null;
+  };
+  const visit = (node: OoxmlNode, inRun: boolean, depth: number): void => {
+    // A text box's paragraphs measure their own text.
+    if (node.kind === 'textValue' || node.kind === 'paragraph') return;
+    if (depth > MAX_INLINE_CONTAINER_DEPTH) return;
+    const field = open === null ? fields.get(node.id) : undefined;
+    const simple = field !== undefined && isFldSimple(node);
+    if (field) {
+      open = {
+        start: field.start,
+        endId: simple ? node.id : field.removeNodeIds!.at(-1)!,
+        markers: [],
+        nesting: 0,
+        inResult: simple,
+        parts: 0,
+      };
+    }
+    if (open && isRangeMarker(node)) {
+      open.markers.push({ id: node.id, partsBefore: open.parts });
+      return;
+    }
+    if (inRun) {
+      if (!open) return;
+      if (isFieldChrome(node)) {
+        if (isFldChar(node, 'begin')) open.nesting += 1;
+        else if (isFldChar(node, 'end')) open.nesting -= 1;
+        else if (open.nesting === 1 && isFldChar(node, 'separate')) open.inResult = true;
+      } else if (open.inResult && node.kind !== 'runProperties') open.parts += 1;
+    } else if (!isCommentAnchorRun(node)) {
+      for (const child of node.children) visit(child, node.kind === 'run', depth + 1);
+    }
+    if (open?.endId === node.id) close(open);
+  };
+  for (const child of paragraph.children) visit(child, false, 1);
+  return offsets;
+}
+
+/**
+ * The offset where a bookmark that this marker starts or ends has its edge, or null for a marker
+ * outside the text. A bookmark in the result of a one-character field covers the whole field.
+ */
+export function bookmarkMarkerOffset(
+  paragraph: OoxmlParagraphNode,
+  marker: OoxmlNode
+): number | null {
+  const inField = fieldMarkerOffsets(paragraph).get(marker.id);
+  if (inField === undefined) return paragraphOffsetIndex(paragraph).spanOf(marker)?.start ?? null;
+  return marker.kind === 'bookmarkStart' ? Math.floor(inField) : Math.ceil(inField);
+}
+
+/** The range markers and comment anchor runs in a `w:fldSimple`, in document order. */
+function markersInside(field: OoxmlNode): OoxmlNode[] {
+  const found: OoxmlNode[] = [];
+  const visit = (node: OoxmlNode, depth: number): void => {
+    if (node.kind === 'textValue' || depth > MAX_INLINE_CONTAINER_DEPTH) return;
+    if (isRangeMarker(node) || isCommentAnchorRun(node)) found.push(node);
+    else if (node.kind !== 'run') for (const child of node.children) visit(child, depth + 1);
+  };
+  visit(field, 0);
+  return found;
+}
+
+/**
+ * Remove one node of a deleted character. A `w:fldSimple` leaves its range markers in its place,
+ * so a range that starts or ends outside the field keeps both markers. The rules for bookmarks
+ * then remove the pairs that the deletion encloses.
+ */
+export function removeAtomNode(
+  part: OoxmlPart,
+  nodeId: string,
+  options?: EditOptions
+): OoxmlEditResult {
+  const node = findNode(part, nodeId);
+  const kept = node && isFldSimple(node) ? markersInside(node) : [];
+  const parent = kept.length > 0 ? parentNodeOf(part, nodeId) : null;
+  if (!parent) return removeNode(part, nodeId, options);
+  const children = parent.children.flatMap((child) => (child.id === nodeId ? kept : [child]));
+  return replaceChildren(part, parent.id, children, options);
+}

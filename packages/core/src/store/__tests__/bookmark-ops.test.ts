@@ -6,6 +6,7 @@ import { readOoxmlPart, validateOoxmlPart, type OoxmlPart } from '../package/oox
 import { serializeOoxmlPart } from '../package/ooxml-serialize.ts';
 import { withFieldResultsMode } from '../package/field-result-mode.ts';
 import { listBookmarkPairs, listBookmarks } from '../package/bookmark-list.ts';
+import { buildBookmarkIndex } from '../package/bookmarks.ts';
 import { bookmarkNameProblem, isHiddenBookmarkName } from '../package/bookmark-names.ts';
 import { applyTreeOp, type TreeDocOp } from '../store/tree-ops.ts';
 import { TreeDocumentStore } from '../store/tree-store.ts';
@@ -458,4 +459,35 @@ test('typing and deleting at a bookmark index the part no more than once', () =>
   // The deletion covered the whole bookmark, so it went with the text.
   expect(shape(part)).toStartWith('|"AAA ""CCC "');
   expect(recorder.completeBuilds).toBe(0);
+});
+
+describe('the listed position of a bookmark in the result of a field', () => {
+  const CHAR = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const RESULT =
+    '<w:bookmarkStart w:id="1" w:name="rng"/><w:r><w:t>B</w:t></w:r><w:bookmarkEnd w:id="1"/>';
+  const FIELDS = {
+    'w:fldSimple': `<w:fldSimple w:instr=" TITLE ">${RESULT}</w:fldSimple>`,
+    'w:fldChar':
+      `${CHAR('begin')}<w:r><w:instrText> TITLE </w:instrText></w:r>` +
+      `${CHAR('separate')}${RESULT}${CHAR('end')}`,
+  };
+
+  for (const [name, field] of Object.entries(FIELDS)) {
+    test(`covers the one character of a ${name} field`, () => {
+      const part = load(`<w:p><w:r><w:t>AAA</w:t></w:r>${field}<w:r><w:t>CCC</w:t></w:r></w:p>`);
+      expect(listBookmarkPairs(part)).toMatchObject([
+        {
+          name: 'rng',
+          start: { paragraphId: P, offset: 3 },
+          end: { paragraphId: P, offset: 4 },
+        },
+      ]);
+      // A link and Go To use this position for a jump to the bookmark.
+      expect(buildBookmarkIndex(part).get('rng')).toEqual({
+        name: 'rng',
+        paragraphId: P,
+        offset: 3,
+      });
+    });
+  }
 });
