@@ -1,5 +1,5 @@
 import { isInlineRunContainer, WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
-import type { OoxmlElement, OoxmlNode } from '../package/ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode, OoxmlParagraphNode } from '../package/ooxml-tree.ts';
 import {
   cloneWithFreshIds,
   isInertInline,
@@ -366,6 +366,17 @@ export function valueContentWritable(content: OoxmlElement | undefined, inline: 
       children: [],
     }) as unknown as OoxmlNode;
   return valueContent(content, probe, () => 'probe', inline) !== null;
+}
+
+/**
+ * The one paragraph a block control wraps (`w:sdtContent`, CT_SdtContentBlock, ECMA-376 Part 1
+ * §17.5.2.34), or null for any other content. A suggested value strikes and inserts text in one
+ * paragraph, so other content takes a value only directly.
+ */
+export function soleParagraphOf(content: OoxmlElement | undefined): OoxmlParagraphNode | null {
+  const blocks = content?.children.filter((child) => child.kind !== 'textValue') ?? [];
+  const only = blocks[0];
+  return blocks.length === 1 && only?.kind === 'paragraph' ? only : null;
 }
 
 /** Every paragraph id under a node, in document order. Bounded on imported XML. */

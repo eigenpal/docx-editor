@@ -39,7 +39,7 @@ import {
   decodeCheckboxGlyph,
   isInlineControl,
 } from './content-control-checkbox.ts';
-import { valueContentWritable } from './content-control-value-content.ts';
+import { soleParagraphOf, valueContentWritable } from './content-control-value-content.ts';
 import {
   checkboxPayloadOf,
   contentControlAncestorsOf,
@@ -366,7 +366,8 @@ export function deleteBlockTouchesContentRestriction(
 export function validateSetContentControlValue(
   part: OoxmlPart,
   controlId: string,
-  value: string
+  value: string,
+  suggested = false
 ): TreeOpRejection | null {
   if (typeof controlId !== 'string' || controlId.length === 0) return 'unknown-control';
   const control = findContentControl(part, controlId);
@@ -392,6 +393,15 @@ export function validateSetContentControlValue(
     !propertiesHoldLineBreaks(contentControlPropertiesOf(control))
   )
     return 'invalidArgs';
+  // A temporary control (`w:temporary`, CT_SdtPr, ECMA-376 Part 1 §17.5.2.43) removes itself
+  // once written, so no control is left to hold a suggested value. A suggestion also needs one
+  // run of text to strike.
+  if (
+    suggested &&
+    (isTemporaryControl(control) ||
+      (!isInlineControl(part, controlId) && !soleParagraphOf(contentControlContentOf(control))))
+  )
+    return 'unsupported';
 
   const type = contentControlValueTypeOf(control);
   // A value becomes one run inside the structure the control wraps; content no value can stand

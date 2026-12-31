@@ -28,6 +28,7 @@ import {
   contentControlEffect,
   textRun,
 } from './tree-op-content-controls.ts';
+import { soleParagraphOf } from './content-control-value-content.ts';
 import { contentControlContentOf, contentControlPropertiesOf, fromEdit } from './tree-op-nodes.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { paragraphLength, paragraphOffsetIndex } from './tree-op-segments.ts';
@@ -86,9 +87,8 @@ function contentSite(
     if (!span) return null;
     return { container: content, paragraphId: paragraph.id, start: span.start, end: span.end };
   }
-  const blocks = content.children.filter(isElement);
-  const only = blocks[0];
-  if (blocks.length !== 1 || only?.kind !== 'paragraph') return null;
+  const only = soleParagraphOf(content);
+  if (!only) return null;
   return { container: only, paragraphId: only.id, start: 0, end: paragraphLength(only) };
 }
 

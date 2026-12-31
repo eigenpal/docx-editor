@@ -212,3 +212,61 @@ test('a peer deleting the paragraph while a value is suggested in it converges',
   converge();
   expect(bob.surface!.session.bodyText()).toContain('other');
 });
+
+test('a value a command sets while suggesting is a suggestion on both peers', async () => {
+  const { pair, alice, bob, flush, converge } = await peers();
+  const before = await xml(bob);
+  pair.pause();
+  caret(alice, 0, 7);
+  const command = { type: 'setContentControlValue', value: '2' } as const;
+  expect(alice.exec(command)).toEqual({ ok: true, changed: true });
+  caret(bob, 2, 5);
+  bob.surface!.type('!');
+  flush();
+  pair.resume();
+  converge();
+  for (const editor of [alice, bob]) {
+    const saved = await xml(editor);
+    expect(saved).toMatch(/<w:del [^>]*w:author="Alice"[^>]*><w:r><w:delText>One</);
+    expect(saved).toMatch(/<w:ins [^>]*w:author="Alice"[^>]*><w:r><w:t>Two</);
+    expect(saved).toContain('w:lastValue="2"');
+  }
+  const suggested = await xml(bob);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(await xml(bob)).not.toContain('w:author="Alice"');
+  expect(await xml(bob)).toContain('w:lastValue="1"');
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(await xml(bob)).toBe(suggested);
+  expect(bob.surface!.session.applyTreeOps([{ op: 'rejectAllRevisions' }]).committed).toBe(true);
+  converge();
+  expect(await xml(alice)).toBe(before);
+});
+
+test('a command and a menu suggesting values for one dropdown at once converge', async () => {
+  const { pair, alice, bob, flush, converge } = await peers();
+  pair.pause();
+  caret(alice, 0, 7);
+  expect(alice.exec({ type: 'setContentControlValue', value: '2' }).ok).toBe(true);
+  expect(bob.surface!.contentControls.setValue(controls(bob)[0], '3')).toBe(true);
+  flush();
+  pair.resume();
+  converge();
+  const saved = await xml(alice);
+  expect(saved).toMatch(/<w:ins [^>]*w:author="Alice"[^>]*><w:r><w:t>Two</);
+  expect(saved).toMatch(/<w:ins [^>]*w:author="Bob"[^>]*><w:r><w:t>Three</);
+});
+
+test('a peer deleting the control while a command suggests its value converges', async () => {
+  const { pair, alice, bob, flush, converge } = await peers();
+  bob.surface!.setEditingMode('edit');
+  pair.pause();
+  caret(alice, 0, 7);
+  expect(alice.exec({ type: 'setContentControlValue', value: '2' }).ok).toBe(true);
+  const [dropdown] = controls(bob);
+  expect(bob.surface!.contentControls.remove(dropdown)).toBe(true);
+  flush();
+  pair.resume();
+  converge();
+});
