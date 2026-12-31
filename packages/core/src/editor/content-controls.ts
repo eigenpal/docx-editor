@@ -38,6 +38,7 @@ import {
   type StoryScope,
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
+import { contentControlPropertiesOf as readControlProperties } from '../store/package/content-control-nodes.ts';
 import { isInlineRunContainer, MAX_INLINE_CONTAINER_DEPTH } from '../store/package/ooxml-shared.ts';
 import { paragraphInlineLengthOf } from '../store/store/tree-op-segments.ts';
 import type { TreeApplyResult, TreeDocxSessionView } from '../binding/tree-session.ts';
@@ -53,7 +54,8 @@ import {
   type InsertContentControlCommand,
   type InsertResolution,
 } from './content-control-insert.ts';
-import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import { documentRefusal } from './exec-document-refusal.ts';
+import type { PaginatedSurface, ScaleMutableSurface } from './paginated-surface-contract.ts';
 import { partOfNodeId, storyScopeOfNodeId } from './surface-scope.ts';
 import { selectionMarkOf } from './surface-selection-ops.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
@@ -753,7 +755,7 @@ export function canContentControlCommand(
   if (command.type === 'insertContentControl') {
     const insertion = resolveContentControlInsertion(surface!, command);
     if (!insertion.ok) return { ok: false, code: insertion.code, reason: insertion.reason };
-    return storeVerdict(surface!, insertion.op, insertion.span.paragraphId);
+    return writeVerdict(surface!, insertion.op, insertion.span.paragraphId);
   }
   const resolved = resolveContentControlTarget(surface!, command.target);
   if (!resolved.ok) {
@@ -763,11 +765,29 @@ export function canContentControlCommand(
     command.type === 'setContentControlValue'
       ? { op: 'setContentControlValue', controlId: resolved.controlId, value: command.value }
       : { op: 'removeContentControl', controlId: resolved.controlId };
-  return storeVerdict(surface!, op, resolved.controlId);
+  return writeVerdict(surface!, op, resolved.controlId);
 }
 
-/** What the store itself would say about this op, in the vocabulary `can` answers. */
-function storeVerdict(surface: PaginatedSurface, op: TreeDocOp, nodeId: string): CanResult {
+/** Why a control that takes a value directly cannot take it as a suggestion. */
+function suggestedValueReason(part: OoxmlPart, controlId: string): string {
+  const control = findNode(part, controlId);
+  // `w:temporary` (CT_OnOff, ECMA-376 Part 1, 17.5.2.43).
+  return control && readControlProperties(control).temporary
+    ? 'suggesting cannot set a content control that is removed when it is filled in'
+    : 'suggesting can set only a content control whose content is one paragraph or text in one';
+}
+
+/**
+ * What the write itself would say about this op, in the vocabulary `can` answers: the mode rules
+ * first, then the store. Both judge the op as the write sends it. In suggesting mode it carries
+ * the author's revision, and the store refuses some values only as suggestions.
+ */
+function writeVerdict(surface: PaginatedSurface, planned: TreeDocOp, nodeId: string): CanResult {
+  // A stub or foreign surface carries neither read; see `applyGatedSurfaceTreeOps`.
+  const live = surface as Partial<ScaleMutableSurface>;
+  const refused = live.automationWriteRefusal?.([planned], false) ?? null;
+  if (refused !== null) return documentRefusal(refused);
+  const op = live.automationTrackedOps?.([planned])[0] ?? planned;
   const part = partOfNodeId(surface.session, nodeId) ?? surface.session.part();
   const settings = settingsPartOf(surface.session.currentPackage());
   const rejection =
@@ -775,10 +795,14 @@ function storeVerdict(surface: PaginatedSurface, op: TreeDocOp, nodeId: string):
     formsProtectionRefusal(part, settings, op) ??
     validateTreeOp(part, op);
   if (rejection) {
+    // A value that the store takes directly, and not as a suggestion.
+    const onlySuggested = op !== planned && validateTreeOp(part, planned) === null;
     return {
       ok: false,
       code: mapTreeOpRejection(rejection),
-      reason: treeOpRejectionMessage(rejection),
+      reason: onlySuggested
+        ? suggestedValueReason(part, nodeId)
+        : treeOpRejectionMessage(rejection),
     };
   }
   return { ok: true };
@@ -808,12 +832,12 @@ export function runContentControlCommand(
 /**
  * The surface's internal gated write, when this surface carries one.
  *
- * The paginated surface exposes it by cast (the `setScale` idiom): the same collaboration
- * gate and actor attribution the typing lane commits through, without widening the public
- * surface contract. Writing `session.applyTreeOps` directly skipped both — with a replica
- * attached, a content-control edit committed locally while not ready and replicated with no
- * actor bound. A stub or foreign surface without the member falls back to the raw session
- * write, which for a surface with no replica is the identical path.
+ * The paginated surface exposes it by cast (the `setScale` idiom): the same mode rules,
+ * tracked-change attribution, collaboration gate and actor every other edit commits through,
+ * without widening the public surface contract. Writing `session.applyTreeOps` directly skipped
+ * them: with a replica attached, an edit committed locally while not ready and replicated with
+ * no actor, and in suggesting mode a value landed with no tracked change. A stub or foreign
+ * surface without the member falls back to the raw session write.
  */
 type GatedTreeOpsSurface = PaginatedSurface & {
   applyGatedTreeOps(

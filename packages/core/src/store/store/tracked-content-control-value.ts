@@ -6,6 +6,7 @@
 // writes, and moves the recorded state to the new value. Properties have no tracked form, so a
 // decision on the pair re-derives the state (`content-control-decision-state.ts`).
 
+import { runWithoutJournalCapture } from '../package/canonical-primitive-capture.ts';
 import {
   createNodeIdAllocator,
   findNode,
@@ -21,16 +22,19 @@ import type {
   OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import { contentControlPropertiesOf as readControl } from '../package/content-control-nodes.ts';
-import { decodeCheckboxGlyph, isInlineControl } from './content-control-checkbox.ts';
+import { decodeCheckboxGlyph, isInlineControl, isWml } from './content-control-checkbox.ts';
 import { resolveRevisions } from './tree-op-revisions.ts';
 import {
   applySetContentControlValue as applyStructuredValue,
   contentControlEffect,
   textRun,
 } from './tree-op-content-controls.ts';
+import { soleParagraphOf } from './content-control-value-content.ts';
 import { contentControlContentOf, contentControlPropertiesOf, fromEdit } from './tree-op-nodes.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { paragraphLength, paragraphOffsetIndex } from './tree-op-segments.ts';
+import { isCommentAnchorRun, markerKey } from './retained-range-markers.ts';
+import { isRangeMarker } from './tree-op-control-strike.ts';
 import { applyDeleteTracked } from './tree-op-tracked-delete.ts';
 import { build, copy, insertedRunProperties, revisionAttributes } from './tree-op-tracked.ts';
 import { sameEditingMoment } from './tree-op-tracked-adjacency.ts';
@@ -86,15 +90,17 @@ function contentSite(
     if (!span) return null;
     return { container: content, paragraphId: paragraph.id, start: span.start, end: span.end };
   }
-  const blocks = content.children.filter(isElement);
-  const only = blocks[0];
-  if (blocks.length !== 1 || only?.kind !== 'paragraph') return null;
+  const only = soleParagraphOf(content);
+  if (!only) return null;
   return { container: only, paragraphId: only.id, start: 0, end: paragraphLength(only) };
 }
 
 /**
  * The runs a written value put in the control: what the tracked insertion carries. A direct
  * write keeps struck text it found, which the strike already holds, so only live runs count.
+ * It also keeps range markers and the run that anchors a comment, and those stay where they are:
+ * a second `w:bookmarkStart` (ECMA-376 Part 1, 17.13.6.2) in the insertion would name the same
+ * bookmark twice, and a second `w:commentReference` (17.13.4.5) the same comment.
  */
 function writtenRuns(part: OoxmlPart, control: OoxmlNode): readonly OoxmlNode[] | null {
   const site = contentSite(part, control);
@@ -102,6 +108,7 @@ function writtenRuns(part: OoxmlPart, control: OoxmlNode): readonly OoxmlNode[] 
   const live = (nodes: readonly OoxmlNode[]): OoxmlNode[] =>
     nodes.flatMap((child) => {
       if (child.kind === 'paragraphProperties' || child.kind === 'textValue') return [];
+      if (isRangeMarker(child) || isCommentAnchorRun(child)) return [];
       if (child.kind === 'revisionDelete' || child.kind === 'revisionMoveFrom') return [];
       if (child.kind === 'revisionInsert' || child.kind === 'revisionMoveTo')
         return live(child.children);
@@ -185,6 +192,142 @@ function withdrawnProposal(
   };
 }
 
+/**
+ * The control without `w:showingPlcHdr` (ECMA-376 Part 1, 17.5.2.39). A deletion over a control
+ * that shows its prompt strikes the control whole, and the new value would then sit inside the
+ * deletion that removes it. The proposal gives the control a value, so its prompt is struck as
+ * content is: from inside.
+ */
+function withoutPromptFlag(
+  part: OoxmlPart,
+  control: OoxmlNode,
+  options: EditOptions | undefined
+): OoxmlPart | null {
+  const properties = contentControlPropertiesOf(control);
+  if (!properties || !readControl(control).showingPlaceholder) return part;
+  const kept = properties.children.filter(
+    (child) => child.kind === 'textValue' || child.localName !== 'showingPlcHdr'
+  );
+  const cleared = replaceChildren(part, properties.id, kept, options);
+  return cleared.ok ? cleared.part : null;
+}
+
+/** Whether the node holds no content: properties, or a proofing mark (`w:proofErr`, 17.13.8.1). */
+const isContentless = (node: OoxmlNode): boolean =>
+  node.kind === 'paragraphProperties' || node.kind === 'textValue' || isWml(node, 'proofErr');
+
+/** One end of a range, or the anchor of a comment, as a key that a strike does not change. */
+const markerName = (marker: { key: string; end: string }) => `${marker.key}/${marker.end}`;
+
+/**
+ * The markers in `children` whose range covers content there, by `markerName`. A range that
+ * starts before the children covers them from the first one, and a range that ends after them
+ * covers them to the last one.
+ */
+function coveringMarkers(children: readonly OoxmlNode[]): ReadonlySet<string> {
+  const covering = new Set<string>();
+  const open = new Map<string, number>();
+  let content = 0;
+  for (const child of children) {
+    const marker = markerKey(child);
+    if (!marker) {
+      if (!isContentless(child)) content += 1;
+    } else if (marker.end === 'start') open.set(marker.key, content);
+    else {
+      const covers = content > (open.get(marker.key) ?? 0);
+      if (covers) covering.add(markerName(marker));
+      if (marker.end === 'anchor') continue;
+      if (covers) covering.add(markerName({ ...marker, end: 'start' }));
+      open.delete(marker.key);
+    }
+  }
+  for (const [key, from] of open)
+    if (content > from) covering.add(markerName({ key, end: 'start' }));
+  return covering;
+}
+
+/** Whether the node holds only struck text: a deletion, or an insertion that is struck whole. */
+const isStruck = (node: OoxmlNode): boolean =>
+  node.kind === 'revisionDelete' ||
+  (node.kind === 'revisionInsert' && node.children.length > 0 && node.children.every(isStruck));
+
+/**
+ * `children` with `node` last, but before the range ends and comment anchors that nothing except
+ * struck text follows. A direct write puts the value in the same place. The range then still
+ * holds the value when the struck text goes, so its comment stays. Only the markers in
+ * `covering`, which covered content before the strike, take the value: a range without content
+ * would go with the value that a rejection removes.
+ */
+function beforeTrailingRangeEnds(
+  children: readonly OoxmlNode[],
+  node: OoxmlNode,
+  covering: ReadonlySet<string>
+): readonly OoxmlNode[] {
+  let at = children.length;
+  /** Where each range that covers nothing ends. One that ends outside the children has no entry. */
+  const emptyEnds = new Map<string, number>();
+  const emptyStarts: { key: string; index: number }[] = [];
+  let trailing = true;
+  for (let index = children.length - 1; index >= 0; index--) {
+    const child = children[index]!;
+    const marker = markerKey(child);
+    if (!marker) {
+      if (!isStruck(child) && !isContentless(child)) trailing = false;
+    } else if (covering.has(markerName(marker))) {
+      if (marker.end === 'start') trailing = false;
+      else if (trailing) at = index;
+    } else if (marker.end === 'start') emptyStarts.push({ key: marker.key, index });
+    else if (marker.end === 'end') emptyEnds.set(marker.key, index);
+  }
+  // The place found can still sit inside a range that covered nothing. Last start first.
+  for (const { key, index } of emptyStarts)
+    if (index < at && (emptyEnds.get(key) ?? at) >= at) at = index;
+  return [...children.slice(0, at), node, ...children.slice(at)];
+}
+
+/**
+ * The control's content with the range markers and comment anchors of its pending insertions
+ * beside those insertions. A comment on part of a pending value puts them inside its `w:ins`
+ * (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.18), where the strike leaves them behind the new
+ * value. The insertion splits at each marker, and its parts keep one attribution. They are
+ * still one change unless the new value lands between them, where a comment on the first part
+ * ends.
+ */
+function withMarkersBesideInsertions(
+  part: OoxmlPart,
+  container: OoxmlElement,
+  options: EditOptions | undefined
+): OoxmlPart | null {
+  const isMarker = (node: OoxmlNode) => isRangeMarker(node) || isCommentAnchorRun(node);
+  const holdsMarker = (node: OoxmlNode): node is OoxmlElement =>
+    node.kind === 'revisionInsert' && node.children.some(isMarker);
+  if (!container.children.some(holdsMarker)) return part;
+  const mint = createNodeIdAllocator(part);
+  const split = (insertion: OoxmlElement): OoxmlNode[] => {
+    const pieces: OoxmlNode[] = [];
+    let held: OoxmlNode[] = [];
+    let id: string | null = insertion.id;
+    const close = () => {
+      if (held.length === 0) return;
+      pieces.push({ ...insertion, id: id ?? mint(), children: held } as OoxmlNode);
+      id = null;
+      held = [];
+    };
+    for (const child of insertion.children) {
+      if (!isMarker(child)) held.push(child);
+      else {
+        close();
+        pieces.push(child);
+      }
+    }
+    close();
+    return pieces;
+  };
+  const next = container.children.flatMap((child) => (holdsMarker(child) ? split(child) : [child]));
+  const moved = replaceChildren(part, container.id, next, options);
+  return moved.ok ? moved.part : null;
+}
+
 function applyTrackedValue(
   part: OoxmlPart,
   controlId: string,
@@ -200,8 +343,9 @@ function applyTrackedValue(
   // the proposal.
   if (before.temporary) return { ok: false, reason: 'unsupported' };
   // The direct write is the single source of the new value and its validation: the proposal
-  // takes its runs and its properties, and refuses whatever it refuses.
-  const written = write(part);
+  // takes its runs and its properties, and refuses whatever it refuses. Its tree is dropped, so
+  // a shared document must not receive it.
+  const written = runWithoutJournalCapture(() => write(part));
   if (!written.ok) return written;
   const target = findNode(written.part, controlId);
   const runs = target && writtenRuns(written.part, target);
@@ -214,8 +358,16 @@ function applyTrackedValue(
   // Strike what the control shows, a prompt included. Dropping the prompt left a rejection
   // nothing to restore, so the control came back empty; struck, it comes back exactly as it
   // was, and the decision shows it as the prompt again (`content-control-decision-state.ts`).
-  let current = part;
-  const site = contentSite(part, control)!;
+  const heldIds = idsUnder(contentControlPropertiesOf(control)!);
+  const unflagged = withoutPromptFlag(part, control, options);
+  let current =
+    unflagged &&
+    withMarkersBesideInsertions(unflagged, contentSite(part, control)!.container, options);
+  const shown = current && findNode(current, controlId);
+  const site = current && shown && contentSite(current, shown);
+  if (!current || !site) return { ok: false, reason: 'unsupported' };
+  // Read before the strike, which removes the author's own pending value completely.
+  const covering = coveringMarkers(site.container.children);
   if (site.end > site.start) {
     const paragraph = findNode(current, site.paragraphId);
     if (!paragraph || paragraph.kind !== 'paragraph') return { ok: false, reason: 'unsupported' };
@@ -239,7 +391,7 @@ function applyTrackedValue(
   const inserted = replaceChildren(
     current,
     after.container.id,
-    [...after.container.children, insertion],
+    beforeTrailingRangeEnds(after.container.children, insertion, covering),
     options
   );
   if (!inserted.ok) return fromEdit(inserted, contentControlEffect(controlId, 'flow-structural'));
@@ -249,7 +401,7 @@ function applyTrackedValue(
     replaceNode(
       inserted.part,
       oldProperties.id,
-      keepingIds(nextProperties, idsUnder(oldProperties), mint),
+      keepingIds(nextProperties, heldIds, mint),
       options
     ),
     contentControlEffect(controlId, 'flow-structural')
