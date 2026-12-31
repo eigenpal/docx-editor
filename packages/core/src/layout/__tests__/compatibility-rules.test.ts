@@ -176,7 +176,7 @@ const PROFILE_MATRIX: Record<
     on: ['absent', '11', '12', 'refused'],
     withoutOptions: ['absent', '11', '12', 'refused'],
   },
-  quarterTurnedFloatsLayOutTurned: {
+  quarterTurnedDrawingsLayOutTurned: {
     options: '',
     on: ['11', '14', '15', '16'],
     withoutOptions: ['11', '14', '15', '16'],

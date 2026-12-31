@@ -18,6 +18,30 @@ function hasFractionalPictureFrame(projection: DrawingProjection): boolean {
 }
 
 /**
+ * The clockwise turn of a drawing in degrees (`a:xfrm/@rot`, CT_Transform2D, ECMA-376 Part 1,
+ * 20.1.7.6), or undefined without one. A shape or group reads the same turn that its laid-out
+ * record publishes (`inlineTurnedInset`).
+ */
+export function drawingTurnDegrees(projection: DrawingProjection): number | undefined {
+  if (projection.picture) return projection.picture.transform.rotationDegrees;
+  return (
+    (projection.textboxStory?.legacyFrame?.rotationDegrees || undefined) ??
+    projection.vectorShape?.rotationDegrees
+  );
+}
+
+/**
+ * Whether an inline drawing that turns `degrees` takes its turned box on the line. It keeps its
+ * extent short of a quarter turn, and where layout marked it so for the document's compatibility
+ * mode (`w:compatSetting`, ECMA-376 Part 1, 17.15.3.4; see `turned-float-layout.ts`).
+ */
+export function takesTurnedRoom(projection: DrawingProjection, degrees: number): boolean {
+  return (
+    projection.kind === 'inline' && projection.turnLayout !== 'extent' && quarterTurned(degrees)
+  );
+}
+
+/**
  * wp:inline (CT_Inline, ECMA-376 Part 1 §20.4.2.8) reserves wp:extent
  * (CT_PositiveSize2D, §20.4.2.7) on the line. Measured picture frames use
  * whole twips before effect insets. Preserve sub-twip pictures and keep
@@ -27,7 +51,7 @@ export function inlinePictureExtent(projection: DrawingProjection): DrawingProje
   const rotation = projection.picture?.transform.rotationDegrees;
   const { cx, cy } = projection.extentEmu;
   // A picture that turns nearer a quarter turn takes its turned box, as an inline shape does.
-  if (projection.kind === 'inline' && rotation !== undefined && quarterTurned(rotation)) {
+  if (rotation !== undefined && takesTurnedRoom(projection, rotation)) {
     return { cx: cy, cy: cx };
   }
   if (hasFractionalPictureFrame(projection)) {
@@ -74,7 +98,8 @@ export function turnedLineInsetPt(
  * An inline shape or group that turns nearer a quarter turn (`a:xfrm/@rot`, 20.1.7.6) takes
  * the room of its turned box on the line: its width and height swap about the centre of its
  * extent. The extent itself keeps its size, since the shape lays out and
- * paints in it before it turns. `turned` is how far the turned box reaches past the extent at
+ * paints in it before it turns. A shape that keeps the room of its extent
+ * (`takesTurnedRoom`) adds nothing. `turned` is how far the turned box reaches past the extent at
  * the top and the bottom; the left and right insets already hold the same length, taken off.
  * It is negative where the turned box is the shorter one.
  *
@@ -89,12 +114,10 @@ export function inlineEffectInsetsPt(projection: DrawingProjection): {
 } {
   const effect = projection.effectExtentEmu;
   const turned =
-    projection.kind !== 'inline' || projection.picture
+    projection.kind !== 'inline' || projection.picture || projection.turnLayout === 'extent'
       ? 0
       : turnedLineInsetPt(
-          // The same turn the laid-out record publishes: see `inlineTurnedInset`.
-          (projection.textboxStory?.legacyFrame?.rotationDegrees || undefined) ??
-            projection.vectorShape?.rotationDegrees,
+          drawingTurnDegrees(projection),
           projection.extentEmu.cx / EMU_PER_POINT,
           projection.extentEmu.cy / EMU_PER_POINT
         );

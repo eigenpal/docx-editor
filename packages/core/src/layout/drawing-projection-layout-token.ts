@@ -119,6 +119,7 @@ export function drawingProjectionLayoutToken(projection: DrawingProjection): str
     groupPictureLayers: framedTokenJoin(
       (projection.groupPictureLayers ?? []).map(groupPictureLayoutToken)
     ),
+    legacyVml: projection.legacyVml ? '1' : '',
     legacyGraphic: projection.legacyGraphic ? JSON.stringify(projection.legacyGraphic) : '',
     textArt: JSON.stringify(projection.textArt) ?? '',
     horizontalRule: JSON.stringify(projection.horizontalRule) ?? '',

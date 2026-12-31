@@ -42,6 +42,7 @@
 import type { OoxmlProperty } from '@docx-editor.dev/core/store';
 import { bodyLineId } from './body-line-id.ts';
 import { shiftInlineDrawingRecord, type InlineDrawingRecord } from './drawing-layout.ts';
+import { clipTurnedPictureToLine } from './inline-drawing-clip.ts';
 import { alignLineWithPictures } from './line-picture-alignment.ts';
 import {
   alignBodyLineSpans,
@@ -78,6 +79,10 @@ export interface BodyLinePlacement {
   readonly props: readonly OoxmlProperty[];
   readonly styleCascade: StyleCascadeTable | undefined;
   readonly measurer: TextMeasurer;
+  /** The paragraph's space, top border, and border gap above the line that opens it, in points. */
+  readonly spaceBefore: number;
+  /** The paragraph's bottom border gap, bottom border, and space after its last line, in points. */
+  readonly spaceAfter: number;
   /** Clip a placed inline picture to its column and to the page's body band. */
   readonly clipDrawing: (drawing: InlineDrawingRecord) => InlineDrawingRecord;
 }
@@ -115,6 +120,8 @@ const PLACEMENT_INPUT_ROLES = {
   alignment: 'compared',
   styleCascade: 'compared',
   measurer: 'compared',
+  spaceBefore: 'pictures',
+  spaceAfter: 'pictures',
   clipDrawing: 'pictures',
 } as const satisfies Record<
   keyof BodyLinePlacement,
@@ -385,9 +392,16 @@ function place(placement: BodyLinePlacement): PlacedBodyLine {
     (aligned) => lineAlignOffset(placedSpans, aligned, alignment, measure.available, measure.used)
   );
   const { spans: alignedSpans, offset: alignOffset } = content;
-  // Clip where alignment put each picture: paper or mid-gap sideways, the body band vertically.
+  // Clip where alignment put each picture: paper or mid-gap sideways, the body band vertically,
+  // and a turned picture at its line.
+  const top = y - placement.spaceBefore;
+  const bottom = y + pendingLine.height + (placement.isLastLine ? placement.spaceAfter : 0);
   const alignedDrawings =
-    content.drawings.length > 0 ? content.drawings.map(placement.clipDrawing) : content.drawings;
+    content.drawings.length > 0
+      ? content.drawings.map((drawing) =>
+          placement.clipDrawing(clipTurnedPictureToLine(drawing, top, bottom))
+        )
+      : content.drawings;
   return {
     record: lineRecord(placement, alignedSpans, alignedDrawings, lineIndent + alignOffset),
     alignOffset,

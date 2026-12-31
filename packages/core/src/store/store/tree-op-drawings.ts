@@ -20,9 +20,11 @@ import {
 import {
   pictureContentEditable,
   withPictureCrop,
+  degreesAfter,
   withPictureExtent,
   withPictureResource,
   withPictureTransform,
+  withTurnRoom,
   withTurnedEffectExtent,
   type PictureContentOp,
 } from './drawing-picture-edit.ts';
@@ -1359,7 +1361,8 @@ export function applyDrawingOp(
             withPictureExtent(part, framed, cx, cy),
             ctx.projection.picture?.transform.rotationDegrees ?? 0,
             ctx.projection.extentEmu,
-            op.extentEmu
+            op.extentEmu,
+            op.turnRoom === 'effect'
           );
       const updatedAnchor = op.textFit === 'release' ? releaseTextFit(resized, nextId) : resized;
       const alternate = shape ? alternateContentOf(part, ctx.drawing) : null;
@@ -1392,7 +1395,14 @@ export function applyDrawingOp(
     case 'setDrawingWrap': {
       const ctx = drawingContext(part, op.drawingNodeId, op.op);
       if (typeof ctx === 'string') return { ok: false, reason: ctx };
-      const converted = convertWrap(ctx.drawing, ctx.anchor, ctx.projection, op.wrap, nextId);
+      const { extentEmu, kind, picture } = ctx.projection;
+      let anchor = ctx.anchor;
+      // A picture that enters or leaves the line needs the room of its turn there.
+      if (op.turnRoom === 'effect' && picture && (op.wrap === 'inline') !== (kind === 'inline')) {
+        const degrees = picture.transform.rotationDegrees;
+        anchor = withTurnRoom(anchor, extentEmu, degrees, degrees, nextId);
+      }
+      const converted = convertWrap(ctx.drawing, anchor, ctx.projection, op.wrap, nextId);
       // A drawing in `mc:Choice` is stored generic, so the nodes the edit writes are too.
       const updatedDrawing =
         ctx.drawing.kind === 'drawing'
@@ -1418,14 +1428,21 @@ export function applyDrawingOp(
       if (typeof ctx === 'string') return { ok: false, reason: ctx };
       const picture = ctx.projection.picture;
       if (!picture) return { ok: false, reason: 'not-a-drawing' };
-      const updatedAnchor = withPictureTransform(
+      const { extentEmu } = ctx.projection;
+      const turned = withPictureTransform(
         part,
         ctx.anchor,
         picture.transform,
-        ctx.projection.extentEmu,
+        extentEmu,
         op.action,
         nextId
       );
+      const degrees = picture.transform.rotationDegrees;
+      const next = degreesAfter(degrees, op.action);
+      const updatedAnchor =
+        op.turnRoom === 'effect' && next !== degrees
+          ? withTurnRoom(turned, extentEmu, degrees, next, nextId)
+          : turned;
       return replaceDrawingAnchor(part, ctx.drawing, updatedAnchor, op, options);
     }
     case 'setShapeFormat':

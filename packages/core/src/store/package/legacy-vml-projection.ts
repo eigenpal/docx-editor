@@ -775,5 +775,5 @@ export function isFloatingLegacyVmlAtom(node: OoxmlNode): boolean {
 
 export function projectLegacyVml(node: OoxmlNode, ownerPartName: string): DrawingProjection | null {
   if (!isLegacyVmlAtom(node)) return null;
-  return Object.freeze({ ...memo.get(node)!, ownerPartName });
+  return Object.freeze({ ...memo.get(node)!, ownerPartName, legacyVml: true as const });
 }

@@ -11,6 +11,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // - a link is `a:hlinkClick` (§21.1.2.3.5) in `wp:docPr` (`CT_NonVisualDrawingProps`, §20.4.2.5).
 //
 // Two crops or two turns made a typed picture invalid, and the session ended for the room.
+// A wrap change next to one of these edits did the same, because it writes a new `wp:anchor`.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import {
@@ -61,15 +62,17 @@ const DRAWINGS = {
     '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>' +
     `<wp:extent cx="381000" cy="1143000"/><wp:wrapNone/>${PROPERTIES}${graphic(PICTURE)}</wp:anchor>`,
   'a picture in alternate content': inline(ALTERNATE),
+  // `wp:cNvGraphicFramePr` is optional in `CT_Inline` (§20.4.2.8), so a lock creates it.
+  'a picture without frame properties': inline(PICTURE).replace('<wp:cNvGraphicFramePr/>', ''),
 };
 type Drawing = keyof typeof DRAWINGS;
 const cases = (Object.keys(DRAWINGS) as Drawing[]).flatMap((drawing) =>
   (Object.keys(ORDERS) as (keyof typeof ORDERS)[]).map((order) => [drawing, order] as const)
 );
 
-const fixture = (drawing: Drawing) =>
+const fixture = (drawing: string) =>
   zipDocument(
-    `<w:p><w:r><w:drawing ${NAMESPACES}>${DRAWINGS[drawing]}</w:drawing></w:r></w:p>` +
+    `<w:p><w:r><w:drawing ${NAMESPACES}>${drawing}</w:drawing></w:r></w:p>` +
       '<w:p><w:r><w:t>Tail</w:t></w:r></w:p>',
     {
       overrides: '<Default Extension="png" ContentType="image/png"/>',
@@ -120,9 +123,17 @@ function expectHealthy(...peers: Peer[]): void {
   for (const peer of peers.slice(1)) harness.expectConverged(peers[0]!, peer);
 }
 
+/** A participant who joins now sees the same document, and it opens after a save. */
+async function expectOpens(alice: Peer, bob: Peer): Promise<void> {
+  const late = await harness.join(bob, 'late');
+  expectHealthy(alice, bob, late);
+  const saved = readOoxmlPackage(writeOoxmlPackage(late.store.currentPackage()));
+  if (!saved.ok) throw new Error('the saved document did not open');
+}
+
 /** Both edits, made apart. */
 async function race(drawing: Drawing, first: (peer: Peer) => void, second: (peer: Peer) => void) {
-  const pair = await harness.pair(fixture(drawing));
+  const pair = await harness.pair(fixture(DRAWINGS[drawing]));
   pair.pause();
   first(pair.alice);
   second(pair.bob);
@@ -155,10 +166,80 @@ describe.each(cases)('two participants edit %s at once, %s', (drawing, order) =>
     const [element, first, second] = EDITS[name]!;
     const { alice, bob } = await race(drawing, first, second);
     expect(xmlOf(alice).split(element)).toHaveLength(2);
-    const late = await harness.join(bob, 'late');
-    expectHealthy(alice, bob, late);
-    const saved = readOoxmlPackage(writeOoxmlPackage(late.store.currentPackage()));
-    if (!saved.ok) throw new Error('the saved document did not open');
+    await expectOpens(alice, bob);
+  });
+
+  // A turn can also create `wp:effectExtent` (`CT_EffectExtent`, §20.4.2.6) in the drawing.
+  test('two turns that keep their room leave one room, and undo removes it', async () => {
+    const room = (peer: Peer, action: 'rotateCW' | 'rotateCCW') =>
+      harness.apply(peer, [
+        { op: 'transformDrawing', drawingNodeId: drawingId(peer), action, turnRoom: 'effect' },
+      ]);
+    const { alice, bob } = await race(
+      drawing,
+      (peer) => room(peer, 'rotateCW'),
+      (peer) => room(peer, 'rotateCCW')
+    );
+    // The frame is 30 by 90 pt, so a quarter turn reaches 30 pt past the left and the right.
+    const effect = '<wp:effectExtent b="0" l="381000" r="381000" t="0"/>';
+    const effects = (): string[] => xmlOf(alice).match(/<wp:effectExtent [^>]*>/g) ?? [];
+    expect(effects()).toEqual([effect]);
+    // The next turn of either participant takes the room away again.
+    room(bob, 'rotateCW');
+    expectHealthy(alice, bob);
+    expect(effects().join()).not.toContain('381000');
+    for (const peer of [bob, alice, bob]) peer.room.session.undo();
+    expectHealthy(alice, bob);
+    expect(effects()).toEqual([]);
+  });
+
+  test('a turn and a wrap change that keep the room converge, and undo returns the file', async () => {
+    const wrap = drawing === 'a floating picture' ? 'inline' : 'square';
+    const { alice, bob } = await race(
+      drawing,
+      (peer) =>
+        harness.apply(peer, [
+          {
+            op: 'transformDrawing',
+            drawingNodeId: drawingId(peer),
+            action: 'rotateCW',
+            turnRoom: 'effect',
+          },
+        ]),
+      (peer) =>
+        harness.apply(peer, [
+          { op: 'setDrawingWrap', drawingNodeId: drawingId(peer), wrap, turnRoom: 'effect' },
+        ])
+    );
+    expect(xmlOf(alice).match(/<wp:effectExtent /g) ?? []).toHaveLength(1);
+    expect(xmlOf(alice)).toContain('rot="5400000"');
+    await expectOpens(alice, bob);
+    // The next edit of each participant reaches the merged drawing.
+    for (const peer of [alice, bob]) {
+      crop(peer, 10_000);
+      expectHealthy(alice, bob);
+      expect(crops(alice)).toEqual(['10000']);
+      peer.room.session.undo();
+      expectHealthy(alice, bob);
+      expect(crops(alice)).toEqual([]);
+    }
+    for (const peer of [bob, alice]) peer.room.session.undo();
+    expectHealthy(alice, bob);
+    expect(xmlOf(alice)).not.toContain('<wp:effectExtent');
+  });
+
+  // The wrap change writes a new `wp:anchor` (`CT_Anchor`, §20.4.2.3), whose children have an order.
+  test('a lock and a wrap change converge, and the saved document opens', async () => {
+    const { alice, bob } = await race(
+      drawing,
+      (peer) => lock(peer, { move: true }),
+      (peer) =>
+        harness.apply(peer, [
+          { op: 'setDrawingWrap', drawingNodeId: drawingId(peer), wrap: 'square' },
+        ])
+    );
+    expect(xmlOf(alice)).toMatch(/<wp:docPr .*<wp:cNvGraphicFramePr>.*noMove="1".*<a:graphic>/s);
+    await expectOpens(alice, bob);
   });
 
   test('undo of the shown crop shows the other one, and redo returns one', async () => {
@@ -215,3 +296,33 @@ describe.each(cases)('two participants edit %s at once, %s', (drawing, order) =>
     expect(xmlOf(alice)).not.toContain('<w:drawing');
   });
 });
+
+// `CT_Inline` (§20.4.2.8) is a sequence. A file can break it, and an edit keeps the file's order.
+test.each(['turn', 'lock'])(
+  'a %s in a drawing with another child order converges',
+  async (edit) => {
+    harness = createPeerHarness('picture-file-order-room');
+    const extent = '<wp:extent cx="381000" cy="1143000"/>';
+    const docPr = '<wp:docPr id="1" name="Picture"/>';
+    const frame = edit === 'turn' ? '<wp:cNvGraphicFramePr/>' : '';
+    const { alice, bob } = await harness.pair(
+      fixture(`<wp:inline>${docPr}${extent}${graphic(PICTURE)}${frame}</wp:inline>`)
+    );
+    if (edit === 'lock') lock(alice, { move: true });
+    else
+      harness.apply(alice, [
+        {
+          op: 'transformDrawing',
+          drawingNodeId: drawingId(alice),
+          action: 'rotateCW',
+          turnRoom: 'effect',
+        },
+      ]);
+    expectHealthy(alice, bob);
+    expect(xmlOf(alice)).toMatch(/<wp:docPr .*<wp:extent /s);
+    expect(xmlOf(alice)).toContain(edit === 'turn' ? '<wp:effectExtent ' : 'noMove="1"');
+    await expectOpens(alice, bob);
+    alice.room.session.undo();
+    expectHealthy(alice, bob);
+  }
+);
