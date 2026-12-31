@@ -94,7 +94,7 @@ const commonStyles = new Set([
   'mso-wrap-distance-top',
   'mso-wrap-distance-right',
   'mso-wrap-distance-bottom',
-  // Read only for floating text art; `readProjection` refuses it on every other shape.
+  // Text art, text boxes, and shapes in line with text turn; `readProjection` refuses the rest.
   'rotation',
 ]);
 
@@ -398,7 +398,7 @@ function readProjection(node: OoxmlElement, preview?: OoxmlElement): DrawingProj
   const textbox = readOnly ? undefined : legacyTextbox(root);
   if (textbox === null) return null;
   // A text path projects its text for layout to fit, floating or on the line; every other
-  // shape keeps the preview subset, which has no rotation. A text box story carries its own turn.
+  // shape keeps the preview subset, which turns only in line. A text box carries its own turn.
   // Text art outside a watermark needs an installed text art renderer; without one the text
   // path is refused, as a drawing outside the subset is, rather than drawn as its preview.
   const textArtRenderer = drawingRenderers().legacyTextArt;

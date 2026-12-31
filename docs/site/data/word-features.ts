@@ -763,7 +763,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Legacy VML pictures, simple shapes, and annotation groups preserve their source, including alignment for fixed-width picture rules. Text below horizontal lines with top and bottom wrapping clears part of the stroke, except thin lines before mode 14. Clipping, unsupported group members, or the rotation of a floating shape prevent the whole object from displaying.',
+      'Legacy VML pictures, simple shapes, and annotation groups preserve their source, including alignment for fixed-width picture rules. Text below horizontal lines with top and bottom wrapping clears part of the stroke, except thin lines before mode 14. Clipping, unsupported group members, and some rotations prevent the whole object from displaying.',
   },
   {
     id: 'images.crop',

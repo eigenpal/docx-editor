@@ -56,10 +56,11 @@ const nearerQuarterTurn = (degrees: number) => {
   return half >= 45 && half < 135;
 };
 
-async function placed(run: string, mode?: number) {
+async function placed(run: string, mode?: number, alone = false) {
+  const runs = alone ? run : `${text('A')}${run}${text('B')}`;
   const layout = await layOutFixture({
     float: {},
-    blocks: `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${text('A')}${run}${text('B')}</w:p>`,
+    blocks: `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${runs}</w:p>`,
     ...(mode === undefined ? {} : { mode }),
   });
   const block = layout.pages[0]!.fragments[0]!;
@@ -133,6 +134,66 @@ describe('the room of a turned legacy shape', () => {
       // Mode 12 moves the shape right by the length that leaves the extent at the left.
       const moved = mode === 12 ? left - extent / 2 : 0;
       expect(centre(line, drawing).x).toBeCloseTo(left + moved, 0);
+    }
+  });
+
+  for (const alone of [false, true]) {
+    test(`a shape that leaves its extent only at the top adds no blank space ${alone ? 'alone on its line' : 'beside text'}`, async () => {
+      // An open triangle that points down: turned 30 degrees, its upper right corner leaves the
+      // extent at the top, and no corner leaves it at the bottom.
+      const triangle = (turn: string) =>
+        pict(
+          `<v:shape style="${style(turn)}" coordsize="21600,21600" path="m0,0l10800,21600,21600,0e" filled="f" strokeweight="2pt"/>`
+        );
+      const upright = await placed(triangle(''), 15, alone);
+      const modern = await placed(triangle('rotation:30'), 15, alone);
+      const old = await placed(triangle('rotation:30'), 12, alone);
+      expect(old.line.baseline).toBeCloseTo(modern.line.baseline, 4);
+      expect(old.line.box.height).toBeCloseTo(modern.line.box.height, 4);
+      expect(old.line.baseline).toBeLessThan(HEIGHT * 1.5);
+      // Without a mode the shape paints lower by its reach past the top, and the line stays.
+      const middle = (drawing: InlineDrawingRecord) =>
+        drawing.geometry.contentBounds.y + drawing.geometry.contentBounds.height / 2;
+      const past = modern.line.baseline - upright.line.baseline;
+      expect(past).toBeGreaterThan(20);
+      expect(middle(old.drawing) - middle(modern.drawing)).toBeCloseTo(past, 0);
+    });
+  }
+
+  test('a group takes the room that its members cover', async () => {
+    const group = (turn: string, members: string) =>
+      pict(`<v:group style="${style(turn)}" coordsize="120,80">${members}</v:group>`);
+    const member = (left: number, top: number, width: number, height: number) =>
+      `<v:rect style="position:absolute;left:${left};top:${top};width:${width};height:${height}" stroked="f" fillcolor="#ddeeff"/>`;
+    const halves = member(0, 0, 60, 80) + member(60, 0, 60, 80);
+    const middle = member(40, 20, 20, 40) + member(60, 20, 20, 40);
+    for (const degrees of [30, 90]) {
+      const box = turnedBox(degrees);
+      const extent = degrees === 90 ? HEIGHT : WIDTH;
+      const full = await placed(group(`rotation:${degrees}`, halves), 15);
+      expect(room(full.line)).toBeCloseTo(Math.max(extent, box.width), 0);
+      const part = await placed(group(`rotation:${degrees}`, middle), 15);
+      expect(room(part.line)).toBeCloseTo(extent, 0);
+    }
+  });
+
+  test('a turned text box takes its whole turned box', async () => {
+    const box = (turn: string) =>
+      pict(
+        `<v:rect style="${style(turn)}" stroked="f"><v:textbox><w:txbxContent><w:p>${text('In')}</w:p></w:txbxContent></v:textbox></v:rect>`
+      );
+    for (const [mode, degrees, extent] of [
+      [15, 30, [WIDTH, HEIGHT]],
+      [15, 90, [HEIGHT, WIDTH]],
+      [12, 30, [WIDTH, HEIGHT]],
+      [12, 90, [WIDTH, HEIGHT]],
+    ] as const) {
+      const { line, drawing } = await placed(box(`rotation:${degrees}`), mode);
+      const covered = turnedBox(degrees);
+      expect(drawing.textboxStory).toBeTruthy();
+      expect(room(line)).toBeCloseTo(Math.max(extent[0], covered.width), 0);
+      expect(line.box.height).toBeGreaterThanOrEqual(Math.max(extent[1], covered.height) - 0.5);
+      expect(line.box.height).toBeLessThan(Math.max(extent[1], covered.height) + 10);
     }
   });
 

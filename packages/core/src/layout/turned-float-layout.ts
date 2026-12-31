@@ -141,33 +141,26 @@ const boxReach = (width: number, height: number): Reach => ({
 });
 
 /**
- * How far the painted outline of a turned legacy shape reaches from the centre of its extent. One
+ * How far the painted outline of a turned legacy shape reaches from the centre of its extent. A
  * shape reads its own path, with half its stroke: an oval or a rounded rectangle covers less than
- * its box does. A picture, a text box, a group, or a placeholder covers its whole turned box.
+ * its box does. A group reads the paths of its members, which can leave a part of its box empty.
+ * A picture, a text box, or a placeholder covers its whole turned box.
  */
 function turnedOutlineReach(projection: DrawingProjection, degrees: number): Reach {
   const { cx, cy } = projection.extentEmu;
-  const shape = projection.vectorShape;
-  if (shape?.components.length === 1) {
-    const reach = { left: -Infinity, right: -Infinity, top: -Infinity, bottom: -Infinity };
-    for (const subpath of shape.subpathsEmu) {
+  const reach = { left: -Infinity, right: -Infinity, top: -Infinity, bottom: -Infinity };
+  for (const component of projection.vectorShape?.components ?? []) {
+    const stroke = component.strokeHex === null ? 0 : component.strokeWidthEmu / 2;
+    for (const subpath of component.subpathsEmu) {
       for (const point of subpath) {
-        reach.left = Math.max(reach.left, cx / 2 - point.x);
-        reach.right = Math.max(reach.right, point.x - cx / 2);
-        reach.top = Math.max(reach.top, cy / 2 - point.y);
-        reach.bottom = Math.max(reach.bottom, point.y - cy / 2);
+        reach.left = Math.max(reach.left, cx / 2 - point.x + stroke);
+        reach.right = Math.max(reach.right, point.x - cx / 2 + stroke);
+        reach.top = Math.max(reach.top, cy / 2 - point.y + stroke);
+        reach.bottom = Math.max(reach.bottom, point.y - cy / 2 + stroke);
       }
     }
-    const stroke = shape.strokeHex === null ? 0 : shape.strokeWidthEmu / 2;
-    if (Number.isFinite(reach.left)) {
-      return {
-        left: reach.left + stroke,
-        right: reach.right + stroke,
-        top: reach.top + stroke,
-        bottom: reach.bottom + stroke,
-      };
-    }
   }
+  if (Number.isFinite(reach.left)) return reach;
   const box = turnedBoxSize(degrees, { width: cx, height: cy });
   return boxReach(box.width, box.height);
 }
