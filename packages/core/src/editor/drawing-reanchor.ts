@@ -84,9 +84,9 @@ function newMiddleOf(record: AnchoredDrawingRecord, position: DrawingPositionInp
 /**
  * `position` measured from the paragraph's column in place of the anchor's, so the drawing
  * stays at the place the move gave it. wp:positionH (CT_PosH, ECMA-376 Part 1, 20.4.2.10)
- * measures from its base (ST_RelFromH, Part 1, 20.4.3.4). The base `column` follows the column
- * of the anchor, and the margin bases follow the section of the anchor. Null when the new
- * offset cannot be known.
+ * measures from its base (ST_RelFromH, Part 1, 20.4.3.4). Only the base `column` follows the
+ * column of the anchor: the others belong to the page, also when its sections have different
+ * margins. Null when the new offset cannot be known.
  */
 function positionInColumn(
   record: AnchoredDrawingRecord,
@@ -94,28 +94,23 @@ function positionInColumn(
   from: PageColumn,
   to: PageColumn
 ): DrawingPositionInput | null {
-  let shift = 0;
-  switch (position.relativeToH ?? record.horizontalFrame) {
-    case 'column':
-      shift = to.left - from.left;
-      break;
-    case 'margin':
-      shift = to.marginLeft - from.marginLeft;
-      break;
-    case 'page':
-    case 'leftMargin':
-      break;
-    default:
-      // The other bases start at one of the two margin edges.
-      if (to.marginLeft !== from.marginLeft || to.marginRight !== from.marginRight) return null;
+  const base = position.relativeToH ?? record.horizontalFrame;
+  // Without an offset, the drawing can be aligned in its base, and the size of the base counts.
+  const offset = position.horizontalEmu;
+  if (base === 'column') {
+    const shift = to.left - from.left;
+    if (offset === undefined) {
+      return Math.abs(shift) < 0.001 && Math.abs(to.width - from.width) < 0.001 ? position : null;
+    }
+    return { ...position, horizontalEmu: Math.round(offset - shift * EMU_PER_POINT) };
   }
-  if (Math.abs(shift) < 0.001) return position;
-  // An offset the move does not set can be an alignment, which has no value to correct.
-  if (position.horizontalEmu === undefined) return null;
-  return {
-    ...position,
-    horizontalEmu: Math.round(position.horizontalEmu - shift * EMU_PER_POINT),
-  };
+  // Layout measures the right edge of these bases from the first column of the section.
+  const usesFirstColumn =
+    base === 'insideMargin' ||
+    base === 'outsideMargin' ||
+    (base === 'margin' && offset === undefined);
+  const sameEdges = from.section === to.section || (from.only && to.only);
+  return usesFirstColumn && !sameEdges ? null : position;
 }
 
 /**
@@ -123,14 +118,16 @@ function positionInColumn(
  * `column` base then tells which of its parts holds the anchor.
  */
 function anchorColumn(
-  paragraphs: readonly ParagraphFragmentRecord[],
-  columns: readonly PageColumn[],
+  columns: ReturnType<typeof pageColumnsOf>,
+  sourceIndex: number,
   record: AnchoredDrawingRecord
 ): PageColumn {
-  const own = columns.filter((_, i) => paragraphs[i]!.paragraphId === record.anchorParagraphId);
-  if (record.horizontalFrame !== 'column') return own[0]!;
+  const own = columns.ofParagraph[sourceIndex]!;
+  if (record.horizontalFrame !== 'column') return own;
   const distance = ({ left }: PageColumn) => Math.abs(left - record.horizontalFrameOrigin);
-  return own.reduce((best, column) => (distance(column) < distance(best) ? column : best));
+  return columns.ofSection
+    .get(own.section)!
+    .reduce((best, column) => (distance(column) < distance(best) ? column : best));
 }
 
 /** The top and bottom of the text `fragments` cover. */
@@ -213,7 +210,7 @@ export function planDrawingReanchor(
   // paragraph when the top stays between text boxes. wp:positionV (CT_PosV, Part 1, 20.4.2.11)
   // measures wp:posOffset (ST_PositionOffset, Part 1, 20.4.2.12) from its positioning base.
   const columns = pageColumnsOf(surface, page, paragraphs);
-  const from = anchorColumn(paragraphs, columns.ofParagraph, record);
+  const from = anchorColumn(columns, sourceIndex, record);
   const middle = newMiddleOf(record, position);
   const landing = landingParagraph(paragraphs, columns, from, record, middle, top);
   if (!landing) return null;

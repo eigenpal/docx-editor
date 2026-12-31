@@ -13,17 +13,13 @@ import type { PageRecord, ParagraphFragmentRecord } from '../layout/semantic-rec
 import { settingsOnOff } from '../store/package/settings-onoff.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 
-/** Margins that differ by less than this, in points, are the same margin. */
-const SAME_EDGE_PT = 0.01;
-
 /** One text column of one section on a page. The same column gives the same object. */
 export interface PageColumn {
   readonly section: SectionProperties;
   readonly left: number;
   readonly width: number;
-  /** The section's own text area on this page: its left and right margin edges. */
-  readonly marginLeft: number;
-  readonly marginRight: number;
+  /** The section has no other column. */
+  readonly only: boolean;
 }
 
 /** The column that holds `x`, or the closest one when `x` is between or beside the columns. */
@@ -55,17 +51,10 @@ export function pageColumnsOf(
     [...new Set(sections)].map((section) => [section, geometryOfSection(section, marginSettings)])
   );
   const pageLeft = page.contentBox.x - page.box.x;
-  // A page record does not publish its displayed number. Its content box shows which side
-  // margins it uses: an even page matches only the even margins of the section that opened it.
-  const isAtPageLeft = (left: number) => Math.abs(left - pageLeft) <= SAME_EDGE_PT;
-  const isEven =
-    ![...geometries.values()].some(({ margin }) => isAtPageLeft(margin.left)) &&
-    [...geometries.values()].some(
-      ({ evenPageMargin }) => evenPageMargin !== undefined && isAtPageLeft(evenPageMargin.left)
-    );
+  const pageNumber = page.pageFieldSource?.pageNumber ?? page.index + 1;
   const ofSection = new Map<SectionProperties, readonly PageColumn[]>();
   for (const [section, geometry] of geometries) {
-    const { margin, width } = geometryOnPage(geometry, isEven ? 2 : 1);
+    const { margin, width } = geometryOnPage(geometry, pageNumber);
     // A continuous section keeps its own left margin on the page it shares.
     const marginLeft = margin.left - pageLeft;
     const contentWidth = width - margin.left - margin.right;
@@ -76,17 +65,19 @@ export function pageColumnsOf(
         section,
         left: marginLeft + lefts[index]!,
         width: columnWidth,
-        marginLeft,
-        marginRight: marginLeft + contentWidth,
+        only: widths.length === 1,
       }))
     );
   }
   return {
     ofSection,
-    // Indents and a neighboring drawing move a paragraph inside its column, so its middle is
-    // the part that stays in the column.
-    ofParagraph: paragraphs.map(({ box }, index) =>
-      nearestColumn(ofSection.get(sections[index]!)!, box.x + box.width / 2)
+    // Indents (w:ind, CT_Ind, 17.3.1.12) move the edges of a paragraph, also past its column.
+    // Without them, only a neighboring drawing narrows it, and its middle stays in the column.
+    ofParagraph: paragraphs.map(({ box, indent }, index) =>
+      nearestColumn(
+        ofSection.get(sections[index]!)!,
+        box.x + (box.width + indent.right - indent.left) / 2
+      )
     ),
   };
 }

@@ -169,6 +169,68 @@ describe('moving a floating picture between text columns', () => {
     expectMove(up, 0, -60, 'A2');
   });
 
+  for (const relativeToH of ['margin', 'leftMargin', 'rightMargin', 'insideMargin', 'page']) {
+    test(`a picture placed from the ${relativeToH} keeps its place between sections`, () => {
+      // The page keeps the margins of its first section for these bases (ST_RelFromH, 20.4.3.4).
+      const run = floatingPicture({ x: 20, y: 5, relativeToH });
+      const body = (at: string) => {
+        const mark = (name: string) => ({ run: at === name ? run : '' });
+        return (
+          block('A1', mark('A1')) +
+          block('A2', { ...mark('A2'), sectPr: section('', { left: 72, right: 60 }) }) +
+          block('B1', mark('B1')) +
+          block('B2', mark('B2')) +
+          section('<w:type/>', { left: 36, right: 20 })
+        );
+      };
+      expectMove(mount(body('A1')), 1, 40, 'B1');
+      expectMove(mount(body('B1')), 1, -10, 'A2');
+    });
+  }
+
+  test('a centered picture that moves up keeps its place between sections', () => {
+    const body = (relativeToH: string) =>
+      block('A1') +
+      block('A2', { sectPr: section('') }) +
+      block('L1', { run: floatingPicture({ y: 5, relativeToH, align: 'center' }) }) +
+      block('R1', { run: COLUMN_BREAK }) +
+      section(`<w:type/>${TWO_COLUMNS}`);
+    for (const relativeToH of ['column', 'margin']) {
+      const editor = mount(body(relativeToH));
+      const { x, y } = picture(editor);
+      expect(
+        editor.exec({
+          type: 'setImagePosition',
+          verticalEmu: Math.round((y - 20 - picture(editor).verticalFrameOrigin) * EMU),
+        }).ok
+      ).toBe(true);
+      expect(picture(editor).x).toBeCloseTo(x, 3);
+      expect(picture(editor).y).toBeCloseTo(y - 20, 3);
+    }
+  });
+
+  test('paragraphs that reach far past their column still belong to it', () => {
+    // Negative indents (w:ind, CT_Ind, 17.3.1.12) put the middle of the text in the other column.
+    const cols = section(
+      '<w:cols w:num="2" w:equalWidth="0"><w:col w:w="1600" w:space="400"/><w:col w:w="4400"/></w:cols>'
+    );
+    const run = floatingPicture({ x: 20, y: 5 });
+    const wide = (name: string, indents: { left?: number; right?: number }) =>
+      columns(8, 8, name, run, cols).replace(
+        block(name, { run }),
+        block(name, { run, ...indents })
+      );
+    const right = mount(wide('L4', { right: -110 }));
+    expect(picture(right).x).toBeCloseTo(20, 3);
+    expectMove(right, 0, 20, 'L5');
+    const left = mount(wide('R4', { left: -100, right: 120 }));
+    expectMove(left, 0, 20, 'R5');
+    const onto = mount(
+      columns(8, 8, 'L4', run, cols).replace(block('L5'), block('L5', { right: -110 }))
+    );
+    expectMove(onto, 0, 20, 'L5');
+  });
+
   test('a picture in a paragraph that continues in the next column keeps its column', () => {
     const body =
       block('L1') +
@@ -195,6 +257,33 @@ describe('moving a floating picture between text columns', () => {
     expectMove(editor, 1, 0, 'R4');
     expectMove(editor, -60, 0, 'L4');
     expectMove(editor, 100, 20, 'R5');
+  });
+
+  test('an even page keeps the place between sections with different mirrored margins', () => {
+    const run = floatingPicture({ x: 5, y: 5 });
+    for (const [first, second] of [
+      [
+        { left: 40, right: 40 },
+        { left: 10, right: 70 },
+      ],
+      [
+        { left: 10, right: 70 },
+        { left: 70, right: 10 },
+      ],
+    ] as const) {
+      const editor = mount(
+        block('First') +
+          block('A1').replace('<w:spacing', '<w:pageBreakBefore/><w:spacing') +
+          block('A2', { sectPr: section('', first) }) +
+          block('B1') +
+          block('B2', { run }) +
+          section('<w:type/>', second),
+        '<w:mirrorMargins/>'
+      );
+      expect(editor.surface!.layout().pages).toHaveLength(2);
+      expectMove(editor, 0, -40, 'A2');
+      expectMove(editor, 0, 20, 'B1');
+    }
   });
 
   test('a move into an empty column keeps the anchor and the place', () => {

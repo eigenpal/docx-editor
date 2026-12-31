@@ -49,9 +49,13 @@ export function floatingPicture({
   );
 }
 
-/** A paragraph of `lines` lines, 20 points each. */
-export const block = (text: string, { run = '', lines = 1, sectPr = '' } = {}): string =>
-  `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="400" w:lineRule="exact"/>${sectPr}</w:pPr>${run}` +
+/** A paragraph of `lines` lines, 20 points each. `left` and `right` are its indents, in points. */
+export const block = (
+  text: string,
+  { run = '', lines = 1, sectPr = '', left = 0, right = 0 } = {}
+): string =>
+  '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="400" w:lineRule="exact"/>' +
+  `<w:ind w:left="${left * 20}" w:right="${right * 20}"/>${sectPr}</w:pPr>${run}` +
   Array.from(
     { length: lines },
     (_, i) => `<w:r>${i > 0 ? '<w:br/>' : ''}<w:t>${text}</w:t></w:r>`
