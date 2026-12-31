@@ -149,6 +149,7 @@ import {
   sdtPrChild,
 } from './tree-op-nodes.ts';
 import { isFldSimple } from '../package/field-nodes.ts';
+import { removeAtomNode } from './field-range-markers.ts';
 import { caretAfterBlockRemoval, paragraphIdsWithin } from './tree-op-blocks.ts';
 import { tableAncestorOf } from './tree-op-table-shared.ts';
 import {
@@ -1364,7 +1365,7 @@ function applyDeleteText(
       // deletes the whole field — caret cannot land inside the unit.
       for (const nodeId of segment.removeNodeIds) {
         if (!findNode(current, nodeId)) continue;
-        const removed = removeNode(current, nodeId, options);
+        const removed = removeAtomNode(current, nodeId, options);
         if (!removed.ok) return fromEdit(removed, effect);
         current = removed.part;
       }

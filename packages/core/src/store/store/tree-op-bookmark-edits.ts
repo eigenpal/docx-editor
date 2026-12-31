@@ -7,6 +7,11 @@
 //   - typed at a bookmark's end, the text stays outside it;
 //   - typed at a point bookmark, the text follows the point.
 //
+// A field with one offset for its whole result can hold markers. They stay in it when text is
+// typed beside the field. Text that replaces the field (`bias: 'right'` at its start, before the
+// deletion of the field) takes the place of the result, so the markers before the result move in
+// front of the text.
+//
 // The insertion path appends to the run before the offset, which puts the text in front of the
 // markers. So the markers that sat at the offset are moved back to it afterwards.
 //
@@ -26,6 +31,7 @@
 import { findNode, insertChildren, removeNode, type EditOptions } from '../package/ooxml-edit.ts';
 import { WML_NAMESPACE_URI, type OoxmlNode, type OoxmlPart } from '../package/ooxml-tree.ts';
 import { MAX_INLINE_CONTAINER_DEPTH } from '../package/ooxml-shared.ts';
+import { fieldMarkerOffsets } from './field-range-markers.ts';
 import { markerSiteAt } from './tree-op-comments.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import type { TreeDocOp, TreeOpResult } from './tree-op-types.ts';
@@ -35,6 +41,8 @@ interface ParagraphMarker {
   readonly kind: 'bookmarkStart' | 'bookmarkEnd';
   readonly markerId: string | undefined;
   readonly offset: number;
+  /** In a field that is one character: the offset can be the middle of it. */
+  readonly inField: boolean;
 }
 
 /** Bookmark markers of one paragraph in document order, with their offsets. */
@@ -43,13 +51,15 @@ function paragraphMarkers(part: OoxmlPart, paragraphId: string): readonly Paragr
   if (!paragraph || paragraph.kind !== 'paragraph') return [];
   const found: ParagraphMarker[] = [];
   let offsets: ReturnType<typeof paragraphOffsetIndex> | undefined;
+  let inFields: ReturnType<typeof fieldMarkerOffsets> | undefined;
   const walk = (node: OoxmlNode, depth: number): void => {
     if (node.kind === 'textValue' || depth > MAX_INLINE_CONTAINER_DEPTH) return;
     // A text box's paragraphs measure their own text.
     if (depth > 0 && node.kind === 'paragraph') return;
     if (node.kind === 'bookmarkStart' || node.kind === 'bookmarkEnd') {
-      const span = (offsets ??= paragraphOffsetIndex(paragraph)).spanOf(node);
-      if (!span) return;
+      const inField = (inFields ??= fieldMarkerOffsets(paragraph)).get(node.id);
+      const offset = inField ?? (offsets ??= paragraphOffsetIndex(paragraph)).spanOf(node)?.start;
+      if (offset === undefined) return;
       found.push({
         node,
         kind: node.kind,
@@ -57,7 +67,8 @@ function paragraphMarkers(part: OoxmlPart, paragraphId: string): readonly Paragr
           (attribute) =>
             attribute.namespaceUri === WML_NAMESPACE_URI && attribute.localName === 'id'
         )?.value,
-        offset: span.start,
+        offset,
+        inField: inField !== undefined,
       });
       return;
     }
@@ -200,8 +211,9 @@ export function withBookmarkEditRules(
       return apply();
     // Read BEFORE applying: the op moves the node index to its new tree, and a lookup in the
     // old one afterwards indexed the whole part again, on every keystroke.
+    const replaces = op.op === 'insertText' && op.bias === 'right' && !op.revision;
     const atOffset = paragraphMarkers(part, op.paragraphId).filter(
-      (marker) => marker.offset === op.offset
+      (marker) => marker.offset === op.offset && (replaces || !marker.inField)
     );
     return keepMarkersBeforeInsertion(atOffset, apply(), op.paragraphId, op.offset, options);
   }

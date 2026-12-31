@@ -15,6 +15,7 @@
 
 import { MAX_INLINE_CONTAINER_DEPTH, WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from './ooxml-tree.ts';
+import { bookmarkMarkerOffset } from '../store/field-range-markers.ts';
 import { paragraphOffsetIndex } from '../store/tree-op-segments.ts';
 import { currentFieldResultsMode } from './field-result-mode.ts';
 import { DESCENDANT_ID, paragraphContentFlags } from './paragraph-content-flags.ts';
@@ -362,10 +363,9 @@ function scanBookmarkPairs(part: OoxmlPart): PairView {
       previous = paragraph;
       return;
     }
-    let offsets: ReturnType<typeof paragraphOffsetIndex> | undefined;
     const positionOf = (marker: OoxmlNode): BookmarkPosition => ({
       paragraphId: paragraph.id,
-      offset: (offsets ??= paragraphOffsetIndex(paragraph)).spanOf(marker)?.start ?? 0,
+      offset: bookmarkMarkerOffset(paragraph, marker) ?? 0,
     });
     const walk = (node: OoxmlNode, depth: number): void => {
       if (node.kind === 'textValue' || depth > MAX_INLINE_CONTAINER_DEPTH) return;

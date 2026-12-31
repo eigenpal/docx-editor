@@ -24,6 +24,7 @@ import { relationshipTargetIn } from '../store/package/hyperlink-part.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
+import { bookmarkMarkerOffset } from '../store/store/field-range-markers.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import type { AutomationStoryReads } from './reads.ts';
 
@@ -89,7 +90,6 @@ export function bookmarkReads(
   for (const paragraphId of reads.paragraphIds) {
     const paragraph = reads.node(paragraphId);
     if (paragraph?.kind !== 'paragraph') continue;
-    const offsets = paragraphOffsetIndex(paragraph);
     const walk = (node: OoxmlNode): void => {
       if (node.kind === 'textValue') return;
       if (node.kind === 'bookmarkStart') {
@@ -99,7 +99,7 @@ export function bookmarkReads(
         if (id === undefined || name === undefined) return;
         if (name.length === 0 || name.length > MAX_BOOKMARK_NAME) return;
         if ((isHidden(name) && !options.includeHidden) || named.has(name) || open.has(id)) return;
-        const at = offsets.spanOf(node)?.start ?? 0;
+        const at = bookmarkMarkerOffset(paragraph, node) ?? 0;
         open.set(id, { name, start: { paragraphId, offset: at } });
         return;
       }
@@ -110,7 +110,7 @@ export function bookmarkReads(
         if (!started) return;
         open.delete(id);
         named.add(started.name);
-        const at = offsets.spanOf(node)?.start ?? 0;
+        const at = bookmarkMarkerOffset(paragraph, node) ?? 0;
         found.push(
           Object.freeze({
             name: started.name,

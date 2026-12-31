@@ -15,9 +15,10 @@ import {
   MAX_INLINE_CONTAINER_DEPTH,
   WML_NAMESPACE_URI,
 } from './ooxml-shared.ts';
+import { isFldSimple } from './field-nodes.ts';
 import { contentControlContentOf, isContentControl } from './content-control-walk.ts';
 import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from './ooxml-tree.ts';
-import { paragraphOffsetIndex } from '../store/tree-op-segments.ts';
+import { bookmarkMarkerOffset } from '../store/field-range-markers.ts';
 
 /** The usual application limit is 40 characters; this is the fail-closed bound, not a fidelity claim. */
 const MAX_BOOKMARK_NAME_LENGTH = 256;
@@ -68,15 +69,14 @@ export function buildBookmarkIndex(part: OoxmlPart): BookmarkIndex {
   const index = new Map<string, BookmarkAnchor>();
 
   const scanParagraph = (paragraph: OoxmlParagraphNode): void => {
-    // Paragraphs without bookmark starts need no retained offset index.
-    let offsets: ReturnType<typeof paragraphOffsetIndex> | undefined;
     const walkInline = (child: OoxmlNode, depth: number): void => {
       if (depth >= MAX_INLINE_CONTAINER_DEPTH) return;
       if (child.kind === 'bookmarkStart') {
         const name = attributeValue(child, 'name');
-        const span = (offsets ??= paragraphOffsetIndex(paragraph)).spanOf(child);
+        // Read only for a bookmark start, so other paragraphs keep no offset index.
+        const offset = bookmarkMarkerOffset(paragraph, child);
         if (
-          span !== null &&
+          offset !== null &&
           name !== undefined &&
           name.length > 0 &&
           name.length <= MAX_BOOKMARK_NAME_LENGTH &&
@@ -84,14 +84,15 @@ export function buildBookmarkIndex(part: OoxmlPart): BookmarkIndex {
           !index.has(name) &&
           index.size < MAX_BOOKMARKS
         ) {
-          index.set(name, { name, paragraphId: paragraph.id, offset: span.start });
+          index.set(name, { name, paragraphId: paragraph.id, offset });
         }
         return;
       }
-      if (child.kind === 'run') return;
+      if (child.kind === 'run' || child.kind === 'textValue') return;
       // A link's markers sit at real positions inside it, so the walk descends rather than
-      // charging the whole link's width before looking.
-      if (isInlineRunContainer(child)) {
+      // charging the whole link's width before looking. The result of a `w:fldSimple`
+      // (ECMA-376 Part 1, 17.16.19) can hold a bookmark too.
+      if (isInlineRunContainer(child) || isFldSimple(child)) {
         for (const inner of child.children) walkInline(inner, depth + 1);
         return;
       }
