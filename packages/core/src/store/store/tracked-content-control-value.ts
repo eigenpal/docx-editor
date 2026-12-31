@@ -266,23 +266,28 @@ function coveringMarkers(children: readonly OoxmlNode[]): ReadonlySet<string> {
   return covering;
 }
 
-/** Whether the node holds only struck text: a deletion, or an insertion that is struck whole. */
+/**
+ * Whether the node holds only struck text: a deletion, or an insertion or a link that is struck
+ * whole.
+ */
 const isStruck = (node: OoxmlNode): boolean =>
   node.kind === 'revisionDelete' ||
-  (node.kind === 'revisionInsert' && node.children.length > 0 && node.children.every(isStruck));
+  ((node.kind === 'revisionInsert' || isWml(node, 'hyperlink')) &&
+    isElement(node) &&
+    node.children.some(isStruck) &&
+    node.children.every((child) => isStruck(child) || !!markerKey(child) || isContentless(child)));
 
 /**
- * `children` with `node` last, but before the range ends and comment anchors that nothing except
- * struck text follows. A direct write puts the value in the same place. The range then still
- * holds the value when the struck text goes, so its comment stays. Only the markers in
- * `covering`, which covered content before the strike, take the value: a range without content
- * would go with the value that a rejection removes.
+ * Where text at the end of `children` goes: last, but before the range ends and comment anchors
+ * that nothing except struck text follows. A direct write puts the value in the same place. The
+ * range then still holds the text when the struck text goes, so its comment stays (ECMA-376
+ * Part 1, 17.13.4.4 and 17.13.4.5). Only the markers in `covering`, which cover content, take
+ * the text: a range without content would go with the text that a rejection removes.
  */
-function beforeTrailingRangeEnds(
+function endBeforeTrailingRangeEnds(
   children: readonly OoxmlNode[],
-  node: OoxmlNode,
   covering: ReadonlySet<string>
-): readonly OoxmlNode[] {
+): number {
   let at = children.length;
   /** Where each range that covers nothing ends. One that ends outside the children has no entry. */
   const emptyEnds = new Map<string, number>();
@@ -302,48 +307,66 @@ function beforeTrailingRangeEnds(
   // The place found can still sit inside a range that covered nothing. Last start first.
   for (const { key, index } of emptyStarts)
     if (index < at && (emptyEnds.get(key) ?? at) >= at) at = index;
-  return [...children.slice(0, at), node, ...children.slice(at)];
+  return at;
 }
 
+const isMarker = (node: OoxmlNode): boolean => isRangeMarker(node) || isCommentAnchorRun(node);
+
+/** An inline wrapper whose content a strike keeps in place: a pending insertion or a link. */
+const isSplittable = (node: OoxmlNode): node is OoxmlElement =>
+  node.kind === 'revisionInsert' || isWml(node, 'hyperlink');
+
 /**
- * The control's content with the range markers and comment anchors of its pending insertions
- * beside those insertions. A comment on part of a pending value puts them inside its `w:ins`
- * (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.18), where the strike leaves them behind the new
- * value. The insertion splits at each marker, and its parts keep one attribution. They are
+ * `wrapper` with the range markers and comment anchors it holds beside it. It splits only where
+ * content stands on both sides of a marker, and its parts keep its attributes. A range start in
+ * the middle of a link stays there, because the new value never lands before it.
+ */
+function besideWrapper(wrapper: OoxmlElement, mint: () => string): OoxmlNode[] {
+  const pieces: OoxmlNode[] = [];
+  let held: OoxmlNode[] = [];
+  let id: string | null = wrapper.id;
+  const close = () => {
+    if (held.length === 0) return;
+    pieces.push({ ...wrapper, id: id ?? mint(), children: held } as OoxmlNode);
+    id = null;
+    held = [];
+  };
+  for (const child of wrapper.children.flatMap((node) => markersBeside(node, mint))) {
+    const staysInLink =
+      wrapper.kind !== 'revisionInsert' && held.length > 0 && markerKey(child)?.end === 'start';
+    if (!isMarker(child) || staysInLink) held.push(child);
+    else {
+      close();
+      pieces.push(child);
+    }
+  }
+  close();
+  return pieces;
+}
+
+const holdsMarker = (node: OoxmlNode): boolean =>
+  isSplittable(node) && node.children.some((child) => isMarker(child) || holdsMarker(child));
+
+const markersBeside = (node: OoxmlNode, mint: () => string): OoxmlNode[] =>
+  isSplittable(node) && holdsMarker(node) ? besideWrapper(node, mint) : [node];
+
+/**
+ * The control's content with the range markers and comment anchors of its pending insertions and
+ * links beside them. A comment on part of a pending value puts them inside its `w:ins`
+ * (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.18), and a comment on linked text puts them
+ * inside the `w:hyperlink` (CT_Hyperlink, 17.16.22). The strike leaves them there, before the
+ * new value, and the comment would go with the struck text. The parts of a split insertion are
  * still one change unless the new value lands between them, where a comment on the first part
  * ends.
  */
-function withMarkersBesideInsertions(
+function withMarkersBesideWrappers(
   part: OoxmlPart,
   container: OoxmlElement,
   options: EditOptions | undefined
 ): OoxmlPart | null {
-  const isMarker = (node: OoxmlNode) => isRangeMarker(node) || isCommentAnchorRun(node);
-  const holdsMarker = (node: OoxmlNode): node is OoxmlElement =>
-    node.kind === 'revisionInsert' && node.children.some(isMarker);
   if (!container.children.some(holdsMarker)) return part;
   const mint = createNodeIdAllocator(part);
-  const split = (insertion: OoxmlElement): OoxmlNode[] => {
-    const pieces: OoxmlNode[] = [];
-    let held: OoxmlNode[] = [];
-    let id: string | null = insertion.id;
-    const close = () => {
-      if (held.length === 0) return;
-      pieces.push({ ...insertion, id: id ?? mint(), children: held } as OoxmlNode);
-      id = null;
-      held = [];
-    };
-    for (const child of insertion.children) {
-      if (!isMarker(child)) held.push(child);
-      else {
-        close();
-        pieces.push(child);
-      }
-    }
-    close();
-    return pieces;
-  };
-  const next = container.children.flatMap((child) => (holdsMarker(child) ? split(child) : [child]));
+  const next = container.children.flatMap((child) => markersBeside(child, mint));
   const moved = replaceChildren(part, container.id, next, options);
   return moved.ok ? moved.part : null;
 }
@@ -382,7 +405,7 @@ function applyTrackedValue(
   const unflagged = withoutPromptFlag(part, control, options);
   let current =
     unflagged &&
-    withMarkersBesideInsertions(unflagged, contentSite(part, control)!.container, options);
+    withMarkersBesideWrappers(unflagged, contentSite(part, control)!.container, options);
   const shown = current && findNode(current, controlId);
   const site = current && shown && contentSite(current, shown);
   if (!current || !site) return { ok: false, reason: 'unsupported' };
@@ -408,10 +431,12 @@ function applyTrackedValue(
     revisionAttributes(id, revision),
     runs.map((run) => copy(mint, run))
   );
+  const children = after.container.children;
+  const at = endBeforeTrailingRangeEnds(children, covering);
   const inserted = replaceChildren(
     current,
     after.container.id,
-    beforeTrailingRangeEnds(after.container.children, insertion, covering),
+    [...children.slice(0, at), insertion, ...children.slice(at)],
     options
   );
   if (!inserted.ok) return fromEdit(inserted, contentControlEffect(controlId, 'flow-structural'));
@@ -503,10 +528,23 @@ function edgeRun(nodes: readonly OoxmlNode[], last: boolean): OoxmlNode | null {
 const attributeOf = (node: OoxmlElement, localName: string) =>
   node.attributes.find((attribute) => attribute.localName === localName)?.value;
 
+/** `node`, or for a link the insertion that ends its text: typing over a link puts it there. */
+function insertionAtEndOf(node: OoxmlNode | undefined): OoxmlNode | undefined {
+  let last = node;
+  while (last && isElement(last) && isWml(last, 'hyperlink')) {
+    let index = last.children.length - 1;
+    while (index >= 0 && (markerKey(last.children[index]!) || isContentless(last.children[index]!)))
+      index--;
+    last = last.children[index];
+  }
+  return last;
+}
+
 /**
  * Tracked text at the start or end of a control's content, placed INSIDE the control. The
  * general placement gives a boundary offset to the run beside the control, so text meant for
- * the field landed next to it. Null for any other offset, which that placement already puts in
+ * the field landed next to it. At the end it joins a range that ends there, as it does outside
+ * a control. Null for any other offset, which that placement already puts in
  * the control.
  */
 export function trackedTextAtControlEdge(
@@ -524,8 +562,12 @@ export function trackedTextAtControlEdge(
   if (!atEnd && op.offset !== site.start) return null;
   const children = site.container.children;
   const mint = createNodeIdAllocator(part);
+  // Only markers can stand between the text and the end, because the caret counts struck text.
+  let tail = children.length;
+  while (tail > 0 && (markerKey(children[tail - 1]!) || isContentless(children[tail - 1]!))) tail--;
+  const end = tail + endBeforeTrailingRangeEnds(children.slice(tail), coveringMarkers(children));
   const neighbour = atEnd
-    ? children[children.length - 1]
+    ? children[end - 1]
     : children.find((child) => child.kind !== 'paragraphProperties');
   const face = edgeRun(children, atEnd);
   const copied = face ? insertedRunProperties(mint, face)[0] : undefined;
@@ -534,35 +576,33 @@ export function trackedTextAtControlEdge(
     copied && neighbour?.kind === 'revisionDelete' ? withoutPlaceholderStyle(copied) : copied;
   const run = textRun(mint, op.text, properties);
   // Typing on at the edge of your own insertion from a moment ago extends it.
-  const extend =
-    isElement(neighbour) &&
-    neighbour.kind === 'revisionInsert' &&
-    attributeOf(neighbour, 'author') === op.revision.author &&
-    sameEditingMoment(attributeOf(neighbour, 'date'), op.revision.date);
-  const placed: OoxmlNode = extend
-    ? ({
-        ...neighbour,
-        children: atEnd ? [...neighbour.children, run] : [run, ...neighbour.children],
-      } as OoxmlNode)
-    : build(
-        mint(),
-        'revisionInsert',
-        'ins',
-        revisionAttributes(
-          options?.trackedRevisionIds?.mint() ?? nextRevisionId(part)(),
-          op.revision
-        ),
-        [run]
-      );
-  const next = extend
-    ? children.map((child) => (child === neighbour ? placed : child))
-    : atEnd
-      ? [...children, placed]
-      : [
-          ...children.filter((child) => child.kind === 'paragraphProperties'),
-          placed,
-          ...children.filter((child) => child.kind !== 'paragraphProperties'),
-        ];
+  const pending = atEnd ? insertionAtEndOf(neighbour) : neighbour;
+  if (
+    isElement(pending) &&
+    pending.kind === 'revisionInsert' &&
+    attributeOf(pending, 'author') === op.revision.author &&
+    sameEditingMoment(attributeOf(pending, 'date'), op.revision.date)
+  ) {
+    const longer = atEnd ? [...pending.children, run] : [run, ...pending.children];
+    return fromEdit(
+      replaceChildren(part, pending.id, longer, options),
+      contentControlEffect(paragraph.id, 'text-local')
+    );
+  }
+  const placed = build(
+    mint(),
+    'revisionInsert',
+    'ins',
+    revisionAttributes(options?.trackedRevisionIds?.mint() ?? nextRevisionId(part)(), op.revision),
+    [run]
+  );
+  const next = atEnd
+    ? [...children.slice(0, end), placed, ...children.slice(end)]
+    : [
+        ...children.filter((child) => child.kind === 'paragraphProperties'),
+        placed,
+        ...children.filter((child) => child.kind !== 'paragraphProperties'),
+      ];
   return fromEdit(
     replaceChildren(part, site.container.id, next, options),
     contentControlEffect(paragraph.id, 'text-local')

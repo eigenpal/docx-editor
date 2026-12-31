@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Text suggested over commented text in a content control was inserted after w:commentRangeEnd and the comment reference. A value suggested over a commented link was inserted after the w:hyperlink that holds the comment range. Accepting the change removed the comment.",
+  "after": "The tracked insertion goes before the range end and the comment reference that end the content. For a value over a link, the comment markers inside the w:hyperlink move beside it first, and a link with a comment on its first part splits after that part.",
+  "reason": "The same node operations already move the comment markers of a pending insertion and split it. Shared data, operation fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-tracked-control-values.test.ts",
+    "packages/core/src/editor/__tests__/content-control-commented-text-suggesting.test.ts"
+  ],
+  "changeset": "commented-control-text-suggesting",
+  "migration": null
+}

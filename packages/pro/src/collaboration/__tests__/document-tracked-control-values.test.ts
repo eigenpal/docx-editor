@@ -412,3 +412,72 @@ test.each(['First one', 'First', 'st o'])(
     expect(await covered(alice)).toContain('Second');
   }
 );
+
+const NOTE_START = '<w:commentRangeStart w:id="3"/>';
+const NOTE_END = '<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r>';
+const RUN = '<w:r><w:t>linked</w:t></w:r>';
+const COMMENTED = {
+  text: NOTE_START + RUN + NOTE_END,
+  link: `<w:hyperlink w:anchor="x">${NOTE_START}${RUN}${NOTE_END}</w:hyperlink>`,
+  'part of a link':
+    `<w:hyperlink w:anchor="x">${NOTE_START}<w:r><w:t>link</w:t></w:r>${NOTE_END}` +
+    '<w:r><w:t>ed</w:t></w:r></w:hyperlink>',
+} as const;
+
+// Text outside the comment range leaves an accepted range empty, which removes the comment
+// (`w:commentRangeStart`, §17.13.4.4).
+test.each([
+  ['text', 'typing'],
+  ['link', 'typing'],
+  ['text', 'command'],
+  ['link', 'command'],
+  ['part of a link', 'command'],
+] as const)('a value over a commented %s by %s keeps the comment', async (name, how) => {
+  for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const)
+    for (const peerEdit of ['beside', 'inside'] as const) {
+      const body = PROMPTED.replace('<w:showingPlcHdr/><w:text/>', '<w:richText/>').replace(
+        /<w:sdtContent>.*<\/w:sdtContent>/,
+        `<w:sdtContent>${COMMENTED[name]}</w:sdtContent>`
+      );
+      const { pair, alice, bob, flush, converge } = await peers(body);
+      pair.pause();
+      caret(alice, 0, 8);
+      if (how === 'typing') {
+        const paragraphId = alice.surface!.session.paragraphIds()[0]!;
+        alice.surface!.setSelection({
+          anchor: { paragraphId, offset: 6 },
+          head: { paragraphId, offset: 12 },
+        });
+      }
+      suggest(alice, 'New', how);
+      if (peerEdit === 'beside') caret(bob, 1, 5);
+      else caret(bob, 0, 8);
+      bob.surface!.type('!');
+      flush();
+      pair.resume();
+      converge();
+      const suggested = await xml(bob);
+      expect(suggested).toMatch(
+        /<w:commentRangeStart .*<w:ins [^>]*w:author="Alice".*New.*<w:commentRangeEnd /
+      );
+      expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+      converge();
+      expect(await xml(bob)).not.toContain('w:author="Alice"');
+      expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+      converge();
+      expect(await xml(bob)).toBe(suggested);
+      expect(bob.surface!.session.applyTreeOps([{ op }]).committed).toBe(true);
+      converge();
+      const decided = await xml(alice);
+      for (const marker of ['commentRangeStart ', 'commentRangeEnd ', 'commentReference '])
+        expect(decided.split(`<w:${marker}`)).toHaveLength(2);
+      const text = [...decided.matchAll(/<w:t(?: [^>]*)?>([^<]*)/g)]
+        .map((found) => found[1])
+        .join('');
+      expect(text).toContain(op === 'acceptAllRevisions' ? 'New' : 'linked');
+      // An accepted value replaces the link, except for what the peer typed in it.
+      const linked = op === 'rejectAllRevisions' || how === 'typing' || peerEdit === 'inside';
+      expect(decided.includes('<w:hyperlink ')).toBe(name !== 'text' && linked);
+      expect(text.includes('!')).toBe(op === 'acceptAllRevisions');
+    }
+});
