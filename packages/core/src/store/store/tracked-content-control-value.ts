@@ -33,7 +33,7 @@ import { soleParagraphOf } from './content-control-value-content.ts';
 import { contentControlContentOf, contentControlPropertiesOf, fromEdit } from './tree-op-nodes.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { paragraphLength, paragraphOffsetIndex } from './tree-op-segments.ts';
-import { isCommentAnchorRun } from './retained-range-markers.ts';
+import { isCommentAnchorRun, markerKey } from './retained-range-markers.ts';
 import { isRangeEnd, isRangeMarker } from './tree-op-control-strike.ts';
 import { applyDeleteTracked } from './tree-op-tracked-delete.ts';
 import { build, copy, insertedRunProperties, revisionAttributes } from './tree-op-tracked.ts';
@@ -213,19 +213,43 @@ function withoutPromptFlag(
 }
 
 /**
+ * Per child: where the range starts that this end or comment anchor closes, when only other
+ * markers sit between the two. Such a range held no content before the write.
+ */
+function emptyRangeStarts(children: readonly OoxmlNode[]): readonly (number | undefined)[] {
+  const open = new Map<string, number>();
+  return children.map((child, index) => {
+    const marker = markerKey(child);
+    if (!marker) open.clear();
+    else if (marker.end === 'start') open.set(marker.key, index);
+    else return open.get(marker.key);
+    return undefined;
+  });
+}
+
+/**
  * `children` with `node` last, but before the range ends and comment anchors that nothing except
  * struck text follows. A direct write puts the value in the same place. The range then still
- * holds the value when the struck text goes, so its comment stays.
+ * holds the value when the struck text goes, so its comment stays. A range without content does
+ * not take the value: a rejection would then remove the range with the text it held.
  */
 function beforeTrailingRangeEnds(
   children: readonly OoxmlNode[],
   node: OoxmlNode
 ): readonly OoxmlNode[] {
+  const emptyFrom = emptyRangeStarts(children);
+  const emptyStarts = new Set(emptyFrom);
   let at = children.length;
   for (let index = children.length - 1; index >= 0; index--) {
     const child = children[index]!;
-    if (isRangeEnd(child) || isCommentAnchorRun(child)) at = index;
-    else if (child.kind !== 'revisionDelete') break;
+    if (isRangeEnd(child) || isCommentAnchorRun(child)) {
+      if (emptyFrom[index] === undefined) at = index;
+    } else if (child.kind !== 'revisionDelete' && !emptyStarts.has(index)) break;
+  }
+  // The place found can still sit inside an empty range that overlaps another one's end.
+  for (let index = children.length - 1; index >= at; index--) {
+    const start = emptyFrom[index];
+    if (start !== undefined && start < at) at = start;
   }
   return [...children.slice(0, at), node, ...children.slice(at)];
 }

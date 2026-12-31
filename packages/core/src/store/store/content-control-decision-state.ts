@@ -94,10 +94,11 @@ const runStyleOf = (run: OoxmlElement): string | undefined => {
 /**
  * Whether the text a rejection left is the control's prompt. A rejected choice brings back the
  * prompt it struck, which shows as the prompt only under `w:showingPlcHdr`. Three signs name a
- * prompt: the prompt character style on every run, a list item with no value, the item a list
- * shows for its prompt, and the prompt text the control shows when it is empty. An item with a
- * value is a choice, also when its text reads as the prompt does. The prompt of a control nested
- * in this one is not this one's.
+ * prompt: the prompt character style on every run, a list item with no value, and the prompt
+ * text the control shows when it is empty. An item whose value differs from its text is a
+ * choice, also when its text reads as the prompt does. An item with one string for both says
+ * nothing more than its text (`w:displayText` defaults to `w:value`, 17.5.2.21), so the prompt
+ * text decides. The prompt of a control nested in this one is not this one's.
  */
 function showsPrompt(
   properties: ReturnType<typeof readControl>,
@@ -110,7 +111,8 @@ function showsPrompt(
   const runs = liveTextRuns(content);
   if (runs.length > 0 && runs.every((run) => runStyleOf(run) === 'PlaceholderText')) return true;
   const items = properties.listItems.filter((item) => item.displayText === text);
-  if (items.length > 0) return items.every((item) => item.value === '');
+  if (items.some((item) => item.value !== '' && item.value !== text)) return false;
+  if (items.some((item) => item.value === '')) return true;
   return isPromptText(properties, text, options);
 }
 

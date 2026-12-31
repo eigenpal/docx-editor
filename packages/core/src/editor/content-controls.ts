@@ -38,6 +38,7 @@ import {
   type StoryScope,
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
+import { contentControlPropertiesOf as readControlProperties } from '../store/package/content-control-nodes.ts';
 import { isInlineRunContainer, MAX_INLINE_CONTAINER_DEPTH } from '../store/package/ooxml-shared.ts';
 import { paragraphInlineLengthOf } from '../store/store/tree-op-segments.ts';
 import type { TreeApplyResult, TreeDocxSessionView } from '../binding/tree-session.ts';
@@ -767,7 +768,14 @@ export function canContentControlCommand(
   return writeVerdict(surface!, op, resolved.controlId);
 }
 
-const SUGGESTED_VALUE_REASON = 'suggesting cannot set the value of this content control';
+/** Why a control that takes a value directly cannot take it as a suggestion. */
+function suggestedValueReason(part: OoxmlPart, controlId: string): string {
+  const control = findNode(part, controlId);
+  // `w:temporary` (CT_OnOff, ECMA-376 Part 1, 17.5.2.43).
+  return control && readControlProperties(control).temporary
+    ? 'suggesting cannot set a content control that is removed when it is filled in'
+    : 'suggesting can set only a content control that holds one paragraph or part of one';
+}
 
 /**
  * What the write itself would say about this op, in the vocabulary `can` answers: the mode rules
@@ -792,7 +800,9 @@ function writeVerdict(surface: PaginatedSurface, planned: TreeDocOp, nodeId: str
     return {
       ok: false,
       code: mapTreeOpRejection(rejection),
-      reason: onlySuggested ? SUGGESTED_VALUE_REASON : treeOpRejectionMessage(rejection),
+      reason: onlySuggested
+        ? suggestedValueReason(part, nodeId)
+        : treeOpRejectionMessage(rejection),
     };
   }
   return { ok: true };

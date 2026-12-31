@@ -69,7 +69,9 @@ export function isCommentAnchorRun(node: OoxmlNode): boolean {
 }
 
 /** The family and id a marker or a comment anchor belongs to, and which end it is. */
-function markerKey(node: OoxmlNode): { key: string; end: 'start' | 'end' | 'anchor' } | null {
+export function markerKey(
+  node: OoxmlNode
+): { key: string; end: 'start' | 'end' | 'anchor' } | null {
   if (isCommentAnchorRun(node)) {
     const reference = runContentOf(node as OoxmlElement)[0] as OoxmlElement;
     return { key: `comment:${idOf(reference)}`, end: 'anchor' };

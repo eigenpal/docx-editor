@@ -198,10 +198,18 @@ describe('a value that suggesting cannot take', () => {
     expect(await xmlOf(editor)).toBe(before);
   });
 
-  for (const [name, body] of [
+  for (const [name, body, reason] of [
     // `w:temporary` (§17.5.2.43) removes the control with the first edit.
-    ['a control that goes when it is filled in', inLine('<w:temporary/><w:text/>', 'Old')],
-    ['a control around two paragraphs', control('', paragraph('Old') + paragraph('More'))],
+    [
+      'a control that goes when it is filled in',
+      inLine('<w:temporary/><w:text/>', 'Old'),
+      'suggesting cannot set a content control that is removed when it is filled in',
+    ],
+    [
+      'a control around two paragraphs',
+      control('', paragraph('Old') + paragraph('More')),
+      'suggesting can set only a content control that holds one paragraph or part of one',
+    ],
   ] as const)
     test(`${name} is refused by both, and takes the value in editing mode`, async () => {
       const editor = mount(body);
@@ -210,7 +218,7 @@ describe('a value that suggesting cannot take', () => {
       const refusal = {
         ok: false,
         code: 'unsupported',
-        reason: 'suggesting cannot set the value of this content control',
+        reason,
       } as const;
       expect(editor.can(command)).toEqual(refusal);
       expect(editor.exec(command)).toEqual(refusal);

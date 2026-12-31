@@ -10,6 +10,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { contentControlsIn } from '../../store/package/content-control-nodes.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { docx, paragraph } from './paginated-surface-fixtures.ts';
 import { stubReviewModule } from './review-test-module.ts';
@@ -18,8 +19,10 @@ const PLAIN = '';
 const STYLED = '<w:rPr><w:rStyle w:val="PlaceholderText"/></w:rPr>';
 const run = (text: string, properties = PLAIN) =>
   `<w:r>${properties}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+const control = (properties: string, content: string) =>
+  `<w:sdt><w:sdtPr>${properties}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
 const prompted = (properties: string, content: string) =>
-  `<w:sdt><w:sdtPr><w:showingPlcHdr/>${properties}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
+  control(`<w:showingPlcHdr/>${properties}`, content);
 const ITEMS =
   '<w:listItem w:displayText="One" w:value="1"/><w:listItem w:displayText="Two" w:value="2"/>';
 
@@ -219,39 +222,47 @@ describe('a control that is empty or holds a bookmark', () => {
       });
 });
 
+const NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+/** A document of `body` that has `xml` as its comments or its glossary part. */
+function withPart(body: string, kind: 'comments' | 'glossary', xml: string): Uint8Array {
+  const files = unzipSync(docx(body + paragraph('end')));
+  const edit = (name: string, find: string, add: string) => {
+    files[name] = strToU8(strFromU8(files[name]!).replace(find, add + find));
+  };
+  const [target, contentType, relationship] =
+    kind === 'comments'
+      ? ['comments.xml', 'comments', 'comments']
+      : ['glossary/document.xml', 'document.glossary', 'glossaryDocument'];
+  edit(
+    '[Content_Types].xml',
+    '</Types>',
+    `<Override PartName="/word/${target}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${contentType}+xml"/>`
+  );
+  const rels = `<Relationship Id="rIdPart" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${relationship}" Target="${target}"/>`;
+  if (files['word/_rels/document.xml.rels'])
+    edit('word/_rels/document.xml.rels', '</Relationships>', rels);
+  else
+    files['word/_rels/document.xml.rels'] = strToU8(
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`
+    );
+  files[`word/${target}`] = strToU8(xml);
+  return zipSync(files);
+}
+
 describe('a control that holds a comment', () => {
-  const NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
   const START = '<w:commentRangeStart w:id="3"/>';
   const END = '<w:commentRangeEnd w:id="3"/>';
   const REFERENCE = '<w:r><w:commentReference w:id="3"/></w:r>';
 
   /** `body` with comment 3 in `word/comments.xml`. */
-  function commented(body: string): Uint8Array {
-    const files = unzipSync(docx(body + paragraph('end')));
-    const edit = (name: string, find: string, add: string) => {
-      files[name] = strToU8(strFromU8(files[name]!).replace(find, add + find));
-    };
-    edit(
-      '[Content_Types].xml',
-      '</Types>',
-      '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>'
-    );
-    const rels =
-      '<Relationship Id="rIdComments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>';
-    if (files['word/_rels/document.xml.rels'])
-      edit('word/_rels/document.xml.rels', '</Relationships>', rels);
-    else
-      files['word/_rels/document.xml.rels'] = strToU8(
-        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`
-      );
-    files['word/comments.xml'] = strToU8(
+  const commented = (body: string): Uint8Array =>
+    withPart(
+      body,
+      'comments',
       `<w:comments xmlns:w="${NS}"><w:comment w:id="3" w:author="Cy" w:initials="C"><w:p><w:r><w:t>Note</w:t></w:r></w:p></w:comment></w:comments>`
     );
-    return zipSync(files);
-  }
 
-  const control = (properties: string, content: string) =>
-    `<w:sdt><w:sdtPr>${properties}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
   const anchored = START + run('Old') + END + REFERENCE;
   const bodies = {
     'inline text': PLACES.inline(control('<w:text/>', anchored)),
@@ -294,6 +305,59 @@ describe('a control that holds a comment', () => {
           expect(covered).toContain(name === 'part of the value' && shown === 'Old' ? 'Ol' : shown);
         }
       });
+
+  const markers = START + END + REFERENCE;
+  const PROPERTIES = '<w:pPr><w:jc w:val="center"/></w:pPr>';
+  const other = (marker: string) => marker.replace('w:id="3"', 'w:id="4" w:name="b"');
+  const emptyRanges = {
+    'before the value': PLACES.inline(control('<w:text/>', markers + run('Old'))),
+    'after the value': PLACES.inline(control('<w:text/>', run('Old') + markers)),
+    'in an empty control': PLACES.inline(prompted('<w:text/>', markers)),
+    'in a formatted paragraph': control('<w:text/>', `<w:p>${PROPERTIES}${markers}</w:p>`),
+    'around a bookmark': PLACES.inline(
+      control(
+        '<w:text/>',
+        `${START}${other('<w:bookmarkStart w:id="3"/>')}<w:bookmarkEnd w:id="4"/>${END}${REFERENCE}${run('Old')}`
+      )
+    ),
+    'across the end of a bookmark': PLACES.inline(
+      control(
+        '<w:text/>',
+        `${other('<w:bookmarkStart w:id="3"/>')}${run('Old')}${START}<w:bookmarkEnd w:id="4"/>${END}${REFERENCE}`
+      )
+    ),
+  };
+  for (const [name, body] of Object.entries(emptyRanges))
+    test(`a comment without text ${name} stays in every decision`, async () => {
+      for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const) {
+        const editor = mount(body, commented(body));
+        const before = await xmlOf(editor);
+        // No caret position is inside an empty inline control, so the store takes the value.
+        if (name === 'in an empty control') {
+          const { session } = editor.surface!;
+          const revision = { author: 'Ada', date: '2026-01-02T03:04:05Z' };
+          const [control] = contentControlsIn(session.part().root);
+          expect(
+            session.applyTreeOps([
+              { op: 'setContentControlValue', controlId: control!.node.id, value: 'New', revision },
+            ]).committed
+          ).toBe(true);
+        } else set(editor, 'New');
+        const suggested = await xmlOf(editor);
+        decide(editor, op);
+        const decided = await xmlOf(editor);
+        for (const xml of [suggested, decided]) {
+          for (const marker of ['commentRangeStart ', 'commentRangeEnd ', 'commentReference '])
+            expect(xml.split(`<w:${marker}`)).toHaveLength(2);
+          for (const marker of ['bookmarkStart ', 'bookmarkEnd '])
+            expect(xml.split(`<w:${marker}`)).toHaveLength(before.split(`<w:${marker}`).length);
+        }
+        expect(await partOf(editor, 'word/comments.xml')).toContain('Note');
+        const old = body.includes('Old') ? 'Old' : '';
+        expect(proposedText(decided)).toContain(op === 'rejectAllRevisions' ? old : 'New');
+        if (op === 'rejectAllRevisions' && old) expect(decided).toBe(before);
+      }
+    });
 });
 
 describe('a value that reads as the prompt does', () => {
@@ -314,6 +378,35 @@ describe('a value that reads as the prompt does', () => {
     expect(xml).toContain('w:lastValue="none"');
     expect(xml).not.toContain('showingPlcHdr');
   });
+
+  // `w:displayText` defaults to `w:value` (§17.5.2.21), and the first item is the prompt.
+  const LOCAL = 'Wählen Sie ein Element aus.';
+  const LOCAL_STYLE = '<w:rPr><w:rStyle w:val="Platzhaltertext"/></w:rPr>';
+  for (const type of ['dropDownList', 'comboBox'])
+    for (const [name, prompt, face] of [
+      ['a localized prompt', LOCAL, LOCAL_STYLE],
+      ['a prompt without a style', 'Choose an item.', PLAIN],
+    ] as const)
+      test(`a rejected ${type} choice restores ${name} that a list item repeats`, async () => {
+        const body = PLACES.inline(
+          control(
+            `<w:placeholder><w:docPart w:val="PH1"/></w:placeholder><w:showingPlcHdr/><w:${type}><w:listItem w:value="${prompt}"/><w:listItem w:displayText="Two" w:value="2"/></w:${type}>`,
+            run(prompt, face)
+          )
+        );
+        const editor = mount(
+          body,
+          withPart(
+            body,
+            'glossary',
+            `<w:glossaryDocument xmlns:w="${NS}"><w:docParts><w:docPart><w:docPartPr><w:name w:val="PH1"/><w:category><w:name w:val="General"/><w:gallery w:val="placeholder"/></w:category></w:docPartPr><w:docPartBody><w:p>${run(prompt, face)}</w:p></w:docPartBody></w:docPart></w:docParts></w:glossaryDocument>`
+          )
+        );
+        const before = await xmlOf(editor);
+        set(editor, '2');
+        decide(editor, 'rejectAllRevisions');
+        expect(await xmlOf(editor)).toBe(before);
+      });
 
   for (const text of ['Click here to enter text.', '     '])
     test(`an accepted value ${JSON.stringify(text)} stays a value`, async () => {
