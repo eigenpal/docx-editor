@@ -130,17 +130,60 @@ function turnLayoutOf(
   };
 }
 
+/** How far a box reaches from a centre point on each side, in EMU. */
+type Reach = Readonly<{ left: number; right: number; top: number; bottom: number }>;
+
+const boxReach = (width: number, height: number): Reach => ({
+  left: width / 2,
+  right: width / 2,
+  top: height / 2,
+  bottom: height / 2,
+});
+
+/**
+ * How far the painted outline of a turned legacy shape reaches from the centre of its extent. One
+ * shape reads its own path, with half its stroke: an oval or a rounded rectangle covers less than
+ * its box does. A picture, a text box, a group, or a placeholder covers its whole turned box.
+ */
+function turnedOutlineReach(projection: DrawingProjection, degrees: number): Reach {
+  const { cx, cy } = projection.extentEmu;
+  const shape = projection.vectorShape;
+  if (shape?.components.length === 1) {
+    const reach = { left: -Infinity, right: -Infinity, top: -Infinity, bottom: -Infinity };
+    for (const subpath of shape.subpathsEmu) {
+      for (const point of subpath) {
+        reach.left = Math.max(reach.left, cx / 2 - point.x);
+        reach.right = Math.max(reach.right, point.x - cx / 2);
+        reach.top = Math.max(reach.top, cy / 2 - point.y);
+        reach.bottom = Math.max(reach.bottom, point.y - cy / 2);
+      }
+    }
+    const stroke = shape.strokeHex === null ? 0 : shape.strokeWidthEmu / 2;
+    if (Number.isFinite(reach.left)) {
+      return {
+        left: reach.left + stroke,
+        right: reach.right + stroke,
+        top: reach.top + stroke,
+        bottom: reach.bottom + stroke,
+      };
+    }
+  }
+  const box = turnedBoxSize(degrees, { width: cx, height: cy });
+  return boxReach(box.width, box.height);
+}
+
 /**
  * The room a turned legacy VML shape takes on its line. ECMA-376 does not define it.
  *
- * Where `applies`, the room is the whole box that the turned shape covers, at any angle. In mode
- * 12 or without a declared mode, the room is as wide as the wider of that box and the unturned
- * extent, and as high as the higher one. The extent then sits at the bottom right of the room,
- * and the shape turns about the centre of the extent, so it can reach past the room.
+ * The room holds the outline of the turned shape and its extent, both about the centre of the
+ * extent. The extent counts with its sides swapped where `applies` and the shape turns nearer a
+ * quarter turn. In mode 12 or without a declared mode the extent counts as written, and a shape
+ * then paints farther right and down by the reach of its outline past the left and the top of the
+ * extent, so it can reach past the room. A picture stays inside its room there.
  *
- * The room beside the extent goes to the effect extent. Nearer a quarter turn, where `applies`,
- * the line already takes the box with the sides swapped (`inlineEffectInsetsPt`), so only the
- * rest is added. A placeholder paints upright, so it fills the room instead.
+ * The room beside the extent goes to the effect extent. Where the sides are swapped, the line
+ * already takes that box (`inlineEffectInsetsPt`). A placeholder paints upright, so it fills the
+ * room instead.
  */
 function legacyTurnedRoom(
   projection: DrawingProjection,
@@ -150,27 +193,25 @@ function legacyTurnedRoom(
   const degrees = projection.placeholderTurnDegrees ?? drawingTurnDegrees(projection);
   if (!degrees) return null;
   const { cx, cy } = projection.extentEmu;
-  const box = turnedBoxSize(degrees, { width: cx, height: cy });
-  const room = applies ? box : { width: Math.max(cx, box.width), height: Math.max(cy, box.height) };
-  if (projection.placeholderTurnDegrees !== undefined) {
-    return {
-      extentEmu: Object.freeze({ cx: Math.round(room.width), cy: Math.round(room.height) }),
-    };
-  }
   const quarter = quarterTurned(degrees);
-  const [width, height] = applies && quarter ? [cy, cx] : [cx, cy];
-  // The share of the spare room at the left and the top: half where the shape is centred in it.
-  const share = applies ? 0.5 : 1;
-  const across = Math.round(room.width - width),
-    down = Math.round(room.height - height);
+  const extent = applies && quarter ? boxReach(cy, cx) : boxReach(cx, cy);
+  const outline = turnedOutlineReach(projection, degrees);
+  const past = (side: keyof Reach) => Math.max(0, Math.round(outline[side] - extent[side]));
+  const [left, right, top, bottom] = [past('left'), past('right'), past('top'), past('bottom')];
+  if (projection.placeholderTurnDegrees !== undefined) {
+    const width = extent.left + extent.right + left + right;
+    const height = extent.top + extent.bottom + top + bottom;
+    return { extentEmu: Object.freeze({ cx: Math.round(width), cy: Math.round(height) }) };
+  }
+  const shift = !applies && !projection.picture;
   const effect = projection.effectExtentEmu;
   return {
     ...(!applies && quarter ? { turnLayout: 'extent' as const } : {}),
     effectExtentEmu: Object.freeze({
-      left: effect.left + across * share,
-      right: effect.right + across * (1 - share),
-      top: effect.top + down * share,
-      bottom: effect.bottom + down * (1 - share),
+      left: effect.left + left + (shift ? left : 0),
+      right: effect.right + right - (shift ? left : 0),
+      top: effect.top + top + (shift ? top : 0),
+      bottom: effect.bottom + bottom - (shift ? top : 0),
     }),
   };
 }
