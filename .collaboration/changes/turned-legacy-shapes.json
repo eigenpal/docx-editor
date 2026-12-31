@@ -1,0 +1,10 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A legacy shape, group, or picture with a turn on its line showed an empty placeholder with the size it has before the turn. A line grew to hold a drawing with a negative bottom effect extent.",
+  "after": "The object paints with its turn, and its line takes the room of the turned object, as the line of a turned text box now does. A negative bottom effect extent takes room off the line, and the page body no longer cuts the top of a shape that a negative top effect extent raises. The document keeps the same markup.",
+  "reason": "Only the read-only projection and the layout change. No shared field, operation, snapshot, or protocol message changes.",
+  "tests": ["packages/pro/src/collaboration/__tests__/legacy-drawings.test.ts"],
+  "changeset": "turned-legacy-shapes",
+  "migration": null
+}

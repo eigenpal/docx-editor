@@ -27,7 +27,7 @@ const TILTED_HEIGHT = 80 * Math.cos(Math.PI / 6) + 120 * Math.sin(Math.PI / 6);
 const object = (kind: FloatKind, rot: number, extra: FloatOptions = {}) =>
   floatRun({ kind, rot, size: SIZE, inline: true, ...extra });
 const VML =
-  '<w:r><w:pict><v:rect xmlns:v="urn:schemas-microsoft-com:vml" style="width:120pt;height:80pt;rotation:90" fillcolor="#ddeeff"/></w:pict></w:r>';
+  '<w:r><w:pict><v:rect xmlns:v="urn:schemas-microsoft-com:vml" style="width:120pt;height:80pt;rotation:90" stroked="f" fillcolor="#ddeeff"/></w:pict></w:r>';
 const spacing = (before: number, after: number) =>
   `<w:pPr><w:spacing w:before="${before * 20}" w:after="${after * 20}"/></w:pPr>`;
 const lead = `<w:p>${spacing(0, 0)}${text('Lead')}</w:p>`.repeat(6);
@@ -101,15 +101,6 @@ describe('the room of an object that turns 90 degrees', () => {
       expect(line.box.height).toBeLessThan(100);
     }
   });
-
-  test('a legacy VML shape has the same room in every mode', async () => {
-    const [old, modern] = [
-      await placed(lead + holding(VML), 12),
-      await placed(lead + holding(VML), 15),
-    ];
-    expect(old.drawing.keepsExtentRoom).toBeUndefined();
-    expect(old.line.box).toEqual(modern.line.box);
-  });
 });
 
 describe('an inline object inside a text box', () => {
@@ -143,10 +134,15 @@ describe('an inline object inside a text box', () => {
     expect(top(first.drawing)).toBeCloseTo(first.line.box.y, 4);
   });
 
-  test('a legacy VML shape has the same room in every mode', async () => {
-    const [old, modern] = [await inside(VML, 12), await inside(VML, 15)];
-    expect(old.drawing.keepsExtentRoom).toBeUndefined();
-    expect(old.line.box).toEqual(modern.line.box);
+  test('a legacy VML shape follows the mode of the document', async () => {
+    const old = await inside(VML, 12);
+    expect(roomBetweenText(old.line)).toBeCloseTo(120, 4);
+    const modern = await inside(VML, 15);
+    expect(roomBetweenText(modern.line)).toBeCloseTo(80, 4);
+    for (const { line } of [old, modern]) {
+      expect(line.box.height).toBeGreaterThanOrEqual(120);
+      expect(line.box.height).toBeLessThan(130);
+    }
   });
 });
 

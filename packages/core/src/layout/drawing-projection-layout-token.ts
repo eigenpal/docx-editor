@@ -120,6 +120,7 @@ export function drawingProjectionLayoutToken(projection: DrawingProjection): str
       (projection.groupPictureLayers ?? []).map(groupPictureLayoutToken)
     ),
     legacyVml: projection.legacyVml ? '1' : '',
+    placeholderTurnDegrees: String(projection.placeholderTurnDegrees ?? ''),
     legacyGraphic: projection.legacyGraphic ? JSON.stringify(projection.legacyGraphic) : '',
     textArt: JSON.stringify(projection.textArt) ?? '',
     horizontalRule: JSON.stringify(projection.horizontalRule) ?? '',

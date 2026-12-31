@@ -9,7 +9,8 @@
 // In a table cell of a document whose compatibility mode lays turned objects out turned
 // (`w:compatSetting`, 17.15.3.4), all that a shape, group, or text box paints is cut there too,
 // its outline and the tail of a callout included. In other documents a turned one is not cut, and
-// an upright one is cut only where its extent passes the area.
+// an upright one is cut only where its extent passes the area. Text art and an upright legacy VML
+// shape do not take this cut (`inlineRoomFields`).
 
 import { clipInlineDrawingRecordToRegion } from './drawing-layout.ts';
 import type { InlineDrawingRecord } from './drawing-layout.ts';

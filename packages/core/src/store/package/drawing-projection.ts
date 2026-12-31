@@ -261,6 +261,8 @@ export interface DrawingProjection {
   readonly chartFallbackPicture?: PictureProjection;
   /** The source is a legacy VML shape in a `w:pict` or `w:object`, not a DrawingML object. */
   readonly legacyVml?: true;
+  /** The turn of a legacy shape that shows as a placeholder: it still sizes its line. */
+  readonly placeholderTurnDegrees?: number;
   /** Read-only preview of the supported native VML subset; the canonical XML is untouched. */
   readonly legacyGraphic?: LegacyGraphicProjection;
   /** Floating VML text art (a text watermark), fitted to the box by layout. */

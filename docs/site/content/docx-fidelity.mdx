@@ -73,7 +73,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - An unrotated inline picture with a stretch fill fits its frame in whole twips. The picture keeps its display proportions. Dimensions smaller than one twip retain their original precision.
 - A rotated inline picture keeps its proportions. Its line adds the room in `wp:effectExtent`, and in compatibility modes 11, 14, and 15 the room of a quarter turn. A line cuts off corners that pass its room, and a table cell or text box cuts them at the edges of its content area.
 - An exact line height cuts off the top of a taller inline picture at the line, or at the content area of its table cell or text box.
-- A table cell cuts off inline shapes, groups, and text boxes that reach past its content area. In compatibility mode 12, and in documents without a mode, a cell doesn't cut off rotated ones. There, the tail of a callout that fits also stays whole.
+- A table cell cuts off inline shapes, groups, and text boxes that reach past its content area. In compatibility mode 12, and in documents without a mode, a cell doesn't cut off rotated ones, but a short exact line height can cut off a rotated shape or group. There, the tail of a callout that fits also stays whole.
 - Spaces that end a paragraph directly after a wide inline picture stay on the picture's line. Text and nonbreaking spaces start a new line. In compatibility mode 14, the spaces after an opening picture wider than the line also start a new line.
 - In compatibility mode 14, text can wrap after an inline picture that opens a body paragraph. With single line spacing, the picture's line then takes the height of the picture.
 - In compatibility mode 14, a body line can hold only tabs or spaces before one inline picture. With automatic spacing above single, the font size of the tabs or spaces sets the extra height. List markers, line grids, and right-to-left paragraphs keep the font of the picture's run.
@@ -199,6 +199,8 @@ For image movement, pointer placement, accepted formats, and custom drop handler
 - Fixed-width inline picture rules use their left, center, or right alignment. Percentage widths on picture rules are unsupported.
 - With top and bottom wrapping, body paragraphs keep their space above when they move below header or footer drawings.
 - In compatibility modes 14 and later, text below a thin horizontal VML rule clears at least one point. This applies to top and bottom wrapping.
+- A rotated legacy VML object in line with text displays, and its line takes the room of the rotated object. In compatibility mode 12, and in documents without a mode, a rotated shape, group, or text box can cover nearby text.
+- A placeholder shows for a rotated legacy picture with a border and a rotated group with a picture or text box. It also shows for a legacy picture, shape, or group with both `rotation` and `flip`. Rotated floating legacy pictures, shapes, and groups don't display.
 - Text below a horizontal `v:line` with top and bottom wrapping clears part of the stroke. In earlier modes, text flows across lines thinner than 1.5 points.
 - A group displays its shapes, pictures, and text boxes in the saved order. A member that the editor cannot display, such as a chart or a tiled picture, is left out, and the support report and PDF export name it.
 - Pictures in a group keep their rotation, flips, crop, shape clip, and color effects. A shadow on a picture member or on the group itself does not display.

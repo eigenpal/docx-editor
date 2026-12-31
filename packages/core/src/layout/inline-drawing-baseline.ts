@@ -21,9 +21,14 @@ export function inlineTurnedInset(
   return turnedLineInsetPt(turn, drawing.width, drawing.height);
 }
 
-/** The bottom of an inline drawing on its line: of its turned box, when it has one. */
+/**
+ * The bottom of an inline drawing on its line: of its turned box, when it has one. A negative
+ * bottom effect extent (`wp:effectExtent/@b`, CT_EffectExtent, ECMA-376 Part 1, 20.4.2.6) takes
+ * room off the line, so the drawing hangs below the baseline by that length without any growth.
+ */
 export function inlineDrawingBottom(drawing: InlineDrawingRecord): number {
-  return drawing.y + drawing.height + inlineTurnedInset(drawing);
+  const hang = Math.min(0, drawing.geometry.effectInsets.bottom);
+  return drawing.y + drawing.height + inlineTurnedInset(drawing) + hang;
 }
 
 /**

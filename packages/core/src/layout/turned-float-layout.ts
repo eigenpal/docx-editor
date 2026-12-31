@@ -31,7 +31,10 @@
 // object the room of its extent, layout marks every inline shape, group, and text box, and each
 // turned picture. The mark of an upright one tells a table cell how to cut it.
 //
-// Legacy VML shapes keep their own rules. The mark of a floating object needs its atom. An object
+// A legacy VML shape on the line (`rotation` in its `style`, Part 4, 19.1.2.19) has its own rule,
+// at any angle (`legacyTurnedRoom`). A floating one keeps its own wrap (`float-wrap-input.ts`).
+//
+// The mark of a floating object needs its atom. An object
 // inside a text box is not in the atom map, and a part over the drawing scan budget has no map
 // (`drawingAtomIdentities`), so floating objects there keep the extent layout. The mark of an
 // inline object needs only its projection.
@@ -105,14 +108,14 @@ function anchorObjectTurn(anchor: OoxmlElement): FloatTurn | null {
 
 /**
  * How an object with a turn lays out, and the turn of a floating one; null for a projection that
- * needs no mark: no turn, a legacy VML shape, or an inline object that takes its turned box.
+ * needs no mark: no turn, a floating legacy VML shape, or an inline object that takes its turned box.
  */
 function turnLayoutOf(
   projection: DrawingProjection,
   atom: OoxmlNode | undefined,
   applies: boolean
-): Pick<DrawingProjection, 'turnLayout' | 'layoutTurn'> | null {
-  if (projection.legacyVml) return null;
+): Partial<DrawingProjection> | null {
+  if (projection.legacyVml) return legacyTurnedRoom(projection, applies);
   if (projection.kind === 'inline') {
     if (applies || (projection.picture && !drawingTurnDegrees(projection))) return null;
     return { turnLayout: 'extent' };
@@ -124,6 +127,85 @@ function turnLayoutOf(
   return {
     turnLayout: applies && quarterTurned(turn.rotationDegrees) ? 'turned' : 'extent',
     layoutTurn: Object.freeze({ ...turn }),
+  };
+}
+
+/** How far a box reaches from a centre point on each side, in EMU. */
+type Reach = Readonly<{ left: number; right: number; top: number; bottom: number }>;
+
+const boxReach = (width: number, height: number): Reach => ({
+  left: width / 2,
+  right: width / 2,
+  top: height / 2,
+  bottom: height / 2,
+});
+
+/**
+ * How far the painted outline of a turned legacy shape reaches from the centre of its extent. A
+ * shape reads its own path, with half its stroke: an oval or a rounded rectangle covers less than
+ * its box does. A group reads the paths of its members, which can leave a part of its box empty.
+ * A picture, a text box, or a placeholder covers its whole turned box.
+ */
+function turnedOutlineReach(projection: DrawingProjection, degrees: number): Reach {
+  const { cx, cy } = projection.extentEmu;
+  const reach = { left: -Infinity, right: -Infinity, top: -Infinity, bottom: -Infinity };
+  for (const component of projection.vectorShape?.components ?? []) {
+    const stroke = component.strokeHex === null ? 0 : component.strokeWidthEmu / 2;
+    for (const subpath of component.subpathsEmu) {
+      for (const point of subpath) {
+        reach.left = Math.max(reach.left, cx / 2 - point.x + stroke);
+        reach.right = Math.max(reach.right, point.x - cx / 2 + stroke);
+        reach.top = Math.max(reach.top, cy / 2 - point.y + stroke);
+        reach.bottom = Math.max(reach.bottom, point.y - cy / 2 + stroke);
+      }
+    }
+  }
+  if (Number.isFinite(reach.left)) return reach;
+  const box = turnedBoxSize(degrees, { width: cx, height: cy });
+  return boxReach(box.width, box.height);
+}
+
+/**
+ * The room a turned legacy VML shape takes on its line. ECMA-376 does not define it.
+ *
+ * The room holds the outline of the turned shape and its extent, both about the centre of the
+ * extent. The extent counts with its sides swapped where `applies` and the shape turns nearer a
+ * quarter turn. In mode 12 or without a declared mode the extent counts as written, and a shape
+ * then paints farther right and down by the reach of its outline past the left and the top of the
+ * extent, so it can reach past the room. A picture stays inside its room there.
+ *
+ * The room beside the extent goes to the effect extent. Where the sides are swapped, the line
+ * already takes that box (`inlineEffectInsetsPt`). A placeholder paints upright, so it fills the
+ * room instead.
+ */
+function legacyTurnedRoom(
+  projection: DrawingProjection,
+  applies: boolean
+): Partial<DrawingProjection> | null {
+  if (projection.kind !== 'inline') return null;
+  const degrees = projection.placeholderTurnDegrees ?? drawingTurnDegrees(projection);
+  if (!degrees) return null;
+  const { cx, cy } = projection.extentEmu;
+  const quarter = quarterTurned(degrees);
+  const extent = applies && quarter ? boxReach(cy, cx) : boxReach(cx, cy);
+  const outline = turnedOutlineReach(projection, degrees);
+  const past = (side: keyof Reach) => Math.max(0, Math.round(outline[side] - extent[side]));
+  const [left, right, top, bottom] = [past('left'), past('right'), past('top'), past('bottom')];
+  if (projection.placeholderTurnDegrees !== undefined) {
+    const width = extent.left + extent.right + left + right;
+    const height = extent.top + extent.bottom + top + bottom;
+    return { extentEmu: Object.freeze({ cx: Math.round(width), cy: Math.round(height) }) };
+  }
+  const shift = !applies && !projection.picture;
+  const effect = projection.effectExtentEmu;
+  return {
+    ...(applies ? {} : { turnLayout: 'extent' as const }),
+    effectExtentEmu: Object.freeze({
+      left: effect.left + left + (shift ? left : 0),
+      right: effect.right + right - (shift ? left : 0),
+      top: effect.top + top + (shift ? top : 0),
+      bottom: effect.bottom + bottom - (shift ? top : 0),
+    }),
   };
 }
 
