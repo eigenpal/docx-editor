@@ -520,15 +520,25 @@ describe('the listed position of a bookmark in the result of a field', () => {
     ['<cat>[x]', 3, 4],
     ['<cat>[x]y', 3, 4],
     ['x<cat>[y]', 3, 4],
-    ['<cat>[]', 4, 4],
-    ['<cat>[]y', 3, 4],
+    ['<cat>[]', 5, 5],
+    ['<cat>[]y', 3, 3],
+    ['<cat>y[]', 5, 5],
+    ['x[]y', 3, 3],
+    ['[]x', 3, 3],
+    ['x[]', 4, 4],
+    ['<c[]at>', 4, 4],
+    // A start after the last field in the result is after that field.
+    ['<cat>[}tail]', 5, 9],
+    ['<cat>[}]tail', 5, 5],
+    ['x[}tail]', 4, 8],
     ['<cat>[<dog>]', 5, 6],
     ['<cat><[dog]>', 5, 6],
   ] as const) {
     test(`covers the content of ${shape} in the result of a w:fldChar field`, () => {
+      const [result, after = ''] = shape.split('}');
       const part = load(
         `<w:p>${TEXT('AAA')}${CHAR('begin')}<w:r><w:instrText> QUOTE </w:instrText></w:r>` +
-          `${CHAR('separate')}${nested(shape)}${CHAR('end')}${TEXT('CCC')}</w:p>`
+          `${CHAR('separate')}${nested(result!)}${CHAR('end')}${nested(after)}${TEXT('CCC')}</w:p>`
       );
       expect(listBookmarkPairs(part)).toMatchObject([
         { start: { paragraphId: P, offset: start }, end: { paragraphId: P, offset: end } },

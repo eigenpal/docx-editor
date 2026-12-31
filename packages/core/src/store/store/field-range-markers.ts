@@ -54,26 +54,39 @@ interface OpenField {
   inResult: boolean;
 }
 
+/** Where the range markers inside the fields of a paragraph stand. */
+interface FieldMarkers {
+  readonly offsets: Map<string, number>;
+  /** The markers of a bookmark with no part of the result between its two markers. */
+  readonly points: Set<string>;
+}
+
 /** Give the markers of a field that ended their offsets. */
-function placeMarkers(field: OpenField, offsets: Map<string, number>): void {
+function placeMarkers(field: OpenField, { offsets, points }: FieldMarkers): void {
   const { segment, parts, markers } = field;
   // For each number of parts, the last field among them that is a character of its own.
   const lastField: number[] = [-1];
   parts.forEach((part, index) => lastField.push(part ? index : lastField[index]!));
-  const starts = new Map<string, { readonly offset: number; readonly partsBefore: number }>();
+  const starts = new Map<
+    string,
+    { readonly nodeId: string; readonly offset: number; readonly partsBefore: number }
+  >();
   for (const { node, partsBefore } of markers) {
     const inside = partsBefore === 0 ? 0 : partsBefore === parts.length ? 1 : 0.5;
     const id = wmlAttribute(node, 'id');
     let offset = segment.start + inside;
     if (node.kind === 'bookmarkStart') {
-      offset = parts[partsBefore]?.start ?? offset;
-      if (id !== undefined) starts.set(id, { offset, partsBefore });
+      // At the end of the result, the start is also after the last field in it.
+      const before = partsBefore === parts.length ? parts[lastField[partsBefore]!]?.end : undefined;
+      offset = parts[partsBefore]?.start ?? before ?? offset;
+      if (id !== undefined) starts.set(id, { nodeId: node.id, offset, partsBefore });
     } else {
       // Only a field between the start and the end moves the end past it.
       const start = id === undefined ? undefined : starts.get(id);
       const last = lastField[partsBefore]!;
       if (last >= (start?.partsBefore ?? 0)) offset = parts[last]!.end;
       if (start) offset = Math.max(offset, start.offset);
+      if (start?.partsBefore === partsBefore) points.add(start.nodeId).add(node.id);
     }
     offsets.set(node.id, offset);
   }
@@ -86,13 +99,17 @@ function placeMarkers(field: OpenField, offsets: Map<string, number>): void {
  * A marker beside a field in the result that is a character of its own has that field's edge.
  */
 export function fieldMarkerOffsets(paragraph: OoxmlParagraphNode): ReadonlyMap<string, number> {
-  let offsets = markerOffsets.get(paragraph);
-  if (!offsets) markerOffsets.set(paragraph, (offsets = readFieldMarkerOffsets(paragraph)));
-  return offsets;
+  return fieldMarkersOf(paragraph).offsets;
 }
 
-/** A paragraph node never changes, so its offsets are read once for each field results mode. */
-const markerOffsets = new FieldResultsModeMemo<OoxmlParagraphNode, ReadonlyMap<string, number>>();
+function fieldMarkersOf(paragraph: OoxmlParagraphNode): FieldMarkers {
+  let markers = markersByParagraph.get(paragraph);
+  if (!markers) markersByParagraph.set(paragraph, (markers = readFieldMarkers(paragraph)));
+  return markers;
+}
+
+/** A paragraph node never changes, so its markers are read once for each field results mode. */
+const markersByParagraph = new FieldResultsModeMemo<OoxmlParagraphNode, FieldMarkers>();
 
 /** Whether a node in a run is not content: the run's properties and a saved page position. */
 const showsNothing = (node: OoxmlNode): boolean =>
@@ -101,14 +118,14 @@ const showsNothing = (node: OoxmlNode): boolean =>
     node.namespaceUri === WML_NAMESPACE_URI &&
     node.localName === 'lastRenderedPageBreak');
 
-function readFieldMarkerOffsets(paragraph: OoxmlParagraphNode): ReadonlyMap<string, number> {
-  const offsets = new Map<string, number>();
+function readFieldMarkers(paragraph: OoxmlParagraphNode): FieldMarkers {
+  const markers: FieldMarkers = { offsets: new Map(), points: new Set() };
   const fields = new Map(
     paragraphOffsetIndex(paragraph)
       .segments.filter(isFieldSegment)
       .map((segment) => [segment.node.id, segment])
   );
-  if (fields.size === 0) return offsets;
+  if (fields.size === 0) return markers;
   let open: OpenField | null = null;
   const visit = (node: OoxmlNode, inRun: boolean, depth: number): void => {
     // A text box's paragraphs measure their own text.
@@ -143,25 +160,28 @@ function readFieldMarkerOffsets(paragraph: OoxmlParagraphNode): ReadonlyMap<stri
       for (const child of node.children) visit(child, node.kind === 'run', depth + 1);
     }
     if (open?.endId === node.id) {
-      placeMarkers(open, offsets);
+      placeMarkers(open, markers);
       open = open.outer;
     }
   };
   for (const child of paragraph.children) visit(child, false, 1);
-  return offsets;
+  return markers;
 }
 
 /**
  * The offset where a bookmark that this marker starts or ends has its edge, or null for a marker
- * outside the text. A bookmark in the result of a one-character field covers the whole field.
+ * outside the text. A bookmark around a part of the result of a one-character field covers the
+ * whole field. An empty bookmark in the result covers nothing: both edges are one point.
  */
 export function bookmarkMarkerOffset(
   paragraph: OoxmlParagraphNode,
   marker: OoxmlNode
 ): number | null {
-  const inField = fieldMarkerOffsets(paragraph).get(marker.id);
+  const { offsets, points } = fieldMarkersOf(paragraph);
+  const inField = offsets.get(marker.id);
   if (inField === undefined) return paragraphOffsetIndex(paragraph).spanOf(marker)?.start ?? null;
-  return marker.kind === 'bookmarkStart' ? Math.floor(inField) : Math.ceil(inField);
+  const isPoint = points.has(marker.id);
+  return marker.kind === 'bookmarkStart' || isPoint ? Math.floor(inField) : Math.ceil(inField);
 }
 
 /** The range markers and comment anchor runs in a `w:fldSimple`, in document order. */

@@ -110,4 +110,37 @@ describe('the range of a bookmark in a field', () => {
       }
     }
   });
+
+  test('is empty when nothing is between its markers, and a deletion keeps the field', async () => {
+    const empty = '<w:bookmarkStart w:id="1" w:name="Client"/><w:bookmarkEnd w:id="1"/>';
+    const result = `${run('cat')}${empty}${run('dog')}`;
+    const fields = [
+      `<w:fldSimple w:instr=" TITLE ">${result}</w:fldSimple>`,
+      `${mark('begin')}<w:r><w:instrText> TITLE </w:instrText></w:r>${mark('separate')}${result}${mark('end')}`,
+    ];
+    for (const field of fields) {
+      const runtime = await DocxEditor.createServer(
+        docx(`<w:p>${run('One ')}${field}${run(' end.')}</w:p>`),
+        { author: 'Agent' }
+      );
+      try {
+        const text = await runtime.run(async (context) => {
+          const range = context.document.getBookmarkRange('Client');
+          range.load('text');
+          await context.sync();
+          const before = range.text;
+          range.delete();
+          await context.sync();
+          return before;
+        });
+        expect(text).toBe('');
+        const xml = strFromU8(unzipSync(await runtime.save())['word/document.xml']!);
+        expect(xml).toContain('TITLE');
+        expect(xml).toContain('cat');
+        expect(xml).toContain('dog');
+      } finally {
+        await runtime.dispose();
+      }
+    }
+  });
 });
