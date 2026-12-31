@@ -87,6 +87,7 @@
     "tableGridUnplaceable": "This table has a cell that doesn't fit its column grid",
     "imageSuggesting": "Image changes are unavailable in suggesting mode",
     "imageTrackedReplace": "This picture can't be replaced as a suggestion",
+    "replaceFieldObject": "This match is in a field that also holds an object, such as a picture, so it wasn't replaced. Edit the field instead.",
     "equationSourceFormatting": "Linear editing would lose this equation's formatting",
     "equationNoLinearForm": "This equation has no linear form, so it cannot be replaced from text",
     "equationMatrix": "You can't edit this matrix in the linear math field, because its alignment, spacing, or placeholder settings have no linear form.",

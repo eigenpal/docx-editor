@@ -1293,6 +1293,7 @@
     "equationMatrixTooLarge": "Uma matriz pode ter no máximo 64 linhas e 64 colunas.",
     "equationTooLargeToEdit": "Esta equação é grande demais para ser editada em matemática linear.",
     "imageTrackedReplace": "Esta imagem não pode ser substituída como sugestão",
+    "replaceFieldObject": "Esta correspondência está em um campo que também contém um objeto, como uma imagem, por isso não foi substituída. Edite o campo.",
     "pictureInsertFieldResult": "Não é possível inserir uma imagem dentro do resultado de um campo. Coloque o cursor fora do campo.",
     "pictureInsertForeign": "Uma imagem não pode ficar dentro da sugestão de outro autor aqui. Mova o cursor para fora do link ou do controle de conteúdo.",
     "pictureInsertRefused": "Não é possível inserir uma imagem aqui. Mova o cursor.",

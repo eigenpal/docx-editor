@@ -201,6 +201,9 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.tableGridUnplaceable',
   'image changes are not supported in suggesting mode': 'disabledReason.imageSuggesting',
   'this picture cannot be replaced as a tracked change': 'disabledReason.imageTrackedReplace',
+  // Keyed on `REMOVES_FIELD_OBJECT` in the engine's `text-target.ts`.
+  'the field also holds an object, such as a picture; edit the field instead':
+    'disabledReason.replaceFieldObject',
   // Keyed on the equation lane's `can` refusals, which the equation popover shows.
   'compact linear editing cannot preserve this equation source formatting':
     'disabledReason.equationSourceFormatting',

@@ -39,6 +39,12 @@ function docx(body: string): Uint8Array {
 
 const p = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 const SOURCE = docx(p('Supplier pays Supplier.') + p('The Supplier signs.'));
+const FIELD_SOURCE = docx(
+  '<w:p><w:fldSimple w:instr=" DOCPROPERTY Client "><w:r><w:t>Supplier</w:t></w:r>' +
+    '<w:r><w:sym w:font="Wingdings" w:char="F04A"/></w:r></w:fldSimple></w:p>'
+);
+const FIELD_REASON =
+  "This match is in a field that also holds an object, such as a picture, so it wasn't replaced. Edit the field instead.";
 
 afterEach(cleanup);
 
@@ -70,13 +76,15 @@ let editor: { exec(command: { type: 'undo' }): unknown } | null = null;
 function Host({
   mode,
   navigation = {},
+  source = SOURCE,
 }: {
   mode?: 'edit' | 'view' | 'suggesting';
   navigation?: Parameters<typeof DocxEditorNavigation>[0];
+  source?: Uint8Array;
 }) {
   return (
     <DocxEditorRoot
-      document={SOURCE}
+      document={source}
       {...(mode ? { mode } : {})}
       onReady={(instance) => (editor = instance as never)}
     >
@@ -94,6 +102,27 @@ const pageText = (root: ParentNode) =>
   [...root.querySelectorAll('[data-paragraph-id]')].map((node) => node.textContent).join('|');
 
 describe('Find panel Replace', () => {
+  test('says why a match in a field with an object is not replaced', async () => {
+    const { container } = render(
+      <Host source={FIELD_SOURCE} navigation={{ defaultOpen: true, defaultTab: 'find' }} />
+    );
+    await settle();
+    const input = q(container, FIND_QUERY) as HTMLInputElement;
+    act(() => {
+      fireEvent.change(input, { target: { value: 'Supplier' } });
+    });
+    await settle();
+    chord(input, { key: 'h', ctrlKey: true });
+    await settle();
+    // The first press can only go to the match.
+    for (let press = 0; press < 2; press += 1) {
+      act(() => q(container, '.docx-nav__replace-button').click());
+      await settle();
+    }
+    expect(q(container, '.docx-nav__replace-status').textContent).toBe(FIELD_REASON);
+    expect(pageText(container)).toContain('Supplier');
+  });
+
   test('Ctrl+H opens Find with the Replace field and focuses the query when it is empty', async () => {
     const { container } = render(<Host />);
     await settle();

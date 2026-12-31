@@ -67,6 +67,53 @@ describe('singleton child layout', () => {
     expect(singletonLayout('body', [PPR_A, PPR_B], shellOf)).toBeNull();
   });
 
+  // `CT_SdtPr`, ECMA-376 Part 1 §17.5.2.38.
+  const controlProperties = (names: readonly string[], written = true) => {
+    const ids = names.map((_, index) =>
+      written ? `lid:${index % 2 ? 'b' : 'a'}${'0'.repeat(31)}:${index + 10}` : `file:${index}`
+    );
+    const layout = singletonLayout('contentControlProperties', ids, (id) => {
+      const [prefix, localName] = names[ids.indexOf(id)]!.split(':') as [string, string];
+      const namespaceUri = prefix === 'w' ? WML_NAMESPACE_URI : 'urn:vendor';
+      return { kind: 'generic', namespaceUri, localName };
+    });
+    return layout && layout.order.map((index) => names[index]!);
+  };
+
+  test("a content control's properties show each property and one type once, in order", () => {
+    expect(controlProperties(['w:id', 'w:showingPlcHdr', 'w:showingPlcHdr', 'w:text'])).toEqual([
+      'w:id',
+      'w:showingPlcHdr',
+      'w:text',
+    ]);
+    expect(controlProperties(['w:id', 'w:text', 'w:date'])).toEqual(['w:id', 'w:text']);
+    expect(controlProperties(['w:tag', 'w:alias', 'v:x', 'w:text', 'w:lock'])).toEqual([
+      'w:alias',
+      'w:tag',
+      'v:x',
+      'w:lock',
+      'w:text',
+    ]);
+  });
+
+  test("a content control's valid properties, unknown children and file copies stay as listed", () => {
+    expect(controlProperties(['w:alias', 'v:x', 'w:id', 'w:text', 'v:x', 'v:x'])).toBeNull();
+    expect(controlProperties(['w:later', 'w:id', 'w:later', 'w:text', 'w:later'])).toBeNull();
+    expect(controlProperties(['w:id', 'w:id', 'w:text'], false)).toBeNull();
+  });
+
+  test('a content control shows one w:sdtPr and one w:sdtContent', () => {
+    const kinds = ['contentControlProperties', 'contentControlContent'];
+    const ids = [0, 1, 2, 3].map((n) => `lid:${n < 2 ? 'a' : 'b'}${'0'.repeat(31)}:${n + 20}`);
+    const local = (id: string): ChildShell => ({
+      kind: kinds[ids.indexOf(id) % 2]!,
+      namespaceUri: WML_NAMESPACE_URI,
+      localName: 'x',
+    });
+    expect(singletonLayout('contentControl', ids, local)?.order).toEqual([0, 1]);
+    expect(singletonLayout('contentControl', ids.slice(0, 2), local)).toBeNull();
+  });
+
   test("a shape's properties show one fill and one outline", () => {
     const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
     const WPS = 'http://schemas.microsoft.com/office/word/2010/wordprocessingShape';

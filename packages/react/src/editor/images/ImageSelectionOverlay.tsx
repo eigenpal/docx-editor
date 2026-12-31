@@ -556,6 +556,11 @@ export function ImageSelectionOverlay({
           event.clientY - (pointerStartRef.current?.y ?? event.clientY),
           coordinates.paintScale
         );
+        // A click that never moved the pointer is not a drag, and must not add an undo step.
+        if (deltaX === 0 && deltaY === 0 && current.accumulatedScrollPt === 0) {
+          clearPreview();
+          return;
+        }
         const finalized = finalizeImageOverlayInteraction({
           session: current.session,
           deltaXPt: deltaX,

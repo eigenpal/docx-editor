@@ -1293,6 +1293,7 @@
     "equationMatrixTooLarge": "Macierz może mieć najwyżej 64 wiersze i 64 kolumny.",
     "equationTooLargeToEdit": "To równanie jest za duże, aby edytować je w formacie liniowym.",
     "imageTrackedReplace": "Tego obrazu nie można zastąpić w formie sugestii",
+    "replaceFieldObject": "Ten wynik znajduje się w polu, które zawiera też obiekt, na przykład obraz, dlatego nie został zamieniony. Zamiast tego edytuj pole.",
     "pictureInsertFieldResult": "Nie można wstawić obrazu w wyniku pola. Umieść kursor poza polem.",
     "pictureInsertForeign": "Obraz nie może się tu znaleźć wewnątrz sugestii innego autora. Przesuń kursor poza łącze lub kontrolkę zawartości.",
     "pictureInsertRefused": "Nie można tu wstawić obrazu. Przesuń kursor.",

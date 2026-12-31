@@ -259,6 +259,9 @@ export interface CollaborationParagraphTextUpdate {
     readonly text: string;
 }
 
+// @internal
+export function contentControlPropertyRank(localName: string): number;
+
 // @public
 export function createCollaborationDocumentPort(store: TreePackageStore, options: CreateCollaborationDocumentPortOptions): CollaborationDocumentPort;
 
@@ -289,6 +292,9 @@ export function mapOffsetAcrossText(offset: number, before: string, after: strin
 
 // @internal
 export function noteRestoredText(node: OoxmlElement): void;
+
+// @internal
+export function orderMergedContentControlProperties<T>(children: readonly T[], wmlNameOf: (child: T) => string | undefined): readonly T[];
 
 // @internal
 export function orderMergedParagraphProperties<T>(children: readonly T[], wmlNameOf: (child: T) => string | undefined): readonly T[];

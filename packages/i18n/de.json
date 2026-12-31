@@ -1293,6 +1293,7 @@
     "equationMatrixTooLarge": "Eine Matrix kann höchstens 64 Zeilen und 64 Spalten haben.",
     "equationTooLargeToEdit": "Diese Gleichung ist zu groß, um sie in linearer Form zu bearbeiten.",
     "imageTrackedReplace": "Dieses Bild kann nicht als Vorschlag ersetzt werden",
+    "replaceFieldObject": "Dieser Treffer liegt in einem Feld, das auch ein Objekt enthält, z. B. ein Bild, und wurde daher nicht ersetzt. Bearbeiten Sie stattdessen das Feld.",
     "pictureInsertFieldResult": "In einem Feldergebnis kann kein Bild eingefügt werden. Setzen Sie den Cursor außerhalb des Felds.",
     "pictureInsertForeign": "Hier kann kein Bild in den Vorschlag eines anderen Autors eingefügt werden. Setzen Sie den Cursor außerhalb des Links oder Inhaltssteuerelements.",
     "pictureInsertRefused": "Hier kann kein Bild eingefügt werden. Setzen Sie den Cursor an eine andere Stelle.",

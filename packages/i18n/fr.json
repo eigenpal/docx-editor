@@ -1293,6 +1293,7 @@
     "equationMatrixTooLarge": "Une matrice peut avoir au plus 64 lignes et 64 colonnes.",
     "equationTooLargeToEdit": "Cette équation est trop grande pour être modifiée en mode linéaire.",
     "imageTrackedReplace": "Impossible de remplacer cette image sous forme de suggestion",
+    "replaceFieldObject": "Cette occurrence se trouve dans un champ qui contient aussi un objet, comme une image. Elle n'a donc pas été remplacée. Modifiez plutôt le champ.",
     "pictureInsertFieldResult": "Impossible d’insérer une image dans le résultat d’un champ. Placez le curseur hors du champ.",
     "pictureInsertForeign": "Une image ne peut pas aller dans la suggestion d’un autre auteur ici. Placez le curseur hors du lien ou du contrôle de contenu.",
     "pictureInsertRefused": "Impossible d’insérer une image ici. Déplacez le curseur.",

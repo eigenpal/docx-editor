@@ -118,6 +118,7 @@
     "equationMatrixTooLarge": "行列は最大 64 行 64 列までです。",
     "equationTooLargeToEdit": "この数式は大きすぎるため、線形形式で編集できません。",
     "imageTrackedReplace": "この画像は提案として置き換えられません",
+    "replaceFieldObject": "この一致箇所は、図などのオブジェクトも含むフィールド内にあるため、置換されませんでした。代わりにフィールドを編集してください。",
     "pictureInsertFieldResult": "フィールドの結果の中には画像を挿入できません。カーソルをフィールドの外に置いてください。",
     "pictureInsertForeign": "ここでは別の作成者の提案の中に画像を配置できません。カーソルをリンクまたはコンテンツ コントロールの外に移動してください。",
     "pictureInsertRefused": "ここには画像を挿入できません。カーソルを移動してください。",

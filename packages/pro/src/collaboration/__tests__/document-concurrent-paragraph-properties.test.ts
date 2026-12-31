@@ -311,6 +311,35 @@ describe('concurrent singleton properties', () => {
     expect(properties ? childNames(properties) : []).toEqual(['b', 'b']);
   });
 
+  // One replica kept the build of its own `w:pPr` from before it was hidden.
+  test.each([false, true])(
+    'a hidden w:pPr that shows again has its latest properties (%p)',
+    async (flip) => {
+      const { alice, bob, pause, resume } = await harness.pair(zipDocument(PLAIN));
+      const [author, other] = flip ? [bob, alice] : [alice, bob];
+      pause();
+      harness.apply(author, [align(author, 'left')]);
+      author.room.session.undo();
+      harness.apply(author, [align(author, 'center')]);
+      harness.apply(author, [
+        {
+          op: 'setParagraphProperties',
+          paragraphId: harness.paragraphIdAt(author, 0),
+          properties: [
+            { localName: 'ind', attributes: { left: '720' } },
+            { localName: 'jc', attributes: { val: 'center' } },
+          ],
+        },
+      ]);
+      harness.apply(other, [align(other, 'right')]);
+      other.room.session.undo();
+      resume();
+      expectHealthy(alice, bob);
+      expect(paragraphProperties(author)).toEqual(['ind', 'jc']);
+      expect(alignment(author)).toBe('center');
+    }
+  );
+
   test('a file with two w:pPr in one paragraph seeds a room that shows and edits it', async () => {
     // A room damaged by concurrent property edits on an earlier format exports a paragraph
     // with two `w:pPr`. Seeded again, that paragraph has to show, take edits, and save back.
