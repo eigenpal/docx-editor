@@ -8,6 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // deleted shows exactly once, for both, for a participant who joins later, and after a save.
 
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import * as Y from 'yjs';
 import { writeOoxmlPackage, type OoxmlPackage, type TreeDocOp } from '@docx-editor.dev/core/store';
 import {
   createPeerHarness,
@@ -40,6 +41,28 @@ function texts(pkg: OoxmlPackage): string[] {
     if (node.kind === 'paragraph') found.push(nodeText(node));
   });
   return found;
+}
+
+/** Send every change that `to` does not have. */
+function send(from: Peer, to: Peer): void {
+  const missing = Y.encodeStateAsUpdate(from.ydoc, Y.encodeStateVector(to.ydoc));
+  Y.applyUpdate(to.ydoc, missing, 'relay');
+}
+
+/** Run `create` so that the participants it adds get replica IDs in one known order. */
+async function withReplicaOrder<T>(ascending: boolean, create: () => Promise<T>): Promise<T> {
+  const random = globalThis.crypto.getRandomValues.bind(globalThis.crypto);
+  let next = ascending ? 0 : 255;
+  globalThis.crypto.getRandomValues = (<A extends ArrayBufferView | null>(array: A): A => {
+    random(array as never);
+    if (array) new Uint8Array(array.buffer, array.byteOffset, 1)[0] = ascending ? next++ : next--;
+    return array;
+  }) as typeof globalThis.crypto.getRandomValues;
+  try {
+    return await create();
+  } finally {
+    globalThis.crypto.getRandomValues = random;
+  }
 }
 
 const cleanups: (() => void)[] = [];
@@ -91,7 +114,8 @@ for (const [order, ids] of [
         }
       };
       const read = (peer: Peer): string => texts(harness.packageOf(peer)).join('|');
-      return { ...peers, edit, meanwhile, expectAll, read };
+      const joinDetached = (host: Peer) => harness.joinDetached(host, 'dave');
+      return { ...peers, edit, meanwhile, expectAll, read, joinDetached };
     }
 
     test('typing in a paragraph that a peer joined and its author split shows once', async () => {
@@ -160,10 +184,87 @@ for (const [order, ids] of [
         ],
         [['join', 2]]
       );
-      // Either copy of "wo" can show: each went in after a character that shows.
-      const shown = room.read(room.alice);
-      expect(['Onewo|vT|Three', 'One|vTwo|Three']).toContain(shown);
-      await room.expectAll(shown.split('|'));
+      await room.expectAll(['Onewo', 'vT', 'Three']);
+    });
+
+    test('text joined to a paragraph that a peer joined and split stays in one place', async () => {
+      const room = await start(['abcd', 'efgh', 'ijkl', 'mnop']);
+      room.meanwhile(
+        [['join', 1]],
+        [
+          ['split', 2, 1],
+          ['join', 2],
+        ]
+      );
+      room.meanwhile(
+        [['join', 1]],
+        [
+          ['undo', 0],
+          ['split', 0, 6],
+        ]
+      );
+      room.edit(room.alice, ['type', 1, 0, 'Z']);
+      await room.expectAll(['abcdefjkl', 'Zghi', '', 'mnop']);
+    });
+
+    // The IDs of two removed paragraphs decide which one shows their text when nothing else does.
+    for (const ascending of [true, false]) {
+      const ids = ascending ? 'lower' : 'higher';
+      test(`typing beside text that two removed paragraphs hold keeps it once, ${ids} paragraph IDs first`, async () => {
+        const room = await withReplicaOrder(ascending, () =>
+          start(['abcd', 'efgh', 'ijkl', 'mnop'])
+        );
+        room.meanwhile(
+          [
+            ['type', 1, 0, '0'],
+            ['split', 1, 1],
+          ],
+          [
+            ['join', 1],
+            ['split', 0, 6],
+            ['split', 0, 1],
+          ]
+        );
+        room.edit(room.alice, ['join', 3]);
+        room.meanwhile(
+          [
+            ['split', 2, 3],
+            ['join', 1],
+          ],
+          [['join', 2]]
+        );
+        room.edit(room.bob, ['type', 1, 0, 'Z']);
+        await room.expectAll(['abcdgh0', 'Zef', 'ijkl', 'mnop']);
+      });
+    }
+
+    test('text that three participants join and split keeps its order', async () => {
+      const room = await start(['abcd', 'efgh', 'ijkl', 'mnop']);
+      const { alice, bob } = room;
+      const carol = await room.joinDetached(alice);
+      room.pause();
+      const everyone = [alice, bob, carol];
+      const syncAll = () => {
+        for (let round = 0; round < 2; round += 1) {
+          for (const from of everyone) for (const to of everyone) if (from !== to) send(from, to);
+        }
+      };
+      room.edit(carol, ['type', 1, 0, '0']);
+      room.edit(carol, ['split', 1, 1]);
+      room.edit(alice, ['join', 1]);
+      room.edit(bob, ['join', 2]);
+      syncAll();
+      room.edit(carol, ['join', 1]);
+      send(carol, alice);
+      room.edit(carol, ['split', 0, 7]);
+      room.edit(alice, ['split', 0, 8]);
+      syncAll();
+      room.edit(alice, ['join', 1]);
+      room.edit(bob, ['join', 2]);
+      syncAll();
+      expect(room.read(carol)).toBe('abcd0efghijkl|mnop');
+      room.resume();
+      await room.expectAll(['abcd0efghijkl', 'mnop']);
     });
 
     const cases: { name: string; alice: Edit[]; bob: Edit[]; expected: string[] }[] = [

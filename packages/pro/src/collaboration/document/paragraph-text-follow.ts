@@ -51,7 +51,7 @@ import {
   positionsNow,
 } from './paragraph-text-follow-reads.ts';
 import type { FollowingText, PlacedText, ShownText } from './paragraph-text-follow-types.ts';
-import { FollowingCopies } from './paragraph-text-following-copies.ts';
+import { copyPlaceOf, FollowingCopies } from './paragraph-text-following-copies.ts';
 import { MovePriorities, splitReputCopies } from './paragraph-text-reput.ts';
 
 const EMPTY: ReadonlySet<LogicalId> = new Set();
@@ -355,7 +355,7 @@ export class TextFollow {
       this.incomingOf.get(paragraphId) ?? [],
       identities,
       hidden,
-      (identity) => this.followingCopies.targetOf(identity)
+      (identity) => this.followingCopies.placeOf(identity)
     );
     const incoming = atEmptyJoin(
       paragraphId,
@@ -565,7 +565,6 @@ export class TextFollow {
       if (kept.length > 0) this.incomingOf.set(target, kept);
       else this.incomingOf.delete(target);
     }
-    this.followingCopies.startPass();
     const place = (
       source: LogicalId,
       identities: TextIdentities,
@@ -579,15 +578,12 @@ export class TextFollow {
       const targets = this.targetsOf.get(source) ?? new Set();
       targets.add(target);
       this.targetsOf.set(source, targets);
+      const copyPlace = copyPlaceOf(this.textOf(source), identities, following, target);
       following.positions.forEach((position, at) => {
         const identity = following.identities[at] ?? null;
         outgoing.set(position, identity);
         if (identity === null || !isCopyAt(identities, position)) return;
-        this.followingCopies.add(identity, {
-          source,
-          target,
-          besideOnly: following.besideOnly === true,
-        });
+        this.followingCopies.add(identity, copyPlace);
       });
       if (!before.has(target)) before.set(target, '[]');
     };

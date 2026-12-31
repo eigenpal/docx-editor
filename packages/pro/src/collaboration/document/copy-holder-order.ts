@@ -26,7 +26,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *
  * A paragraph also takes along text that it only shows (`adoptFollowingText`), and such a copy
  * names the character it stood after. A split or a join can later move that text on, so a
- * holder that only took a character along gives way to one that moved it. The place of a
+ * holder that only took a character along gives way to one that moved it. Of two that only took
+ * it along, one that no longer holds the character it stood after gives way: that one moved on,
+ * and the text after it goes along. The place of a
  * character taken along says nothing of where the paragraph starts, so a character that one of
  * the holders only took along gives none of them its key (`takenBy`).
  *
@@ -42,6 +44,7 @@ import * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
 import { itemIdentity, type Identity } from './paragraph-text-identity.ts';
 import { marksOfText } from './paragraph-text-marks.ts';
+import type { FollowAnchor } from './paragraph-text-moves.ts';
 import { firstItem, structAt } from './yjs-items.ts';
 
 /** Negative when paragraph `a` comes before paragraph `b` in the document. */
@@ -89,6 +92,8 @@ interface Held {
   readonly order: readonly number[];
   /** Those the paragraph only took along (`adoptFollowingText`), by place, or null. */
   readonly brought: ReadonlyMap<number, Identity> | null;
+  /** The places of `brought` whose character stood after one the paragraph still holds. */
+  readonly beside: ReadonlySet<number>;
   /** The last key `keyOf` read, for what the holders took along then. */
   key: { readonly taken: Taken; readonly at: number | null } | null;
 }
@@ -97,7 +102,7 @@ interface Held {
 function* heldPlaces(
   text: Y.Text,
   places: ReadonlyMap<Identity, number>
-): Generator<{ at: number; identity: Identity; brought: boolean }> {
+): Generator<{ at: number; identity: Identity; follow: FollowAnchor | null }> {
   const marks = marksOfText(text);
   for (let item = firstItem(text); item; item = item.right) {
     for (let offset = 0; offset < item.length; offset += 1) {
@@ -106,7 +111,7 @@ function* heldPlaces(
       const identity = itemIdentity(text, item, offset);
       const at = places.get(identity);
       if (at === undefined) continue;
-      yield { at, identity, brought: marks.follow(item.id.client, clock) != null };
+      yield { at, identity, follow: marks.follow(item.id.client, clock) };
     }
   }
 }
@@ -114,15 +119,35 @@ function* heldPlaces(
 function heldIn(text: Y.Text | null, places: ReadonlyMap<Identity, number>): Held {
   const order: number[] = [];
   const brought = new Map<number, Identity>();
+  const anchors = new Map<number, Set<Identity>>();
   const moved: number[] = [];
-  for (const held of text ? heldPlaces(text, places) : []) {
-    order.push(held.at);
-    if (held.brought) brought.set(held.at, held.identity);
-    else moved.push(held.at);
+  for (const { at, identity, follow } of text ? heldPlaces(text, places) : []) {
+    order.push(at);
+    if (!follow) {
+      moved.push(at);
+      continue;
+    }
+    brought.set(at, identity);
+    anchors.set(at, (anchors.get(at) ?? new Set()).add(follow.identity));
   }
   // A paragraph can take a character along and hold a moved copy of it too.
   if (brought.size > 0) for (const at of moved) brought.delete(at);
-  return { places, order, brought: brought.size > 0 ? brought : null, key: null };
+  const live = text && brought.size > 0 ? liveIn(text) : null;
+  const beside = new Set<number>();
+  for (const at of brought.keys())
+    for (const anchor of anchors.get(at)!) if (live!.has(anchor)) beside.add(at);
+  return { places, order, brought: brought.size > 0 ? brought : null, beside, key: null };
+}
+
+/** The characters a text holds that are not deleted. */
+function liveIn(text: Y.Text): Set<Identity> {
+  const live = new Set<Identity>();
+  for (let item = firstItem(text); item; item = item.right) {
+    if (item.deleted) continue;
+    for (let offset = 0; offset < item.length; offset += 1)
+      live.add(itemIdentity(text, item, offset));
+  }
+  return live;
 }
 
 /** A run of one author's characters that a paragraph holds a copy of. */
@@ -225,14 +250,15 @@ export class CopyHolderOrder {
         cut(run.end - from);
       }
       for (const id of everyone) {
-        const clocks = new Set<number>();
-        for (const identity of this.heldBy(id, source).brought?.values() ?? []) {
+        const { brought, beside } = this.heldBy(id, source);
+        const clocks = new Map<number, boolean>();
+        for (const [at, identity] of brought ?? []) {
           const parsed = parseClientClock(identity);
-          if (parsed?.client === client) clocks.add(parsed.clock);
+          if (parsed?.client === client) clocks.set(parsed.clock, beside.has(at));
         }
-        for (const clock of clocks) {
-          if (!clocks.has(clock - 1)) cut(clock - from);
-          if (!clocks.has(clock + 1)) cut(clock + 1 - from);
+        for (const [clock, stands] of clocks) {
+          if (clocks.get(clock - 1) !== stands) cut(clock - from);
+          if (clocks.get(clock + 1) !== stands) cut(clock + 1 - from);
         }
       }
       const sorted = [...cuts].sort((a, b) => a - b);
@@ -281,8 +307,12 @@ export class CopyHolderOrder {
   compare(a: LogicalId, b: LogicalId, source: Y.Text | null, taken: Taken | null): number {
     if (a === b) return 0;
     if (source && taken?.at !== undefined && tookAlong(taken, taken.at)) {
-      const only = (id: LogicalId) => this.heldBy(id, source).brought?.has(taken.at!) === true;
-      if (only(a) !== only(b)) return only(a) ? -1 : 1;
+      const rank = (id: LogicalId): number => {
+        const { brought, beside } = this.heldBy(id, source);
+        return !brought?.has(taken.at!) ? 2 : beside.has(taken.at!) ? 1 : 0;
+      };
+      const difference = rank(a) - rank(b);
+      if (difference !== 0) return difference;
     }
     if (source) {
       const first = this.keyOf(a, source, taken);
