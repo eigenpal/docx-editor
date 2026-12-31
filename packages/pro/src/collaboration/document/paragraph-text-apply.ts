@@ -240,7 +240,9 @@ function writeParagraphText(
   joinIntoEmpty: boolean,
   hasShownCopy: (identity: string) => boolean,
   /** `wanted` written over `have`: `rebaseRevisions` for this paragraph. */
-  rebase: (have: InlineAttributes, wanted: InlineAttributes, inserted: boolean) => InlineAttributes
+  rebase: (have: InlineAttributes, wanted: InlineAttributes, inserted: boolean) => InlineAttributes,
+  /** The hidden characters this edit deletes as well (`lostValues`). */
+  lost: ReadonlySet<string>
 ): void {
   const blocks = blocksOf(before, steps);
   // What an insert at a position takes from its left: the attributes of the item before it.
@@ -324,6 +326,10 @@ function writeParagraphText(
       .filter((step): step is Extract<Step, { op: 'ins' }> => step.op === 'ins')
       .map((step) => after[step.after]!);
     let position = deleted.length > 0 ? deleted[0]! : block.after;
+    // Stand in front of a hidden value this edit deletes: its markers go if its author undoes
+    // it, and a value inside them then loses its w:sdt (ECMA-376 Part 1 §17.5.2.31).
+    if (deleted.length > 0) while (lost.has(identities?.ids[position - 1] ?? '')) position -= 1;
+    const start = position;
     // Typing next to a copy names it, in case an undo of the move takes the copy's markers.
     let follow = followAnchorAt(identities, position);
     // At the start of w:p (CT_P, ECMA-376 Part 1 §17.3.1.22), a replacement in front
@@ -358,10 +364,7 @@ function writeParagraphText(
       };
       left = first.attributes;
       if (typeof first.insert !== 'string') {
-        const typed =
-          identities && position === (deleted.length > 0 ? deleted[0]! : block.after)
-            ? { identities, hasShownCopy }
-            : null;
+        const typed = identities && position === start ? { identities, hasShownCopy } : null;
         insertEmbedMarked(text, position, first.insert, first.attributes, follow, typed);
         follow = null;
         position += 1;
@@ -372,18 +375,18 @@ function writeParagraphText(
       const source = first.attributes[ORIGIN_KEY];
       if (source) insertCopy(text, position, value, first.attributes, source);
       else if (follow) insertFollowing(text, position, value, first.attributes, follow);
-      else if (position === (deleted.length > 0 ? deleted[0]! : block.after)) {
+      else if (position === start) {
         insertTyped(text, position, value, first.attributes, identities, hasShownCopy);
       } else text.insert(position, value, { ...first.attributes });
       follow = null;
       position += value.length;
     }
-    const shift = position - (deleted.length > 0 ? deleted[0]! : block.after);
+    const shift = position - start;
     for (let at = deleted.length - 1; at >= 0;) {
-      let start = at;
-      while (start > 0 && deleted[start - 1]! + 1 === deleted[start]!) start -= 1;
-      deleteContent(text, deleted[start]! + shift, at - start + 1);
-      at = start - 1;
+      let first = at;
+      while (first > 0 && deleted[first - 1]! + 1 === deleted[first]!) first -= 1;
+      deleteContent(text, deleted[first]! + shift, at - first + 1);
+      at = first - 1;
     }
   }
 }
@@ -916,7 +919,7 @@ export function applyInlinePlan(
     writes[index] = { ...writes[index]!, steps };
   });
   const hiddenCopies = hiddenCopiesInPlan(writes);
-  const lost = lostValues(registry, writes);
+  const lost = new Set(lostValues(registry, writes));
   const copied = markMoves(
     writes,
     (token, origin) => ({ ...token, attributes: { ...token.attributes, [ORIGIN_KEY]: origin } }),
@@ -957,7 +960,9 @@ export function applyInlinePlan(
       // A copy in this paragraph counts too: a later split can move it, and the typed text
       // must stay where its author saw it, not follow the deleted character it sits behind.
       (identity) => registry.inline.follow.shownCopy(identity) !== null,
-      (have, wanted, inserted) => rebaseRevisions(have, wanted, inserted, registry.limits, write.id)
+      (have, wanted, inserted) =>
+        rebaseRevisions(have, wanted, inserted, registry.limits, write.id),
+      lost
     );
     registry.inline.follow.invalidate(write.id);
   }

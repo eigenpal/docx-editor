@@ -47,26 +47,54 @@ function remember(ids: Set<string>, id: string): void {
   ids.add(id);
 }
 
-/**
- * What each control of `copies` holds: its characters, and the IDs of its embedded marks.
- * Text that a tracked change deletes (`w:del`, §17.13.5.14) is no longer the value.
- */
-function valuesOf(tokens: readonly Token[], copies: readonly ControlText[]): Map<string, string> {
-  const values = new Map<string, string>();
-  for (const { control, text, start, end, revision } of copies) {
-    let value = values.get(control) ?? '';
-    if (revision === 'deleted') continue;
-    for (const { insert } of tokens.slice(start, end))
-      value += typeof insert === 'string' ? insert : 'n' in insert ? `\n${text}` : '';
-    values.set(control, value);
+const contentOf = (tokens: readonly Token[], { text, start, end }: ControlText): string => {
+  let content = '';
+  for (const { insert } of tokens.slice(start, end))
+    content += typeof insert === 'string' ? insert : 'n' in insert ? `\n${text}` : '';
+  return content;
+};
+
+/** What a control holds: its characters, and the IDs of its embedded marks. */
+interface Held {
+  /** The value. Text that a tracked change deletes (`w:del`, §17.13.5.14) is not part of it. */
+  value: string;
+  /** The value again, by the `w:t` that hold it. */
+  readonly pieces: string[];
+  /** How many characters a tracked change deletes. */
+  struck: number;
+}
+
+function heldBy(tokens: readonly Token[], copies: readonly ControlText[]): Map<string, Held> {
+  const controls = new Map<string, Held>();
+  for (const copy of copies) {
+    let held = controls.get(copy.control);
+    if (!held) controls.set(copy.control, (held = { value: '', pieces: [], struck: 0 }));
+    const content = contentOf(tokens, copy);
+    if (copy.revision === 'deleted') {
+      held.struck += content.length;
+    } else if (content) {
+      held.value += content;
+      held.pieces.push(content);
+    }
   }
-  return values;
+  return controls;
 }
 
 /**
- * The controls whose content an edit replaces: they stay, their value changes, and none of
- * their `w:t` stays in it. A comment on a part of a value, or formatting on it, splits the `w:t` into
- * new ones and leaves the value as it is.
+ * Whether an edit changed a part of `old`. A letter suggested inside a value splits its `w:t`
+ * around the `w:ins` (§17.13.5.18), so no old one stays, but the text around the letter does.
+ */
+function keepsPart(old: Held, now: Held): boolean {
+  const struck = now.struck - old.struck;
+  if (struck >= old.value.length) return false;
+  if (now.pieces.length + (struck > 0 ? 1 : 0) < 2) return false;
+  return old.value.startsWith(now.pieces[0]!) || old.value.endsWith(now.pieces.at(-1)!);
+}
+
+/**
+ * The controls whose content an edit replaces: they stay, their value changes, and nothing of
+ * the old value stays in it. A comment on a part of a value, or formatting on it, splits the
+ * `w:t` into new ones and leaves the value as it is.
  */
 function replacedControls(
   { before, after }: Pick<Write, 'before' | 'after'>,
@@ -74,13 +102,39 @@ function replacedControls(
   holds: readonly ControlText[]
 ): ReadonlySet<string> {
   const known = new Set(held.map((copy) => copy.text));
-  const old = valuesOf(before, held);
+  const old = heldBy(before, held);
   const replaced = new Set<string>();
-  for (const [control, value] of valuesOf(after, holds))
-    if (old.has(control) && old.get(control) !== value) replaced.add(control);
+  for (const [control, now] of heldBy(after, holds)) {
+    const was = old.get(control);
+    if (was && was.value !== now.value && !keepsPart(was, now)) replaced.add(control);
+  }
   for (const { control, text, revision } of holds)
     if (known.has(text) && revision !== 'deleted') replaced.delete(control);
   return replaced;
+}
+
+/**
+ * Keep what this replica knows about the values that an edit leaves or changes in part. The
+ * same choice made again, or formatting on a part of it, gives the value new `w:t`.
+ */
+function inheritWhole(
+  values: WholeValues,
+  replacing: ReadonlySet<string>,
+  before: readonly ControlText[],
+  after: readonly ControlText[]
+): void {
+  const written = new Set<string>();
+  const prompts = new Set<string>();
+  for (const { control, text, revision } of before) {
+    if (revision || replacing.has(control) || !values.written.has(text)) continue;
+    written.add(control);
+    if (values.prompts.has(text)) prompts.add(control);
+  }
+  for (const { control, text, revision } of after) {
+    if (revision || !written.has(control)) continue;
+    remember(values.written, text);
+    if (prompts.has(control)) remember(values.prompts, text);
+  }
 }
 
 /**
@@ -95,15 +149,21 @@ function controlReplacements(
   write: Write,
   linked: boolean
 ): { readonly steps: readonly Step[]; readonly discarded: readonly number[] } | null {
-  if (!write.text || !write.steps.some((step) => step.op !== 'eq')) return null;
+  if (!write.text) return null;
+  const earlier = wholeValues.get(write.text);
+  // Formatting keeps every character, and can still give a value new `w:t`.
+  const edited = write.steps.some((step) => step.op !== 'eq');
+  if (!edited && !earlier) return null;
   const before = controlTexts(registry, write.id, write.before);
   if (before.length === 0) return null;
   const after = controlTexts(registry, write.id, write.after);
-  const known = new Set(before.map((copy) => copy.text));
   const replacing = replacedControls(write, before, after);
+  if (earlier) inheritWhole(earlier, replacing, before, after);
+  if (!edited) return null;
+  const known = new Set(before.map((copy) => copy.text));
   const whole = ({ properties }: ControlText): boolean =>
     properties.choice || properties.prompt(registry.doc.clientID) || (linked && properties.bound);
-  const values = wholeValues.get(write.text) ?? {
+  const values = earlier ?? {
     written: new Set(),
     replaced: new Set(),
     prompts: new Set(),
@@ -174,9 +234,11 @@ export function lostValues(
     const value = shown.filter((copy) => copy.revision !== 'deleted');
     const gone = new Set(value.map((copy) => copy.control));
     for (const copy of value) if (kept.has(copy.text)) gone.delete(copy.control);
-    const old = valuesOf(before, shown);
-    for (const [control, held] of valuesOf(after, controlTexts(registry, id, after)))
-      if (old.get(control) === held) gone.delete(control);
+    const old = heldBy(before, shown);
+    for (const [control, now] of heldBy(after, controlTexts(registry, id, after))) {
+      const was = old.get(control);
+      if (was && (was.value === now.value || keepsPart(was, now))) gone.delete(control);
+    }
     if (gone.size === 0) continue;
     for (const copy of controlTexts(registry, id, tokensOfText(text)))
       if (gone.has(copy.control))

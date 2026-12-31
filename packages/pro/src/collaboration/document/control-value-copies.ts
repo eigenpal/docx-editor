@@ -16,7 +16,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * value. An undo of that step therefore shows the other participant's value.
  *
  * An undo or redo can also put an old value back beside one another participant set. The
- * author of the value they set deletes the old one: nobody chose it again.
+ * author of the value they set deletes the old one: nobody chose it again. Text that was part
+ * of the value they set, and that somebody deleted since, returns to it.
  *
  * Suggestions (tracked changes, §17.13.5) all stay, for the reviewer to accept or reject.
  */
@@ -131,6 +132,63 @@ function withItems(
   return copies;
 }
 
+/** The most deletions kept per text; the oldest go first. */
+const MAX_DELETIONS = 256;
+
+/** Characters that another participant deleted while a value of this replica was beside them. */
+interface Deletion {
+  readonly client: number;
+  readonly from: number;
+  readonly to: number;
+  /** This replica's clock when the deletion arrived. */
+  readonly at: number;
+}
+const deletions = new WeakMap<Y.Text, Deletion[]>();
+
+function identityOf(text: Y.Text, item: Y.Item): [client: number, clock: number] {
+  const [client, clock] = itemIdentity(text, item, 0).split(':').map(Number);
+  return [client!, clock!];
+}
+
+/** Keep what `transaction` deletes in `text`, if this replica has content there. IDs only. */
+function rememberDeletions(text: Y.Text, transaction: Y.Transaction): void {
+  const { doc, deleteSet } = transaction;
+  if (deleteSet.clients.size === 0) return;
+  const found: Deletion[] = [];
+  let own = false;
+  const at = Y.getState(doc.store, doc.clientID);
+  for (let item = firstItem(text); item; item = item.right) {
+    const { client, clock } = item.id;
+    if (!item.deleted) own ||= item.countable && client === doc.clientID;
+    else if (!hasArrived(item, transaction) && Y.isDeleted(deleteSet, item.id))
+      // Text that an undo put back keeps the identity of the text it came from.
+      for (const [by, from] of [[client, clock] as const, identityOf(text, item)])
+        found.push({ client: by, from, to: from + item.length, at });
+  }
+  if (!own || found.length === 0) return;
+  deletions.set(text, [...(deletions.get(text) ?? []), ...found].slice(-MAX_DELETIONS));
+}
+
+/**
+ * Whether `old`, which an undo or redo put back, was part of the value that `mine` still holds:
+ * it was there when `mine` was, until another participant deleted it. A value that `mine`
+ * replaced was deleted before `mine` was written.
+ */
+function wasBeside(text: Y.Text, old: Copy, mine: Copy): boolean {
+  const kept = old.putBack ? deletions.get(text) : undefined;
+  if (!kept) return false;
+  return old.items.some((item) => {
+    const [client, clock] = identityOf(text, item);
+    return kept.some(
+      (gone) =>
+        gone.client === client &&
+        clock >= gone.from &&
+        clock < gone.to &&
+        mine.items.some((part) => part.id.clock < gone.at)
+    );
+  });
+}
+
 /** Whether a text holds content this replica wrote and content that `transaction` brought. */
 function isShared(text: Y.Text, transaction: Y.Transaction): boolean {
   let own = false;
@@ -175,6 +233,7 @@ function compare(
   mine: Copy,
   theirs: Copy
 ): 'value' | 'choice' | 'repeat' | 'theirs' | null {
+  if (wasBeside(text, theirs, mine)) return null;
   if (givesWay(text, mine, theirs)) return 'theirs';
   if (givesWay(text, theirs, mine)) return 'choice';
   const blank = isBlank(text, mine);
@@ -205,6 +264,7 @@ export function collapseControlValues(
 
   for (const [type] of transaction.changed) {
     if (!(type instanceof Y.Text) || type.length > registry.limits.maxTextLength) continue;
+    rememberDeletions(type, transaction);
     if (!isShared(type, transaction)) continue;
     const paragraph = paragraphOfText(registry, type);
     if (!paragraph) continue;
