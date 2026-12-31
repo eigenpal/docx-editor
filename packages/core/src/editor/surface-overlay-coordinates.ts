@@ -9,7 +9,11 @@ import type {
 } from '../store/package/drawing-projection.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import type { OverlayFrameTurn } from './shape-drawings.ts';
-import type { ImageInteractionSession, ImageResizeHandle } from './docx-editor-images.ts';
+import type {
+  ImageInteractionSession,
+  ImageResizeHandle,
+  SelectedDrawingOverlayTarget,
+} from './docx-editor-images.ts';
 import { EMU_PER_POINT, pointsToEmu, computeMovedImagePosition } from './docx-editor-images.ts';
 
 /** Points → CSS pixels at the given zoom (matches `mountPaginatedSurface` / semantic paint). */
@@ -452,6 +456,42 @@ export function shownImagePosition(
     return start;
   const horizontalEmu = shownOffsetEmu(start.horizontalEmu, frameX - anchorFrameOrigin.x);
   return horizontalEmu === start.horizontalEmu ? start : Object.freeze({ ...start, horizontalEmu });
+}
+
+/**
+ * The position an arrow key gives a floating drawing: the shown place, moved by the delta.
+ *
+ * `wp:positionH` and `wp:positionV` (CT_PosH and CT_PosV, ECMA-376 Part 1, 20.4.2.10 and
+ * 20.4.2.11) hold either an alignment or an offset. A key moves one axis, so only that axis
+ * changes from an alignment to the offset that the page shows. The other axis keeps its
+ * alignment. Returns `null` for a drawing with no stored position. While the target has no
+ * `anchorFrameOrigin`, the shown place is not known, so an aligned axis does not move.
+ *
+ * @public
+ */
+export function nudgedImagePosition(
+  target: Pick<SelectedDrawingOverlayTarget, 'x' | 'y' | 'position' | 'anchorFrameOrigin'>,
+  deltaXPt: number,
+  deltaYPt: number
+): DrawingPositionInput | null {
+  if (!target.position) return null;
+  const start = shownImagePosition(target.position, target.x, target.anchorFrameOrigin);
+  const origin = target.anchorFrameOrigin;
+  if (start.mode === 'simple' || !origin)
+    return computeMovedImagePosition(start, deltaXPt, deltaYPt);
+  return computeMovedImagePosition(
+    {
+      ...start,
+      ...(deltaXPt !== 0 && start.horizontalEmu === undefined
+        ? { horizontalEmu: pointsToEmu(target.x - origin.x) }
+        : {}),
+      ...(deltaYPt !== 0 && start.verticalEmu === undefined
+        ? { verticalEmu: pointsToEmu(target.y - origin.y) }
+        : {}),
+    },
+    deltaXPt,
+    deltaYPt
+  );
 }
 
 /** Recompute the committed overlay result from release pointer coordinates. */

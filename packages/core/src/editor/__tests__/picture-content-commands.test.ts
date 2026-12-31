@@ -91,16 +91,20 @@ describe('a picture in mc:Choice', () => {
       expect(await saved(editor)).toBe(before);
     });
 
-    test(`in ${place} takes a new image, and mc:Fallback keeps its own`, async () => {
+    test(`in ${place} takes a new image in mc:Fallback too, and undoes it`, async () => {
       const { editor } = await open(body(markup));
       selectFirstDrawing(editor);
+      const before = await saved(editor);
       expect(editor.canExecuteImageCommand!(REPLACE)).toEqual({ ok: true });
       expect(await editor.executeImageCommand!(REPLACE)).toEqual({ ok: true, changed: true });
-      const xml = await saved(editor);
-      const [choice, fallback] = xml.split('<mc:Fallback>');
-      expect(choice).not.toContain('r:embed="rIdP"');
-      expect(fallback).toContain('r:embed="rIdP"');
-      expect(await mediaOf(editor)).toHaveLength(2);
+      const images = [...(await saved(editor)).matchAll(/r:embed="([^"]*)"/g)].map(([, id]) => id);
+      expect(images).toHaveLength(2);
+      expect(images[0]).toBe(images[1]);
+      expect(images[0]).not.toBe('rIdP');
+      expect(await mediaOf(editor)).toHaveLength(1);
+      expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+      expect(await saved(editor)).toBe(before);
+      expect(await mediaOf(editor)).toHaveLength(1);
     });
   }
 });

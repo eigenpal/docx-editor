@@ -3,6 +3,7 @@
 import { replaceChildren } from '../package/ooxml-edit.ts';
 import type { EditOptions } from '../package/ooxml-edit.ts';
 import type { OoxmlPart } from '../package/ooxml-tree.ts';
+import { withFallbackCopy } from './drawing-fallback-copy.ts';
 import { applyDrawingOp } from './tree-op-drawings.ts';
 import { applyTreeOp } from './tree-op-apply.ts';
 import {
@@ -18,7 +19,9 @@ export function applyDrawingContentEdit(
   op: DrawingTreeDocOp,
   options?: EditOptions
 ): TreeOpResult {
-  if (op.op !== 'replaceDrawingResource') return applyDrawingOp(part, op, options);
+  const applyBoth = () =>
+    withFallbackCopy(part, op, (current, edit) => applyDrawingOp(current, edit, options));
+  if (op.op !== 'replaceDrawingResource') return applyBoth();
   const controls = contentControlAncestorsOf(part, op.drawingNodeId).reverse();
   if (
     controls.some(
@@ -27,7 +30,7 @@ export function applyDrawingContentEdit(
   ) {
     return { ok: false, reason: 'locked' };
   }
-  let result = applyDrawingOp(part, op, options);
+  let result = applyBoth();
   for (const control of controls) {
     if (!result.ok) return result;
     if (isTemporaryControl(control)) {

@@ -3909,6 +3909,9 @@ export function noteMenuScopeOf(target: EventTarget | null, activeScope: ViewSco
 export function noteOpenHintShown(viewing: boolean, activeNoteId: string | null, scopeId: string): boolean;
 
 // @public
+export function nudgedImagePosition(target: Pick<SelectedDrawingOverlayTarget, 'x' | 'y' | 'position' | 'anchorFrameOrigin'>, deltaXPt: number, deltaYPt: number): DrawingPositionInput | null;
+
+// @public
 export const NUMBERING_VALUE_MAX = 9999;
 
 // @public
