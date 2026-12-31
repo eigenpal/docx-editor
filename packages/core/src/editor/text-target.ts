@@ -21,7 +21,7 @@ import type { OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import { isParagraph } from '../store/store/tree-op-segments.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
-import { rangeRemovesFieldObject } from './field-result-objects.ts';
+import { rangeRemovesFieldObject } from '../store/store/field-result-objects.ts';
 import { rangeOverlapsRemovedText } from './removed-text-spans.ts';
 import { textboxScopeOfParagraph } from './review-story-entry.ts';
 import type { RevisionFilterRead } from './surface-review-view.ts';

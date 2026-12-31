@@ -121,7 +121,7 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'edit.indivisible-content':
     'The edit would split content that must stay whole, such as an equation or a field, a paragraph break would land inside an inline content control, or a link would divide a content control. Select the whole item, or make the edit outside the control.',
   'edit.field-structure':
-    'The edit would break the structure of a field. Edit the field result as a whole, or remove the whole field.',
+    'The edit would break the structure of a field, or remove an object in a field that the text of the range does not show, such as a picture. Edit the field result as a whole, or remove the whole field.',
   'edit.field-unsupported':
     'The field type or instruction is not one the editing API writes. Fields that fetch, embed, link, run, or prompt always refuse. Use Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef, Date, Time, MergeField, or TOC with supported arguments. The instruction is written as text and never run.',
   'edit.field-result-unsupported':

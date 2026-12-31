@@ -4,6 +4,7 @@ import {
   fieldCodeDeleteRefusal,
   fieldCodeParagraphDeleteRefusal,
 } from './field-code-split-refusal.ts';
+import { fieldObjectRefusal } from './field-object-refusal.ts';
 import { revisionDateNow } from './revision-date.ts';
 import type { AutomationHandleTable } from './handles.ts';
 import type { AutomationOperation } from './operations.ts';
@@ -166,6 +167,8 @@ export function planProposal(
       );
     const fieldCode = fieldCodeDeleteRefusal(reads.part, ids);
     if (fieldCode) return fieldCode;
+    const hidden = fieldObjectRefusal(reads, operation.span, range, operation.author.trim());
+    if (hidden) return hidden;
     if (range.start.offset === 0) {
       const adjacent = ownMarkDeletionRefusal(reads.part, ids[0]!, operation.author);
       if (adjacent) return adjacent;
@@ -245,6 +248,11 @@ export function planProposal(
   }
   const story = storyOfSpanRef(operation.span, handles, packageReads);
   if (!story.ok) return refuse(story.code, 'that story is not a place', story.detail);
+  if (!insertion) {
+    const author = tracked ? operation.author.trim() : null;
+    const hidden = fieldObjectRefusal(story.value, operation.span, range, author);
+    if (hidden) return hidden;
+  }
   const paragraphId = range.start.paragraphId;
   const start = insertion && operation.where === 'After' ? range.end.offset : range.start.offset;
   const end = insertion ? start : range.end.offset;
