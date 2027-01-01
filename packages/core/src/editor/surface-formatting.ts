@@ -669,16 +669,18 @@ export function formattingAt(
     styleForFontSlot(span.style, span.fontSlot).fontFamily ??
     inherited?.(span.range.paragraphId, span.props).fontFamily ??
     null;
+  const halfPoints = (style: ResolvedRunStyle) =>
+    Math.round((style.fontSizePt * 2) / (style.readingScale ?? 1));
   const sizeOf = (span: (typeof spans)[number]): number =>
     hasDirect(span, 'sz')
-      ? Math.round(span.style.fontSizePt * 2)
+      ? halfPoints(span.style)
       : (inherited?.(span.range.paragraphId, span.props).fontSizeHalfPoints ??
-        Math.round(span.style.fontSizePt * 2));
+        halfPoints(span.style));
   const caretInherited =
     emptyStyles.length > 0
       ? {
           fontFamily: agreed((style) => style.fontFamily ?? fallbackFontFamily ?? null),
-          fontSizeHalfPoints: agreed((style) => Math.round(style.fontSizePt * 2)),
+          fontSizeHalfPoints: agreed(halfPoints),
         }
       : spans.length === 0
         ? inherited?.(selection.head.paragraphId, [])

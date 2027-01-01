@@ -20,7 +20,7 @@
 import type { AutomationDocumentPort, AutomationStagedOps } from '../automation/document-port.ts';
 import { packageStorePort } from '../automation/server-host.ts';
 import { DEFAULT_REVISION_MARKUP } from '../contracts/revision-markup.ts';
-import { layoutProjectionOf } from '../layout/revision-projection.ts';
+import { contentProjectionOf } from './surface-review-view.ts';
 import { runWithTransactionActor } from '../store/package/actor-scoped-ids.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import type { StoryScope, TreePackageStore } from '../store/store/tree-package-store.ts';
@@ -84,7 +84,7 @@ export function previewForkPort(
     suggesting: () => surface.editingMode() === 'suggest',
     suggestedRevision: () => (review() ? suggestedRevisionOf(surface) : null),
     trackedOps: attributed,
-    revisionDisplayMode: () => layoutProjectionOf(surface.revisionDisplayMode()),
+    revisionDisplayMode: () => contentProjectionOf(surface),
     replacementLanding(paragraphId, start, end) {
       const revision = suggestedRevisionOf(surface);
       if (!revision) return null;

@@ -23,6 +23,7 @@ import {
   openLevelEditor,
   savedLevels,
 } from './toc-style-fixtures.ts';
+import { addingSettings } from './saved-page-view-fixture.ts';
 import { paragraphFragmentsOf } from '../../layout/index.ts';
 
 const DEFAULTS_12PT =
@@ -835,3 +836,66 @@ for (const setup of [
     }
   });
 }
+
+// w:ptab (CT_PTab, §17.3.3.23) uses the printed margin. A generated w:tab
+// (CT_TabStop, §17.3.1.37) in w:tabs (CT_Tabs, §17.3.1.38) must use that margin too.
+test.each([
+  ['customize', 0],
+  ['refresh', 0],
+  ['customize', 6120],
+  ['refresh', 6200],
+] as const)(
+  'virtual pages keep the printed TOC width on %s with %i twip margins',
+  async (action, side) => {
+    const body =
+      '<w:sdt><w:sdtPr><w:alias w:val="Contents"/><w:docPartObj>' +
+      '<w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/></w:docPartObj></w:sdtPr>' +
+      '<w:sdtContent><w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr>' +
+      opening +
+      '<w:r><w:t>Introduction</w:t></w:r>' +
+      '<w:r><w:ptab w:alignment="right" w:relativeTo="margin" w:leader="dot"/></w:r>' +
+      '<w:r><w:t>9</w:t></w:r></w:p>' +
+      closing +
+      '</w:sdtContent></w:sdt>' +
+      HEADINGS;
+    const files = unzipSync(docx(body));
+    if (side) {
+      // w:pgMar (CT_PageMar, §17.6.11) can leave no printed text area.
+      const margins =
+        '<w:pgMar w:top="1440" w:right="' +
+        side +
+        '" w:bottom="1440" w:left="' +
+        side +
+        '" w:header="720" w:footer="720" w:gutter="0"/>';
+      files['word/document.xml'] = strToU8(
+        strFromU8(files['word/document.xml']!).replace(
+          '<w:sectPr/>',
+          '<w:sectPr>' + margins + '</w:sectPr>'
+        )
+      );
+    }
+    const { editor, container } = mount(
+      addingSettings(
+        zipSync(files),
+        '<w:readModeInkLockDown w:actualPg="0" w:w="540" w:h="690" w:fontSz="200%"/>'
+      )
+    );
+    try {
+      expect(editor.surface!.layout().pages[0]!.contentBox.width).toBe(side ? 303.75 : 261);
+      if (action === 'customize') {
+        const dialog = openLevelEditor(container);
+        expect(dialog.field('position').value).toBe('468');
+        dialog.italic.click();
+        dialog.apply();
+      } else {
+        expect(editor.exec({ type: 'refreshToc', mode: 'entire' }).ok).toBe(true);
+      }
+      expect(tocStyles(await stylesXml(editor)).TOC1).toContain('w:pos="9360"');
+      editor.load(await editor.save());
+      expect((await documentXml(editor)).match(/<w:docPartUnique\b/g)).toHaveLength(1);
+    } finally {
+      editor.destroy();
+      container.remove();
+    }
+  }
+);

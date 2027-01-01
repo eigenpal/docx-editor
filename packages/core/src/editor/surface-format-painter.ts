@@ -120,7 +120,8 @@ export interface SurfaceFormatPainterDeps {
  */
 function runPropertiesOf(style: ResolvedRunStyle): readonly SurfaceProperty[] {
   const onOff = (on: boolean): { val: string } => ({ val: on ? '1' : '0' });
-  const halfPointsOf = (pt: number) => String(Math.max(2, Math.min(3276, Math.round(pt * 2))));
+  const halfPointsOf = (pt: number) =>
+    String(Math.max(2, Math.min(3276, Math.round((pt * 2) / (style.readingScale ?? 1)))));
   // The painter copies each lane into its own properties. A `w:rtl` or `w:cs` source
   // shows its complex-script lane and keeps its Latin one in `latinLane`; every source
   // carries its complex-script lane in `complexLane`, so an LTR source run from an Arabic

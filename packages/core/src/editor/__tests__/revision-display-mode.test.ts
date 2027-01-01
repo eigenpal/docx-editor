@@ -6,7 +6,11 @@ import { strToU8, zipSync } from 'fflate';
 import type { EditorModule } from '../../contracts/modules.ts';
 import { collectReviewItems } from '../../store/index.ts';
 import { createDocxEditor } from '../index.ts';
+import { createDocumentSearch } from '../document-search.ts';
+import { watchHighlights } from '../watch-highlights.ts';
+import { beginEditorPreview } from '../editor-preview.ts';
 import { linesOf } from '../../layout/semantic-records.ts';
+import { docx as withSettings } from './replace-all-matches-fixture.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -197,3 +201,223 @@ test('empty paragraphs follow their displayed paragraph style and report mixed s
     editor.destroy();
   }
 });
+
+const change =
+  '<w:p><w:r><w:t xml:space="preserve">At </w:t></w:r>' +
+  '<w:del w:id="1" w:author="Jo"><w:r><w:delText>nine</w:delText></w:r></w:del>' +
+  '<w:ins w:id="2" w:author="Jo"><w:r><w:t>ten</w:t></w:r></w:ins></w:p>';
+const hidden = withSettings(change, '<w:revisionView w:insDel="off"/>');
+
+test('each document supplies its opening view until a reader chooses a mode', async () => {
+  const editor = createDocxEditor({
+    container: document.createElement('div'),
+    modules: [reviewModule()],
+    document: hidden,
+  });
+  try {
+    const text = () =>
+      linesOf(editor.surface!.layout())
+        .flatMap((line) => line.spans)
+        .map((span) => span.text)
+        .join('');
+    const assertMode = (mode: 'original' | 'all-markup' | 'proposed', expected: string) => {
+      expect(editor.snapshot().reviewDisplayMode).toBe(mode);
+      expect(editor.isActive({ type: 'setReviewDisplayMode', mode })).toBe(true);
+      expect(text()).toBe(expected);
+    };
+    assertMode('proposed', 'At ten');
+    expect(editor.getReviewItems({ placement: false, pairReplacements: false })).toHaveLength(2);
+    editor.load(withSettings(change, '<w:revisionView w:markup="false"/>'));
+    assertMode('all-markup', 'At nineten');
+    editor.load(withSettings(change, '<w:revisionView w:markup="true" w:insDel="0"/>'));
+    assertMode('proposed', 'At ten');
+    const before = new Uint8Array(await editor.save());
+    expect(editor.exec({ type: 'setReviewDisplayMode', mode: 'original' }).ok).toBe(true);
+    assertMode('original', 'At nine');
+    expect(editor.snapshot().canUndo).toBe(false);
+    expect(new Uint8Array(await editor.save())).toEqual(before);
+    editor.load(hidden);
+    assertMode('original', 'At nine');
+    expect(editor.exec({ type: 'setReviewDisplayMode', mode: 'all-markup' }).ok).toBe(true);
+    assertMode('all-markup', 'At nineten');
+  } finally {
+    editor.destroy();
+  }
+});
+
+test('an explicit host setting wins over saved content revision visibility', () => {
+  const editor = createDocxEditor({
+    container: document.createElement('div'),
+    document: hidden,
+    modules: [reviewModule()],
+    reviewDisplayMode: 'all-markup',
+  });
+  try {
+    expect(editor.surface!.revisionDisplayMode()).toBe('all-markup');
+    expect(editor.snapshot().reviewDisplayMode).toBe('all-markup');
+    expect(
+      linesOf(editor.surface!.layout())
+        .flatMap((line) => line.spans)
+        .some((span) => span.text === 'nine')
+    ).toBe(true);
+  } finally {
+    editor.destroy();
+  }
+});
+
+test('without a review module, hidden insertions paint as ordinary text', () => {
+  const editor = createDocxEditor({ container: document.createElement('div'), document: hidden });
+  try {
+    const insertion = () =>
+      linesOf(editor.surface!.layout())
+        .flatMap((line) => line.spans)
+        .find((span) => span.text === 'ten')!;
+    expect(insertion().revisions?.length ?? 0).toBe(0);
+    editor.load(withSettings(change, '<w:revisionView w:insDel="true"/>'));
+    expect(insertion().revisions?.length).toBe(1);
+    expect(editor.snapshot().reviewDisplayMode).toBe('proposed');
+  } finally {
+    editor.destroy();
+  }
+});
+
+const mixed = change.replace(
+  '<w:r><w:t',
+  '<w:r><w:rPr><w:b/><w:rPrChange w:id="4" w:author="Jo"><w:rPr/></w:rPrChange></w:rPr><w:t'
+);
+
+function openMixed(flags: string) {
+  const container = document.createElement('div');
+  const editor = createDocxEditor({
+    container,
+    modules: [reviewModule()],
+    document: withSettings(mixed, '<w:revisionView ' + flags + '/>'),
+  });
+  const spans = () => linesOf(editor.surface!.layout()).flatMap((line) => line.spans);
+  const markup = () =>
+    Array.from(container.querySelectorAll('[data-revision-kind]'), (mark) =>
+      mark.getAttribute('data-revision-kind')
+    );
+  return {
+    editor,
+    container,
+    markup,
+    spans,
+    shown: () =>
+      spans()
+        .map((span) => span.text)
+        .join(''),
+  };
+}
+
+test('a saved content filter leaves formatting revisions visible until the reader switches modes', () => {
+  for (const flags of ['w:insDel="0" w:formatting="1"', 'w:insDel="false"']) {
+    const { editor, markup, shown } = openMixed(flags);
+    try {
+      expect(shown()).toBe('At ten');
+      expect(markup()).toEqual(['format']);
+      expect(editor.getReviewItems({ placement: false, pairReplacements: false })).toHaveLength(3);
+      expect(editor.exec({ type: 'setReviewDisplayMode', mode: 'all-markup' }).ok).toBe(true);
+      expect(shown()).toBe('At nineten');
+      expect(markup()).toEqual(['format', 'delete', 'insert']);
+      expect(editor.exec({ type: 'setReviewDisplayMode', mode: 'proposed' }).ok).toBe(true);
+      expect(markup()).toEqual([]);
+      expect(shown()).toBe('At ten');
+    } finally {
+      editor.destroy();
+    }
+  }
+});
+
+test('a saved formatting filter keeps the applied style and respects author filters', () => {
+  const { editor, markup, spans, shown } = openMixed('w:formatting="off"');
+  try {
+    expect(shown()).toBe('At nineten');
+    expect(spans()[0]!.style.bold).toBe(true);
+    expect(markup()).toEqual(['delete', 'insert']);
+    editor.surface!.setRevisionAuthorVisible('Jo', false);
+    expect(shown()).toBe('At ten');
+    expect(markup()).toEqual([]);
+    editor.surface!.showAllRevisionAuthors();
+    expect(markup()).toEqual(['delete', 'insert']);
+    editor.load(withSettings(mixed, '<w:revisionView w:formatting="off" w:insDel="false"/>'));
+    expect(shown()).toBe('At ten');
+    expect(markup()).toEqual([]);
+    expect(editor.snapshot().reviewDisplayMode).toBe('proposed');
+  } finally {
+    editor.destroy();
+  }
+});
+
+test('search follows content visibility when formatting changes remain visible', () => {
+  const { editor } = openMixed('w:insDel="0"');
+  try {
+    expect(editor.findMatches('nine')).toHaveLength(0);
+    const matches = editor.findMatches('At ten');
+    expect(matches).toHaveLength(1);
+    expect(editor.selectMatch(matches[0]!).ok).toBe(true);
+    expect(editor.exec({ type: 'setReviewDisplayMode', mode: 'all-markup' }).ok).toBe(true);
+    expect(editor.findMatches('nine')).toHaveLength(1);
+  } finally {
+    editor.destroy();
+  }
+});
+
+test.each(['command', 'surface'] as const)(
+  'preview and reload keep All Markup chosen by %s',
+  (method) => {
+    const { editor, container } = openMixed('w:insDel="0"');
+    const root = document.createElement('div');
+    root.append(container);
+    function check(text: string) {
+      const preview = beginEditorPreview(editor);
+      if (!preview.ok) throw new Error(preview.reason);
+      try {
+        expect(preview.fork.show()).toBe(true);
+        expect(root.querySelector('[data-docx-preview] .docx-pages')?.textContent).toContain(text);
+      } finally {
+        preview.fork.end();
+      }
+    }
+    try {
+      check('At ten');
+      if (method === 'surface') editor.surface!.setRevisionDisplayMode('all-markup');
+      else expect(editor.exec({ type: 'setReviewDisplayMode', mode: 'all-markup' }).ok).toBe(true);
+      check('At nineten');
+      editor.load(withSettings(mixed, '<w:revisionView w:insDel="0"/>'));
+      expect(container.querySelector('.docx-pages')?.textContent).toContain('At nineten');
+    } finally {
+      editor.destroy();
+    }
+  }
+);
+
+test.each(['command', 'surface', 'reject'] as const)(
+  'Find and highlights refresh on a %s change that reveals deleted text',
+  (action) => {
+    const { editor, shown } = openMixed('w:insDel="0"');
+    const search = createDocumentSearch(editor);
+    const watch = watchHighlights(editor, 'terms', (e) => e.findMatches('nine'));
+    try {
+      expect(shown()).toBe('At ten');
+      expect(search.find('nine')).toHaveLength(0);
+      expect(watch.result.applied).toBe(0);
+      if (action === 'reject') editor.setTrackedChangesFilter(() => false, 'reject');
+      else if (action === 'surface') editor.surface!.setRevisionDisplayMode('all-markup');
+      else expect(editor.exec({ type: 'setReviewDisplayMode', mode: 'all-markup' }).ok).toBe(true);
+      expect(shown()).toBe(action === 'reject' ? 'At nine' : 'At nineten');
+      expect(editor.findMatches('nine')).toHaveLength(1);
+      expect(search.getState().matches).toHaveLength(1);
+      expect(watch.result.applied).toBe(1);
+      if (action === 'reject') {
+        editor.setTrackedChangesFilter(null);
+        expect(shown()).toBe('At ten');
+        expect(search.getState().matches).toHaveLength(0);
+        expect(watch.result.applied).toBe(0);
+      }
+    } finally {
+      watch.stop();
+      editor.destroy();
+    }
+  }
+);
