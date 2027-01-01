@@ -42,6 +42,7 @@ import {
   type WaitingPiece,
 } from './paragraph-text-follow-chain.ts';
 import {
+  anchorsBeyond,
   CachedIdentities,
   DeletionReads,
   byIncomingOrder,
@@ -665,6 +666,7 @@ export class TextFollow {
     let start = 0; // Where the item that holds the position starts.
     this.neighbors.startPass(source);
     const ownCopies = copiesIn(identities);
+    const isHere = (id: Identity): boolean => (this.shownCopy(id) ?? source) === source;
     /** Characters this paragraph holds a copy of that a move, not an undo or redo, wrote. */
     let movedCopies: Set<Identity> | null = null;
     const movedHere = (id: Identity): boolean => {
@@ -748,7 +750,8 @@ export class TextFollow {
         beside ??
         anchor ??
         (live && !continues && !chain && !this.staysBeside(source, anchors)
-          ? this.leadingAnchor(source, live, identities.behind[position])
+          ? (this.leadingAnchor(source, live, identities.behind[position]) ??
+            this.leadingAnchor(source, true, anchorsBeyond(identities, position, isHere)))
           : undefined) ??
         (live || continues
           ? undefined

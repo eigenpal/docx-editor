@@ -70,6 +70,12 @@ export interface TextIdentities {
    * them only when no other rule places it: a participant deleted its anchor. Null elsewhere.
    */
   readonly behind: readonly (readonly FollowAnchor[] | null)[];
+  /**
+   * For the first character of such an item, by position, the deleted characters in front of it
+   * that `behind` does not name (`textBefore`). The item follows them when the text behind it
+   * left this paragraph too, as where a split moved what stood around it.
+   */
+  readonly beyond: ReadonlyMap<number, readonly FollowAnchor[]>;
   /** Whether any position has an anchor it was typed after. */
   readonly hasAnchors: boolean;
   /** Whether any position has an anchor it was typed in front of (`FollowAnchor.before`). */
@@ -280,6 +286,23 @@ function anchorsBehind(doc: Y.Doc, follow: FollowAnchor, marks: MarkLookup): Fol
   return behind;
 }
 
+/**
+ * The deleted characters in front of the text where it stands that `behind` does not name. The
+ * anchor of text typed in a joined paragraph names a character of the paragraph that was joined,
+ * and the characters behind it end where that paragraph started. These go on from there.
+ */
+function textBefore(
+  behind: readonly FollowAnchor[],
+  anchor: Identity,
+  walk: LeftWalk
+): FollowAnchor[] {
+  const known = new Set(behind.map(({ identity }) => identity).concat(anchor));
+  return walk.deleted
+    .filter((identity) => !known.has(identity))
+    .slice(0, MAX_BEHIND)
+    .map((identity) => ({ identity, before: false }));
+}
+
 /** The same bounded origin walk as ordinary typing, for a join whose last character moved or disappeared. */
 export function joinAnchors(text: Y.Text, identity: Identity): readonly Identity[] {
   if (!text.doc) return [identity];
@@ -461,6 +484,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
   const deletions = text.doc ? textDeletionsOf(text.doc) : null;
   const anchors: (readonly FollowAnchor[] | null)[] = [];
   const behind: (readonly FollowAnchor[] | null)[] = [];
+  const beyond = new Map<number, readonly FollowAnchor[]>();
   const starts: boolean[] = [];
   const lefts: (Identity | null)[] = [];
   const leftItems: (string | null)[] = [];
@@ -525,12 +549,14 @@ export function textIdentities(text: Y.Text): TextIdentities {
     // deleted characters the text was typed after are, nearest first.
     let anchor: FollowAnchor[] | null = null;
     let fallback: FollowAnchor[] | null = null;
+    let before: FollowAnchor[] = [];
     if (typed && follow && (walk.deleted.length > 0 || walk.live === null)) {
       anchor = [follow];
       // An adopted copy already follows the paragraph that an undone join restored. The
       // characters behind its deleted anchor belong to the join, not to the typing, so they
       // must not place it again.
       fallback = doc && !adopted ? anchorsBehind(doc, follow, marks) : null;
+      if (fallback && !follow.before) before = textBefore(fallback, follow.identity, walk);
     } else if (typed && walk.deleted.length > 0) {
       anchor = walk.deleted.map((identity) => ({ identity, before: false }));
     }
@@ -561,6 +587,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     const after = isCopy ? copiedAfterOf(marks, insertFollow, walk) : null;
     const front = movedAt(item.id.clock) ? frontOf(marks, item.id.client, item.id.clock) : null;
     if (front) copiedBefore.set(ids.length, front);
+    if (before.length > 0) beyond.set(ids.length, before);
     if (typed && follow?.before) typedBefore.set(ids.length, follow.identity);
     if (walk.live === null && walk.deleted.length > 0) behindDeleted.set(ids.length, walk.deleted);
     // Most inserts carry no copy or restore mark. Their characters are then their own
@@ -625,6 +652,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     deleted,
     anchors,
     behind,
+    beyond,
     hasAnchors,
     hasLeadingAnchors,
     starts,

@@ -13,6 +13,7 @@ import {
   type Identity,
   type TextIdentities,
 } from './paragraph-text-identity.ts';
+import type { FollowAnchor } from './paragraph-text-moves.ts';
 import type { CopyPlace } from './paragraph-text-following-copies.ts';
 import type { FollowingText, PlacedText } from './paragraph-text-follow.ts';
 
@@ -140,6 +141,8 @@ export function dependencyRuns(
   for (const anchors of identities.anchors)
     for (const anchor of anchors ?? []) add(anchor.identity);
   for (const anchors of identities.behind) for (const anchor of anchors ?? []) add(anchor.identity);
+  for (const anchors of identities.beyond.values())
+    for (const anchor of anchors) add(anchor.identity);
   for (const copied of identities.copiedAfter) for (const identity of copied ?? []) add(identity);
   for (const identity of joinedAfter ?? []) add(identity);
   return runs;
@@ -258,4 +261,26 @@ export function joinTarget(
   return original !== null && !isDeleted(original)
     ? { identity, target: original, atStart: true }
     : null;
+}
+
+/**
+ * The anchors of `TextIdentities.beyond` for the item at `position`, when a split left the item
+ * alone: the text behind it, which `isHere` looks up, does not show in this paragraph. Items
+ * beside it that wait for a place in the same way do not count.
+ */
+export function anchorsBeyond(
+  identities: TextIdentities,
+  position: number,
+  isHere: (identity: Identity) => boolean
+): readonly FollowAnchor[] | null {
+  const anchors = identities.beyond.get(position);
+  if (!anchors) return null;
+  let waits = true;
+  for (let at = position; at < identities.ids.length; at += 1) {
+    if (identities.starts[at]) waits = identities.beyond.has(at);
+    if (waits || identities.deleted[at]) continue;
+    const id = identities.ids[at] ?? null;
+    return id === null || isHere(id) ? null : anchors;
+  }
+  return anchors;
 }
