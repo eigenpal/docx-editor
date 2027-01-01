@@ -12,6 +12,7 @@ import {
   type StoryScope,
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
+import { newTableDefaults } from '../layout/new-table-settings.ts';
 import { sectionTextAreaTwips } from '../layout/page-margin-settings.ts';
 import { MIN_TABLE_COLUMN_WIDTH_TWIPS } from '../store/store/table-constraints.ts';
 import { insertBlockAnchor } from './insert-block-anchor.ts';
@@ -86,22 +87,33 @@ export function createSurfaceInsertBlocks(deps: SurfaceInsertBlockDeps) {
     return { op: 'insertTable' as const, ...anchor, rows, cols, columnWidthTwips };
   }
 
-  function canInsertTable(rows: number, cols: number): boolean {
-    if (deps.textboxActive()) return false;
-    if (deps.editingMode() === 'view' || !session.editable) return false;
+  function tableInsertion(rows: number, cols: number) {
+    if (deps.textboxActive()) return null;
+    if (deps.editingMode() === 'view' || !session.editable) return null;
     const op = insertTableOp(rows, cols);
     // Validated against the part the CARET is in, the same part `applyOps` will write to.
     // Against the body part, a caret in a header named a paragraph that part has never heard
     // of, so the op was refused as `unknown-paragraph` before it was ever applied — and the
     // refusal reached the toolbar as a message about where tables may go.
     const part = session.partFor(deps.storyScope()) ?? session.part();
-    return op !== null && validateTreeOp(part, op) === null;
+    return op && validateTreeOp(part, op) === null ? { insertion: op, part } : null;
+  }
+
+  function canInsertTable(rows: number, cols: number): boolean {
+    return tableInsertion(rows, cols) !== null;
   }
 
   function insertTable(rows: number, cols: number): boolean {
-    if (!canInsertTable(rows, cols)) return false;
-    const op = insertTableOp(rows, cols);
-    if (!op) return false;
+    const plan = tableInsertion(rows, cols);
+    if (!plan) return false;
+    const { insertion, part } = plan;
+    const defaults = newTableDefaults(
+      session.currentPackage(),
+      part,
+      insertion.beforeParagraphId,
+      insertion.splitAt ?? 0
+    );
+    const op = defaults ? { ...insertion, defaults } : insertion;
     // The op publishes the first cell's paragraph as its caret hint, and that hint is the
     // whole point of the gesture — the user keeps typing in cell one. Adopting it needs the
     // committed-caret subscription, the same way a table command plan does: without it the

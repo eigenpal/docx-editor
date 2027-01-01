@@ -1,3 +1,5 @@
+import type { StyleSpanRecord } from '../layout/semantic-records.ts';
+import { spanLanguage } from '../layout/script-itemization.ts';
 import {
   baselineShiftPtOf,
   glyphSizeFactorOf,
@@ -159,4 +161,19 @@ function setBand(
   element.style.height = `${bandHeightPt * scale}px`;
   element.style.paddingTop = `${extraLeadingPt * scale}px`;
   element.style.lineHeight = `${(bandHeightPt - extraLeadingPt) * scale}px`;
+}
+
+/**
+ * The run's proofing settings, for the browser's spellchecker and for assistive technology:
+ * `w:lang` (ECMA-376 Part 1, 17.3.2.20, `CT_Language`) as `lang`, by the span's script, and
+ * `w:noProof` (17.3.2.21, `CT_OnOff`) as `spellcheck="false"`. Both tags are checked short
+ * ASCII language tags (`resolveRunStyle`).
+ */
+export function applyRunProofing(
+  element: HTMLElement,
+  span: Pick<StyleSpanRecord, 'style' | 'fontSlot' | 'text'>
+): void {
+  const language = spanLanguage(span.style, span.fontSlot, span.text);
+  if (language !== undefined) element.setAttribute('lang', language);
+  if (span.style.noProof) element.setAttribute('spellcheck', 'false');
 }

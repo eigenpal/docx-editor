@@ -1,5 +1,5 @@
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
-import type { OoxmlNode } from '../package/ooxml-tree.ts';
+import type { OoxmlNode, OoxmlElement } from '../package/ooxml-tree.ts';
 
 /** OOXML equality that ignores canonical node ids, which are intentionally fresh after copies. */
 export function equivalentNodes(left: readonly OoxmlNode[], right: readonly OoxmlNode[]): boolean {
@@ -12,6 +12,16 @@ function equivalentNode(left: OoxmlNode, right: OoxmlNode): boolean {
   if (left.kind === 'textValue' || right.kind === 'textValue') {
     return left.kind === 'textValue' && right.kind === 'textValue' && left.value === right.value;
   }
+  return (
+    equivalentElementNamesAndAttributes(left, right) &&
+    equivalentNodes(left.children, right.children)
+  );
+}
+
+export function equivalentElementNamesAndAttributes(
+  left: OoxmlElement,
+  right: OoxmlElement
+): boolean {
   if (
     left.namespaceUri !== right.namespaceUri ||
     left.localName !== right.localName ||
@@ -31,7 +41,7 @@ function equivalentNode(left: OoxmlNode, right: OoxmlNode): boolean {
       return false;
     }
   }
-  return equivalentNodes(left.children, right.children);
+  return true;
 }
 
 /**

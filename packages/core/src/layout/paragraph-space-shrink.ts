@@ -122,7 +122,8 @@ function capacity(
   floorKind?: SpaceShrinkFloor
 ): number {
   // The spaces of a fitted group keep the group's own spacing.
-  if (span.lineEndWhitespace || span.equation || fitTextGroupOf(span) !== undefined) return 0;
+  if (span.lineEndWhitespace || span.equation || span.ruby || fitTextGroupOf(span) !== undefined)
+    return 0;
   // Under w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1
   // §17.15.3.3), the added advance belongs to the balanced space. Keep it
   // when testing line fit and when positioning the accepted line.
@@ -332,6 +333,7 @@ export function spaceShrinkFit(
       (span, index) =>
         index >= passageFirst &&
         (span.equation ||
+          span.ruby ||
           ((passageStart === undefined || index > passageFirst) && span.wrapAdvanceBefore))
     )
   )

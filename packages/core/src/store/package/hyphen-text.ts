@@ -1,10 +1,8 @@
-// Text that the inline character elements stand for: `w:noBreakHyphen`, `w:softHyphen`
-// and `w:sym`.
-//
-// Each element is one character of paragraph text: U+001E for a non-breaking hyphen, U+001F
-// for an optional hyphen, and "(" for a symbol, the characters a text read of the paragraph
-// returns. Text a person sees uses U+2011 and U+00AD for the hyphens; a symbol paints its glyph.
+// Each inline character occupies one model offset. w:ruby uses U+FFFC for the
+// complete guide. w:noBreakHyphen and w:softHyphen use U+001E and U+001F.
+// A symbol (w:sym) reads as "(" and displays its glyph.
 
+import { isRubyElement, rubyBaseText } from './ruby-text.ts';
 import { WML_NAMESPACE_URI, type OoxmlNode } from './ooxml-tree.ts';
 
 /** Paragraph-text character for `w:noBreakHyphen`. */
@@ -26,11 +24,21 @@ export function isSymbolElement(node: OoxmlNode): boolean {
 }
 
 /**
- * The paragraph-text character of an inline character element (a hyphen or a symbol), or
+ * The paragraph-text character of an inline character element (a hyphen, symbol, or guide), or
  * null for any other node. Every walk that measures model text counts these as one character.
  */
 export function inlineCharacterTextOf(node: OoxmlNode): string | null {
+  if (isRubyElement(node)) return '\uFFFC';
   return hyphenTextOf(node) ?? (isSymbolElement(node) ? SYMBOL_TEXT : null);
+}
+
+/**
+ * Labels and values use the base text. Offset walks use inlineCharacterTextOf.
+ * ECMA-376 Part 1, §17.16.22 w:hyperlink (CT_Hyperlink), §17.5.2.36
+ * w:sdtContent (CT_SdtContentRun) and §17.3.1.27 w:pStyle (CT_String).
+ */
+export function inlineCharacterValueOf(node: OoxmlNode): string | null {
+  return isRubyElement(node) ? rubyBaseText(node) : inlineCharacterTextOf(node);
 }
 
 /** The paragraph-text character of a hyphen element, or null for any other node. */

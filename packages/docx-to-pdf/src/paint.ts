@@ -58,6 +58,7 @@ import { cellLabelGap } from './paragraph-grid-origin.ts';
 import { separatorGlyph } from './separator-glyph.ts';
 import * as pane from './markup-pane.ts';
 import { ImageWriter } from './images.ts';
+import { paintRuby } from './ruby.ts';
 import { paintEquation } from './equations.ts';
 import { paintPageChrome } from './page-chrome.ts';
 import { PageCompressor } from './page-compressor.ts';
@@ -77,6 +78,7 @@ function extractedText(span: SemanticSpanVisit['span']): string {
 
 /** Tabs use their painted spaces or leaders directly. Breaks have no glyph. */
 function spanLogicalText(visit: SemanticSpanVisit): string {
+  if (visit.span.ruby?.guideText) return visit.span.text + ' (' + visit.span.ruby.guideText + ')';
   return (visit.span.equation?.fallbackText ?? extractedText(visit.span)).replace(
     /[\t\n\r\f]/g,
     ''
@@ -752,9 +754,11 @@ async function paintPages(
           out.push(
             `q ${rect(visit.paragraph.box, visit.storyOrigin.x - visit.page.box.x, visit.storyOrigin.y - visit.page.box.y, pageHeight(page))} W n`
           );
-        const painted = visit.span.equation
-          ? paintEquation(visit, page, text, work)
-          : text.paint(visit, page, false, undefined, out);
+        const painted = visit.span.ruby
+          ? paintRuby(visit, page, text, work, markupFill)
+          : visit.span.equation
+            ? paintEquation(visit, page, text, work)
+            : text.paint(visit, page, false, undefined, out);
         out.push(
           !logicalText || !painted || text.incomplete.has(visit.span)
             ? painted

@@ -2705,6 +2705,23 @@ export interface InsertTableOp {
     // (undocumented)
     readonly cols: number;
     readonly columnWidthTwips: number;
+    readonly defaults?: {
+        readonly caption?: {
+            readonly above: boolean;
+            readonly chapter?: {
+                readonly heading: number;
+                readonly number: string;
+                readonly reference?: 'name' | 'id' | 'text';
+                readonly separator: string;
+            };
+            readonly format: 'Arabic' | 'ROMAN' | 'roman' | 'ALPHABETIC' | 'alphabetic' | 'ArabicDash';
+            readonly name: string;
+            readonly noLabel: boolean;
+            readonly result: string | null;
+            readonly useCaptionStyle: boolean;
+        };
+        readonly styleId?: string;
+    };
     readonly op: 'insertTable';
     readonly revision?: RevisionAttributionInput;
     // (undocumented)
@@ -6038,6 +6055,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
         readonly tableId: string;
     } | {
         readonly columnCount: number;
+        readonly defaults?: InsertTableOp['defaults'];
         readonly kind: 'insert';
         readonly offset: number;
         readonly paragraphId: string;

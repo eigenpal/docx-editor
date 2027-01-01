@@ -37,7 +37,14 @@ import {
   textWithHyphens,
 } from './tree-op-inline-elements.ts';
 import { characterStyleElement, emptyParagraphRunProperties } from './mark-character-style-run.ts';
-import { contains, runElement, splitRunsAt, textKindOfValue } from './tree-op-split-runs.ts';
+import {
+  contains,
+  divideParagraphRun,
+  runElement,
+  runFragment,
+  splitRunsAt,
+  textKindOfValue,
+} from './tree-op-split-runs.ts';
 import {
   insertAfterNoteInRun,
   noteReferenceEndingAt,
@@ -2580,34 +2587,7 @@ function divideInline(
   if (child.kind !== 'run') return { head: child, tail: null };
 
   const runSegments = segments.filter((segment) => segment.runId === child.id);
-  const rPr = runPropertiesNodeOf(child);
-  const headContent: OoxmlNode[] = [];
-  const tailContent: OoxmlNode[] = [];
-  for (const grand of child.children) {
-    if (isRunPropertiesNode(grand)) continue;
-    const segment = runSegments.find((candidate) => contains(grand, candidate.node.id));
-    if (!segment) {
-      headContent.push(grand);
-      continue;
-    }
-    if (segment.end <= offset) headContent.push(grand);
-    else if (segment.start >= offset) tailContent.push(grand);
-    else if (segment.node.kind === 'textValue') {
-      const local = offset - segment.start;
-      const splitKind = textKindOfValue(child, segment.node.id);
-      headContent.push(textElement(nextId, segment.node.value.slice(0, local), splitKind));
-      tailContent.push(textElement(nextId, segment.node.value.slice(local), splitKind));
-    } else headContent.push(grand);
-  }
-  const clonedRpr = rPr ? cloneWithNewIds(rPr, nextId) : null;
-  return {
-    head:
-      headContent.length > 0 ? runElement(nextId, rPr ? [rPr, ...headContent] : headContent) : null,
-    tail:
-      tailContent.length > 0
-        ? runElement(nextId, clonedRpr ? [clonedRpr, ...tailContent] : tailContent)
-        : null,
-  };
+  return divideParagraphRun(child, offset, runSegments, nextId);
 }
 
 /**
@@ -2951,8 +2931,10 @@ export function distributeInline(
     const content = contentByPiece[piece]!;
     if (content.length === 0) continue;
     const pieceRpr = rPr ? (keptOriginalRpr ? cloneWithNewIds(rPr, nextId) : rPr) : null;
+    byPiece[piece]!.push(
+      runFragment(nextId, child, pieceRpr ? [pieceRpr, ...content] : content, !keptOriginalRpr)
+    );
     keptOriginalRpr = true;
-    byPiece[piece]!.push(runElement(nextId, pieceRpr ? [pieceRpr, ...content] : content));
   }
   return byPiece;
 }

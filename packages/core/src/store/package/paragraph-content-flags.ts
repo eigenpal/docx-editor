@@ -13,6 +13,7 @@ export const CONTROL = 256;
 export const BREAK = 512;
 export const SYMBOL = 1024;
 export const POSITIONAL_TAB = 2048;
+export const RUBY = 4096;
 /** Every flag: the answer for a node that is not a paragraph, or a scan that gave up. */
 const ALL =
   FIELD |
@@ -26,7 +27,8 @@ const ALL =
   CONTROL |
   BREAK |
   SYMBOL |
-  POSITIONAL_TAB;
+  POSITIONAL_TAB |
+  RUBY;
 export const PARAGRAPH_FLAG_NODE_LIMIT = 4096;
 
 // w:moveFrom, w:moveTo (CT_RunTrackChange, §§17.13.5.22, 17.13.5.25),
@@ -90,6 +92,8 @@ export function paragraphContentFlags(paragraph: OoxmlNode): number {
     else if (node.localName === 'txbxContent') found |= NESTED_PARAGRAPH;
     // A w:sym (CT_Sym, §17.3.3.30) names a face apart from w:rFonts.
     else if (node.localName === 'sym') found |= SYMBOL;
+    // A copy of the label alone would lose w:ruby (CT_Ruby, §17.3.3.25).
+    else if (node.localName === 'ruby') found |= RUBY;
     // A w:ptab (CT_PTab, §17.3.3.23) takes no model offset, so a deletion looks for it.
     else if (node.localName === 'ptab') found |= POSITIONAL_TAB;
     // A run w:tab (CT_Empty, §17.3.3.32) is content. A w:tab in w:tabs (CT_TabStop,

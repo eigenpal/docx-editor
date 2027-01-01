@@ -1,5 +1,6 @@
 import {
   inlineCharacterTextOf,
+  inlineCharacterValueOf,
   isSymbolElement,
   withDisplayedHyphens,
 } from '../package/hyphen-text.ts';
@@ -68,10 +69,9 @@ function blockTextOf(block: OoxmlNode, display: boolean): string {
       parts.push(symbolDisplayText(node));
       return;
     }
-    // One character each, as in paragraph text; a card maps them for display.
-    const hyphen = inlineCharacterTextOf(node);
-    if (hyphen !== null) {
-      parts.push(hyphen);
+    const value = display ? inlineCharacterValueOf(node) : inlineCharacterTextOf(node);
+    if (value !== null) {
+      parts.push(value);
       return;
     }
     for (const child of node.children) visit(child);
@@ -109,8 +109,8 @@ export function textUnder(node: OoxmlNode): string {
   if (node.kind === 'hardBreak') return hardBreakText(node);
   // A card shows a symbol's glyph, not the "(" its model text reads as.
   if (isSymbolElement(node)) return symbolDisplayText(node);
-  const hyphen = inlineCharacterTextOf(node);
-  if (hyphen !== null) return hyphen;
+  const value = inlineCharacterValueOf(node);
+  if (value !== null) return value;
   // A field's instruction is CODE, not content: it measures nothing in the offset model,
   // and a tracked page field would otherwise present its ` PAGE ` source as inserted
   // words. `isInstrText` covers all three spellings — the typed kind, the parse-demoted

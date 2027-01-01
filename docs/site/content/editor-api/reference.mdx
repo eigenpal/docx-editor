@@ -59,6 +59,8 @@ Every model object inherits `ClientObject` members, and every collection exposes
 | `InsertLocation`, `BesideLocation`, `BodyInsertParagraphLocation`, `BodyInsertTextLocation`, `ParagraphInsertTextLocation`, `RangeInsertTextLocation` | Insertion location enums and aliases | [Text and ranges](/docs/2.x/editor-api/text-and-ranges) |
 | `RangeLocation` | `getRange` location values | [Text and ranges](/docs/2.x/editor-api/text-and-ranges#address-existing-content) |
 
+`Body.insertTable`, `Paragraph.insertTable`, and `Range.insertTable` use [the document’s table style and caption settings](/docs/2.x/editor-api/tables#insert-a-table).
+
 ## Find formatting, list, table, and picture APIs
 
 Font reads return authored values or `null`, not inherited formatting.
@@ -84,6 +86,8 @@ Font reads return authored values or `null`, not inherited formatting.
 | `ShapeFill`, `ShapeFillType` | Fill `type`, `foregroundColor`, `transparency`, `setSolidColor`, `clear`; fill type values | [Page layout and stories](/docs/2.x/editor-api/page-layout-and-stories#set-a-shape-fill) |
 
 ## Find field, story, and control APIs
+
+Text reads return the base text of a [phonetic guide](/docs/2.x/editor-api/text-and-ranges#search-text-with-phonetic-guides). Search matches must include the complete base.
 
 Text reads use `\v` for manual line breaks and U+000E for column breaks. See [Upgrade text processing](/docs/2.x/editor-api/text-and-ranges#upgrade-text-processing).
 
