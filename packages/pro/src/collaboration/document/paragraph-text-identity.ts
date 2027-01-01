@@ -372,14 +372,17 @@ function noteEarlierWrites(
  *
  * A walk that reaches such an embed only after deleted characters stays whole. The item names
  * those characters first, and follows them where a copy of them shows. An end at the embed
- * would hide the text between the two when an undo or redo of a join moves it.
+ * would hide the text between the two when an undo or redo of a join moves it. For an embed
+ * that an undo put back, the characters in front of the embed itself decide. Those of its first
+ * write can name an embed that text now stands behind.
  */
 function endedAtEmbed(
-  walk: LeftWalk,
+  walk: EmbedWalk,
   written: ReadonlyMap<Identity, number>,
   items: readonly string[]
 ): LeftWalk {
-  const at = walk.deleted.length > 0 ? written.get(walk.deleted[0]!) : undefined;
+  const nearest = (walk.own ?? walk.deleted)[0];
+  const at = nearest === undefined ? undefined : written.get(nearest);
   return at === undefined ? walk : { live: null, item: items[at]!, deleted: [] };
 }
 

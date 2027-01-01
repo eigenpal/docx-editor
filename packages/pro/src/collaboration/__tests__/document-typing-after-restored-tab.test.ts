@@ -156,6 +156,16 @@ async function joined(lines: readonly string[], ids: (typeof ORDERS)[number]) {
   return room;
 }
 
+/** A tab, a line break or a picture, and two of them side by side. */
+const PAIRS = [
+  ['a picture and a tab', '*>'],
+  ['a picture and a line break', '*|'],
+  ['two pictures', '**'],
+  ['a tab and a picture', '>*'],
+  ['two tabs', '>>'],
+] as const;
+const MARKS = [['a tab', '>'], ['a line break', '|'], ['a picture', '*'], ...PAIRS] as const;
+
 const CASES = [
   { name: 'a tab', lines: ['c', 'g', 'h', 'i>l'], whole: 'cghi>l' },
   { name: 'a picture', lines: ['c', 'g', 'h', 'i*l'], whole: 'cghi*l' },
@@ -350,6 +360,11 @@ describe('text after a tab or picture that an undo writes again stays in the doc
       ['the first tab', 'NameRole>City>Code', 9, 'TitleNameRole>ZCity>Code'],
       ['a line break', 'NameRole>City|Code', 14, 'TitleNameRole>City|ZCode'],
       ['a line break before a tab', 'NameRole|City>Code', 9, 'TitleNameRole|ZCity>Code'],
+      ['two tabs', 'NameRole>>City', 10, 'TitleNameRole>>ZCity'],
+      ['a picture and a tab', 'NameRole*>City', 10, 'TitleNameRole*>ZCity'],
+      ['a tab and a picture', 'NameRole>*City', 10, 'TitleNameRole>*ZCity'],
+      ['two pictures', 'NameRole**City', 10, 'TitleNameRole**ZCity'],
+      ['a picture and a line break', 'NameRole*|City', 10, 'TitleNameRole*|ZCity'],
     ] as const) {
       test(`text typed right after ${name} beside an undone split, ${order}`, async () => {
         const { alice, bob, join, split, type, step, exchange, expectLines } = await open(
@@ -383,10 +398,7 @@ describe('text after a tab or picture that an undo writes again stays in the doc
       expect(lines).toEqual(['One', 'TwoRoleCity']);
     });
 
-    for (const [name, mark] of [
-      ['a tab', '>'],
-      ['a line break', '|'],
-    ] as const) {
+    for (const [name, mark] of MARKS) {
       test(`${name} stays in front of a split that follows several undos, ${order}`, async () => {
         const { alice, bob, carol, join, split, type, step, exchange, expectLines } = await open(
           ['a', `b${mark}c`],
@@ -401,49 +413,56 @@ describe('text after a tab or picture that an undo writes again stays in the doc
         type(carol, 0, 0, 'Y');
         step(carol, 'undo');
         exchange();
-        type(alice, 0, 4, 'Z');
+        type(alice, 0, 3 + mark.length, 'Z');
         step(alice, 'undo');
-        split(bob, 0, 2);
+        split(bob, 0, 1 + mark.length);
         exchange();
         expectLines([`ab${mark}`, 'c']);
       });
     }
 
-    for (const [name, mark] of [
-      ['a tab', '>'],
-      ['a line break', '|'],
-      ['two pictures', '**'],
-    ] as const) {
-      test(`${name} at the start of a paragraph stays after joins and undos, ${order}`, async () => {
-        const { alice, bob, carol, join, split, type, step, exchange } = await open(
-          ['a', 'b', `${mark}c`],
-          ids
-        );
-        type(alice, 2, 0, 'Q');
-        join(alice, 0);
-        join(alice, 0);
-        split(bob, 2, 0);
-        join(carol, 1);
-        exchange();
-        step(bob, 'undo');
-        step(alice, 'undo');
-        join(bob, 0);
-        exchange();
-        for (const { store } of [alice, bob, carol]) {
-          const shown = linesOf(store.currentPackage()).map((line) => line.replace('Q', ''));
-          expect(shown).toEqual([`ab${mark}c`]);
-        }
-      });
+    // Typed between the first and the second of a tab pair, the letter takes that first tab along
+    // on every version, so those two pairs only have the other offset.
+    for (const [name, mark, offset] of [
+      ...MARKS.map(([name, mark]) => [name, mark, 0] as const),
+      ...MARKS.filter(([, mark]) => !mark.startsWith('>') || mark === '>').map(
+        ([name, mark]) => [name, mark, 1] as const
+      ),
+    ]) {
+      for (const enter of [false, true]) {
+        const label = `${offset === 0 ? 'before' : 'inside'}${enter ? ', with an undone Enter' : ''}`;
+        test(`${name} stays after joins and undos, typed ${label}, ${order}`, async () => {
+          const { alice, bob, carol, join, split, type, step, exchange } = await open(
+            ['a', 'b', `${mark}c`],
+            ids
+          );
+          type(alice, 2, offset, 'Q');
+          join(alice, 0);
+          join(alice, 0);
+          split(bob, 2, 0);
+          join(carol, 1);
+          exchange();
+          step(bob, 'undo');
+          if (enter) {
+            split(bob, 1, 0);
+            join(bob, 1);
+          }
+          step(alice, 'undo');
+          join(bob, 0);
+          exchange();
+          for (const { store } of [alice, bob, carol]) {
+            const shown = linesOf(store.currentPackage()).map((line) => line.replace('Q', ''));
+            expect(shown).toEqual([`ab${mark}c`]);
+          }
+        });
+      }
     }
 
-    for (const [name, mark] of [
-      ['a tab', '>'],
-      ['a line break', '|'],
-      ['a picture', '*'],
-    ] as const) {
+    for (const [name, mark] of MARKS) {
       test(`${name} stays behind its word when two people join and one splits, ${order}`, async () => {
         const whole = `NameCity${mark}Code`;
-        for (const offset of [1, 2, 3, 4, 5, 6, 7, 9]) {
+        // A split right after two of them depends on the order of the client IDs on every version.
+        for (const offset of [1, 2, 3, 4, 5, 6, 7, ...(mark.length === 1 ? [9] : [])]) {
           const { alice, carol, join, split, type, step, exchange, expectLines } = await open(
             ['Name', `City${mark}Code`],
             ids
@@ -453,13 +472,19 @@ describe('text after a tab or picture that an undo writes again stays in the doc
           exchange();
           step(alice, 'undo');
           split(alice, 0, offset);
-          type(carol, 0, 10, 'x');
+          type(carol, 0, 9 + mark.length, 'x');
           step(carol, 'undo');
           exchange();
           expectLines([whole.slice(0, offset), whole.slice(offset)]);
         }
       });
+    }
 
+    for (const [name, mark] of [
+      ['a tab', '>'],
+      ['a line break', '|'],
+      ['a picture', '*'],
+    ] as const) {
       test(`a letter typed in front of ${name} shows after joins and an undone split, ${order}`, async () => {
         for (const redo of [true, false]) {
           const { alice, bob, carol, join, split, type, step, exchange, expectLines } = await open(
