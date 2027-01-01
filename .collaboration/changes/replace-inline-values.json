@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Typing over a whole inline XML value could leave the replacement outside the element.",
+  "after": "Typing and plain text paste keep the replacement inside the element that contained the selected text.",
+  "reason": "The editor uses the existing insertion bias and deletion offsets. The operation types and shared format stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/inline-wrapper-replacements.test.ts",
+    "packages/core/src/store/__tests__/inline-run-wrappers.test.ts"
+  ],
+  "changeset": "inline-xml-replacements",
+  "migration": null
+}

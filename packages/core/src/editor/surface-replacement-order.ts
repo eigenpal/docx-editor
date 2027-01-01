@@ -10,12 +10,12 @@
 // removes the replaced range after the new text. The automation lane replaces text in the
 // same order (`automation/text-edit-ledger.ts`).
 //
-// The order changes only where the first replaced character's run is a plain, painted run.
+// The order changes only for a visible, editable run.
 // At the start of a content control or a tracked change, the deletion stays first: right
 // bias would put the new text inside that container, for example in another author's
 // `w:ins` (§17.13.5.18). At the start of a hyperlink (`w:hyperlink`, `CT_Hyperlink`,
-// §17.16.22) that holds the whole replaced range, the insertion comes first, so the new
-// text stays in the link, as it does in suggesting mode. A hidden run (`w:vanish`,
+// §17.16.22) or an inline wrapper that contains the whole range, insert first to keep
+// the new text in the same container. A hidden run (`w:vanish`,
 // §17.3.2.41) that the view does not paint also keeps the deletion first, so the new text
 // does not become hidden text.
 
@@ -99,7 +99,9 @@ export function insertBeforeReplacedText(
   )
     return ops;
   if (!painted(remove.paragraphId, remove.start)) return ops;
-  if (insertLandsElsewhere(part, remove.paragraphId, remove.start, remove.end)) return ops;
+  const site = replacementSite(part, remove.paragraphId, remove.start, remove.end);
+  // A deletion that joins paragraphs can extend beyond the wrapper in the first paragraph.
+  if (!site || (site === 'wrapperStart' && between.length)) return ops;
   // A bookmark edge (`w:bookmarkStart`/`w:bookmarkEnd`, §17.13.6.2, §17.13.6.1) inside the
   // range: the deletion first moves it to the range start, ahead of the new text, so text
   // typed over a bookmark's end stays outside the bookmark. The insertion can then be at the
@@ -108,6 +110,7 @@ export function insertBeforeReplacedText(
   // another container starts with the range and holds that control too, no side of the control
   // is in that container, so the insertion comes first.
   if (bookmarkMarkerWithin(part, remove.paragraphId, remove.start, remove.end)) {
+    if (site === 'wrapperStart') return ops;
     const bias = biasBeforeControlAt(part, remove.paragraphId, remove.end);
     if (!bias) return ops;
     if (rangeStartsContainer(part, remove.paragraphId, remove.start, remove.end))
@@ -163,45 +166,62 @@ function insertBetweenControls(
 }
 
 /**
- * Whether a right-bias insert at `offset` could land anywhere but in the run of the character
- * at `offset`, or join a container the replaced text does not own. Then the deletion stays
- * first. That is so in these cases:
+ * Where a right-biased insertion at `offset` would join the first selected run.
+ * Return null to keep the deletion first in these cases:
  *
  * - The character is an atom outside a run, or it is in a complex field result.
  * - Placeholder text holds the character.
  * - The character is struck (`w:del`, §17.13.5.14, or `w:moveFrom`): the store moves an
  *   insert past the deletion.
  * - An inline container that holds the character begins at `offset`, unless it is a
- *   hyperlink that holds the whole range up to `end`, or a content control that goes past
+ *   hyperlink or run wrapper that contains the range, or a content control that goes past
  *   `end` and holds another control there.
  */
-function insertLandsElsewhere(
+function replacementSite(
   part: OoxmlPart,
   paragraphId: string,
   offset: number,
   end: number
-): boolean {
+): 'run' | 'wrapperStart' | null {
   const paragraph = findNode(part, paragraphId);
-  if (!isParagraph(paragraph)) return true;
+  if (!isParagraph(paragraph)) return null;
   const index = paragraphOffsetIndex(paragraph);
   const first = index.segments.find((segment) => segment.start <= offset && offset < segment.end);
-  if (!first || !first.runId || first.removeNodeIds) return true;
+  if (!first || !first.runId || first.removeNodeIds) return null;
   // Text typed into placeholder text replaces the whole placeholder (`w:showingPlcHdr`,
   // §17.5.2.39), so the shifted deletion would miss. A placeholder that ends at `offset` stays:
   // right bias puts the text in the run after it.
   if (promptsIn(part, paragraphId).some((prompt) => prompt.start <= offset && offset < prompt.end))
-    return true;
+    return null;
   // A complex field result (`w:fldChar`, §17.16.18): a replacement of the whole field must
   // not leave the new text inside the result it removes.
-  if (inComplexField(part, paragraph, first.runId)) return true;
-  return inlineContainersOf(paragraph, segmentAncestryNodeId(first)).some((container) => {
-    if (container.kind === 'revisionDelete' || container.kind === 'revisionMoveFrom') return true;
+  if (inComplexField(part, paragraph, first.runId)) return null;
+  let site: 'run' | 'wrapperStart' = 'run';
+  for (const container of inlineContainersOf(paragraph, segmentAncestryNodeId(first))) {
+    if (container.kind === 'revisionDelete' || container.kind === 'revisionMoveFrom') return null;
     const span = index.spanOf(container);
-    if (span?.start !== offset) return false;
-    if (container.kind === 'contentControl')
-      return span.end <= end || biasBeforeControlAt(part, paragraphId, end) === undefined;
-    return container.kind !== 'hyperlink' || span.end < end;
-  });
+    if (span?.start !== offset) continue;
+    if (container.kind === 'contentControl') {
+      if (span.end <= end || !biasBeforeControlAt(part, paragraphId, end)) return null;
+      continue;
+    }
+    if (span.end < end) return null;
+    if (container.kind === 'hyperlink') continue;
+    // inlineContainersOf already checked the namespace and excluded block content.
+    // Keep w:r (CT_R, §17.3.2.25) inside w:customXml (CT_CustomXmlRun, §17.5.1.3),
+    // w:smartTag (CT_SmartTagRun, §17.5.1.9), w:dir (CT_DirContentRun, §17.3.2.8)
+    // or w:bdo (CT_BdoContentRun, §17.3.2.3). Fields and revisions have separate rules.
+    if (
+      container.kind !== 'generic' ||
+      (container.localName !== 'customXml' &&
+        container.localName !== 'smartTag' &&
+        container.localName !== 'dir' &&
+        container.localName !== 'bdo')
+    )
+      return null;
+    site = 'wrapperStart';
+  }
+  return site;
 }
 
 /** Whether a hyperlink or content control holds the range and the text before it, and ends with it. */
