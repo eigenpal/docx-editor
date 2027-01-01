@@ -433,7 +433,21 @@
     "noSpacing": "بلا تباعد",
     "quote": "اقتباس",
     "intenseQuote": "اقتباس مكثف",
-    "listParagraph": "فقرة قائمة"
+    "listParagraph": "فقرة قائمة",
+    "characterStyle": "نمط الأحرف",
+    "format": "تنسيق مباشر",
+    "listFormat": "ترقيم",
+    "listLevel": "القائمة {list}، المستوى {level}",
+    "moreFormats": "تظهر أول 100 صيغة من كل نوع فقط.",
+    "numberingStyle": "نمط الترقيم",
+    "paragraphFormat": "فقرة",
+    "reference": "للاطلاع فقط",
+    "showAll": "عرض كل أنماط الفقرات",
+    "tableFormat": "جدول",
+    "tableStyle": "نمط الجدول",
+    "textFormat": "نص",
+    "undefinedHeading": "غير محدد",
+    "useFilter": "استخدام عوامل تصفية المستند"
   },
   "font": {
     "selectAriaLabel": "تحديد عائلة الخطوط",

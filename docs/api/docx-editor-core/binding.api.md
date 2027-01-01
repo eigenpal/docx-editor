@@ -35,7 +35,12 @@ export function docToTreeOps(part: OoxmlPart, doc: Node_3): MapResult;
 
 // @public
 export interface DocumentStyleEntry {
+    readonly alternateName?: string;
+    readonly basedOn?: string;
+    readonly customStyle?: boolean;
+    readonly defaultStyle?: boolean;
     readonly hidden?: boolean;
+    readonly linkedStyle?: string;
     // (undocumented)
     readonly name: string;
     // (undocumented)

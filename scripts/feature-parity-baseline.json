@@ -614,7 +614,7 @@
       "emitsAddedInVue": []
     },
     "editor/toolbar/ParagraphStyle": {
-      "propsAddedInReact": ["disabled", "onClick", "onMouseDown"],
+      "propsAddedInReact": ["onClick", "onMouseDown"],
       "propsAddedInVue": ["name", "props"],
       "emitsAddedInReact": ["click", "mouse-down"],
       "emitsAddedInVue": []

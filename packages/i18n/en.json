@@ -433,7 +433,21 @@
     "noSpacing": "No Spacing",
     "quote": "Quote",
     "intenseQuote": "Intense Quote",
-    "listParagraph": "List Paragraph"
+    "listParagraph": "List Paragraph",
+    "showAll": "Show all paragraph styles",
+    "useFilter": "Use document filters",
+    "reference": "For reference only",
+    "characterStyle": "Character style",
+    "numberingStyle": "Numbering style",
+    "tableStyle": "Table style",
+    "undefinedHeading": "Not defined",
+    "paragraphFormat": "Paragraph",
+    "textFormat": "Text",
+    "tableFormat": "Table",
+    "listFormat": "Numbering",
+    "format": "Direct formatting",
+    "listLevel": "List {list}, level {level}",
+    "moreFormats": "Only the first 100 formats of each type appear."
   },
   "font": {
     "selectAriaLabel": "Select font family",

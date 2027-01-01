@@ -420,7 +420,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply existing styles with numbering and indents, and press Enter for the following style. You cannot define styles through the editor controls. Template updates support the built-in Normal style when the file names no template.',
+      'Apply existing styles with numbering and indents, and press Enter for the following style. The picker uses document filters, alternate names, and sorting. You can apply only defined paragraph styles.',
   },
   {
     id: 'paragraphs.borders',
