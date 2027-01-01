@@ -81,6 +81,28 @@ for (const clients of [
         expect(await shown(a, b)).toBe(`PBob|[${value}]`);
       });
 
+    for (const [name, from, left] of [
+      ['the value', 3, 'pre'],
+      ['the value and the text before it', 2, 'pr'],
+    ] as const)
+      for (const together of [false, true])
+        test(`an undone deletion of ${name} returns when a peer filled the control${together ? ' at the same time' : ''}`, async () => {
+          const [a, b] = await two(run('pre') + control + run('post'), clients);
+          select(b, from, 6);
+          b.editor.surface!.deleteBackward();
+          exchange(a, b);
+          expect(await shown(a, b)).toBe(`${left}|[Click here to enter text.]|post`);
+          select(a, left.length + 1);
+          a.editor.surface!.type('S');
+          if (!together) exchange(a, b);
+          b.editor.surface!.undo();
+          exchange(a, b);
+          const text = (await shown(a, b)).replace(/[|[\]]/g, '');
+          expect([...text].sort().join('')).toBe([...'preAdaSpost'].sort().join(''));
+          expect(text).toStartWith(left);
+          expect(text).toEndWith('post');
+        });
+
     for (const mode of ['suggesting', 'editing'] as const)
       test(`text typed after undone text keeps its formatting, ${mode}`, async () => {
         const [a, b] = await two(run('a') + BOLD('d'), clients);

@@ -485,7 +485,7 @@ export function insertAndFind(
   const doc = text.doc;
   const from = doc ? Y.getState(doc.store, doc.clientID) : 0;
   const wraps = attributes[KEY_WRAP];
-  const first = doc && wraps ? insideWrapperStart(text, position, wraps) : null;
+  const first = doc && wraps ? wrapperStart(text, position, wraps) : null;
   if (doc && first) return insertInsideWrapper(doc, text, first, content, attributes);
   if (typeof content === 'string') text.insert(position, content, { ...attributes });
   else text.insertEmbed(position, content, { ...attributes });
@@ -511,45 +511,58 @@ function wrapperIds(value: unknown): string | null {
 }
 
 /**
- * The first item, live or deleted, inside the wrappers `wraps` that start at `position`, and the
- * attributes that it reads. Null when the text before is already in them, or none start there.
+ * The marker at `position` that starts the wrappers `wraps`, and the attributes that hold right
+ * after it. Null when the text before is already in them, or none start there.
+ *
+ * The first such marker counts. The markers of a placeholder can follow it, and the undo of the
+ * deletion that the placeholder stands for takes them away. Null too when the wrappers start a
+ * second time behind deleted text: a deletion that began in front of them put the first marker
+ * there, and its undo would show that text inside them.
  */
-function insideWrapperStart(
+function wrapperStart(
   text: Y.Text,
   position: number,
   wraps: string
-): { item: Y.Item; held: ReadonlyMap<string, unknown> } | null {
+): { marker: Y.Item; held: ReadonlyMap<string, unknown> } | null {
   const wanted = wrapperIds(wraps);
   if (!wanted) return null;
   const held = new Map<string, unknown>();
-  let heldWraps: unknown = null;
-  let inside = false;
-  const isInside = (): boolean => {
-    const value = held.get(KEY_WRAP) ?? null;
-    if (value !== heldWraps) inside = wrapperIds((heldWraps = value)) === wanted;
-    return inside;
-  };
   let left = position;
   for (let item = text._start; item; item = item.right) {
-    const live = !item.deleted && item.countable;
-    if (!item.deleted && item.content instanceof Y.ContentFormat) {
-      held.set(item.content.key, item.content.value);
-    } else if (left === 0) {
-      if (isInside()) return { item, held };
-      if (live) return null;
-    } else if (live) {
+    if (item.deleted) continue;
+    if (item.content instanceof Y.ContentFormat) {
+      const { key, value } = item.content;
+      held.set(key, value);
+      if (left === 0 && key === KEY_WRAP && wrapperIds(value) === wanted)
+        return startsAgain(item, wanted) ? null : { marker: item, held };
+    } else if (item.countable) {
       if (item.length > left) return null;
       left -= item.length;
-      if (left === 0 && isInside()) return null;
+      if (left === 0 && wrapperIds(held.get(KEY_WRAP)) === wanted) return null;
     }
   }
   return null;
 }
 
+/** Whether the wrappers that `marker` starts end and start again before the next text outside. */
+function startsAgain(marker: Y.Item, wanted: string): boolean {
+  let ended = false;
+  for (let item = marker.right; item; item = item.right) {
+    if (item.deleted) continue;
+    if (item.content instanceof Y.ContentFormat) {
+      if (item.content.key !== KEY_WRAP) continue;
+      const inside = wrapperIds(item.content.value) === wanted;
+      if (inside && ended) return true;
+      ended = !inside;
+    } else if (item.countable && ended) return false;
+  }
+  return false;
+}
+
 /**
- * Insert at the start of a wrapper, after the markers that start it, and return the item.
+ * Insert at the start of a wrapper, after the marker that starts it, and return the item.
  *
- * Yjs puts content with other attributes in front of those markers, directly behind the text
+ * Yjs puts content with other attributes in front of that marker, directly behind the text
  * before the wrapper. Text that a peer types there at the same time then has the same origin, so
  * the client order alone decided whether it stands before or after a content control (`w:sdt`,
  * ECMA-376 Part 1 §17.5.2.31) that it was typed in front of.
@@ -557,7 +570,7 @@ function insideWrapperStart(
 function insertInsideWrapper(
   doc: Y.Doc,
   text: Y.Text,
-  { item, held }: { item: Y.Item; held: ReadonlyMap<string, unknown> },
+  { marker, held }: { marker: Y.Item; held: ReadonlyMap<string, unknown> },
   content: string | object,
   attributes: Readonly<Record<string, string>>
 ): Y.Item {
@@ -568,13 +581,15 @@ function insertInsideWrapper(
       const before = held.get(key) ?? null;
       if (value !== before) changed.push([key, value, before]);
     }
+    let last = marker;
     for (const [key, value] of changed)
-      insertMarker(transaction, text, item.left, item, key, value);
+      last = insertMarker(transaction, text, last, last.right, key, value);
     const value =
       typeof content === 'string' ? new Y.ContentString(content) : new Y.ContentEmbed(content);
-    const written = insertItem(transaction, text, item.left, item, value);
+    const written = insertItem(transaction, text, last, last.right, value);
+    last = written;
     for (const [key, , before] of changed)
-      insertMarker(transaction, text, item.left, item, key, before);
+      last = insertMarker(transaction, text, last, last.right, key, before);
     return written;
   });
   // Yjs caches index positions while it edits a text; this insert bypassed that bookkeeping.

@@ -57,6 +57,10 @@ export function typedFormats(
   return out;
 }
 
+const sameValues = (a: Record<string, unknown>, b: Record<string, unknown>): boolean =>
+  Object.keys(a).length === Object.keys(b).length &&
+  Object.keys(a).every((key) => key in b && a[key] === b[key]);
+
 /** Give text whose formatting the undo changed the attributes it had. */
 export function keepTypedFormats(formats: readonly TypedFormat[]): void {
   for (const { text, held } of formats) {
@@ -77,8 +81,12 @@ export function keepTypedFormats(formats: readonly TypedFormat[]): void {
           const value = before.get(key) ?? null;
           if (value !== (current.get(key) ?? null)) values[key] = value;
         }
-        if (Object.keys(values).some(isFormattingKey))
-          changes.push({ index, length: item.length, values });
+        const last = changes[changes.length - 1];
+        if (!Object.keys(values).some(isFormattingKey)) {
+          // The undo left the formatting of this text as it was.
+        } else if (last && last.index + last.length === index && sameValues(last.values, values)) {
+          last.length += item.length;
+        } else changes.push({ index, length: item.length, values });
       }
       index += item.length;
     }
