@@ -101,3 +101,13 @@ test('foreign grid spans and row skips cannot add columns', () => {
     readGridSpan(element('<w:tcPr><word:gridSpan foreign:val="20" word:val="2"/></w:tcPr>'))
   ).toBe(2);
 });
+
+test('row skips and spans accept signed and padded decimal values', () => {
+  for (const raw of ['+2', ' 2 ', '00000002']) {
+    expect(readGridSpan(element(`<w:tcPr><w:gridSpan w:val="${raw}"/></w:tcPr>`))).toBe(2);
+    for (const name of ['gridBefore', 'gridAfter']) {
+      const row = element(`<w:trPr><w:${name} w:val="${raw}"/></w:trPr>`);
+      expect(readGridSkip(row, name)).toBe(2);
+    }
+  }
+});

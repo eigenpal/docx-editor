@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Read-only protection refuses all text edits, including edits inside an exception for everyone.",
+  "after": "Each editor checks the text range and permitted table columns before it publishes an edit.",
+  "reason": "The stored markers, text operations, and shared format stay the same. A local text exception cannot authorize a package rewrite.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/editing-ranges.test.ts",
+    "packages/core/src/editor/__tests__/editing-ranges.test.ts"
+  ],
+  "changeset": "editing-ranges",
+  "migration": null
+}

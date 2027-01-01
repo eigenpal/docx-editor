@@ -3,6 +3,16 @@
 /** Far above the column count of real tables, while keeping allocation bounded. */
 export const MAX_TABLE_COLUMNS = 1024;
 
+// w:gridBefore, w:gridAfter and w:gridSpan (CT_DecimalNumber, ECMA-376
+// Part 1 §§17.4.15, 17.4.14, 17.4.17). ST_DecimalNumber (§17.18.10)
+// permits a sign and leading zeroes. Keep the existing seven-digit
+// magnitude limit. Callers must also apply the table's column limit.
+export function gridCountValue(raw: string | undefined): number | null {
+  if (!raw || !/^[ \t\r\n]*[+-]?\d+[ \t\r\n]*$/.test(raw)) return null;
+  const count = Number(raw);
+  return count >= 0 && count <= 9_999_999 ? count : null;
+}
+
 /** Usual minimum cell width in twips (~0.21") for column resize operations. */
 export const MIN_TABLE_COLUMN_WIDTH_TWIPS = 300;
 

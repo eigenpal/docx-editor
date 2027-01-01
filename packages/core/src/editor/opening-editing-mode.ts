@@ -94,14 +94,7 @@ export const TRACKED_PICTURE_REPLACE_REASON = 'this picture cannot be replaced a
 /** Accepting or rejecting a revision kind the review lane only reads. */
 export const READ_ONLY_REVISION_REASON = 'this revision kind has no structural accept/reject yet';
 
-/**
- * The refusal every mode but viewing gets under enforced read-only protection.
- *
- * The document permits no edit (or only a comment), so the editor opens VIEWING rather than
- * presenting an editing pill over a document that refuses every keystroke. That silent-drop
- * shape is the defect this gate exists to prevent: a reader has to be able to SEE that the
- * document is protected, and the mode pill is where the engine says so.
- */
+/** A read-only document needs a usable editing range to permit text edits. */
 export const READ_ONLY_PROTECTION_REASON =
   'this document is protected against editing; open it in another DOCX application to change that';
 
@@ -226,6 +219,8 @@ export function documentTrackingAdoption(
     readonly viewOnly: boolean;
     readonly hostChoseMode: boolean;
     readonly readerChoseMode: boolean;
+    /** A protected file can temporarily hide the reader's or host's suggesting mode. */
+    readonly requestsSuggestions?: boolean;
     readonly currentMode: DocumentEditingMode;
     /** The document's `w:trackRevisions` request. */
     readonly trackRevisions: boolean;
@@ -233,8 +228,9 @@ export function documentTrackingAdoption(
     readonly restrictedToTrackedChanges: boolean;
     /** Enforced `w:documentProtection w:edit="forms"` — tracking is unavailable. */
     readonly restrictedToForms: boolean;
-    /** Enforced `w:edit="readOnly"` — no edit at all. */
+    /** An enforced read-only document can include exceptions for everyone. */
     readonly restrictedToReadOnly: boolean;
+    readonly hasEditingRange?: boolean;
     /** Enforced `w:edit="comments"` — comments only. */
     readonly restrictedToComments: boolean;
     /** True when the ENGINE put the editor in viewing, because a protection demanded it. */
@@ -243,7 +239,13 @@ export function documentTrackingAdoption(
 ): OpeningModeDecision {
   // A document that permits no editing opens VIEWING, whatever anyone asked for. Every other
   // outcome puts an editing pill over a document whose every write the store refuses.
-  if (input.restrictedToReadOnly) {
+  if (
+    input.restrictedToReadOnly &&
+    (!input.hasEditingRange ||
+      input.requestsSuggestions ||
+      input.currentMode === 'suggesting' ||
+      input.trackRevisions)
+  ) {
     return input.currentMode === 'viewing'
       ? NO_DECISION
       : { mode: 'viewing', rejection: READ_ONLY_PROTECTION_REASON };
@@ -255,8 +257,11 @@ export function documentTrackingAdoption(
   let current = input.currentMode;
   let released: DocumentEditingMode | null = null;
   if (input.engineAdoptedViewing && current === 'viewing' && !input.viewOnly) {
-    released = 'editing';
-    current = 'editing';
+    released =
+      input.requestsSuggestions && input.reviewEnabled && input.hasAuthor
+        ? 'suggesting'
+        : 'editing';
+    current = released;
   }
   const settled: OpeningModeDecision =
     released === null ? NO_DECISION : { mode: released, rejection: null };
@@ -298,15 +303,21 @@ export function completePendingSuggesting(refusal: CommandRefusal | null): {
     : { enter: false, rejection: refusal.reason };
 }
 
+type ModeTracking = DocumentTrackingSettings & { readonly hasEditingRange?: boolean };
+
 /**
  * Refuse a mode the document's protection rules out: editing when only tracked changes are
  * permitted, suggesting when filling-in-forms protection makes tracking unavailable.
  */
 export function documentEditingModeRestriction(
-  tracking: DocumentTrackingSettings,
+  tracking: ModeTracking,
   next: DocumentEditingMode
 ): CommandRefusal | null {
-  if (next !== 'viewing' && tracking.restrictedToReadOnly) {
+  if (
+    next !== 'viewing' &&
+    tracking.restrictedToReadOnly &&
+    (next !== 'editing' || !tracking.hasEditingRange || tracking.trackRevisions)
+  ) {
     return { ok: false, code: 'locked', reason: READ_ONLY_PROTECTION_REASON };
   }
   if (next === 'suggesting' && tracking.restrictedToComments) {
@@ -330,7 +341,7 @@ export function documentEditingModeRestriction(
 export function refusalOfEditingMode(
   hostViewOnly: boolean,
   guards: () => OpeningModeGuards,
-  tracking: () => DocumentTrackingSettings,
+  tracking: () => ModeTracking,
   mode: DocumentEditingMode
 ): CommandRefusal | null {
   // A document opened with `mode: 'view'` is read-only for the session; the pill stays.
@@ -345,7 +356,7 @@ export function refusalOfEditingMode(
 export function resolveHostEditingMode(
   requested: 'edit' | 'view' | 'suggesting' | undefined,
   guards: OpeningModeGuards,
-  tracking: DocumentTrackingSettings,
+  tracking: ModeTracking,
   currentMode: DocumentEditingMode,
   fallback: DocumentEditingMode,
   /** See {@link documentTrackingAdoption}: without it this lane's viewing outlives its file. */
@@ -358,6 +369,7 @@ export function resolveHostEditingMode(
     ...tracking,
     viewOnly: requested === 'view',
     hostChoseMode: requested !== undefined,
+    requestsSuggestions: requested === 'suggesting',
     readerChoseMode: false,
     currentMode: mode,
     engineAdoptedViewing,

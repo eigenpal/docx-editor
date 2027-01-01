@@ -1299,7 +1299,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/document-protection',
     notes:
-      'Protection settings restrict editing, comments, or form filling according to the document mode. The editor cannot set or verify passwords, and permission exception ranges do not grant access. Remote collaboration updates bypass local protection checks.',
+      'Read-only protection permits plain text edits in supported ranges for everyone, including selected table columns. The editor cannot authenticate named users or set or verify passwords. Remote collaboration updates bypass local protection checks.',
   },
 
   // --- Collaboration, i18n & editing UX ---------------------------------------

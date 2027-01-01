@@ -3413,7 +3413,7 @@ export function mountPaginatedSurface(
       const rejection = typeof result === 'boolean' || !result.rejected ? null : result;
       if (rejection) {
         const raw = String(rejection.reason ?? UNEXPLAINED_WRITE_REFUSAL);
-        const said = writeRejectionReason(raw, session.settingsRoot(), rejection.detail);
+        const said = writeRejectionReason(raw, session, rejection.detail);
         if (options.refusalKeepsCells && selection === held.selection) cellSelection = held.cells;
         rejected = lastRejection = refuse(said, raw);
       } else {
