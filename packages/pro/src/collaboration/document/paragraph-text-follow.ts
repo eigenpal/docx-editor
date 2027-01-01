@@ -58,6 +58,7 @@ import type {
   ShownText,
 } from './paragraph-text-follow-types.ts';
 import { copyPlaceOf, FollowingCopies } from './paragraph-text-following-copies.ts';
+import { DeletedCopies } from './paragraph-text-deleted-copies.ts';
 import { ShownNeighbors } from './paragraph-text-neighbors.ts';
 import { MovedNodes, NodeSides } from './paragraph-text-moved-nodes.ts';
 import { MovePriorities, splitReputCopies } from './paragraph-text-reput.ts';
@@ -136,6 +137,14 @@ export class TextFollow {
     holdsCopyIn: (client, start, end) => this.holdsCopyIn(client, start, end),
   });
 
+  private readonly deletedCopies = new DeletedCopies({
+    textOf: (id) => this.textOf(id),
+    isDeleted: (id) => this.isDeleted(id),
+    shownCopy: (identity) => this.shownCopy(identity),
+    paragraphOf: (item) => this.originalParagraph(item),
+    isSplitOff: (source, target, copy) => this.neighbors.cameWithSplit(source, target, copy),
+  });
+
   /** Which of two holders of one moved copy shows it (`copy-holder-order.ts`). */
   private readonly holders: CopyHolderOrder;
 
@@ -194,6 +203,7 @@ export class TextFollow {
     }
     // Text an undo joins into this paragraph shows only while it is live.
     for (const source of this.joins.sourcesOf(paragraphId) ?? []) this.pending.add(source);
+    for (const source of this.deletedCopies.sourcesReading(paragraphId)) this.pending.add(source);
     for (const target of this.targetsOf.get(paragraphId) ?? []) affected.add(target);
     affected.delete(paragraphId);
     return affected;
@@ -522,6 +532,7 @@ export class TextFollow {
     this.joins.clear();
     this.neighbors.clear();
     this.typed.clear();
+    this.deletedCopies.clear();
   }
 
   /** Place the following text of `sources` again. Returns the targets whose view changed. */
@@ -578,6 +589,7 @@ export class TextFollow {
       this.targetsOf.delete(source);
       this.outgoingOf.delete(source);
       this.followingCopies.remove(source);
+      this.deletedCopies.forget(source);
       const text = this.sources.has(source) ? this.textOf(source) : null;
       const identities = text ? this.identitiesOf(source, text) : null;
       if (!identities) {
@@ -620,10 +632,15 @@ export class TextFollow {
       copyTarget: (identity: Identity) => this.followingCopies.targetOf(identity),
       identitiesOf: (piece: FollowingText) => this.nodes.onlyIn(this.textOf(piece.source), piece),
     };
-    placeAfterFollowing(waiting, this.incomingOf, reads, (entry, following, target) => {
-      const { source, identities } = entry;
+    const placeWaiting = (
+      { source, identities }: (typeof waiting)[number],
+      following: FollowingText,
+      target: LogicalId
+    ): void =>
       place(source, identities, following, target, outgoingBy.get(source)?.outgoing ?? new Map());
-    });
+    placeAfterFollowing(waiting, this.incomingOf, reads, placeWaiting, ({ source, following }) =>
+      this.deletedCopies.placeOf(source, following.items[0]!)
+    );
     for (const [source, { identities, outgoing }] of outgoingBy) {
       if (outgoing.size === 0) continue;
       const positions = [...outgoing.keys()].sort((left, right) => left - right);
@@ -957,6 +974,18 @@ export class TextFollow {
         return { identity: id, before: false, target: original };
       }
     }
-    return placementAtJoin(source, id, into, anchored, this.isDeleted, identities, position);
+    const atJoin = placementAtJoin(
+      source,
+      id,
+      into,
+      anchored,
+      this.isDeleted,
+      identities,
+      position
+    );
+    // Joined text that names nothing waits for the characters beside it (`deletedCopies`).
+    return (
+      atJoin ?? (into || !identities.moved[position] ? atJoin : { identity: id, before: false })
+    );
   }
 }

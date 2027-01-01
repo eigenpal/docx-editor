@@ -19,6 +19,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * An undo of the deletion deletes the copy, so the second typing has no shown copy to follow:
  * it follows the first typing where that shows as following text (`chainAnchorsOf`).
  */
+import type { DeletedCopyPlace } from './paragraph-text-deleted-copies.ts';
 import type { LogicalId } from './identity.ts';
 import type { Identity } from './paragraph-text-identity.ts';
 import type { FollowAnchor } from './paragraph-text-moves.ts';
@@ -49,8 +50,9 @@ export interface WaitingPiece {
  * times. When two paragraphs can show one character, the one that shows its copy takes the
  * piece, or else the one with the lower ID, and
  * of two sources the one with the lower ID counts, on every replica. A piece none of whose
- * characters shows goes with the one it stands behind (`adjoins`). Any other is not placed: a
- * deleted source's shows nowhere, and a live source's stays in its paragraph.
+ * characters shows goes with the one it stands behind (`adjoins`). Any other one of a deleted
+ * source goes where the characters beside it were deleted (`lastPlace`), or shows nowhere. A
+ * live source's stays in its paragraph.
  */
 export function placeAfterFollowing<Entry extends WaitingPiece>(
   waiting: readonly Entry[],
@@ -61,7 +63,9 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
     /** The identities a piece shows that no paragraph holds in its own text. */
     readonly identitiesOf: (piece: FollowingText) => readonly (Identity | null)[];
   },
-  place: (entry: Entry, following: FollowingText, target: LogicalId) => void
+  place: (entry: Entry, following: FollowingText, target: LogicalId) => void,
+  /** Where a piece goes that no shown character leads to (`DeletedCopies`). */
+  lastPlace: (entry: Entry) => DeletedCopyPlace | undefined
 ): void {
   if (waiting.length === 0) return;
   const shownIn = new Map<Identity, { readonly target: LogicalId; readonly source: LogicalId }>();
@@ -83,36 +87,59 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
     }
   };
   for (const [target, pieces] of incoming) for (const piece of pieces) note(target, piece);
-  let left = waiting;
-  for (let depth = 0; depth < MAX_FOLLOW_NESTING && left.length > 0; depth += 1) {
-    const placed: { entry: Entry; following: FollowingText; target: LogicalId }[] = [];
-    const next: Entry[] = [];
-    for (const entry of left) {
-      const { source } = entry.following;
-      const at = entry.after.findIndex((identity, index) => {
-        const shown = shownIn.get(identity);
-        if (shown === undefined) return false;
-        return entry.ownSource === true || shown.source !== source || !!entry.before?.(index);
-      });
-      const after = entry.after[at];
-      if (after === undefined) next.push(entry);
-      else {
-        const following = { ...entry.following, after, before: entry.before?.(at) ?? false };
-        placed.push({ entry, following, target: shownIn.get(after)!.target });
+  const placeChains = (pieces: readonly Entry[]): readonly Entry[] => {
+    let left = pieces;
+    for (let depth = 0; depth < MAX_FOLLOW_NESTING && left.length > 0; depth += 1) {
+      const placed: { entry: Entry; following: FollowingText; target: LogicalId }[] = [];
+      const next: Entry[] = [];
+      for (const entry of left) {
+        const { source } = entry.following;
+        const at = entry.after.findIndex((identity, index) => {
+          const shown = shownIn.get(identity);
+          if (shown === undefined) return false;
+          return entry.ownSource === true || shown.source !== source || !!entry.before?.(index);
+        });
+        const after = entry.after[at];
+        if (after === undefined) next.push(entry);
+        else {
+          const following = { ...entry.following, after, before: entry.before?.(at) ?? false };
+          placed.push({ entry, following, target: shownIn.get(after)!.target });
+        }
       }
+      if (placed.length === 0) break;
+      for (const { entry, following, target } of placed) {
+        place(entry, following, target);
+      }
+      for (const { following, target } of placed) note(target, following);
+      left = next;
     }
-    if (placed.length === 0) break;
-    for (const { entry, following, target } of placed) {
-      place(entry, following, target);
-    }
-    for (const { following, target } of placed) note(target, following);
-    left = next;
-  }
-  placeBehindNeighbor(left, incoming, place);
+    return left;
+  };
+  const placeLast = (pieces: readonly Entry[]): readonly Entry[] =>
+    pieces.filter((entry) => {
+      const last = entry.ownSource ? undefined : lastPlace(entry);
+      if (!last) return true;
+      const { identity, ...at } = last;
+      const following = { ...entry.following, ...at, after: identity };
+      place(entry, following, last.target);
+      note(last.target, following);
+      return false;
+    });
+  let left = placeBehindNeighbor(placeChains(waiting), incoming, place);
+  if (left.length === 0) return;
+  // Text right behind another piece goes with that one, wherever that one goes.
+  const adjoining = left.filter((entry) => entry.adjoins);
+  const first = left.filter((entry) => !entry.adjoins);
+  const still = placeLast(first);
+  left = [...still, ...adjoining];
+  // A chain that stopped at the nesting limit does not go on here.
+  if (still.length < first.length) left = placeChains(left);
+  placeLast(placeBehindNeighbor(left, incoming, place));
 }
 
 /**
- * Place each piece that `adjoins` with the piece of its source that ends right in front of it.
+ * Place each piece that `adjoins` with the piece of its source that ends right in front of it,
+ * and return the pieces that are left.
  * Text typed where a picture (w:drawing, CT_Drawing, §17.3.3.9) stood names only the picture,
  * which shows as no character once it moved on.
  */
@@ -120,9 +147,9 @@ function placeBehindNeighbor<Entry extends WaitingPiece>(
   left: readonly Entry[],
   incoming: ReadonlyMap<LogicalId, readonly FollowingText[]>,
   place: (entry: Entry, following: FollowingText, target: LogicalId) => void
-): void {
+): readonly Entry[] {
   const adjoining = left.filter((entry) => entry.adjoins);
-  if (adjoining.length === 0) return;
+  if (adjoining.length === 0) return left;
   const sources = new Set(adjoining.map((entry) => entry.following.source));
   const endsAt = new Map<string, { readonly piece: FollowingText; readonly target: LogicalId }>();
   const note = (piece: FollowingText, target: LogicalId): void => {
@@ -130,6 +157,7 @@ function placeBehindNeighbor<Entry extends WaitingPiece>(
       endsAt.set(`${piece.source} ${piece.positions.at(-1)! + 1}`, { piece, target });
   };
   for (const [target, pieces] of incoming) for (const piece of pieces) note(piece, target);
+  const placed = new Set<Entry>();
   for (const entry of adjoining) {
     const { source, positions, identities, items } = entry.following;
     const neighbor = endsAt.get(`${source} ${positions[0]!}`);
@@ -137,7 +165,9 @@ function placeBehindNeighbor<Entry extends WaitingPiece>(
     const following = { ...neighbor.piece, positions, identities, items };
     place(entry, following, neighbor.target);
     note(following, neighbor.target);
+    placed.add(entry);
   }
+  return left.filter((entry) => !placed.has(entry));
 }
 
 /** What {@link chainAnchorsOf} reads of where characters show. */

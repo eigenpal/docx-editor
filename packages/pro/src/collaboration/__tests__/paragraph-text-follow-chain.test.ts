@@ -33,7 +33,8 @@ function place(
     waiting,
     new Map(incoming.map(([target, pieces]) => [id(target), pieces])),
     { copyTarget: () => null, identitiesOf: (shown) => shown.identities },
-    (entry, following, target) => placed.push([entry.following.source, following.after, target])
+    (entry, following, target) => placed.push([entry.following.source, following.after, target]),
+    () => undefined
   );
   return placed;
 }

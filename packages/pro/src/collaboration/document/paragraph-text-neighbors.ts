@@ -29,7 +29,7 @@ import {
 import { textDeletionsOf } from './paragraph-text-deletions.ts';
 import { marksOfText } from './paragraph-text-marks.ts';
 import type { FollowAnchor } from './paragraph-text-moves.ts';
-import { firstItem, structAt } from './yjs-items.ts';
+import { firstItem, structAt, type ItemId } from './yjs-items.ts';
 
 /** Add a character a search read, as part of the last run when it continues it. */
 function addRead(reads: IdentityRun[], identity: Identity): void {
@@ -381,6 +381,21 @@ export class ShownNeighbors {
     }
     parts.last = { target, at, splitOff };
     return splitOff;
+  }
+
+  /** As `isSplitOff`, for a copy in `target` that a participant deleted. */
+  cameWithSplit(source: LogicalId, target: LogicalId, copy: ItemId): boolean {
+    const sourceText = this.document.textOf(source);
+    const text = this.document.textOf(target);
+    if (!sourceText || !text) return false;
+    const reads: IdentityRun[] = [];
+    const parts = this.partsOf(source);
+    const first = this.firstCopyBehind(text, `${copy.client}:${copy.clock}`, reads, parts.behind);
+    if (first === null) return false;
+    const places = (parts.held ??= placesHeld(sourceText));
+    const from = places.get(first);
+    const identity = deletedIdentity(marksOfText(text), copy.client, copy.clock);
+    return from !== undefined && (places.get(identity) ?? from) >= from;
   }
 
   /**

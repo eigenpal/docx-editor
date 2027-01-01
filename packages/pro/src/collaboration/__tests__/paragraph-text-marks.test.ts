@@ -41,6 +41,34 @@ describe('text marks', () => {
     expect(textIdentities(text).moved).toEqual([true, true, true]);
   });
 
+  test('the copies of a character are found through copies of copies, and change with the marks', () => {
+    const { doc } = docWithText(7);
+    const marks = textMarksOf(doc);
+    expect(marks.copiesOf({ client: 1, clock: 100 })).toEqual([]);
+    marks.markCopy('move', 7, 10, 3, '1:100');
+    const before = marks.copies;
+    expect(marks.copiesOf({ client: 1, clock: 99 })).toEqual([]);
+    expect(marks.copiesOf({ client: 1, clock: 101 })).toEqual([{ client: 7, clock: 11 }]);
+    expect(marks.copiesOf({ client: 1, clock: 103 })).toEqual([]);
+    // A later copy of the copy, and a long copy that starts far in front of the character.
+    marks.markCopy('restore', 7, 20, 2, '7:11');
+    marks.markCopy('move', 7, 200, 102, '1:0');
+    expect(marks.copies).toBeGreaterThan(before);
+    expect(marks.copiesOf({ client: 1, clock: 101 })).toEqual([
+      { client: 7, clock: 11 },
+      { client: 7, clock: 20 },
+      { client: 7, clock: 301 },
+    ]);
+  });
+
+  test('copies that name each other are found once', () => {
+    const { doc } = docWithText(7);
+    const marks = textMarksOf(doc);
+    marks.markCopy('move', 7, 0, 1, '8:0');
+    marks.markCopy('move', 8, 0, 1, '7:0');
+    expect(marks.copiesOf({ client: 7, clock: 0 }).length).toBeLessThanOrEqual(2);
+  });
+
   test('a copy of a copy resolves to the first identity, also when the inner mark comes later', () => {
     const { doc, text } = docWithText(7);
     // Clocks 0 and 1 are the inner copy, 2 and 3 the outer one; Yjs may merge them in one item.

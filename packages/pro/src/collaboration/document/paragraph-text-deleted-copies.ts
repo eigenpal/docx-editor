@@ -1,0 +1,226 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+/**
+ * Where text left in a joined paragraph shows when every character beside it is deleted.
+ *
+ * A join copies the characters of a paragraph (`w:p`, CT_P, ECMA-376 Part 1 §17.3.1.22) into
+ * the one before it. Text a peer typed or joined in at the same time follows the copy of a
+ * character it stood beside. When a participant also deleted those characters, their copies
+ * show nowhere, but each one still has a place in the paragraph that the join wrote it to. The
+ * text shows at that place: after the nearest character that still shows in front of it.
+ *
+ * Only a character a participant deleted as text counts (`paragraph-text-deletions.ts`). An
+ * undo of a join deletes the copies too, and then the text stays where it was.
+ */
+import * as Y from 'yjs';
+import { parseClientClock, type LogicalId } from './identity.ts';
+import { textDeletionsOf } from './paragraph-text-deletions.ts';
+import { deletedIdentity, offeredIdentity, type Identity } from './paragraph-text-identity.ts';
+import { textMarksOf, type TextMarks } from './paragraph-text-marks.ts';
+import { structAt, type ItemId } from './yjs-items.ts';
+
+/** How many clocks one search visits, in all the paragraphs it reads. */
+const MAX_VISITED = 8192;
+
+/** How many joins in a row a search follows. */
+const MAX_JOINS = 8;
+
+/** A place beside a character, or at the start of `target` when nothing shows there. */
+export interface DeletedCopyPlace {
+  readonly identity: Identity;
+  readonly before: boolean;
+  readonly target: LogicalId;
+  readonly atStart?: true;
+}
+
+/** What the searches read of the document. */
+export interface DeletedCopyReads {
+  readonly textOf: (paragraphId: LogicalId) => Y.Text | null;
+  readonly isDeleted: (paragraphId: LogicalId) => boolean;
+  readonly shownCopy: (identity: Identity) => LogicalId | null;
+  /** The paragraph whose text holds an item, deleted or not. */
+  readonly paragraphOf: (item: Identity) => LogicalId | null;
+  /** Whether `copy`, an item of `target`, came there with a split of `source`. */
+  readonly isSplitOff: (source: LogicalId, target: LogicalId, copy: ItemId) => boolean;
+}
+
+/** One search: what it may still visit, and the paragraphs it read. */
+interface Search {
+  left: number;
+  readonly marks: TextMarks;
+  readonly read: Set<LogicalId>;
+}
+
+/** Finds the places, and keeps which sources to place again when what they read changes. */
+export class DeletedCopies {
+  /** The sources that searched, by each paragraph a search read. */
+  private readonly readers = new Map<LogicalId, Set<LogicalId>>();
+  /** The paragraphs the searches of a source read. */
+  private readonly readBy = new Map<LogicalId, Set<LogicalId>>();
+  /** The copies the last searches could find (`TextMarks.copies`). */
+  private copies = -1;
+
+  constructor(private readonly document: DeletedCopyReads) {}
+
+  /** A source is placed again: what its searches read counts no longer. */
+  forget(source: LogicalId): void {
+    for (const paragraph of this.readBy.get(source) ?? []) {
+      const readers = this.readers.get(paragraph);
+      readers?.delete(source);
+      if (!readers?.size) this.readers.delete(paragraph);
+    }
+    this.readBy.delete(source);
+  }
+
+  clear(): void {
+    this.readers.clear();
+    this.readBy.clear();
+  }
+
+  /** The sources to place again after a change of one paragraph, or of any copy. */
+  sourcesReading(paragraph: LogicalId): Iterable<LogicalId> {
+    if (this.readBy.size === 0) return [];
+    const doc = this.document.textOf(paragraph)?.doc;
+    // A copy can arrive together with its deletion, and then no character came or went.
+    if (doc && textMarksOf(doc).copies !== this.copies) return [...this.readBy.keys()];
+    return this.readers.get(paragraph) ?? [];
+  }
+
+  /** The place for the text of a deleted source that starts at `item`. */
+  placeOf(source: LogicalId, item: Identity): DeletedCopyPlace | undefined {
+    const doc = this.document.textOf(source)?.doc;
+    const at = parseClientClock(item);
+    if (!doc || !at) return undefined;
+    const marks = textMarksOf(doc);
+    this.copies = marks.copies;
+    const search: Search = { left: MAX_VISITED, marks, read: new Set([source]) };
+    const place = this.followCopies(doc, source, at, search, 0);
+    const read = this.readBy.get(source) ?? new Set();
+    this.readBy.set(source, read);
+    for (const paragraph of search.read) {
+      read.add(paragraph);
+      const readers = this.readers.get(paragraph) ?? new Set();
+      readers.add(source);
+      this.readers.set(paragraph, readers);
+    }
+    return place;
+  }
+
+  /** Follow the nearest deleted character beside `at`, in a deleted paragraph, to its copy. */
+  private followCopies(
+    doc: Y.Doc,
+    paragraph: LogicalId,
+    at: ItemId,
+    search: Search,
+    depth: number
+  ): DeletedCopyPlace | undefined {
+    for (const { item, clock, before } of beside(doc, at, search)) {
+      const identity = offeredIdentity(search.marks, item, clock);
+      if (identity === null) continue;
+      // Behind the first join, a character can show where a later join took it.
+      const shown = depth > 0 ? this.document.shownCopy(identity) : null;
+      if (shown !== null && shown !== paragraph) return { identity, before, target: shown };
+      const place = this.atCopyOf(doc, paragraph, identity, search, depth);
+      if (place) return place;
+    }
+    return undefined;
+  }
+
+  /** The place of a deleted copy of `identity` in another paragraph, a live one first. */
+  private atCopyOf(
+    doc: Y.Doc,
+    paragraph: LogicalId,
+    identity: Identity,
+    search: Search,
+    depth: number
+  ): DeletedCopyPlace | undefined {
+    const id = parseClientClock(identity);
+    if (!id || !textDeletionsOf(doc).isDeleted(id.client, id.clock)) return undefined;
+    const copies = search.marks.copiesOf(id).map((copy) => ({
+      copy,
+      target: this.document.paragraphOf(`${copy.client}:${copy.clock}`),
+    }));
+    // An undo of the join put the character back here: only a copy written after that counts.
+    const back = copies.filter(
+      ({ copy, target }) =>
+        target === paragraph && search.marks.origin('restore', copy.client, copy.clock)
+    );
+    const found: { target: LogicalId; copy: ItemId; live: boolean }[] = [];
+    for (const { copy, target } of copies) {
+      if (target === null || search.read.has(target)) continue;
+      if (back.some(({ copy: { client, clock } }) => client !== copy.client || clock > copy.clock))
+        continue;
+      if (this.document.isSplitOff(paragraph, target, copy)) continue;
+      found.push({ target, copy, live: !this.document.isDeleted(target) });
+    }
+    // Of two copies, the later one of the same participant is where the character went last.
+    found.sort(
+      (a, b) =>
+        Number(b.live) - Number(a.live) ||
+        a.copy.client - b.copy.client ||
+        b.copy.clock - a.copy.clock
+    );
+    for (const { target, copy, live } of found) {
+      search.read.add(target);
+      if (live) return this.nearestShown(doc, target, copy, search);
+      const place =
+        depth < MAX_JOINS ? this.followCopies(doc, target, copy, search, depth + 1) : undefined;
+      if (place) return place;
+    }
+    return undefined;
+  }
+
+  /** The nearest character that shows beside an item of a live paragraph, without a node between. */
+  private nearestShown(
+    doc: Y.Doc,
+    target: LogicalId,
+    at: ItemId,
+    search: Search
+  ): DeletedCopyPlace {
+    let past: DeletedCopyPlace | undefined;
+    const nodes = new Set<boolean>();
+    for (const { item, clock, before } of beside(doc, at, search)) {
+      if (item.deleted) continue;
+      // What the same participant wrote later, where the deleted character stood, goes behind it.
+      if (!before && item.id.client === at.client && clock > at.clock) continue;
+      if (item.content instanceof Y.ContentEmbed) nodes.add(before);
+      const identity = offeredIdentity(search.marks, item, clock);
+      const id = identity === null ? null : parseClientClock(identity);
+      if (!id || textDeletionsOf(doc).isDeleted(id.client, id.clock)) continue;
+      if ((this.document.shownCopy(identity!) ?? target) !== target) continue;
+      const place = { identity: identity!, before, target };
+      if (!nodes.has(before)) return place;
+      past ??= place;
+    }
+    // No character names the place behind a tab at the end, and no character stands behind it.
+    const atEnd = past && !past.before && !nodes.has(true);
+    if (past && !atEnd) return past;
+    const identity = deletedIdentity(search.marks, at.client, at.clock);
+    return { identity, before: false, target, ...(nodes.has(false) ? {} : { atStart: true }) };
+  }
+}
+
+/** The clocks beside one, nearest first: all those in front of it, and then those behind it. */
+function* beside(
+  doc: Y.Doc,
+  at: ItemId,
+  search: Search
+): Generator<{ readonly item: Y.Item; readonly clock: number; readonly before: boolean }> {
+  const start = structAt(doc, at);
+  for (const before of [false, true]) {
+    const step = before ? 1 : -1;
+    let clock = at.clock + step;
+    for (let item = start; item;) {
+      for (; clock >= item.id.clock && clock < item.id.clock + item.length; clock += step) {
+        if (search.left <= 0) return;
+        search.left -= 1;
+        yield { item, clock, before };
+      }
+      item = before ? item.right : item.left;
+      if (item) clock = before ? item.id.clock : item.id.clock + item.length - 1;
+    }
+  }
+}

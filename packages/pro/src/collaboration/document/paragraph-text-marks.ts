@@ -22,7 +22,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 import { parseFollowAnchor, type FollowAnchor, type Origin } from './paragraph-text-moves.ts';
-import { changedKeysOf, mapEntry, structAt } from './yjs-items.ts';
+import { changedKeysOf, mapEntry, structAt, type ItemId } from './yjs-items.ts';
 
 /** The shared map of the marks, at the document root. */
 export const TEXT_MARKS_KEY = 'dx:tm';
@@ -67,6 +67,16 @@ interface Span {
 /** One kind's spans by the client of their insert, each list sorted by first clock. */
 type Spans = Map<number, Span[]>;
 
+/** Copies of one client's characters, sorted by the first clock each one copies. */
+interface CopySpans {
+  readonly spans: readonly Span[];
+  /** For each index, the last clock that it or a span in front of it copies, exclusive. */
+  readonly ends: readonly number[];
+}
+
+/** How many copies of one character a reader looks at. */
+const MAX_COPIES = 256;
+
 /** How many marks one identity resolves through: copies of copies, and back. */
 export const MAX_MARK_CHAIN = 16;
 
@@ -97,6 +107,18 @@ function upperBound(list: readonly Span[], clock: number): number {
   while (low < high) {
     const middle = (low + high) >> 1;
     if (list[middle]!.firstClock <= clock) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** The index of the first span that copies characters past `clock` only: binary search. */
+function firstPast(spans: readonly Span[], clock: number): number {
+  let low = 0;
+  let high = spans.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (spans[middle]!.origin!.clock <= clock) low = middle + 1;
     else high = middle;
   }
   return low;
@@ -198,6 +220,10 @@ export class TextMarks implements MarkLookup {
    * the marks of that identity change, so do the identities of what these spans mark.
    */
   private readonly dependents = new Map<number, Set<Span>>();
+  /** The copies of each client's characters, sorted by what they copy, built when read. */
+  private readonly copySpans = new Map<number, CopySpans>();
+  /** Counts the changes of copies, so a reader knows when to look for one again. */
+  copies = 0;
 
   private readonly listeners = new Set<(texts: ReadonlySet<Y.Text> | 'all') => void>();
   /** The texts that hold any insert of each client, as of that client's state clock. */
@@ -232,6 +258,42 @@ export class TextMarks implements MarkLookup {
   /** The first clock of the follow-marked insert that holds `clock` of `client`. */
   followStart(client: number, clock: number): number | null {
     return this.find('follow', client, clock)?.firstClock ?? null;
+  }
+
+  /** The inserts that copy `client:clock`, live or deleted, in clock order, through each move. */
+  copiesOf(id: ItemId): readonly ItemId[] {
+    const found = new Map<string, ItemId>();
+    let level = [id];
+    for (let depth = 0; depth < MAX_MARK_CHAIN && level.length > 0; depth += 1) {
+      const next: ItemId[] = [];
+      for (const { client, clock } of level) {
+        const { spans, ends } = this.copiesByOrigin(client);
+        for (let at = firstPast(spans, clock) - 1; at >= 0 && ends[at]! > clock; at -= 1) {
+          const { origin, client: by, firstClock, length } = spans[at]!;
+          if (clock >= origin!.clock + length) continue;
+          const copy = { client: by, clock: firstClock + clock - origin!.clock };
+          const key = `${copy.client}:${copy.clock}`;
+          if (found.has(key)) continue;
+          if (found.size >= MAX_COPIES) break;
+          found.set(key, copy);
+          next.push(copy);
+        }
+      }
+      level = next;
+    }
+    return [...found.values()].sort((a, b) => a.client - b.client || a.clock - b.clock);
+  }
+
+  private copiesByOrigin(client: number): CopySpans {
+    let built = this.copySpans.get(client);
+    if (built) return built;
+    const spans = [...(this.dependents.get(client) ?? [])]
+      .filter(({ key, origin }) => origin !== null && !key.startsWith(PREFIX.replace))
+      .sort((a, b) => a.origin!.clock - b.origin!.clock || (a.key < b.key ? -1 : 1));
+    let end = 0;
+    const ends = spans.map(({ origin, length }) => (end = Math.max(end, origin!.clock + length)));
+    this.copySpans.set(client, (built = { spans, ends }));
+    return built;
   }
 
   maybeMarked(kind: MarkKind, client: number, from: number, to: number): boolean {
@@ -389,6 +451,7 @@ export class TextMarks implements MarkLookup {
       const dependents = this.dependents.get(named) ?? new Set();
       dependents.add(parsed.span);
       this.dependents.set(named, dependents);
+      this.copiesChanged(named, parsed.span);
     }
   }
 
@@ -408,7 +471,15 @@ export class TextMarks implements MarkLookup {
       }
     }
     const named = namedClient(entry.span);
-    if (named !== null) this.dependents.get(named)?.delete(entry.span);
+    if (named === null) return;
+    this.dependents.get(named)?.delete(entry.span);
+    this.copiesChanged(named, entry.span);
+  }
+
+  private copiesChanged(named: number, span: Span): void {
+    if (span.origin === null) return;
+    this.copySpans.delete(named);
+    this.copies += 1;
   }
 
   /** The span of one kind whose insert holds `clock` of `client`: binary search by first clock. */
