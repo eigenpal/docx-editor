@@ -13,6 +13,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 
+/** The attribute that holds the wrappers of text, such as `w:sdt` (`paragraph-text.ts`). */
+const KEY_WRAP = 'w';
+
 /**
  * Keep every formatting marker a peer wrote. After a remote update Yjs deletes, in a local
  * transaction, the markers that look redundant on this replica. A peer's concurrent insert
@@ -85,8 +88,9 @@ export function formatKeepingEnds(
 ): void {
   const doc = text.doc;
   const removed = new Set([...kept].filter((key) => attributes[key] === null));
-  if (!doc || removed.size === 0 || length <= 0) {
-    text.format(index, length, { ...attributes });
+  if (!doc || length <= 0) return;
+  if (removed.size === 0) {
+    formatFromText(doc, text, index, length, attributes);
     return;
   }
   Y.transact(doc, (transaction) => {
@@ -112,21 +116,135 @@ export function formatKeepingEnds(
     for (const end of ends) {
       if (!end.deleted) continue;
       const key = (end.content as Y.ContentFormat).key;
-      const right = end.right;
-      const client = doc.clientID;
-      const marker = new Y.Item(
-        Y.createID(client, Y.getState(doc.store, client)),
-        end,
-        end.lastId,
-        right,
-        right && right.id,
-        text,
-        null,
-        // Yjs types a format value as an object, but a null value is how it ends one.
-        new Y.ContentFormat(key, null as unknown as object)
-      );
-      marker.integrate(transaction, 0);
+      insertMarker(transaction, text, end, end.right, key, null);
     }
+  });
+  // Yjs caches index positions while it edits a text; the markers bypassed that bookkeeping.
+  if (text._searchMarker) text._searchMarker.length = 0;
+}
+
+function insertMarker(
+  transaction: Y.Transaction,
+  text: Y.Text,
+  left: Y.Item | null,
+  right: Y.Item | null,
+  key: string,
+  value: unknown
+): Y.Item {
+  const { clientID, store } = transaction.doc;
+  const marker = new Y.Item(
+    Y.createID(clientID, Y.getState(store, clientID)),
+    left,
+    left && left.lastId,
+    right,
+    right && right.id,
+    text,
+    null,
+    // Yjs types a format value as an object, but text and null are values too.
+    new Y.ContentFormat(key, value as object)
+  );
+  marker.integrate(transaction, 0);
+  return marker;
+}
+
+/**
+ * The item that holds the text at `index`, and the attributes that it reads. Null when that text
+ * is in the same wrappers as the text before it, or in none.
+ */
+function startOfWrapped(
+  text: Y.Text,
+  index: number
+): { item: Y.Item; held: ReadonlyMap<string, unknown> } | null {
+  const held = new Map<string, unknown>();
+  let offset = index;
+  let wrapsBefore: unknown = null;
+  for (let item = text._start; item; item = item.right) {
+    if (item.deleted) continue;
+    if (item.content instanceof Y.ContentFormat) held.set(item.content.key, item.content.value);
+    else if (item.countable) {
+      const wraps = held.get(KEY_WRAP) ?? null;
+      if (offset < item.length)
+        return offset === 0 && wraps !== null && wraps !== wrapsBefore ? { item, held } : null;
+      wrapsBefore = wraps;
+      offset -= item.length;
+    }
+  }
+  return null;
+}
+
+/**
+ * Format `length` positions of `text` from `index`, and write the markers that start the format
+ * directly before the first of them when a wrapper, such as a content control, starts there.
+ *
+ * Yjs writes them in front of the markers that already stand there. A peer's concurrent insert
+ * at the end of the text before then falls between the two. Its closing markers return to what
+ * that text holds, and the formatted text reads the attributes of the text before the insert,
+ * the content control (`w:sdt`, ECMA-376 Part 1 §17.5.2.31) around that text among them.
+ */
+function formatFromText(
+  doc: Y.Doc,
+  text: Y.Text,
+  index: number,
+  length: number,
+  attributes: Readonly<Record<string, string | null>>
+): void {
+  const first = startOfWrapped(text, index);
+  if (!first) {
+    text.format(index, length, { ...attributes });
+    return;
+  }
+  Y.transact(doc, (transaction) => {
+    const { held } = first;
+    let item: Y.Item | null = first.item;
+    /** What each changed attribute returns to after the formatted text. */
+    const after = new Map<string, unknown>();
+    for (const [key, value] of Object.entries(attributes)) {
+      const before = held.get(key) ?? null;
+      if (before === value) continue;
+      after.set(key, before);
+      insertMarker(transaction, text, item.left, item, key, value);
+    }
+    let last: Y.Item = item;
+    for (let left = length; item && left > 0; item = item.right) {
+      if (item.deleted) continue;
+      if (item.countable) {
+        if (left < item.length)
+          Y.getItemCleanStart(transaction, Y.createID(item.id.client, item.id.clock + left));
+        left -= item.length;
+        last = item;
+      } else if (item.content instanceof Y.ContentFormat) {
+        const { key, value } = item.content;
+        if (attributes[key] === undefined) continue;
+        if (value === attributes[key]) after.delete(key);
+        else after.set(key, value);
+        item.delete(transaction);
+      }
+    }
+    // Markers that follow and already end the format there, as Yjs treats them.
+    for (let next = last.right; after.size > 0 && next; next = next.right) {
+      if (!next.deleted) {
+        if (!(next.content instanceof Y.ContentFormat)) break;
+        const { key, value } = next.content;
+        const changed = attributes[key];
+        if (changed !== undefined) {
+          if (value !== changed) break;
+          after.delete(key);
+          next.delete(transaction);
+        }
+      }
+      last = next;
+    }
+    for (let next = last.right; next; next = next.right) {
+      if (!next.deleted) {
+        if (!(next.content instanceof Y.ContentFormat)) break;
+        const { key, value } = next.content;
+        if (after.get(key) !== value) break;
+        after.delete(key);
+      }
+      last = next;
+    }
+    for (const [key, value] of after)
+      last = insertMarker(transaction, text, last, last.right, key, value);
   });
   // Yjs caches index positions while it edits a text; the markers bypassed that bookkeeping.
   if (text._searchMarker) text._searchMarker.length = 0;
