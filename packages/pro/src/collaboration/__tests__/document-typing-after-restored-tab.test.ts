@@ -1,0 +1,238 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+
+// Two participants join paragraphs at the same time, so a tab and the text after it show from
+// the text of a joined paragraph. A key press and its undo then write the tab (`w:tab`,
+// CT_Empty, ECMA-376 Part 1 §17.3.3.32) or picture (`w:drawing`, CT_Drawing, §17.3.3.9) again.
+// The text after it was typed after the first write, so the undo took that text from everyone.
+
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import * as Y from 'yjs';
+import {
+  readOoxmlPackage,
+  writeOoxmlPackage,
+  type OoxmlPackage,
+  type TreeDocOp,
+} from '@docx-editor.dev/core/store';
+import {
+  createPeerHarness,
+  nodeText,
+  walk,
+  zipDocument,
+  type Peer,
+} from './document-peer-support.ts';
+
+let now = 1_800_000_000_000;
+/** Move past the shared undo manager's capture window, so each action is its own step. */
+function later(): void {
+  now += 2_000;
+  setSystemTime(new Date(now));
+}
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  cleanups.splice(0).forEach((cleanup) => cleanup());
+  setSystemTime();
+});
+
+const DRAWINGML = 'http://schemas.openxmlformats.org/drawingml/2006';
+const OFFICE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const PICTURE =
+  `<w:drawing xmlns:wp="${DRAWINGML}/wordprocessingDrawing" xmlns:a="${DRAWINGML}/main" ` +
+  `xmlns:pic="${DRAWINGML}/picture"><wp:inline><wp:extent cx="381000" cy="1143000"/>` +
+  '<wp:docPr id="1" name="Picture"/><wp:cNvGraphicFramePr/>' +
+  `<a:graphic><a:graphicData uri="${DRAWINGML}/picture"><pic:pic>` +
+  '<pic:nvPicPr><pic:cNvPr id="1" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>' +
+  '<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+  '<pic:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
+  '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
+
+/** One paragraph from its text, where `>` is a tab and `*` a picture. */
+const paragraph = (line: string): string =>
+  `<w:p>${[...line.matchAll(/[^>*]+|[>*]/g)]
+    .map(([part]) =>
+      part === '>' ? '<w:tab/>' : part === '*' ? PICTURE : `<w:t xml:space="preserve">${part}</w:t>`
+    )
+    .map((content) => `<w:r>${content}</w:r>`)
+    .join('')}</w:p>`;
+
+const documentOf = (lines: readonly string[]): Uint8Array =>
+  zipDocument(`${lines.map(paragraph).join('')}<w:sectPr/>`, {
+    overrides: '<Default Extension="png" ContentType="image/png"/>',
+    documentRels:
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      `<Relationship Id="rId1" Type="${OFFICE}/image" Target="media/image1.png"/></Relationships>`,
+    extraXml: { 'word/media/image1.png': 'image' },
+  });
+
+/** Each body paragraph in the notation of `paragraph`. */
+function linesOf(pkg: OoxmlPackage): string[] {
+  const lines: string[] = [];
+  walk(pkg.parts.get('/word/document.xml')!.root, (node) => {
+    if (node.kind === 'textValue') return;
+    if (node.localName === 'p') lines.push('');
+    else if (node.localName === 't') lines[lines.length - 1] += nodeText(node);
+    else if (node.localName === 'tab') lines[lines.length - 1] += '>';
+    else if (node.localName === 'drawing') lines[lines.length - 1] += '*';
+  });
+  return lines;
+}
+
+const ORDERS = [
+  { alice: 10, bob: 20, carol: 30 },
+  { alice: 20, bob: 10, carol: 30 },
+  { alice: 30, bob: 20, carol: 10 },
+] as const;
+
+/** Three participants of one document. An edit reaches the others only through `exchange`. */
+async function open(lines: readonly string[], ids: (typeof ORDERS)[number]) {
+  const harness = createPeerHarness('typing-after-restored-tab', undefined, ids);
+  cleanups.push(harness.cleanup);
+  const { alice, bob, pause } = await harness.pair(documentOf(lines));
+  const carol = await harness.joinDetached(alice, 'carol');
+  pause();
+  const peers = [alice, bob, carol];
+  const edit = (peer: Peer, op: (id: (index: number) => string) => TreeDocOp): void => {
+    later();
+    harness.apply(peer, [op((index) => harness.paragraphIdAt(peer, index))]);
+  };
+  return {
+    alice,
+    bob,
+    carol,
+    join: (peer: Peer, index: number) =>
+      edit(peer, (id) => ({ op: 'joinParagraphs', firstId: id(index), secondId: id(index + 1) })),
+    split: (peer: Peer, index: number, offset: number) =>
+      edit(peer, (id) => ({ op: 'splitParagraph', paragraphId: id(index), offset })),
+    type: (peer: Peer, index: number, offset: number, text: string) =>
+      edit(peer, (id) => ({ op: 'insertText', paragraphId: id(index), offset, text })),
+    remove: (peer: Peer, index: number, start: number, end: number) =>
+      edit(peer, (id) => ({ op: 'deleteText', paragraphId: id(index), start, end })),
+    step: (peer: Peer, direction: 'undo' | 'redo') => {
+      later();
+      expect(peer.room.session[direction]()).toBe(true);
+    },
+    /** Deliver every edit to everyone. The second time delivers what a peer wrote in reply. */
+    exchange: () => {
+      for (let time = 0; time < 2; time += 1) {
+        for (const from of peers) {
+          for (const { ydoc } of peers) {
+            if (ydoc === from.ydoc) continue;
+            const update = Y.encodeStateAsUpdate(from.ydoc, Y.encodeStateVector(ydoc));
+            Y.applyUpdate(ydoc, update, 'relay');
+          }
+        }
+      }
+    },
+    expectLines: (expected: readonly string[]) => {
+      for (const peer of peers) {
+        const pkg = peer.store.currentPackage();
+        expect(linesOf(pkg)).toEqual([...expected]);
+        const saved = readOoxmlPackage(writeOoxmlPackage(pkg));
+        if (!saved.ok) throw new Error('the saved document does not open');
+        expect(linesOf(saved.package)).toEqual([...expected]);
+      }
+    },
+  };
+}
+
+/** Bob joins the third paragraph while Carol joins the last two to the ones before them. */
+async function joined(lines: readonly string[], ids: (typeof ORDERS)[number]) {
+  const room = await open(lines, ids);
+  room.join(room.bob, 1);
+  room.join(room.carol, 0);
+  room.join(room.carol, 1);
+  room.exchange();
+  return room;
+}
+
+const CASES = [
+  { name: 'a tab', lines: ['c', 'g', 'h', 'i>l'], whole: 'cghi>l' },
+  { name: 'a picture', lines: ['c', 'g', 'h', 'i*l'], whole: 'cghi*l' },
+  { name: 'several tabs', lines: ['c', 'g', 'h', 'i>>l>m'], whole: 'cghi>>l>m' },
+  { name: 'words', lines: ['cd', 'gh', 'hi', 'in>last words'], whole: 'cdghhiin>last words' },
+] as const;
+
+describe('text after a tab or picture that an undo writes again stays in the document', () => {
+  for (const { name, lines, whole } of CASES) {
+    for (const ids of ORDERS) {
+      test(`${name}, client IDs ${Object.values(ids).join(', ')}`, async () => {
+        const { bob, carol, type, step, exchange, expectLines } = await joined(lines, ids);
+        expectLines([whole]);
+        type(bob, 0, 0, 'Z');
+        exchange();
+        expectLines([`Z${whole}`]);
+        for (const direction of ['undo', 'redo', 'undo'] as const) {
+          step(bob, direction);
+          exchange();
+          expectLines([direction === 'undo' ? whole : `Z${whole}`]);
+        }
+
+        // Another participant's key press and undo write it once more.
+        type(carol, 0, 0, 'Y');
+        exchange();
+        expectLines([`Y${whole}`]);
+        step(carol, 'undo');
+        exchange();
+        expectLines([whole]);
+
+        // A key press at the end still lands at the end.
+        type(carol, 0, whole.length, 'Q');
+        exchange();
+        expectLines([`${whole}Q`]);
+      });
+    }
+  }
+
+  test('a deletion of the tab after the undo leaves the text in place', async () => {
+    const room = await joined(['c', 'g', 'h', 'i>l'], ORDERS[0]);
+    room.type(room.bob, 0, 0, 'Z');
+    room.exchange();
+    room.step(room.bob, 'undo');
+    room.exchange();
+    room.remove(room.alice, 0, 4, 5);
+    room.exchange();
+    room.expectLines(['cghil']);
+    room.step(room.alice, 'undo');
+    room.exchange();
+    room.expectLines(['cghi>l']);
+  });
+
+  for (const ids of ORDERS) {
+    const order = `client IDs ${Object.values(ids).join(', ')}`;
+
+    test(`a split in front of a tab that an undo returns at the same time, ${order}`, async () => {
+      const { alice, bob, split, remove, step, exchange, expectLines } = await open(
+        ['ab>cd', 'ef'],
+        ids
+      );
+      remove(alice, 0, 2, 3);
+      step(alice, 'undo');
+      split(bob, 0, 1);
+      exchange();
+      expectLines(['a', 'b>cd', 'ef']);
+    });
+
+    test(`a picture that an undo writes again stays in front of its text, ${order}`, async () => {
+      const { alice, bob, carol, join, type, step, exchange, expectLines } = await open(
+        ['c', 'd', 'ef', '*gh'],
+        ids
+      );
+      join(alice, 1);
+      join(alice, 1);
+      join(carol, 2);
+      type(carol, 2, 2, 'F');
+      join(carol, 0);
+      exchange();
+      expectLines(['cdefF*gh']);
+      type(bob, 0, 0, 'Z');
+      exchange();
+      step(bob, 'undo');
+      exchange();
+      expectLines(['cdefF*gh']);
+    });
+  }
+});

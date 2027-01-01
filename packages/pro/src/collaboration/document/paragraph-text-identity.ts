@@ -309,6 +309,41 @@ function firstWrite(doc: Y.Doc, marks: MarkLookup, item: Y.Item): Y.Item {
 }
 
 /**
+ * The position of each embed that an undo or redo put back in a text, by the identity that a
+ * walk offers for each earlier write of it (`firstWrite`).
+ */
+function noteEarlierWrites(
+  marks: MarkLookup,
+  { id }: Y.Item,
+  position: number,
+  written: Map<Identity, number>
+): void {
+  let at: ItemId = id;
+  for (let steps = 0; steps < MAX_ORIGIN_STEPS; steps += 1) {
+    const replaced = marks.origin('replace', at.client, at.clock);
+    if (!replaced) return;
+    written.set(identityIn(marks, replaced.client, replaced.clock), position);
+    at = replaced;
+  }
+}
+
+/**
+ * The walk, ended at the first embed that an undo or redo put back: text typed after a tab
+ * (`w:tab`, CT_Empty, ECMA-376 Part 1 §17.3.3.32) still stands behind it then.
+ */
+function endedAtEmbed(
+  walk: LeftWalk,
+  written: ReadonlyMap<Identity, number>,
+  items: readonly string[]
+): LeftWalk {
+  if (written.size === 0) return walk;
+  const at = walk.deleted.findIndex((identity) => written.has(identity));
+  if (at < 0) return walk;
+  const item = items[written.get(walk.deleted[at]!)!]!;
+  return { live: null, item, deleted: walk.deleted.slice(0, at) };
+}
+
+/**
  * The identity a walk offers for one clock: a live character's, or any deleted item's. A
  * deleted marker or embed is offered too, although it never has a copy, because garbage
  * collection turns it into an item that cannot be told from a deleted character. Offering
@@ -414,6 +449,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
   const copiedAfter: (readonly Identity[] | null)[] = [];
   let hasAnchors = false;
   let hasLeadingAnchors = false;
+  const putBack = new Map<Identity, number>();
   const doc = text.doc;
   const identityAt = (item: Y.Item, clock: number): Identity | null =>
     offeredIdentity(marks, item, clock);
@@ -459,11 +495,13 @@ export function textIdentities(text: Y.Text): TextIdentities {
       doc && retyped && !insertFollow
         ? structAt(doc, { client: retyped[0], clock: retyped[1] })
         : null;
-    const walk = !doc
+    const found = !doc
       ? { live: null, item: null, deleted: [] }
       : original instanceof Y.Item
         ? walkLeftFrom(doc, originOfClock(original, retyped![1]), identityAt)
         : walkLeft(doc, item, identityAt);
+    const walk = endedAtEmbed(found, putBack, items);
+    if (!isText) noteEarlierWrites(marks, item, items.length, putBack);
     // A follow attribute is what the typer meant, so it is the only anchor. Without one, the
     // deleted characters the text was typed after are, nearest first.
     let anchor: FollowAnchor[] | null = null;
