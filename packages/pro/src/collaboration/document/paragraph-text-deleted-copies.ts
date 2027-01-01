@@ -262,7 +262,8 @@ function laterTextAt(
       const item = structAt(doc, next);
       if (!item) break;
       const isCopy = marks.origin('move', next.client, next.clock) !== null;
-      gone ||= item.deleted && !isCopy;
+      // Shown text in front of it still names one.
+      gone = item.deleted && (gone || !isCopy);
       const written = gone ? null : firstWriteOf(doc, marks, next);
       if (written?.client === at.client) {
         later = written.clock > at.clock;

@@ -50,7 +50,7 @@ import * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
 import type { IdentityRun } from './paragraph-identity-index.ts';
 import { itemIdentity, type Identity } from './paragraph-text-identity.ts';
-import { marksOfText } from './paragraph-text-marks.ts';
+import { MAX_MARK_CHAIN, marksOfText, type MarkLookup } from './paragraph-text-marks.ts';
 import type { FollowAnchor } from './paragraph-text-moves.ts';
 import { firstItem, structAt } from './yjs-items.ts';
 
@@ -168,6 +168,22 @@ function inFrontReader(
   };
 }
 
+/**
+ * The character a copy followed when its paragraph took it along, or null for one a move
+ * brought. A copy an undo or redo put back has no mark of its own and names the one it replaces.
+ */
+function followOf(marks: MarkLookup, client: number, clock: number): FollowAnchor | null {
+  for (let step = 0; step < MAX_MARK_CHAIN; step += 1) {
+    const follow = marks.follow(client, clock);
+    if (follow) return follow;
+    const replaced = marks.origin('replace', client, clock);
+    if (!replaced) return null;
+    clock = replaced.clock + (clock - replaced.firstClock);
+    client = replaced.client;
+  }
+  return null;
+}
+
 /** The places in a source of the moved copies a paragraph holds, in the paragraph's order. */
 function* heldPlaces(
   text: Y.Text,
@@ -188,7 +204,7 @@ function* heldPlaces(
       const identity = itemIdentity(text, item, offset);
       const at = places.get(identity);
       if (at === undefined) continue;
-      const follow = marks.follow(item.id.client, clock);
+      const follow = followOf(marks, item.id.client, clock);
       const putBack = marks.origin('restore', item.id.client, clock) !== null;
       yield { at, identity, follow, deleted: item.deleted, putBack, item };
     }

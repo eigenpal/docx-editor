@@ -234,6 +234,10 @@ export class IdentityIndex {
         if (run.kind !== 'original') touch(run);
       }
     }
+    // Which holder shows a copy depends on all the copies each one holds (`CopyHolderOrder`), so
+    // a change of some of them can move the others to or from another paragraph.
+    if (copies && changed.some((run) => run.kind !== 'original'))
+      for (const run of runs) if (run.kind !== 'original') touch(run);
     // A character in its first place hides behind a copy, so a copy that arrives or leaves
     // changes the paragraph it came from; an original changes no other paragraph.
     if (runs.length > 0) this.runsOf.set(paragraph, { runs: [...runs], copies });
