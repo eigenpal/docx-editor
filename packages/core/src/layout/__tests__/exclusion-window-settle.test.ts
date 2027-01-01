@@ -179,27 +179,32 @@ describe('a long document whose floating objects move each other', () => {
     }));
   }
 
-  test('settles on lines that a pass over every page keeps', () => {
-    // Pages that move together add one rounded distance to each line.
-    const place = ({ x, y, width, height }: LayoutBox) =>
-      [x, y, width, height].map((value) => value.toFixed(6)).join(' ');
-    const lines = (pages: ReturnType<typeof layout>['pages']) =>
-      pages.map((page) =>
-        page.fragments.map((block) => [
-          place(block.box),
-          ...(block.kind === 'paragraph' ? block.lines.map((line) => place(line.box)) : []),
-        ])
-      );
-    for (let seed = 1; seed <= 20; seed += 1) {
-      const session = createLayoutSession();
-      const settled = layout(raised(seed, 'x'), 1, session);
-      expect(settled.pages.length).toBeGreaterThan(10);
-      // Each paragraph is new and as wide as before, so no pass can start in the middle.
-      const again = countPasses(() => layout(raised(seed, 'y'), 2, session));
-      expect(lines(again.result.pages)).toEqual(lines(settled.pages));
-      expect(again.passes).toBe(1);
-    }
-  }, 30_000);
+  // Parts of five documents, so that each part stays far below the time limit on a slow machine.
+  test.each([1, 6, 11, 16])(
+    'settles on lines that a pass over every page keeps (documents from %i)',
+    (from) => {
+      // Pages that move together add one rounded distance to each line.
+      const place = ({ x, y, width, height }: LayoutBox) =>
+        [x, y, width, height].map((value) => value.toFixed(6)).join(' ');
+      const lines = (pages: ReturnType<typeof layout>['pages']) =>
+        pages.map((page) =>
+          page.fragments.map((block) => [
+            place(block.box),
+            ...(block.kind === 'paragraph' ? block.lines.map((line) => place(line.box)) : []),
+          ])
+        );
+      for (let seed = from; seed < from + 5; seed += 1) {
+        const session = createLayoutSession();
+        const settled = layout(raised(seed, 'x'), 1, session);
+        expect(settled.pages.length).toBeGreaterThan(10);
+        // Each paragraph is new and as wide as before, so no pass can start in the middle.
+        const again = countPasses(() => layout(raised(seed, 'y'), 2, session));
+        expect(lines(again.result.pages)).toEqual(lines(settled.pages));
+        expect(again.passes).toBe(1);
+      }
+    },
+    30_000
+  );
 
   test('an object near the end changes no page before it', () => {
     // The first windows end before this object. It is still later than every table in them.
