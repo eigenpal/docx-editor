@@ -6,10 +6,10 @@ import {
   formatTextFormDefault,
   textFormInputLength,
 } from './text-form-field-options.ts';
-import { splitsSurrogate } from './tree-op-segments.ts';
+import { paragraphOffsetIndex, splitsSurrogate } from './tree-op-segments.ts';
 import { namedOwnerRefusal } from './tree-op-validate.ts';
 import type { TextFormFieldRange } from './text-form-fields.ts';
-import { textFormFieldsOf, textFormFieldForEdit } from './text-form-fields.ts';
+import { namedFormResult, textFormFieldsOf, textFormFieldForEdit } from './text-form-fields.ts';
 import { applySetLegacyCheckbox } from './legacy-checkbox-fields.ts';
 // Field-result refresh TreeDocOp — rewrite a field's cached RESULT runs in place.
 //
@@ -477,12 +477,20 @@ export function protectedTextFormEditRefusal(
   /** Admission only: the end of text replaced before insertion. Commit checks each op. */
   replacementEnd?: number
 ): TreeOpRejection | null {
+  if (textFormFieldForEdit(part, op, field.fieldNodeId)?.fieldNodeId !== field.fieldNodeId)
+    return 'invalidArgs';
+  return formResultRefusal(part, op, field, replacementEnd);
+}
+
+function formResultRefusal(
+  part: OoxmlPart,
+  op: TreeDocOp,
+  field: TextFormFieldRange,
+  replacementEnd?: number
+): TreeOpRejection | null {
   if (op.op !== 'insertText' && op.op !== 'deleteText') return 'invalidArgs';
   const paragraph = findNode(part, op.paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return 'unknown-paragraph';
-  // Filling addresses this field's result, not the ordinary paragraph insertion landing.
-  if (textFormFieldForEdit(part, op, field.fieldNodeId)?.fieldNodeId !== field.fieldNodeId)
-    return 'invalidArgs';
   const start = op.op === 'insertText' ? op.offset : op.start;
   const end = op.op === 'insertText' ? op.offset : op.end;
   if (op.op === 'deleteText' && start >= end) return 'invalid-range';
@@ -504,7 +512,16 @@ export function protectedTextFormEditRefusal(
     (f) => f.fieldNodeId === field.fieldNodeId
   );
   if (!located?.rewritable) return 'invalidArgs';
-  if (op.op === 'insertText' && /[\r\n\t]/.test(op.text)) return 'invalidArgs';
+  if (op.op === 'insertText') {
+    if (/[\r\n\t]/.test(op.text)) return 'invalidArgs';
+    if (op.textFormRunId !== undefined) {
+      if (op.textFormFieldId === undefined || !located.resultRunIds.includes(op.textFormRunId))
+        return 'invalidArgs';
+      const span = paragraphOffsetIndex(paragraph).spanOf(op.textFormRunId);
+      if (!span || op.offset < span.start || op.offset > span.end) return 'invalidArgs';
+    }
+  }
+  // w:maxLength (CT_DecimalNumber §17.16.26) limits the unformatted input.
   if (
     op.op === 'insertText' &&
     field.maxLength > 0 &&
@@ -528,6 +545,35 @@ export function applyProtectedTextFormEdit(
 ): TreeOpResult {
   const refusal = protectedTextFormEditRefusal(part, op, field);
   if (refusal) return { ok: false, reason: refusal };
+  return writeFormResult(part, op, field, options);
+}
+
+/** Validate explicit field and run identities before any text or marker changes. */
+export function namedFormResultRefusal(part: OoxmlPart, op: TreeDocOp): TreeOpRejection | null {
+  if (op.op !== 'insertText' && op.op !== 'deleteText') return null;
+  if (op.textFormFieldId === undefined)
+    return op.op === 'insertText' && op.textFormRunId !== undefined ? 'invalidArgs' : null;
+  const field = namedFormResult(part, op);
+  return field ? formResultRefusal(part, op, field) : 'invalidArgs';
+}
+
+/** Apply an explicit result edit after validateTreeOp checks the field and the enclosing controls. */
+export function applyNamedFormResult(
+  part: OoxmlPart,
+  op: TreeDocOp,
+  options?: EditOptions
+): TreeOpResult {
+  const field = namedFormResult(part, op);
+  if (!field) return { ok: false, reason: 'invalidArgs' };
+  return writeFormResult(part, op, field, options);
+}
+
+function writeFormResult(
+  part: OoxmlPart,
+  op: TreeDocOp,
+  field: TextFormFieldRange,
+  options?: EditOptions
+): TreeOpResult {
   if (op.op !== 'insertText' && op.op !== 'deleteText') return { ok: false, reason: 'invalidArgs' };
   const paragraph = findNode(part, op.paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph')
@@ -562,7 +608,8 @@ export function applyProtectedTextFormEdit(
     const runEnd = offset + oldText.length;
     let text = oldText;
     if (op.op === 'insertText') {
-      if (!inserted && start >= offset && start <= runEnd) {
+      const target = op.textFormRunId === undefined || op.textFormRunId === runId;
+      if (target && !inserted && start >= offset && start <= runEnd) {
         text = oldText.slice(0, start - offset) + op.text + oldText.slice(start - offset);
         inserted = true;
       }
@@ -585,6 +632,7 @@ export function applyProtectedTextFormEdit(
     if (!edited.ok) return { ok: false, reason: 'tree-invariant' };
     current = edited.part;
   }
+  if (op.op === 'insertText' && !inserted) return { ok: false, reason: 'invalidArgs' };
   return ok(current, {
     dirty: [op.paragraphId],
     created: [],

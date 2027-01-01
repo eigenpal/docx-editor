@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Replacing one legacy text value could write into the adjacent field or remove a bookmark.",
+  "after": "A replacement identifies one field and changes its result without removing its definition or bookmarks.",
+  "reason": "The editor chooses the result run before it writes ordinary text changes. Shared document and journal formats stay unchanged.",
+  "tests": [
+    "packages/editor-api/src/model/__tests__/model-form-replacement.test.ts",
+    "packages/core/src/store/__tests__/text-form-field-editing.test.ts"
+  ],
+  "changeset": "form-range-replacement",
+  "migration": null
+}

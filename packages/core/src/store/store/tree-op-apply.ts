@@ -21,7 +21,11 @@ import {
 } from './content-control-checkbox.ts';
 import { propertiesAfterPlaceholder, typingPropertiesAfter } from './tree-op-prompt-bias.ts';
 import { valueContent, withParagraphDiff } from './content-control-value-content.ts';
-import { applyFieldResultOp, isFieldResultOp } from './tree-op-field-results.ts';
+import {
+  applyFieldResultOp,
+  applyNamedFormResult,
+  isFieldResultOp,
+} from './tree-op-field-results.ts';
 import { removeCoveredTextFormDefinitions } from './text-form-field-deletion.ts';
 // Op application over the canonical tree (tree-ops seam).
 //
@@ -280,8 +284,17 @@ export function applyTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOption
   }
   // Read before the op runs: the op moves the part's lookup index to its result.
   const mayRemoveBreak = mayRemoveSectionBreak(part, op);
-  const run = () =>
-    withBookmarkEditRules(part, op, options, () => applyValidatedTreeOp(part, op, options));
+  const run = () => {
+    // An addressed FORMTEXT result keeps the surrounding field and its bookmarks.
+    // Validate before writing, including locks on enclosing content controls.
+    if ((op.op === 'insertText' || op.op === 'deleteText') && op.textFormFieldId !== undefined) {
+      const refusal = validateTreeOp(part, op, options);
+      return refusal
+        ? { ok: false as const, reason: refusal }
+        : applyNamedFormResult(part, op, options);
+    }
+    return withBookmarkEditRules(part, op, options, () => applyValidatedTreeOp(part, op, options));
+  };
   const result = withTextEditHints(part, op, run);
   // A removed section break can hand its headers and footers on (tree-op-section-join-furniture).
   return withRemovedSectionReferences(part, mayRemoveBreak, result, options);

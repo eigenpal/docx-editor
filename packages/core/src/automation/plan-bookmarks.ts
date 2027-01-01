@@ -191,6 +191,11 @@ export function withEnclosedBookmarkDrops(
   tracked: boolean
 ): PlannedOperation {
   if (tracked || !planned.ok || planned.kind !== 'command' || planned.relate) return planned;
+  // A text form edit retains the result container and its markers, including
+  // the w:name (CT_FFName §17.16.27) pair of w:bookmarkStart (CT_Bookmark
+  // §17.13.6.2) and w:bookmarkEnd (CT_MarkupRange §17.13.6.1).
+  const first = planned.ops[0];
+  if (first?.op === 'deleteText' && first.textFormFieldId !== undefined) return planned;
   const drops = enclosedBookmarkDeletions(reads.part, range.start, range.end, reads.paragraphIds);
   return drops.length === 0 ? planned : { ...planned, ops: [...drops, ...planned.ops] };
 }

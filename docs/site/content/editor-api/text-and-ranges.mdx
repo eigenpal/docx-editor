@@ -94,6 +94,14 @@ The browser and server runtimes accept plain text edits inside [ranges for every
 
 A protected write outside the range fails at `context.sync()`. For a store refusal, check `GeneralException` and `debugInfo.innerError.code` equal to `edit.protected-content`. The runtime cancels the other writes in the batch. A browser host in viewing mode reports `edit.read-only`.
 
+## Replace a form value
+
+To change an existing legacy text field, replace a nonempty range inside its value. Use `Range.insertText(text, 'Replace')` with nonempty, single-line text and change tracking off. The browser and server keep the field definition, surrounding bookmarks, and adjacent fields. The replacement uses the formatting of the first selected character. The replacement must fit the field’s maximum length.
+
+For example, a permit code can contain two adjacent fields, `NW` and `38`. Replace the range containing `38` with `29`. The fields then contain `NW` and `29`.
+
+An insertion at the shared boundary cannot identify one field. An untracked insertion there returns `NotSupported` with `debugInfo.innerError.code` set to `edit.indivisible-content`. A paragraph break inside a text form result also returns this error. The same restriction applies when a replacement crosses a field boundary within one paragraph. Select text in one field and use a single line.
+
 ## Clear or delete content
 
 | Member | Effect |

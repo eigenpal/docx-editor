@@ -9,6 +9,7 @@ import {
 } from '../index.ts';
 import { textFormFieldsOf, textFormFieldForEdit } from '../store/text-form-fields.ts';
 import { applyProtectedTextFormEdit } from '../store/tree-op-field-results.ts';
+import { validateTreeOp } from '../store/tree-ops.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const metadata = {
@@ -143,6 +144,51 @@ function fromXml(xml: string): OoxmlPart {
   if (!parsed.ok) throw new Error(parsed.reason);
   return parsed.part;
 }
+
+test('a named text form run must contain the offset and belong to the selected result', () => {
+  const part = fromXml(
+    serializeOoxmlPart(fixture()).replace(
+      '<w:r><w:t>Sample</w:t></w:r>',
+      '<w:r><w:t>AB</w:t></w:r><w:r><w:t>CD</w:t></w:r>'
+    )
+  );
+  const p = paragraph(part);
+  const field = textFormFieldsOf(p)[0]!;
+  const run = p.children.find(
+    (r) =>
+      r.kind === 'run' &&
+      r.children.some(
+        (t) =>
+          t.kind === 'text' && t.children.some((c) => c.kind === 'textValue' && c.value === 'CD')
+      )
+  )!;
+  const op = {
+    op: 'insertText',
+    paragraphId: p.id,
+    offset: 3,
+    text: 'X',
+    textFormRunId: run.id,
+  } as const;
+  const named = { ...op, textFormFieldId: field.fieldNodeId };
+  for (const bad of [
+    op,
+    { ...named, offset: 2 },
+    { ...named, textFormRunId: p.children[0]!.id },
+    { ...named, textFormRunId: 'absent' },
+  ]) {
+    expect(validateTreeOp(part, bad)).toBe('invalidArgs');
+    expect(applyTreeOp(part, bad)).toMatchObject({ ok: false, reason: 'invalidArgs' });
+    expect(applyProtectedTextFormEdit(part, bad, field)).toMatchObject({
+      ok: false,
+      reason: 'invalidArgs',
+    });
+  }
+  expect(paragraphTextOf(part, p.id)).toBe('AABCDZ');
+  expect(validateTreeOp(part, named)).toBeNull();
+  const filled = applyTreeOp(part, named);
+  expect(filled.ok).toBe(true);
+  if (filled.ok) expect(serializeOoxmlPart(filled.part)).toContain('<w:t>XCD</w:t>');
+});
 
 test('protected partial edits retain the formatting of unaffected result runs', () => {
   const part = fromXml(

@@ -13,8 +13,7 @@ import { validateSetFieldResult } from './tree-op-field-result-write.ts';
 import { validateInsertEquation } from './tree-op-equation-insert.ts';
 import { validateTableAuthoring } from './tree-op-table-batch.ts';
 import { validateTableProperties } from './tree-op-table-authoring.ts';
-import { validateCommitTextFormField } from './tree-op-field-results.ts';
-import { textFormFieldForEdit } from './text-form-fields.ts';
+import { namedFormResultRefusal, validateCommitTextFormField } from './tree-op-field-results.ts';
 import { coveredTextFormDefinitionRefusal } from './text-form-field-deletion.ts';
 import { validateTextFormFieldDefault } from './tree-op-field-results.ts';
 import { validateSetLegacyCheckbox } from './legacy-checkbox-fields.ts';
@@ -289,12 +288,8 @@ export function validateTreeOp(
   if (!TREE_DOC_OP_KINDS.includes(op.op)) return 'unknown-op';
   const healed = judgedOnHealedTable(part, op, (table) => validateTreeOp(table, op, options));
   if (healed !== undefined) return healed;
-  if (
-    (op.op === 'insertText' || op.op === 'deleteText') &&
-    op.textFormFieldId !== undefined &&
-    !textFormFieldForEdit(part, op)
-  )
-    return 'invalidArgs';
+  const formRefusal = namedFormResultRefusal(part, op);
+  if (formRefusal) return formRefusal;
   if (isDrawingTreeDocOp(op)) {
     const drawingRefusal = validateDrawingOp(part, op);
     if (drawingRefusal) return drawingRefusal;
