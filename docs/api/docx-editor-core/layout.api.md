@@ -3073,6 +3073,11 @@ export interface PageMarginSettings {
     readonly evenAndOddHeaders?: boolean;
     readonly gutterAtTop?: boolean;
     readonly mirrorMargins?: boolean;
+    // @internal
+    readonly readingPage?: {
+        readonly height: number;
+        readonly width: number;
+    };
 }
 
 // @public
@@ -3739,6 +3744,8 @@ export interface ResolvedRunStyle {
     // @internal
     readonly noLeading?: true;
     readonly noProof?: true;
+    // @internal
+    readonly readingScale?: number;
     // @internal
     readonly scriptMetrics?: {
         readonly offsetEm: number;
@@ -5136,6 +5143,11 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
     // @internal
     readonly pageBreakMarkOnNextPage?: true;
     readonly preserveExactLineBaseline?: true;
+    // @internal
+    readonly readingPage?: {
+        readonly height: number;
+        readonly width: number;
+    };
     readonly strictTableStyleHierarchy?: boolean;
     // (undocumented)
     readonly styles: ReadonlyMap<string, StyleDefinition>;

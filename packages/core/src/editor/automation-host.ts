@@ -1,4 +1,5 @@
-import { layoutProjectionOf } from '../layout/revision-projection.ts';
+import { contentProjectionOf } from './surface-review-view.ts';
+import { fullLayoutOf, printedLayoutOf } from './surface-page-view.ts';
 import { bookmarkCellSelection } from './bookmark-cell-selection.ts';
 import { caretAt } from '@docx-editor.dev/core/layout';
 import {
@@ -286,8 +287,9 @@ function sessionPort(
       if (!surface) return;
       // Page fields read the whole pagination, which a large open may still be laying out.
       completeProgressiveOpen(surface);
-      const layout = surface.layout();
-      fieldPagination = paginationSnapshotOf(layout);
+      // PAGE (ECMA-376 Part 1 §17.16.5.44), NUMPAGES (§17.16.5.42) and TOC
+      // (§17.16.5.68) use printed pages even on a virtual reading page.
+      fieldPagination = paginationSnapshotOf(printedLayoutOf(surface));
       fieldPaginationPackage = sync()?.currentPackage() ?? null;
     },
     fieldPageContext(story, paragraphId, fieldNodeId) {
@@ -313,9 +315,7 @@ function sessionPort(
     // surface to ask — the lane then falls back to the resolved result, which is what a
     // caller with no view means.
     revisionDisplayMode: () =>
-      editor.surface
-        ? layoutProjectionOf(editor.surface.revisionDisplayMode())
-        : DEFAULT_FORMATTING_DISPLAY_MODE,
+      editor.surface ? contentProjectionOf(editor.surface) : DEFAULT_FORMATTING_DISPLAY_MODE,
     collaborative: () => !!editor.surface?.collaborationSession(),
     ...compareEnginePort(editor),
     setupOutsideUndo: () => true,
@@ -541,8 +541,9 @@ function sessionPort(
       const surface = editor.surface;
       if (surface?.editingMode() === 'view')
         return 'a read-only editor does not open a header, footer or note to select in it';
-      // A header, footer or note opens where it is laid out; one no page shows cannot be.
-      if (surface && !caretAt(surface.layout(), { paragraphId, offset: 0 }))
+      // w:headerReference and w:footerReference (CT_HdrFtrRef, §17.10.5 and §17.10.2)
+      // remain available for navigation when the reader hides page boundaries.
+      if (surface && !caretAt(fullLayoutOf(surface), { paragraphId, offset: 0 }))
         return 'that header, footer or note is not shown on any page';
       return null;
     },
@@ -550,10 +551,14 @@ function sessionPort(
       const surface = editor.surface;
       if (!surface) return false;
       if (mode === 'select' && range.columnBookmark) {
-        const cells = bookmarkCellSelection(surface.layout(), range.columnBookmark.cells, () => {
-          completeProgressiveOpen(surface);
-          return surface.layout();
-        });
+        const cells = bookmarkCellSelection(
+          fullLayoutOf(surface),
+          range.columnBookmark.cells,
+          () => {
+            completeProgressiveOpen(surface);
+            return fullLayoutOf(surface);
+          }
+        );
         if (!cells) return false;
         if (
           !editor.exec({ type: 'setSelection', range: { anchor: range.start, head: range.start } })

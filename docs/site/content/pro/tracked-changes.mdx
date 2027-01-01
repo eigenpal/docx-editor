@@ -428,6 +428,8 @@ In Vue, `inject(ReviewRailContext, null)` returns a ref. Register inside `watchE
 
 ## Switch the review display
 
+Set `reviewDisplayMode` to choose the opening view. If you omit it, the review module reads `w:revisionView`. The `w:insDel` and `w:formatting` attributes control content and formatting changes independently. If the file hides content changes, the editor opens in No Markup unless formatting marks remain visible. Choose All Markup to show both types without changing the saved settings.
+
 Drive the `review.simpleMarkup`, `review.allMarkup`, `review.noMarkup`, or `review.original` slot with `useEditorCommand`:
 
 ```tsx

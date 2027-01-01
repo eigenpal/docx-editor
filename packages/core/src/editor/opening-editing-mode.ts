@@ -33,7 +33,6 @@
  */
 
 import type { DocumentEditingMode, EditorError, ExecResult } from '../contracts/editor.ts';
-import type { ReviewDisplayMode } from '../layout/revision-projection.ts';
 import type { DocumentTrackingSettings } from '../store/package/tracking-settings.ts';
 import { editorError } from './docx-editor-support.ts';
 
@@ -375,15 +374,8 @@ export function resolveHostEditingMode(
   };
 }
 
-/**
- * The mode the pages paint in, and the markup they show. Without a review module
- * (`display` null) the engine renders the FINAL-STATE projection ("No Markup"): insertions
- * applied, deletions hidden, lossless on save. Markup is a review-module display mode, and its
- * default (`all-markup`) is what the review rail annotates.
- */
-export function surfaceModeOptions(mode: DocumentEditingMode, display: ReviewDisplayMode | null) {
-  return {
-    editingMode: mode === 'suggesting' ? 'suggest' : mode === 'viewing' ? 'view' : 'edit',
-    revisionDisplayMode: display ?? 'proposed',
-  } as const;
+/** The mode the pages paint in. */
+export function surfaceEditingMode(mode: DocumentEditingMode): 'edit' | 'suggest' | 'view' {
+  if (mode === 'suggesting') return 'suggest';
+  return mode === 'viewing' ? 'view' : 'edit';
 }

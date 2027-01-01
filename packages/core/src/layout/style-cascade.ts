@@ -182,6 +182,8 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
    * lifetime, and because every site that resolves run properties already holds this table.
    */
   readonly themeFonts: ThemeFonts;
+  /** Screen size in points for w:readModeInkLockDown. @internal */
+  readonly readingPage?: { readonly width: number; readonly height: number };
   readonly styles: ReadonlyMap<string, StyleDefinition>;
 }
 

@@ -12,6 +12,8 @@ import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { queueTask } from '../sliced-steps.ts';
 import { stubCollaborationModule, stubCollaborationSession } from './collaboration-test-module.ts';
 import { docx } from './paginated-surface-fixtures.ts';
+import { docx as withSettings } from './replace-all-matches-fixture.ts';
+import { collectReviewItems } from '../../store/index.ts';
 import type { EditorDiagnostic } from '../../contracts/diagnostics.ts';
 
 const restores: (() => void)[] = [];
@@ -144,6 +146,38 @@ describe('the first page of a very long document', () => {
     expect(early).toBe(true);
     expect([...widths]).toEqual(['816px']);
     editor.destroy();
+  });
+
+  test('hides the tracked changes that the file hides', async () => {
+    // w:revisionView (CT_TrackChangesView, ECMA-376 Part 1 §17.15.1.69).
+    const change =
+      '<w:p><w:r><w:t xml:space="preserve">At </w:t></w:r>' +
+      '<w:del w:id="1" w:author="Jo"><w:r><w:delText>nine</w:delText></w:r></w:del>' +
+      '<w:ins w:id="2" w:author="Jo"><w:r><w:t>ten</w:t></w:r></w:ins></w:p>';
+    const body = change + paragraphs(PARAGRAPHS, 'Body') + '<w:sectPr/>';
+    for (const [setting, text] of [
+      ['<w:revisionView w:insDel="0"/>', 'At ten'],
+      ['<w:revisionView w:insDel="1"/>', 'At nineten'],
+    ] as const) {
+      const page = await opened({
+        document: withSettings(body, setting),
+        modules: [
+          {
+            id: 'review',
+            review: {
+              displayModes: ['all-markup', 'proposed', 'original'],
+              collectReviewItems,
+              revisionItemsOfParagraph: () => [],
+            },
+          },
+        ],
+      });
+      const first = () => page.container.querySelector('[data-paragraph-id]')!.textContent;
+      expect(first()).toBe(text);
+      await until(() => !page.editor.snapshot().isOpening);
+      expect(first()).toBe(text);
+      close(page);
+    }
   });
 
   test('ends when another document loads', async () => {

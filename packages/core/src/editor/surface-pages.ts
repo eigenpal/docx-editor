@@ -9,12 +9,23 @@ import {
   pagesToMaterialize,
   type CreateDocumentFurnitureSourceOptions,
   type CreateDocumentNotesInputOptions,
+  type LayoutSession,
   type SemanticLayout,
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
-import type { HeadlessDocumentView } from '@docx-editor.dev/core/store';
+import type { HeadlessDocumentView, OoxmlPart } from '@docx-editor.dev/core/store';
+import type { RevisionAuthorFilter } from '../layout/revision-projection.ts';
 import { retainedPaints, type RetainedPage } from '../output/semantic-paint-retained.ts';
 import { hostWindowOf } from './host-realm.ts';
+
+/** A separate layout pass can show the live page view, or use the printed pages for a save. */
+export interface LayoutDocumentContext {
+  readonly authorFilter?: RevisionAuthorFilter;
+  readonly layoutSession: LayoutSession;
+  readonly furnitureSource: ReturnType<typeof createFurnitureSource>;
+  readonly body?: OoxmlPart;
+  readonly live?: boolean;
+}
 
 export const createSurfaceStyleDeps = createDocumentStyleDependencies;
 

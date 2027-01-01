@@ -25,7 +25,7 @@ import {
   geometryOfSection,
   projectedSectionSourceIndexes,
 } from './section-properties.ts';
-import { pageMarginSettingsFrom, sectionMarginSettings } from './page-margin-settings.ts';
+import { pageSettingsForLayout, sectionMarginSettings } from './page-margin-settings.ts';
 import type { NumberingIndex } from './numbering-index.ts';
 import type { ParagraphLayoutCache } from './layout-cache.ts';
 import { withHyphenationProducer } from './pass-producer.ts';
@@ -391,7 +391,6 @@ export function createDocumentFurnitureSource(
     const sections = enumerateDocumentSections(part, displayMode, revisionAuthorFilter);
     const sourceIndexes = projectedSectionSourceIndexes(part, displayMode, revisionAuthorFilter);
     const bySection = view.headerFooterPartsBySection();
-    const marginSettings = pageMarginSettingsFrom(view.settingsRoot());
     const resolutionBySection =
       view.headerFooterResolutionBySection?.() ??
       resolveHeaderFooterResolutionBySection(packageOwner);
@@ -400,6 +399,7 @@ export function createDocumentFurnitureSource(
       styles: styleCascade?.(),
       reserveBackground: hasPageBackground(part),
     };
+    const marginSettings = pageSettingsForLayout(view.settingsRoot(), inputs.styles?.readingPage);
     const seeds = listSeeds({
       resolution: resolutionBySection,
       numberingIndex: inputs.numbering,

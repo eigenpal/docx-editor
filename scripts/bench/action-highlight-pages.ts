@@ -1,6 +1,9 @@
 // Paragraph highlights repaint on each selection change. Check the listener before use, while a
 // highlight is active, and after it clears. The support file owns the counters.
 import { expect, spyOn } from 'bun:test';
+import type { DocxEditorInstance } from '../../packages/core/src/editor/docx-editor.ts';
+import { createDocumentSearch } from '../../packages/core/src/editor/document-search.ts';
+import { watchHighlights } from '../../packages/core/src/editor/watch-highlights.ts';
 import {
   countHighlightWork,
   mountedPages,
@@ -62,5 +65,71 @@ export async function verifyHighlightReads(pages: number) {
     work.restore();
     on.mockRestore();
     destroy();
+  }
+}
+
+// Selection notifications also carry changes of review view. The search and highlight
+// listeners must keep their results when only the caret moved.
+export function verifySearchSelectionReads(
+  size: number,
+  observer: {
+    mount(container: HTMLElement): DocxEditorInstance;
+    action(label: string, budget: Record<string, never>, run: () => void): unknown;
+    watchScans(): () => void;
+  }
+) {
+  const container = document.body.appendChild(document.createElement('div'));
+  const editor = observer.mount(container);
+  const surface = editor.surface!;
+  const paragraphId = surface.session.paragraphIds()[0]!;
+  const unsubscribe = observer.watchScans();
+  const subscribe = editor.on.bind(editor);
+  const registrations = new Set<string>();
+  const on = spyOn(editor, 'on').mockImplementation(((event: 'selectionChange', run: never) => {
+    if (event === 'selectionChange') {
+      const stack = new Error().stack;
+      for (const owner of ['document-search', 'watch-highlights']) {
+        const site = callerSite(stack, 'packages/core/src/editor/' + owner + '.ts');
+        if (site) registrations.add(site);
+      }
+    }
+    return subscribe(event, run);
+  }) as typeof editor.on);
+  const move = (offset: number, label: string) => {
+    const point = { paragraphId, offset };
+    observer.action(label, {}, () => {
+      expect(editor.exec({ type: 'setSelection', range: { anchor: point, head: point } }).ok).toBe(
+        true
+      );
+    });
+    expect(surface.state().selection.head).toMatchObject(point);
+  };
+  try {
+    move(1, 'selection before Find');
+    const search = createDocumentSearch(editor);
+    move(2, 'selection with an empty Find');
+    expect(search.find('abc')).toHaveLength(1);
+    let calls = 0;
+    const highlights = watchHighlights(editor, 'terms', (current) => {
+      calls++;
+      return current.findMatches('abc');
+    });
+    expect(highlights.result.applied).toBe(1);
+    move(3, 'selection with Find and highlights');
+    expect(search.getState().matches).toHaveLength(1);
+    expect(highlights.result.applied).toBe(1);
+    highlights.stop();
+    search.clear();
+    move(4, 'selection after clearing Find and highlights');
+    expect(calls).toBe(1);
+    expect(search.getState().matches).toHaveLength(0);
+    expect(registrations.size).toBe(2);
+    for (const site of registrations) recordCaller(site, 'subscribe:selectionChange');
+    checked('search-selection-' + size, ['command:setSelection']);
+  } finally {
+    on.mockRestore();
+    unsubscribe();
+    editor.destroy();
+    container.remove();
   }
 }
