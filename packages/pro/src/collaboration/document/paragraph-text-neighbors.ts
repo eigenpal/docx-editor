@@ -173,6 +173,8 @@ export class ShownNeighbors {
   /** The moved nodes of a source, for its text that no shown character stands beside. */
   private readonly nodePlaces = new Map<LogicalId, ShownPlaces>();
   private readonly parts = new Map<LogicalId, SplitParts>();
+  /** The live letters and nodes an answer rests on, by text and clock, with their readers. */
+  private readonly liveReads = new Map<Y.Text, Map<string, Set<LogicalId>>>();
 
   constructor(private readonly document: NeighborReads) {}
 
@@ -181,6 +183,32 @@ export class ShownNeighbors {
     this.places.delete(source);
     this.nodePlaces.delete(source);
     this.parts.delete(source);
+  }
+
+  /** Take the sources that read content of `text` as live, when it is deleted now. */
+  deletedIn(text: Y.Text): LogicalId[] {
+    const sources: LogicalId[] = [];
+    const live = this.liveReads.get(text);
+    if (!live || !text.doc) return sources;
+    for (const [id, readers] of live) {
+      if (structAt(text.doc, parseClientClock(id)!)?.deleted === false) continue;
+      sources.push(...readers);
+      live.delete(id);
+    }
+    if (live.size === 0) this.liveReads.delete(text);
+    return sources;
+  }
+
+  private readAsLive(text: Y.Text, id: string, source: LogicalId): void {
+    let live = this.liveReads.get(text);
+    if (!live) this.liveReads.set(text, (live = new Map()));
+    live.set(id, (live.get(id) ?? new Set()).add(source));
+  }
+
+  /** Forget everything: another document is read next. */
+  clear(): void {
+    this.liveReads.clear();
+    for (const read of [this.found, this.places, this.nodePlaces, this.parts]) read.clear();
   }
 
   /**
@@ -337,9 +365,14 @@ export class ShownNeighbors {
     const itemId = held.items[at]!;
     const item = structAt(text.doc, parseClientClock(itemId)!);
     if (!item) return false;
+    // A split writes the paragraph and its copies together, so copies that a move by another
+    // participant wrote joined. An undo can write copies in a paragraph of anyone.
+    const { client, clock } = parseClientClock(itemId)!;
+    const moved = marksOfText(text).origin('move', client, clock);
+    if (moved && text._item && text._item.id.client !== client) return false;
     let splitOff = parts.splitOff.get(item);
     if (splitOff === undefined) {
-      const first = this.firstCopyBehind(text, itemId, reads, parts.behind);
+      const first = this.firstCopyBehind(source, text, itemId, reads, parts.behind);
       const places = (parts.held ??= placesHeld(sourceText));
       // A split takes the text behind one point. Text that stood in front of it came by a join.
       const from = first === null ? undefined : places.get(first);
@@ -357,6 +390,7 @@ export class ShownNeighbors {
    * answer for each item, so a paragraph of many tabs walks its chain once.
    */
   private firstCopyBehind(
+    source: LogicalId,
     text: Y.Text,
     itemId: string,
     reads: IdentityRun[],
@@ -384,7 +418,7 @@ export class ShownNeighbors {
       reads.push({ client, start, end: from + 1, kind: 'original' });
       // Collection merges deleted items, so an item says nothing of its characters together.
       for (let clock = start; clock <= from && found !== null; clock += 1) {
-        const copy = this.copyAt(text, item, clock, marks);
+        const copy = this.copyAt(source, text, item, clock, marks);
         if (copy === null) found = null;
         else if (copy !== undefined && found === 'none') found = copy;
       }
@@ -395,6 +429,7 @@ export class ShownNeighbors {
 
   /** The copy at one clock, null for a paragraph's own text or node, undefined for neither. */
   private copyAt(
+    source: LogicalId,
     text: Y.Text,
     item: Y.Item,
     clock: number,
@@ -406,11 +441,16 @@ export class ShownNeighbors {
     const own = `${client}:${clock}`;
     const node = nodeIdentity(marks, client, clock);
     if (node !== own) return node;
-    return item.content instanceof Y.ContentString ||
-      item.content instanceof Y.ContentEmbed ||
-      this.document.holdsCopyIn(client, clock, clock + 1) ||
+    // Collection takes the content of a deleted item on some replicas, so only live content
+    // counts. It can be deleted later: `deletedIn` tells its readers.
+    const { content, deleted } = item;
+    if (!deleted && (content instanceof Y.ContentString || content instanceof Y.ContentEmbed)) {
+      this.readAsLive(text, own, source);
+      return null;
+    }
+    return this.document.holdsCopyIn(client, clock, clock + 1) ||
       this.document.shownNode(own) !== null ||
-      (item.deleted && textDeletionsOf(text.doc!).isDeleted(client, clock))
+      (deleted && textDeletionsOf(text.doc!).isDeleted(client, clock))
       ? null
       : undefined;
   }

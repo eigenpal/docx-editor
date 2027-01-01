@@ -187,6 +187,7 @@ export class TextFollow {
         this.pending.add(entry.paragraph);
       }
     }
+    if (text) for (const source of this.neighbors.deletedIn(text)) this.pending.add(source);
     if (wasSource || isSource) {
       this.pending.add(paragraphId);
       this.ownChanges.add(paragraphId);
@@ -519,6 +520,7 @@ export class TextFollow {
     this.pending.clear();
     this.ownChanges.clear();
     this.joins.clear();
+    this.neighbors.clear();
     this.typed.clear();
   }
 

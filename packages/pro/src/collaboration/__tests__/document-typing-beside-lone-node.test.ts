@@ -10,6 +10,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // stands beside the typed text, so it shows beside the node the join moved.
 
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import * as Y from 'yjs';
 import {
   readOoxmlPackage,
   writeOoxmlPackage,
@@ -295,7 +296,8 @@ for (const { label, ids } of ORDERS) {
     });
 
     // The joined paragraph was written again after the join, so its copy of the tab is one of
-    // its own. The text goes back with the tab, not to the paragraph that lost it.
+    // its own. Text typed after the tab goes back with it. Text typed in front of it stays
+    // behind the text it was joined to, as it does in front of a letter.
     test.each([
       { offset: 0, joined: 'zOneQ>', undone: ['zOneQ', '>'] },
       { offset: 1, joined: 'zOne>Q', undone: ['zOne', '>Q'] },
@@ -411,3 +413,42 @@ for (const { label, ids } of ORDERS) {
     });
   });
 }
+
+// A joined paragraph can lose the node in front of the joined text. Every participant shows
+// the same text then: one who saw that node live, one who did not, and one who joins later.
+describe('a deleted node in front of joined ones', () => {
+  const SIX = [
+    [10, 20, 30],
+    [10, 30, 20],
+    [20, 10, 30],
+    [20, 30, 10],
+    [30, 10, 20],
+    [30, 20, 10],
+  ] as const;
+  const PICTURES = `<w:r>${PICTURE}</w:r>`;
+  for (const [alice, bob, carol] of SIX) {
+    test.each([
+      { name: 'tabs', node: TAB, joinAgain: true, typed: '>Q>' },
+      { name: 'pictures', node: PICTURES, joinAgain: true, typed: '*Q*' },
+      { name: 'two tabs', node: TAB, joinAgain: false, typed: '>Q' },
+    ])(`$name, client IDs ${alice}, ${bob}, ${carol}`, async ({ node, joinAgain, typed }) => {
+      const paragraphs = joinAgain ? [node, node, node] : [node, node];
+      const room = await openRoom({ alice, bob, carol, dave: 5 }, ...paragraphs, text('end'));
+      const third = await room.harness.joinDetached(room.alice, 'carol');
+      const peers = [room.alice, room.bob, third];
+      room.pause();
+      room.type(room.alice, 1, 1, 'Q');
+      room.remove(room.bob, 0, 0, 1);
+      if (joinAgain) room.join(third, 1);
+      room.join(third, 0);
+      for (let round = 0; round < 2; round += 1) {
+        for (const from of peers) {
+          for (const to of peers) {
+            if (from !== to) Y.applyUpdate(to.ydoc, Y.encodeStateAsUpdate(from.ydoc), 'relay');
+          }
+        }
+      }
+      room.expectLines([typed, 'end'], third, await room.harness.join(room.alice, 'dave'));
+    });
+  }
+});
