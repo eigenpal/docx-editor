@@ -129,3 +129,70 @@ test('an emptied control takes the first block of its name and its first paragra
   emptyTheControl(second);
   expect(second.surface!.session.bodyText()).toBe('A Click here to enter text. B');
 });
+
+const bold = (docPartName: string, sdtPr = '') =>
+  control(docPartName, 'value')
+    .replace('<w:sdtPr>', `<w:sdtPr>${sdtPr}`)
+    .replace('<w:r>', '<w:r><w:rPr><w:b/></w:rPr>');
+/** The run properties of the control's content in a saved body. */
+const contentFace = (body: string) =>
+  /<w:sdtContent><w:r>(?:<w:rPr>(.*?)<\/w:rPr>)?<w:t/.exec(body)?.[1] ?? '';
+
+test('a cleared control shows its prompt in the formatting of the glossary entry', async () => {
+  const red = docPart('Empty', 'Enter a value').replace(
+    '<w:rStyle w:val="PlaceholderText"/>',
+    '<w:rStyle w:val="Hint"/><w:color w:val="FF0000"/>'
+  );
+  const editor = mount(docx(paragraph(bold('Empty')), red));
+  emptyTheControl(editor);
+  expect(contentFace(await savedBody(editor))).toBe(
+    '<w:rStyle w:val="Hint"/><w:color w:val="FF0000"/>'
+  );
+  // The next value has the formatting of the removed value, and nothing of the prompt.
+  editor.surface!.type('Z');
+  expect(contentFace(await savedBody(editor))).toBe('<w:b/>');
+});
+
+test('a cleared control without a glossary entry shows its prompt in the placeholder style', async () => {
+  const editor = mount(docx(paragraph(bold('Missing')), docPart('Empty', 'x')));
+  emptyTheControl(editor);
+  expect(contentFace(await savedBody(editor))).toBe('<w:rStyle w:val="PlaceholderText"/>');
+});
+
+test('a value that replaces a prompt takes the formatting that the control names', async () => {
+  // `w:sdtPr/w:rPr`, ECMA-376 Part 1, 17.5.2.27. A cleared control keeps the one it has.
+  const named = bold('Empty', '<w:rPr><w:i/></w:rPr>');
+  const editor = mount(docx(paragraph(named), docPart('Empty', 'Enter a value')));
+  emptyTheControl(editor);
+  const reopened = mount(new Uint8Array(await editor.save()));
+  const range = reopened.surface!.layout().contentControls![0]!.range!;
+  reopened.surface!.setSelection({
+    anchor: { paragraphId: range.paragraphId, offset: range.start },
+    head: { paragraphId: range.paragraphId, offset: range.start },
+  });
+  reopened.surface!.type('Z');
+  const body = await savedBody(reopened);
+  expect(contentFace(body)).toBe('<w:i/>');
+  expect(body.match(/<w:sdtPr>.*?<\/w:sdtPr>/s)![0].match(/<w:rPr>/g)).toHaveLength(1);
+});
+
+test('a cleared inner control keeps its own formatting, not that of its outer control', async () => {
+  // The lock keeps the inner control when the outer value goes, so each one shows a prompt.
+  const inner = control('Empty', 'inner')
+    .replace('<w:sdtPr>', '<w:sdtPr><w:lock w:val="sdtLocked"/>')
+    .replace('<w:r>', '<w:r><w:rPr><w:i/></w:rPr>');
+  const outer =
+    '<w:sdt><w:sdtPr><w:richText/></w:sdtPr><w:sdtContent>' +
+    `<w:r><w:rPr><w:b/></w:rPr><w:t>outer</w:t></w:r>${inner}</w:sdtContent></w:sdt>`;
+  const editor = mount(docx(paragraph(outer), docPart('Empty', 'Enter a value')));
+  const id = editor.surface!.layout().contentControls![0]!.range!.paragraphId;
+  editor.surface!.setSelection({
+    anchor: { paragraphId: id, offset: 2 },
+    head: { paragraphId: id, offset: 12 },
+  });
+  editor.surface!.deleteBackward();
+  const body = await savedBody(editor);
+  expect(body).toContain('Enter a value');
+  expect(body).toContain('<w:rPr><w:i/></w:rPr>');
+  expect(body).not.toContain('<w:b/>');
+});

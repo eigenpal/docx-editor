@@ -4,6 +4,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import { collectReviewItems } from '../store/review-reads.ts';
 import { withFieldResultsMode } from '../package/field-result-mode.ts';
 import { readOoxmlPart } from '../package/ooxml-tree.ts';
 import { createCommentScanBudget } from '../package/comment-lifecycle-scan.ts';
@@ -60,6 +61,228 @@ describe('memoized comment anchors', () => {
   const start = (id: string, extra = '') => `<w:commentRangeStart w:id="${id}"${extra}/>`;
   const end = (id: string, extra = '') => `<w:commentRangeEnd w:id="${id}"${extra}/>`;
   const wrap = (body: string) => `<w:customXml w:element="hours">${body}</w:customXml>`;
+
+  const reference = (id: string) => `<w:r><w:commentReference w:id="${id}"/></w:r>`;
+
+  test('a lone reference uses its exact position inside a run', () => {
+    const run =
+      '<w:r><w:t>A\u{1f600}</w:t><w:tab/><w:commentReference w:id="14"/><w:t>B</w:t></w:r>';
+    const part = partOf(plain('First') + `<w:p>${wrap(run)}</w:p>`);
+    const paragraphId = bodyOf(part).children[1]!.id;
+    const point = { paragraphId, offset: 4 };
+    expectOracle(part);
+    expect(commentAnchorsOfStory(part)).toEqual([
+      {
+        commentId: '14',
+        partName: part.name,
+        start: point,
+        end: point,
+        orphaned: false,
+        referenceOnly: true,
+      },
+    ]);
+  });
+
+  test('a range takes priority over a reference before or after it', () => {
+    const part = partOf(
+      `<w:p>${reference('1')}${reference('2')}</w:p>` +
+        start('1') +
+        plain('north') +
+        end('1') +
+        marked('3', 'east') +
+        `<w:p>${reference('3')}${reference('4')}</w:p>`
+    );
+    expectOracle(part);
+    expect(commentAnchorsOfStory(part)).toMatchObject([
+      { commentId: '2', start: { offset: 0 }, end: { offset: 0 }, orphaned: false },
+      { commentId: '1', start: { offset: 0 }, end: { offset: 5 }, orphaned: false },
+      { commentId: '3', start: { offset: 0 }, end: { offset: 4 }, orphaned: false },
+      { commentId: '4', start: { offset: 0 }, end: { offset: 0 }, orphaned: false },
+    ]);
+  });
+
+  test('a reference does not replace a missing range end or select unrelated text', () => {
+    const part = partOf(openOnly('1', 'north') + `<w:p>${reference('1')}</w:p>`);
+    expectOracle(part);
+    expect(commentAnchorsOfStory(part)).toMatchObject([
+      { commentId: '1', start: { paragraphId: bodyOf(part).children[0]!.id }, orphaned: true },
+    ]);
+  });
+
+  test('references at the same offset keep distinct ids in an empty paragraph', () => {
+    const part = partOf(`<w:p>${reference('2')}${reference('1')}</w:p>`);
+    expectOracle(part);
+    const point = { paragraphId: bodyOf(part).children[0]!.id, offset: 0 };
+    expect(commentAnchorsOfStory(part)).toEqual(
+      ['2', '1'].map((commentId) => ({
+        commentId,
+        partName: part.name,
+        start: point,
+        end: point,
+        orphaned: false,
+        referenceOnly: true,
+      }))
+    );
+  });
+
+  test('repeated references without a range have no unique position', () => {
+    const part = partOf(`<w:p>${reference('1')}<w:r><w:t>north</w:t></w:r>${reference('1')}</w:p>`);
+    expectOracle(part);
+    expect(commentAnchorsOfStory(part)).toEqual([]);
+  });
+
+  test('a reference after a field follows the length of its displayed result', () => {
+    const field =
+      '<w:fldSimple w:instr=" MERGEFIELD Name "><w:r><w:t>Name</w:t></w:r></w:fldSimple>';
+    const part = partOf(`<w:p>${field}${reference('9')}</w:p>`);
+    for (const mode of ['atomic', 'editable', 'atomic'] as const) {
+      withFieldResultsMode(mode, () => {
+        expectOracle(part);
+        const offset = mode === 'atomic' ? 1 : 4;
+        expect(commentAnchorsOfStory(part)).toMatchObject([
+          { commentId: '9', start: { offset }, end: { offset }, orphaned: false },
+        ]);
+      });
+    }
+  });
+
+  test('switching field views cannot turn an inaccessible range into a point', () => {
+    const field = (result: string) =>
+      `<w:fldSimple w:instr=" MERGEFIELD Name ">${result}</w:fldSimple>`;
+    const run = '<w:r><w:t>Name</w:t></w:r>';
+    const part = partOf(
+      `<w:p>${field(run + reference('2'))}</w:p>` +
+        `<w:p>${field(start('1') + run + end('1'))}${reference('1')}</w:p>`
+    );
+    for (const mode of ['atomic', 'editable', 'atomic'] as const) {
+      withFieldResultsMode(mode, () => {
+        expectOracle(part);
+        const anchors = commentAnchorsOfStory(part);
+        if (mode === 'atomic') expect(anchors).toEqual([]);
+        else {
+          expect(anchors).toMatchObject([
+            { commentId: '2', start: { offset: 4 }, end: { offset: 4 }, orphaned: false },
+            { commentId: '1', start: { offset: 0 }, end: { offset: 4 }, orphaned: false },
+          ]);
+        }
+      });
+    }
+  });
+
+  function auxiliary(root: string, name: string, body: string): OoxmlPart {
+    const read = readOoxmlPart(`<w:${root} xmlns:w="${W}">${body}</w:${root}>`, {
+      name,
+      contentType: 'application/xml',
+    });
+    if (!read.ok) throw new Error(read.reason);
+    return read.part;
+  }
+
+  test('a reference in the comment body cannot replace the range in the document', () => {
+    const storyPart = partOf(marked('7', 'north'));
+    const commentsPart = auxiliary(
+      'comments',
+      '/word/comments.xml',
+      `<w:comment w:id="7" w:author="Sam"><w:p>${reference('7')}` +
+        '<w:ins w:id="8" w:author="Sam"><w:r><w:t>When?</w:t></w:r></w:ins></w:p></w:comment>'
+    );
+    const items = collectReviewItems({ storyPart, commentsPart });
+    expect(items.find((i) => i.kind === 'comment')?.range).toMatchObject({
+      partName: storyPart.name,
+      start: { offset: 0 },
+      end: { offset: 5 },
+    });
+    expect(items.some((i) => i.kind === 'revision')).toBe(true);
+    expectOracle(commentsPart);
+    expect(commentAnchorsOfStory(commentsPart)).toEqual([]);
+  });
+
+  test('a later point in the header leaves a complete body range in the combined queue', () => {
+    const storyPart = partOf(marked('7', 'north'));
+    const header = auxiliary('hdr', '/word/header1.xml', `<w:p>${reference('7')}</w:p>`);
+    const commentsPart = auxiliary(
+      'comments',
+      '/word/comments.xml',
+      `<w:comment w:id="7" w:author="Sam">${plain('When?')}</w:comment>`
+    );
+    const items = collectReviewItems({ storyPart, furnitureParts: [header], commentsPart });
+    expect(items).toMatchObject([{ kind: 'comment', range: { partName: storyPart.name } }]);
+    expect(commentAnchorsOfStory(header)).toMatchObject([
+      { commentId: '7', partName: header.name, orphaned: false },
+    ]);
+  });
+
+  test('complete pairs outrank lone references, which outrank incomplete ranges', () => {
+    const commentsPart = auxiliary(
+      'comments',
+      '/word/comments.xml',
+      `<w:comment w:id="7" w:author="Sam">${plain('When?')}</w:comment>`
+    );
+    const point = `<w:p>${reference('7')}</w:p>`;
+    const pair = `<w:p>${start('7')}${end('7')}${reference('7')}</w:p>`;
+    const incomplete = openOnly('7', 'south');
+    for (const [body, extra, preferBody] of [
+      [pair, point, true],
+      [point, pair, false],
+      [point, incomplete, true],
+      [incomplete, point, false],
+    ] as const) {
+      const storyPart = partOf(body);
+      const header = auxiliary('hdr', '/word/header1.xml', extra);
+      const items = collectReviewItems({ storyPart, furnitureParts: [header], commentsPart });
+      expect(items).toMatchObject([
+        {
+          kind: 'comment',
+          orphaned: false,
+          range: { partName: preferBody ? storyPart.name : header.name },
+        },
+      ]);
+    }
+  });
+
+  test('a range in another note cannot move a reference in this note', () => {
+    const part = auxiliary(
+      'footnotes',
+      '/word/footnotes.xml',
+      `<w:footnote w:id="1"><w:p>${reference('1')}</w:p></w:footnote>` +
+        `<w:footnote w:id="2">${marked('1', 'east')}</w:footnote>`
+    );
+    const anchors = commentAnchorsOfStory(part);
+    expect(anchors).toEqual(commentAnchorsOfStoryTransient(part));
+    expect(anchors.map((a) => a.end.offset)).toEqual([0, 4]);
+    expect(anchors[0]!.start.paragraphId).not.toEqual(anchors[1]!.start.paragraphId);
+  });
+
+  test('the owner and the review list choose the first of two points in separate notes', () => {
+    const notes = auxiliary(
+      'footnotes',
+      '/word/footnotes.xml',
+      `<w:footnote w:id="1"><w:p>${reference('1')}</w:p></w:footnote>` +
+        `<w:footnote w:id="2"><w:p><w:r><w:t>B</w:t></w:r>${reference('1')}</w:p></w:footnote>`
+    );
+    const commentsPart = auxiliary(
+      'comments',
+      '/word/comments.xml',
+      `<w:comment w:id="1" w:author="Sam">${plain('When?')}</w:comment>`
+    );
+    const { spans } = collectOwnerCommentSpans(notes.root, createCommentScanBudget());
+    expect(spans.get('1')?.startOffset).toBe(0);
+    expect(collectReviewItems({ storyPart: notes, commentsPart })).toMatchObject([
+      { kind: 'comment', range: { start: { offset: 0 }, end: { offset: 0 } } },
+    ]);
+  });
+
+  test('a point in a later note cannot displace an earlier pair during thread lookup', () => {
+    const part = auxiliary(
+      'footnotes',
+      '/word/footnotes.xml',
+      `<w:footnote w:id="1">${marked('1', 'east')}</w:footnote>` +
+        `<w:footnote w:id="2"><w:p>${reference('1')}</w:p></w:footnote>`
+    );
+    const { spans, truncated } = collectOwnerCommentSpans(part.root, createCommentScanBudget());
+    expect(truncated).toBe(false);
+    expect(spans.get('1')).toMatchObject({ startOffset: 0, endOffset: 4 });
+  });
 
   test('displaced and ordinary markers cover the enclosed paragraphs in source order', () => {
     const part = partOf(
@@ -156,15 +379,14 @@ describe('memoized comment anchors', () => {
   });
 
   test('an unmatched marker cannot reach an unrelated comment or a different story', () => {
-    const result = readOoxmlPart(
-      `<w:footnotes xmlns:w="${W}">` +
-        `<w:footnote w:id="1">${start('7')}${plain('First')}${marked('9', 'Other')}</w:footnote>` +
-        `<w:footnote w:id="2">${plain('Next')}${end('7')}</w:footnote></w:footnotes>`,
-      { name: '/word/footnotes.xml', contentType: 'application/xml' }
+    const part = auxiliary(
+      'footnotes',
+      '/word/footnotes.xml',
+      `<w:footnote w:id="1">${start('7')}${plain('First')}${marked('9', 'Other')}</w:footnote>` +
+        `<w:footnote w:id="2">${plain('Next')}${end('7')}</w:footnote>`
     );
-    if (!result.ok) throw new Error(result.reason);
-    expectOracle(result.part);
-    const points = commentAnchorsOfStory(result.part).filter((a) => a.commentId === '7');
+    expectOracle(part);
+    const points = commentAnchorsOfStory(part).filter((a) => a.commentId === '7');
     expect(points.map((a) => a.start.offset)).toEqual([0, 4]);
     expect(points[0]!.start.paragraphId).not.toEqual(points[1]!.start.paragraphId);
     for (const point of points) {

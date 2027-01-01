@@ -499,6 +499,77 @@ describe('DocxEditorCollaboration.CaretLabels', () => {
   });
 });
 
+describe('identify', () => {
+  // A peer publishes its own name, so "Rosa Klein" can be anyone. The actor ID tells them apart.
+  const identify = (participant: CollaborationParticipant) =>
+    participant.actorId === 'rosa' ? { name: 'Rosa K.', avatarUrl: '/team/rosa.jpg' } : {};
+  const people = [participantOf('rosa', 'Rosa Klein'), participantOf('mallory', 'Rosa Klein')];
+  const declared = <DocxEditorAuthorStyle author="Rosa Klein" avatarUrl="/declared.jpg" />;
+
+  test('the avatar stack shows the verified person, and no picture for a copied name', async () => {
+    const session = stubSession();
+    session.setParticipants(people);
+    const { view } = await mountEditor(
+      PLAIN,
+      session,
+      <>
+        {declared}
+        <DocxEditorCollaboration.Avatars session={session} identify={identify} />
+      </>
+    );
+    const avatars = [
+      ...view.container.querySelectorAll<HTMLElement>('[data-collaboration-avatar]'),
+    ];
+    expect(avatars.map((avatar) => avatar.title)).toEqual(['Rosa K.', 'Rosa Klein']);
+    expect(avatars.map((avatar) => avatar.querySelector('img')?.getAttribute('src'))).toEqual([
+      '/team/rosa.jpg',
+      undefined,
+    ]);
+    expect(avatars[1]!.textContent).toBe('RK');
+  });
+
+  test('a null result keeps the picture declared for the name', async () => {
+    const session = stubSession();
+    session.setParticipants(people);
+    const { view } = await mountEditor(
+      PLAIN,
+      session,
+      <>
+        {declared}
+        <DocxEditorCollaboration.Avatars session={session} identify={() => null} />
+      </>
+    );
+    expect(
+      [...view.container.querySelectorAll('img')].map((image) => image.getAttribute('src'))
+    ).toEqual(['/declared.jpg', '/declared.jpg']);
+  });
+
+  test('a caret label receives the verified name and picture', async () => {
+    const session = stubSession();
+    session.setParticipants(people);
+    const { view, editor } = await mountEditor(
+      PLAIN,
+      session,
+      <>
+        {declared}
+        <DocxEditorCollaboration.CaretLabels session={session} identify={identify}>
+          {({ selection, participant, avatarUrl }) =>
+            `${selection.name}|${participant?.name}|${avatarUrl}`
+          }
+        </DocxEditorCollaboration.CaretLabels>
+      </>
+    );
+    const id = editor().surface!.session.paragraphIds()[0]!;
+    await act(async () => {
+      session.setRemotes([caretOf('rosa', 'Rosa Klein', id), caretOf('mallory', 'Rosa Klein', id)]);
+      session.notify();
+    });
+    expect(
+      [...view.container.querySelectorAll('.docx-remote-caret-label')].map((l) => l.textContent)
+    ).toEqual(['Rosa K.|Rosa K.|/team/rosa.jpg', 'Rosa Klein|Rosa Klein|undefined']);
+  });
+});
+
 describe('DocxEditorCollaboration.Avatars', () => {
   test('sorts local first then by name, shows initials, and marks the parts', async () => {
     const session = stubSession();

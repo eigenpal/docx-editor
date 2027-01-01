@@ -110,6 +110,10 @@ export type {
   CollaborationSession,
 } from '../collaboration/types.ts';
 export type { CreateDocumentCollaborationOptions } from '../collaboration/document-session.ts';
+export type {
+  CollaborationIdentify,
+  CollaborationVerifiedIdentity,
+} from '../collaboration/presence-chrome.ts';
 export {
   DocxEditorCollaboration,
   type CollaborationAvatarProps,

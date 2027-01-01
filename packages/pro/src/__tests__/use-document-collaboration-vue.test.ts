@@ -19,6 +19,7 @@ import {
   type UseDocumentCollaborationConnectOptions,
   type UseDocumentCollaborationReturn,
 } from '../vue/useDocumentCollaboration.ts';
+import { currentLicenseKey } from '../license.ts';
 
 function stubSession(documentId = 'doc-1'): EditorCollaborationSession {
   return {
@@ -80,7 +81,8 @@ function connectOptions(): UseDocumentCollaborationConnectOptions {
 
 function mountHook(
   createRoom: (options: UseDocumentCollaborationConnectOptions) => Promise<StubRoom>,
-  autoRoom: UseDocumentCollaborationConnectOptions | null = null
+  autoRoom: UseDocumentCollaborationConnectOptions | null = null,
+  licenseKey?: string
 ): { latest: () => UseDocumentCollaborationReturn | null; unmount: () => void } {
   let latest: UseDocumentCollaborationReturn | null = null;
   const app = createApp(
@@ -88,6 +90,7 @@ function mountHook(
       setup() {
         const options = {
           room: autoRoom,
+          ...(licenseKey === undefined ? {} : { licenseKey }),
           [DOCUMENT_CREATE_ROOM_FOR_TESTS]: createRoom,
         };
         latest = useDocumentCollaboration(options);
@@ -112,6 +115,15 @@ afterEach(() => {
 });
 
 describe('useDocumentCollaboration (Vue)', () => {
+  test('passes the license key to the collaboration module', async () => {
+    const mounted = mountHook(async () => fakeRoom(), connectOptions(), 'DOCXPRO.vue-composable');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTick();
+    expect(mounted.latest()!.session.value).not.toBeNull();
+    expect(currentLicenseKey()).toBe('DOCXPRO.vue-composable');
+    mounted.unmount();
+  });
+
   test('a session that fails after the join reports the error and clears it when it heals', async () => {
     let status: 'ready' | 'error' = 'ready';
     const listeners = new Set<() => void>();

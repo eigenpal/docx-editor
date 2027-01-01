@@ -9,6 +9,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 // Source rather than the package name, so the test does not need a built `pro`.
 import { reviewModule } from '../../../../pro/src/index.ts';
@@ -19,14 +20,16 @@ import {
   getReviewItemRevisions,
 } from '../../browser.ts';
 import { DocxEditor } from '../../index.ts';
+import { WITH_REVIEW_DATE_CASES } from '../../model/__tests__/support/documents.ts';
 import { REVIEW_DOCUMENT } from '../../model/__tests__/support/review-documents.ts';
+import { commentedDocx } from './support/docx.ts';
 
-function mount() {
+function mount(bytes: Uint8Array = REVIEW_DOCUMENT) {
   const container = document.createElement('div');
   document.body.append(container);
   const editor = createDocxEditor({
     container,
-    document: REVIEW_DOCUMENT,
+    document: bytes,
     modules: [reviewModule()],
   });
   if (!editor.surface) throw new Error('surface failed to mount');
@@ -40,6 +43,67 @@ function mount() {
 }
 
 describe('getReviewItemRange over a live editor', () => {
+  test('a standalone comment reference follows edits and reopens at the same point', async () => {
+    const mounted = mount(
+      commentedDocx(
+        '<w:p><w:r><w:t>Meet at the north</w:t><w:commentReference w:id="7"/>' +
+          '<w:t xml:space="preserve"> gate.</w:t></w:r></w:p>'
+      )
+    );
+    const { editor } = mounted;
+    const runtime = DocxEditorBrowser.createBrowser(editor);
+    try {
+      await runtime.run(async (context) => {
+        const comments = context.document.comments;
+        const body = context.document.body.getComments();
+        comments.load('items');
+        body.load('items');
+        await context.sync();
+        expect(comments.items).toHaveLength(1);
+        expect(body.items).toHaveLength(1);
+        const point = comments.items[0]!.getRange();
+        const card = getReviewItemRange(context, 'comment-7');
+        point.load('text');
+        card.load('text');
+        await context.sync();
+        expect(point.text).toBe('');
+        expect(card.text).toBe('');
+      });
+      const focus = (offset: number) => {
+        expect(editor.setActiveReviewItem('comment-7').ok).toBe(true);
+        expect(editor.surface!.state().selection).toMatchObject({
+          anchor: { offset },
+          head: { offset },
+        });
+      };
+      focus(17);
+      expect(editor.exec({ type: 'insertText', text: 'west' }).ok).toBe(true);
+      expect(editor.surface!.session.bodyText()).toBe('Meet at the northwest gate.');
+      focus(21);
+      expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+      focus(17);
+      expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+      focus(21);
+      const reopened = await DocxEditor.createServer(new Uint8Array(await editor.save()));
+      try {
+        await reopened.run(async (context) => {
+          const point = context.document.comments.getFirst().getRange();
+          point.insertText('ern', 'Start');
+          await context.sync(); // Read the body after the insertion.
+          const body = context.document.body;
+          body.load('text');
+          await context.sync();
+          expect(body.text).toBe('Meet at the northwestern gate.');
+        });
+      } finally {
+        reopened.dispose();
+      }
+    } finally {
+      runtime.dispose();
+      mounted.dispose();
+    }
+  });
+
   test('every revision and comment key resolves to the text its card shows', async () => {
     const mounted = mount();
     const runtime = DocxEditorBrowser.createBrowser(mounted.editor);
@@ -210,6 +274,27 @@ describe('getReviewItemRange over a live editor', () => {
       mounted.dispose();
     }
   });
+});
+
+test('a reply with its own reference resolves to the range of its thread', async () => {
+  const files = unzipSync(WITH_REVIEW_DATE_CASES);
+  files['word/document.xml'] = strToU8(
+    strFromU8(files['word/document.xml']!).replace(
+      '<w:commentReference w:id="1"/>',
+      '<w:commentReference w:id="1"/><w:commentReference w:id="2"/>'
+    )
+  );
+  const runtime = await DocxEditor.createServer(zipSync(files));
+  try {
+    await runtime.run(async (context) => {
+      const reply = getReviewItemRange(context, 'comment-2');
+      reply.load('text');
+      await context.sync();
+      expect(reply.text).toBe('anchor 1');
+    });
+  } finally {
+    runtime.dispose();
+  }
 });
 
 describe('getReviewItemRange arguments', () => {

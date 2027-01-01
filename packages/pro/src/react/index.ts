@@ -63,6 +63,10 @@ export {
   type ReviewRailMetrics,
   type UseReviewRailMetricsOptions,
 } from './DocxEditorReview';
+export type {
+  CollaborationIdentify,
+  CollaborationVerifiedIdentity,
+} from '../collaboration/presence-chrome.ts';
 export {
   DocxEditorCollaboration,
   type CollaborationAvatarProps,

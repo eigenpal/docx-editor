@@ -2,7 +2,8 @@
 //
 // An anchor is a RANGE over stable node identities plus UTF-16 offsets, in the same offset
 // space layout and tree ops use. `w:commentRangeStart` / `w:commentRangeEnd` are empty elements
-// that can sit between runs or whole blocks. They contribute no characters.
+// that can sit between runs or whole blocks. A lone w:commentReference inside a run
+// anchors a point. None of these markers contributes a character.
 //
 // ECMA-376 governs the anchor: `CT_Comment` (§17.13.4.2) carries `@w:id`, `@w:author`,
 // `@w:initials` and `@w:date` and a body, and `CT_Markup`-derived range markers (§17.13.4.4,
@@ -31,6 +32,7 @@ import {
   namespaceScopeForNode,
   selectedRunLevelMcBranch,
 } from '../package/drawing-projection.ts';
+import { isFldSimple } from '../package/field-nodes.ts';
 import { FieldResultsModeMemo } from '../package/field-result-mode.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import {
@@ -77,10 +79,8 @@ export interface CommentPosition {
 /**
  * Where a comment is anchored, as a range.
  *
- * `orphaned` records that the file did not give this comment a usable range — a reference with
- * no range markers, or a start with no end. The comment is still listed, marked orphaned,
- * rather than dropped: a reviewer's remark disappearing silently is worse than one that says
- * it lost its text.
+ * A single reference without range markers has equal start and end positions.
+ * An incomplete range stays orphaned so callers can distinguish it from a point.
  */
 export interface CommentAnchor {
   readonly commentId: string;
@@ -89,6 +89,8 @@ export interface CommentAnchor {
   readonly start: CommentPosition;
   readonly end: CommentPosition;
   readonly orphaned: boolean;
+  /** A lone reference supplies the position. A complete range can also have equal ends. */
+  readonly referenceOnly?: true;
 }
 
 /** One comment as authored in `word/comments.xml`. */
@@ -133,6 +135,20 @@ interface MarkerPoint {
   readonly offset: number;
 }
 
+interface CommentPoint {
+  readonly commentId: string;
+  readonly kind: MarkerPoint['kind'] | 'reference';
+  /** An atomic field hides its contents. Its markers still rule out a standalone reference. */
+  readonly offset: number | null;
+}
+
+interface ParagraphMarks {
+  readonly ranges: readonly MarkerPoint[];
+  readonly all: readonly CommentPoint[];
+}
+
+const NO_MARKS: ParagraphMarks = { ranges: [], all: [] };
+
 /**
  * Comment range markers inside one paragraph, with the model offset each sits at.
  *
@@ -148,7 +164,7 @@ interface MarkerPoint {
 function markersInParagraphWithPolicy(
   paragraph: OoxmlParagraphNode,
   retainAcrossReads: boolean
-): readonly MarkerPoint[] {
+): ParagraphMarks {
   // Paragraph-local by construction, like the offset index it reads — an unchanged
   // paragraph's markers sit at the offsets they sat at last time. Every full anchor pass
   // otherwise re-walked all paragraphs of the story, comments or none.
@@ -164,60 +180,60 @@ function markersInParagraphWithPolicy(
  * same reading a full anchor pass takes of that paragraph.
  */
 export function commentMarkersOfParagraph(paragraph: OoxmlParagraphNode): readonly MarkerPoint[] {
-  return markersInParagraphWithPolicy(paragraph, true);
+  // The local edit and clipboard readers need range ends only. A reference can
+  // be in another paragraph entirely. Only the story can resolve a point.
+  return markersInParagraphWithPolicy(paragraph, true).ranges;
 }
 
 /** Marker points per immutable paragraph node. */
-const markerPointsCache = new FieldResultsModeMemo<OoxmlParagraphNode, readonly MarkerPoint[]>();
+const markerPointsCache = new FieldResultsModeMemo<OoxmlParagraphNode, ParagraphMarks>();
 
 function computeMarkersInParagraph(
   paragraph: OoxmlParagraphNode,
   retainAcrossReads: boolean
-): MarkerPoint[] {
-  // Nearly every paragraph has no marker. Check the exact bounded containers the real walk
-  // descends before building a full node-offset index, which is the expensive retained value.
-  const hasMarker = (children: readonly OoxmlNode[], depth: number): boolean => {
-    if (depth >= MAX_INLINE_CONTAINER_DEPTH) return false;
-    for (const child of children) {
-      if (child.kind === 'textValue') continue;
-      if (child.kind === 'commentRangeStart' || child.kind === 'commentRangeEnd') return true;
-      if (isInlineRunContainer(child) && hasMarker(child.children, depth + 1)) {
-        return true;
-      }
-      if (!isContentControlNode(child)) continue;
-      const content = contentControlContentOf(child);
-      if (content && hasMarker(content.children, depth + 1)) return true;
+): ParagraphMarks {
+  // Read offsets only when the first marker appears. Most paragraphs have none.
+  let offsets: ReturnType<typeof paragraphOffsetIndex> | undefined;
+  let ranges: MarkerPoint[] | undefined;
+  let all: CommentPoint[] | undefined;
+  function add(node: OoxmlElement, kind: CommentPoint['kind']) {
+    const commentId = wml(node, 'id');
+    if (commentId === undefined) return;
+    offsets ??= retainAcrossReads
+      ? paragraphOffsetIndex(paragraph)
+      : transientParagraphOffsetIndex(paragraph);
+    const span = offsets.spanOf(node);
+    if (!span || kind === 'reference') {
+      // Keep paragraphs with hidden markers in the source list for both field views.
+      (all ??= ranges?.slice() ?? []).push({ commentId, kind, offset: span?.start ?? null });
+    } else {
+      const marker = { commentId, kind, offset: span.start };
+      (ranges ??= []).push(marker);
+      all?.push(marker);
     }
-    return false;
-  };
-  if (!hasMarker(paragraph.children, 0)) return [];
-  const offsets = retainAcrossReads
-    ? paragraphOffsetIndex(paragraph)
-    : transientParagraphOffsetIndex(paragraph);
-  const points: MarkerPoint[] = [];
+  }
   const walk = (children: readonly OoxmlNode[], depth: number): void => {
     if (depth >= MAX_INLINE_CONTAINER_DEPTH) return;
     for (const child of children) {
       if (child.kind === 'textValue') continue;
       if (child.kind === 'commentRangeStart' || child.kind === 'commentRangeEnd') {
-        const id = wml(child, 'id');
-        const span = offsets.spanOf(child);
-        // A marker the offset walk never reached — under a container it does not descend, or
-        // past the nesting cap — has no position to report. It is left out, and the comment
-        // is reported orphaned rather than anchored at a guessed offset.
-        if (id !== undefined && span) {
-          points.push({
-            commentId: id,
-            kind: child.kind === 'commentRangeStart' ? 'start' : 'end',
-            offset: span.start,
-          });
+        add(child, child.kind === 'commentRangeStart' ? 'start' : 'end');
+        continue;
+      }
+      // w:commentReference (CT_Markup, §17.13.4.5) sits directly in w:r
+      // (CT_R, §17.3.2.25), possibly between two w:t (CT_Text, §17.3.3.31).
+      if (child.kind === 'run') {
+        for (const node of child.children) {
+          if (node.kind === 'commentReference') add(node, 'reference');
         }
         continue;
       }
       // A link is a run container like a revision wrapper, and either can hold the other.
       // Depth is bounded for the same reason the layout walk bounds it: nesting is the
       // cheapest unbounded axis in an attacker-controlled file.
-      if (isInlineRunContainer(child)) {
+      // A w:fldSimple (CT_SimpleField, §17.16.19) exposes offsets only for
+      // editable results. A hidden result cannot supply a guessed position.
+      if (isInlineRunContainer(child) || isFldSimple(child)) {
         walk(child.children, depth + 1);
         continue;
       }
@@ -227,7 +243,8 @@ function computeMarkersInParagraph(
     }
   };
   walk(paragraph.children, 0);
-  return points;
+  if (!ranges && !all) return NO_MARKS;
+  return { ranges: ranges ?? NO_MARKS.ranges, all: all ?? ranges! };
 }
 
 /**
@@ -254,8 +271,13 @@ function commentAnchorsOfStoryWithPolicy(
 ): CommentAnchor[] {
   const anchors: CommentAnchor[] = [];
   const sources = anchorSources(part, retainAcrossReads);
-  visitAnchors(sources, retainAcrossReads, (commentId, start, end, orphaned) => {
-    anchors.push({ commentId, partName: part.name, start, end, orphaned });
+  visitAnchors(sources, retainAcrossReads, (commentId, start, end, source) => {
+    const partName = part.name;
+    anchors.push(
+      source === 'reference'
+        ? { commentId, partName, start, end, orphaned: false, referenceOnly: true }
+        : { commentId, partName, start, end, orphaned: source === 'incomplete' }
+    );
   });
   return anchors;
 }
@@ -285,8 +307,8 @@ export function collectOwnerCommentSpans(
   const ids = new Set<string>();
   const sources = sourcesIn(root, 0, false, { retain: false, choices: 0, scan: { budget, ids } });
   if (!budget.truncated && root.kind !== 'textValue') {
-    visitAnchors(resolveBlockEdges(root, 0, sources), false, (id, start, end, orphaned) => {
-      if (orphaned) return;
+    visitAnchors(resolveBlockEdges(root, 0, sources), false, (id, start, end, source) => {
+      if (source === 'incomplete' || (source === 'reference' && spans.has(id))) return;
       spans.set(id, {
         startParagraphId: start.paragraphId,
         startOffset: start.offset,
@@ -299,33 +321,71 @@ export function collectOwnerCommentSpans(
   return { spans, truncated: false, ownerIds: { root, values: ids } };
 }
 
+type AnchorOrigin = 'pair' | 'reference' | 'incomplete';
+
 function visitAnchors(
   sources: readonly AnchorSource[],
   retainAcrossReads: boolean,
-  emit: (id: string, start: CommentPosition, end: CommentPosition, orphaned: boolean) => void
+  emit: (id: string, start: CommentPosition, end: CommentPosition, source: AnchorOrigin) => void
 ): void {
   const offsetsOf = retainAcrossReads ? paragraphOffsetIndex : transientParagraphOffsetIndex;
+  // A reference can precede its range. Once a possible point appears, hold
+  // subsequent results in source order until we have seen the whole story.
+  interface Anchor {
+    readonly commentId: string;
+    readonly start: CommentPosition;
+    readonly end: CommentPosition;
+    readonly source: AnchorOrigin;
+  }
+  const pending: (Anchor | undefined)[] = [];
+  function range(
+    commentId: string,
+    start: CommentPosition,
+    end: CommentPosition,
+    source: AnchorOrigin
+  ) {
+    if (pending.length) pending.push({ commentId, start, end, source });
+    else emit(commentId, start, end, source);
+  }
   function collect(sources: readonly AnchorSource[]) {
     const open = new Map<string, CommentPosition>();
+    // Keep references local to the story. A range marker or a repeated
+    // reference rules out a unique point, even when its paragraph is missing.
+    const pointIndex = new Map<string, number | null>();
+    function excludePoint(id: string) {
+      const index = pointIndex.get(id);
+      if (index != null) pending[index] = undefined;
+      pointIndex.set(id, null);
+    }
     let previousEnd: OoxmlParagraphNode | undefined;
     let length = 0;
-    function put(commentId: string, kind: 'start' | 'end', position: CommentPosition) {
+    function put(commentId: string, kind: CommentPoint['kind'], position: CommentPosition) {
+      if (kind === 'reference' && !pointIndex.has(commentId)) {
+        pointIndex.set(commentId, pending.length);
+        pending.push({ commentId, start: position, end: position, source: 'reference' });
+        return;
+      }
+      excludePoint(commentId);
+      if (kind === 'reference') return;
       if (kind === 'start') {
         open.set(commentId, position);
         return;
       }
       const start = open.get(commentId);
       open.delete(commentId);
-      emit(commentId, start ?? position, position, !start);
+      range(commentId, start ?? position, position, start ? 'pair' : 'incomplete');
     }
     for (const source of sources) {
       if (source.kind === 'story') {
         collect(source.sources);
       } else if (source.kind === 'paragraph') {
-        for (const point of markersInParagraphWithPolicy(source, retainAcrossReads)) {
-          put(point.commentId, point.kind, { paragraphId: source.id, offset: point.offset });
+        for (const point of markersInParagraphWithPolicy(source, retainAcrossReads).all) {
+          if (point.offset === null) excludePoint(point.commentId);
+          else put(point.commentId, point.kind, { paragraphId: source.id, offset: point.offset });
         }
-      } else if (source.paragraph) {
+      } else if (!source.paragraph) {
+        excludePoint(source.commentId);
+      } else {
         // Many comments can end together. The transient reader has no offset cache.
         if (source.kind === 'end' && previousEnd !== source.paragraph) {
           previousEnd = source.paragraph;
@@ -337,9 +397,12 @@ function visitAnchors(
         });
       }
     }
-    for (const [commentId, start] of open) emit(commentId, start, start, true);
+    for (const [commentId, start] of open) range(commentId, start, start, 'incomplete');
   }
   collect(sources);
+  for (const anchor of pending) {
+    if (anchor) emit(anchor.commentId, anchor.start, anchor.end, anchor.source);
+  }
 }
 
 type AnchorSource =
@@ -500,6 +563,11 @@ function sourcesIn(
     if (budget) budget.truncated = true;
     return NO_SOURCES;
   }
+  // w:comment (CT_Comment, §17.13.4.2) holds the discussion. Ignore any
+  // w:commentReference inside it (§17.13.4.5). A budgeted owner scan must
+  // still count every node and collect paragraph IDs in the part.
+  const commentContent = node.kind === 'comments' || node.kind === 'comment';
+  if (commentContent && !scan) return NO_SOURCES;
   const memoize = retain && !insideParagraph && depth >= 2 && keepsSubtreeMemo(node);
   const cached = memoize ? sourceMemo.get(node) : undefined;
   if (cached && cached.depth === depth) return cached.sources;
@@ -509,7 +577,10 @@ function sourcesIn(
   const inline = !nestedStory && (insideParagraph || node.kind === 'paragraph');
   let selected: OoxmlNode | null | undefined;
   let found: AnchorSource[] | undefined;
-  if (node.kind === 'paragraph' && (!retain || markersInParagraphWithPolicy(node, true).length)) {
+  if (
+    node.kind === 'paragraph' &&
+    (!retain || markersInParagraphWithPolicy(node, true).all.length)
+  ) {
     found = [node];
   }
   for (const child of node.children) {
@@ -535,7 +606,7 @@ function sourcesIn(
     }
     const inner = sourcesIn(child, depth + 1, inline, pass, scope);
     if (budget?.truncated) return NO_SOURCES;
-    if (!inner.length) continue;
+    if (!inner.length || commentContent) continue;
     // ECMA-376 Part 3 §§7.5–7.7 and 9.3. Only the selected mc:Choice or
     // mc:Fallback owns the visible text box. Count ids in both copies above.
     if (isMcAlternateContent(node)) {

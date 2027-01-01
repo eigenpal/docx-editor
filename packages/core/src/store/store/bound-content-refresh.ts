@@ -30,19 +30,21 @@ import {
 } from '../package/custom-xml-binding.ts';
 import { createNodeIdAllocator, replaceNode } from '../package/ooxml-edit.ts';
 import { storedDateDay } from './bound-date-time.ts';
-import { placeholderTextOf } from '../package/building-blocks.ts';
+import { placeholderSourceOf } from '../package/building-blocks.ts';
 import { withPart, type OoxmlPackage } from '../package/ooxml-package.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { documentStoryPartNames } from '../package/document-story-parts.ts';
 import { checkboxContent, isInlineControl, isWhitespaceText } from './content-control-checkbox.ts';
-import { valueContent } from './content-control-value-content.ts';
-import { placeholderRunProperties } from './placeholder-materialize.ts';
+import {
+  enteredValueFace,
+  promptContent,
+  promptFor,
+  type PromptSource,
+} from './content-control-prompt.ts';
 import {
   contentWithText,
   editedProperties,
   planValue,
-  promptFor,
-  textRun,
   type ContentControlValueInput,
   type PlannedValue,
 } from './tree-op-content-controls.ts';
@@ -202,36 +204,6 @@ function pendingRefresh(
   return { control, planned, inline: isInlineControl(part, control.id) };
 }
 
-/** The prompt text of the glossary block that `w:placeholder/w:docPart` names, if it has one. */
-type PlaceholderText = (docPart: string) => string | undefined;
-
-/**
- * The content with its text replaced by the prompt: the text of the block that `w:placeholder`
- * names (ECMA-376 Part 1, §17.5.2.25), else `prompt`. The prompt goes where a value goes, so
- * the paragraph, cell or row that the control holds stays, and so does the run formatting that
- * the next value takes. Null when the content has no place for a value, such as a paragraph
- * beside a table: the control then keeps its content, as it does for any other value. Content
- * that is already empty stays empty. In the main document, the open's placeholder pass fills it.
- */
-function placeholderContent(
-  control: OoxmlElement,
-  content: OoxmlElement | undefined,
-  prompt: string,
-  nextId: () => string,
-  inline: boolean,
-  placeholderText?: PlaceholderText
-): readonly OoxmlNode[] | null {
-  if (!content || content.children.every(isWhitespaceText)) return [];
-  const docPart = contentControlSummaryOf(control).placeholderDocPart;
-  const text = (docPart === undefined ? undefined : placeholderText?.(docPart)) ?? prompt;
-  return valueContent(
-    content,
-    (face) => textRun(nextId, text, placeholderRunProperties(nextId, face)),
-    nextId,
-    inline
-  );
-}
-
 /**
  * `part` with the control rebuilt. Returns `part` itself when the control has no place for the
  * content, or when the rebuilt part is not valid. `nextId` is one allocator for the whole part.
@@ -240,20 +212,29 @@ function applyRefresh(
   part: OoxmlPart,
   { control, planned, inline }: PendingRefresh,
   nextId: () => string,
-  placeholderText?: PlaceholderText
+  prompts?: PromptSource
 ): OoxmlPart {
   const content = contentControlContentOf(control);
+  // Content that is already empty stays empty. In the main document, the open's placeholder pass
+  // fills it. The prompt goes where a value goes, so a paragraph, cell or row stays.
+  const prompt = !planned.showingPlaceholder
+    ? undefined
+    : !content || content.children.every(isWhitespaceText)
+      ? { children: [] }
+      : promptContent(content, contentControlSummaryOf(control), nextId, inline, prompts);
+  const face = enteredValueFace(control, nextId);
   const children = planned.showingPlaceholder
-    ? placeholderContent(control, content, planned.text, nextId, inline, placeholderText)
+    ? prompt?.children
     : planned.symbol
       ? checkboxContent(content, planned.symbol, planned.text, nextId, inline)
-      : contentWithText(content, planned.text, nextId, inline);
+      : contentWithText(content, planned.text, nextId, inline, undefined, face);
   if (!children || !content) return part;
   const sdtPr = contentControlPropertiesOf(control);
   const nextProperties = editedProperties(
     sdtPr,
     {
       showingPlaceholder: planned.showingPlaceholder,
+      ...(prompt?.valueFace ? { valueFace: prompt.valueFace } : {}),
       ...(planned.lastValue === undefined ? {} : { lastValue: planned.lastValue }),
       ...(planned.fullDate === undefined ? {} : { fullDate: planned.fullDate }),
       ...(planned.checked === undefined ? {} : { checked: planned.checked }),
@@ -276,13 +257,13 @@ function applyRefresh(
 
 /**
  * Refresh every bound control in one story part. Returns `part` itself when nothing changes.
- * Without `placeholderText`, an empty control shows the prompt of its type.
+ * Without `prompts`, an empty control shows the prompt of its type.
  */
 export function refreshBoundContentControls(
   part: OoxmlPart,
   stores: ReadonlyMap<string, OoxmlElement>,
   controls: readonly OoxmlElement[] = boundControls(part),
-  placeholderText?: PlaceholderText
+  prompts?: PromptSource
 ): OoxmlPart {
   if (stores.size === 0 || controls.length === 0) return part;
   let nextId: (() => string) | null = null;
@@ -301,7 +282,7 @@ export function refreshBoundContentControls(
     if (refresh) pending.push(refresh);
   }
   let current = part;
-  for (const refresh of pending) current = applyRefresh(current, refresh, nextId!, placeholderText);
+  for (const refresh of pending) current = applyRefresh(current, refresh, nextId!, prompts);
   return current;
 }
 
@@ -335,9 +316,7 @@ export function refreshBoundContent(pkg: OoxmlPackage): OoxmlPackage {
   if (stores.size === 0) return pkg;
   let next = pkg;
   for (const { part, controls } of found) {
-    const refreshed = refreshBoundContentControls(part, stores, controls, (docPart) =>
-      placeholderTextOf(pkg, docPart)
-    );
+    const refreshed = refreshBoundContentControls(part, stores, controls, placeholderSourceOf(pkg));
     if (refreshed !== part) next = withPart(next, refreshed);
   }
   return next;

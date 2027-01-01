@@ -7,6 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { strFromU8, unzipSync } from 'fflate';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
@@ -38,7 +39,7 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const GLOSSARY =
   `<w:glossaryDocument xmlns:w="${W}"><w:docParts><w:docPart><w:docPartPr><w:name w:val="Empty"/>` +
   '<w:category><w:name w:val="General"/><w:gallery w:val="placeholder"/></w:category></w:docPartPr>' +
-  '<w:docPartBody><w:p><w:r><w:t>Enter a value</w:t></w:r></w:p></w:docPartBody></w:docPart>' +
+  '<w:docPartBody><w:p><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t>Enter a value</w:t></w:r></w:p></w:docPartBody></w:docPart>' +
   '</w:docParts></w:glossaryDocument>';
 const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const DOCUMENT =
@@ -46,12 +47,12 @@ const DOCUMENT =
   run('A ') +
   '<w:sdt><w:sdtPr><w:tag w:val="value"/><w:placeholder><w:docPart w:val="Empty"/></w:placeholder>' +
   '<w:text/></w:sdtPr><w:sdtContent>' +
-  run('value') +
+  run('value').replace('<w:r>', '<w:r><w:rPr><w:b/></w:rPr>') +
   '</w:sdtContent></w:sdt>' +
   run(' B') +
   '</w:p>';
 
-test('an emptied control shows its glossary prompt on every peer, and undo restores it', async () => {
+async function openPair() {
   const pair = await harness.pair(
     zipDocument(DOCUMENT, {
       overrides:
@@ -77,14 +78,29 @@ test('an emptied control shows its glossary prompt on every peer, and undo resto
       packageFingerprint(bob.surface!.session.currentPackage())
     );
   };
+  return { pair, alice, bob, flush, converge };
+}
 
-  pair.pause();
-  const range = alice.surface!.layout().contentControls![0]!.range!;
-  alice.surface!.setSelection({
+/** Select the control's whole value and delete it, as a user does. */
+function clearControl(editor: Editor): void {
+  const range = editor.surface!.layout().contentControls![0]!.range!;
+  editor.surface!.setSelection({
     anchor: { paragraphId: range.paragraphId, offset: range.start },
     head: { paragraphId: range.paragraphId, offset: range.end },
   });
-  alice.surface!.deleteBackward();
+  editor.surface!.deleteBackward();
+}
+
+/** The control in the saved file. */
+async function savedControl(editor: Editor): Promise<string> {
+  const files = unzipSync(new Uint8Array(await editor.save()));
+  return /<w:sdt>.*<\/w:sdt>/s.exec(strFromU8(files['word/document.xml']!))![0];
+}
+
+test('an emptied control shows its glossary prompt on every peer, and undo restores it', async () => {
+  const { pair, alice, bob, flush, converge } = await openPair();
+  pair.pause();
+  clearControl(alice);
   const paragraphId = bob.surface!.session.paragraphIds()[0]!;
   bob.surface!.setSelection({
     anchor: { paragraphId, offset: 9 },
@@ -99,4 +115,30 @@ test('an emptied control shows its glossary prompt on every peer, and undo resto
   expect(alice.exec({ type: 'undo' }).ok).toBe(true);
   converge();
   expect(bob.surface!.session.bodyText()).toBe('A value B!');
+});
+
+test('both peers clear the control at once, and the next value keeps its formatting', async () => {
+  const { pair, alice, bob, flush, converge } = await openPair();
+  pair.pause();
+  clearControl(alice);
+  clearControl(bob);
+  flush();
+  pair.resume();
+  converge();
+  for (const editor of [alice, bob]) {
+    const xml = await savedControl(editor);
+    expect(xml.match(/Enter a value/g)).toHaveLength(1);
+    expect(xml.match(/<w:b\/>/g)).toHaveLength(1);
+    expect(xml).toMatch(/<w:sdtPr><w:rPr><w:b\/><\/w:rPr>/);
+    expect(xml).toMatch(/<w:sdtContent>.*<w:color w:val="FF0000"\/>.*<\/w:sdtContent>/s);
+  }
+
+  alice.surface!.type('Z');
+  converge();
+  for (const editor of [alice, bob]) {
+    const content = /<w:sdtContent>.*/s.exec(await savedControl(editor))![0];
+    expect(content).toContain('<w:rPr><w:b/></w:rPr>');
+    expect(content).not.toContain('FF0000');
+    expect(content).toContain('>Z<');
+  }
 });

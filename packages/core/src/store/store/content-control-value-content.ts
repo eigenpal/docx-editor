@@ -189,7 +189,7 @@ function hasLiveText(node: OoxmlNode): boolean {
  * answer. Hyperlinks are not entered: their link styling belongs to the link the value
  * removes; revision records are dropped with the runs they described.
  */
-function faceOf(node: OoxmlNode, nextId: () => string): OoxmlNode | undefined {
+export function faceOf(node: OoxmlNode, nextId: () => string): OoxmlNode | undefined {
   const run = firstLiveTextRun(node, 0) ?? firstTextRun(node, 0);
   if (!run) {
     return isParagraph(node) ? paragraphMarkProperties(node as OoxmlElement, nextId) : undefined;

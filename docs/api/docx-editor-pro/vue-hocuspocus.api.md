@@ -36,6 +36,11 @@ export interface CollaborationSession {
 }
 
 // @public
+export interface ProLicenseOptions {
+    readonly licenseKey?: string;
+}
+
+// @public
 export function useHocuspocusCollaboration(options?: MaybeRefOrGetter<UseHocuspocusCollaborationOptions | null>): UseHocuspocusCollaborationReturn;
 
 // @public
@@ -53,7 +58,7 @@ export interface UseHocuspocusCollaborationConnectOptions {
 }
 
 // @public
-export interface UseHocuspocusCollaborationOptions {
+export interface UseHocuspocusCollaborationOptions extends ProLicenseOptions {
     readonly modules?: readonly EditorModule[];
     readonly room?: UseHocuspocusCollaborationConnectOptions | null;
 }

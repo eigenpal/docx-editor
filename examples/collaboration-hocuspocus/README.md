@@ -37,6 +37,8 @@ The server uses `ws://127.0.0.1:1234`. Open the app at `http://localhost:5176`.
 3. Open the link in a private window or another browser profile.
 4. Choose a different seat, and edit in both windows.
 
+A Vue app can join the same rooms. See [the Vue example](../vue/README.md#edit-with-other-people).
+
 ## Configure the connection
 
 The default shared token is `demo-token`. Set matching server and client values when you change it.

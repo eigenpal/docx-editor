@@ -385,12 +385,15 @@ function commentRangeOfKey(
   const byId = new Map<string, ReviewCommentItem>(items.map((item) => [item.id, item]));
   let item = byId.get(id);
   for (let depth = 0; item && depth <= MAX_THREAD_DEPTH; depth += 1) {
-    if (item.range) {
-      if (item.orphaned) return null;
-      const reads = storyReadsOf(packageReads, item.range.start.paragraphId);
-      return reads && reads.has(item.range.end.paragraphId) ? { reads, range: item.range } : null;
+    // A reply can have its own w:commentReference (CT_Markup, §17.13.4.5).
+    // The review key addresses the thread, including when its head is a point.
+    if (item.parentId !== undefined) {
+      item = byId.get(item.parentId);
+      continue;
     }
-    item = item.parentId === undefined ? undefined : byId.get(item.parentId);
+    if (!item.range || item.orphaned) return null;
+    const reads = storyReadsOf(packageReads, item.range.start.paragraphId);
+    return reads && reads.has(item.range.end.paragraphId) ? { reads, range: item.range } : null;
   }
   return null;
 }
