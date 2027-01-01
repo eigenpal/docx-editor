@@ -6,6 +6,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
+import { addingSettings } from './saved-page-view-fixture.ts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { forEachSemanticDrawing } from '../../layout/semantic-record-queries.ts';
 import { serializeOoxmlPart } from '../../store/package/ooxml-serialize.ts';
@@ -89,6 +90,25 @@ describe('saving a VML text box that fits its text', () => {
       expect(laidOutHeights(live)[0]!).toBeGreaterThan(laidOutHeights(plain)[0]!);
       expect(savedHeights(live.save(), part)).toEqual(savedHeights(plain.save(), part));
     }
+  });
+
+  test('changing the reading scale does not resize a saved text box', () => {
+    const bytes = docx(box('110pt', 't'));
+    const reading = mount(
+      addingSettings(
+        bytes,
+        '<w:readModeInkLockDown w:actualPg="0" w:w="540" w:h="690" w:fontSz="200%"/>'
+      )
+    );
+    const printed = mount(bytes);
+    expect(savedHeights(reading.save())).toEqual(savedHeights(printed.save()));
+  });
+
+  test('a hidden header still saves its fitted text box height', () => {
+    const bytes = docx(p('Body'), box('110pt', 't'));
+    const compact = mount(addingSettings(bytes, '<w:doNotDisplayPageBoundaries/>'));
+    const header = 'word/header1.xml';
+    expect(savedHeights(compact.save(), header)).toEqual(savedHeights(mount(bytes).save(), header));
   });
 
   test('a box authored too tall saves its laid-out height', () => {

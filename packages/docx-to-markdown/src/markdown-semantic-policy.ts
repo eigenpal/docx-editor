@@ -3,6 +3,7 @@
 import type {
   AnchoredDrawingRecord,
   EquationSpanRecord,
+  RubySpanRecord,
   HeaderFooterStoryRecord,
   InlineDrawingRecord,
   LineRecord,
@@ -69,8 +70,9 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     fieldAtom: 'explicitly-omitted',
     projected: 'layout-only',
     // Component geometry for opaque content; Markdown has no component to place.
-    unsupported: 'layout-only',
+    unsupported: 'represented',
     equation: 'represented',
+    ruby: 'represented',
     noteNav: 'represented',
     noteSeparator: 'layout-only',
     fontSlot: 'layout-only',
@@ -93,6 +95,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     complexLane: 'layout-only',
     shaping: 'layout-only',
     fontSizePt: 'layout-only',
+    readingScale: 'layout-only',
     color: 'explicitly-omitted',
     bold: 'represented',
     italic: 'represented',
@@ -128,6 +131,12 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     anchor: 'explicitly-omitted',
     tooltip: 'explicitly-omitted',
   } satisfies Record<keyof SpanLinkRecord, MarkdownFieldPolicy>,
+  ruby: {
+    geometry: 'layout-only',
+    guideText: 'represented',
+    // Markdown keeps the pronunciation and base but has no two-level formatting.
+    runs: 'explicitly-omitted',
+  } satisfies Record<keyof RubySpanRecord, MarkdownFieldPolicy>,
   equation: {
     sourceNodeId: 'layout-only',
     geometry: 'explicitly-omitted',

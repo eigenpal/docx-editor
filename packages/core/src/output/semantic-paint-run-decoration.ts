@@ -138,7 +138,8 @@ export function mountRunText(
   run: HTMLElement,
   text: string,
   style: ResolvedRunStyle,
-  scale: number
+  scale: number,
+  revisedGroup = false
 ): HTMLElement {
   const underline = text === '\t' ? null : underlineDecorationOf(style);
   const strike = strikeKindOf(style);
@@ -148,7 +149,7 @@ export function mountRunText(
   // Keep w:u (CT_Underline, §17.3.2.40) and w:strike / w:dstrike
   // (CT_OnOff, §§17.3.2.37, 17.3.2.9) on their own text layer.
   const error = run.dataset.docxProofError;
-  if (error && run.dataset.revisionKind) {
+  if (error && (run.dataset.revisionKind || revisedGroup)) {
     // All Markup keeps the revision rule on the outer run. Give the saved
     // proofing rule its own text layer, even on a tracked insertion.
     host = document.createElement('span');

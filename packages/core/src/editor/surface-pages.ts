@@ -9,20 +9,25 @@ import {
   pagesToMaterialize,
   type CreateDocumentFurnitureSourceOptions,
   type CreateDocumentNotesInputOptions,
+  type LayoutSession,
   type SemanticLayout,
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
-import type { HeadlessDocumentView } from '@docx-editor.dev/core/store';
+import type { HeadlessDocumentView, OoxmlPart } from '@docx-editor.dev/core/store';
+import type { RevisionAuthorFilter } from '../layout/revision-projection.ts';
 import { retainedPaints, type RetainedPage } from '../output/semantic-paint-retained.ts';
-import { createScreenMarkup } from '../layout/screen-markup.ts';
 import { hostWindowOf } from './host-realm.ts';
 
-export function createSurfaceStyleDeps(
-  ...args: Parameters<typeof createDocumentStyleDependencies>
-) {
-  const deps = createDocumentStyleDependencies(...args);
-  return { ...deps, markup: createScreenMarkup(args[0].settingsRoot(), deps.styleCascade) };
+/** A separate layout pass can show the live page view, or use the printed pages for a save. */
+export interface LayoutDocumentContext {
+  readonly authorFilter?: RevisionAuthorFilter;
+  readonly layoutSession: LayoutSession;
+  readonly furnitureSource: ReturnType<typeof createFurnitureSource>;
+  readonly body?: OoxmlPart;
+  readonly live?: boolean;
 }
+
+export const createSurfaceStyleDeps = createDocumentStyleDependencies;
 
 export function createFurnitureSource(
   options: Omit<CreateDocumentFurnitureSourceOptions, 'view'> & {

@@ -8,6 +8,7 @@ import { linesOf } from '../../layout/semantic-records.ts';
 import { caretAt } from '../../layout/index.ts';
 import { openDocumentForExport } from '../../export/export-session.ts';
 import { docx, textbox } from './replace-all-matches-fixture.ts';
+import { phoneticGuide } from '../../layout/__tests__/ruby-fixture.ts';
 import { paragraphMarkOf } from '../../layout/paragraph-markup-metadata.ts';
 
 const editors: DocxEditorInstance[] = [];
@@ -309,6 +310,56 @@ test('screen-only line and page breaks stay out of field updates', async () => {
   }
   expect(await update(printed.editor)).toEqual(['3', '1']);
   expect(await update(live.editor)).toEqual(['3', '1']);
+});
+
+const reading = '<w:readModeInkLockDown w:actualPg="0" w:w="540" w:h="690" w:fontSz="150%"/>';
+
+test('a reading page scales XML labels without changing print or saved field results', async () => {
+  const count = p('<w:fldSimple w:instr=" DOCPROPERTY Pages ">' + run('old') + '</w:fldSimple>');
+  const body = p(custom('Bird') + run(' Tail')) + example.repeat(16) + count;
+  const { surface, editor, labels, marked } = open(docx(body, tags + names + reading));
+  expect(labels().slice(0, 3)).toEqual(['<Bird>', 'Bird', '</Bird>']);
+  const sizes = linesOf(surface.layout())
+    .flatMap((line) => line.spans)
+    .filter((span) => typeof paragraphMarkOf(span) === 'object')
+    .map((span) => span.style.fontSizePt);
+  expect(sizes).toEqual([13.5, 16.5, 13.5]);
+  expect(marked('spelling')).toContain('blubirrd');
+  expect(surface.layout().pages.length).toBeGreaterThan(1);
+  expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  const bytes = new Uint8Array(await editor.save());
+  expect(strFromU8(unzipSync(bytes)['word/document.xml']!)).toMatch(/<w:t[^>]*>1<\/w:t>/);
+  expect(open(bytes).labels()).toEqual(labels());
+});
+
+test('a proofing mark follows the base word and respects each excluded run', () => {
+  const guide =
+    '<w:r>' +
+    phoneticGuide({ base: run('will') + run('ow', '<w:rPr><w:noProof/></w:rPr>') }) +
+    '</w:r>';
+  for (const revised of [false, true]) {
+    const content = revised ? '<w:ins w:id="4" w:author="A">' + guide + '</w:ins>' : guide;
+    const body = p(proof('spellStart') + custom('Name', content) + proof('spellEnd'));
+    const { all, marked, labels } = open(docx(body, tags + reading));
+    expect(labels()).toEqual(['<Name>', '</Name>']);
+    expect(marked('spelling')).toBe('will');
+    expect(all('rt [data-docx-proof-error]')).toHaveLength(0);
+    if (revised) expect(all('[data-docx-proof-layer="spelling"]')[0]?.textContent).toBe('will');
+    expect(open(docx(body, tags + hideSpelling)).marked('spelling')).toBe('');
+  }
+});
+
+test('a base run can restore proofing inside a group that disables it', () => {
+  const hide = '<w:rPr><w:noProof/></w:rPr>';
+  const allow = '<w:rPr><w:noProof w:val="0"/></w:rPr>';
+  const guide = phoneticGuide({ base: run('will', allow) + run('ow') });
+  const body = p(
+    proof('gramStart') + '<w:r>' + hide + guide + '</w:r>' + run(' tree', hide) + proof('gramEnd')
+  );
+  const { marked, all } = open(docx(body));
+  expect(marked('grammar')).toBe('will');
+  expect(all('rt [data-docx-proof-error]')).toHaveLength(0);
+  expect(open(docx(body, hideGrammar)).marked('grammar')).toBe('');
 });
 
 test('a prompt in one empty block follows an edit in another paragraph', () => {

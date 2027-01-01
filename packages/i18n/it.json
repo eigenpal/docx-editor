@@ -1283,7 +1283,10 @@
     "contentMismatch": "Il contenuto dell’immagine non corrisponde al suo tipo",
     "decodeFailed": "Impossibile decodificare l’immagine",
     "resourceLimit": "L’immagine supera i limiti di dimensione",
-    "pendingResource": "Caricamento immagine"
+    "pendingResource": "Caricamento immagine",
+    "inkAnnotation": "Annotazione a penna",
+    "omittedContent": "Contenuto incorporato non mostrato",
+    "omittedXml": "Contenuto XML non mostrato"
   },
   "imageOverlay": {
     "selection": "Immagine selezionata",

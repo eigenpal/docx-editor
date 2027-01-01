@@ -26,6 +26,7 @@ import {
   type OoxmlElement,
   type OoxmlNode,
   type OoxmlParagraphNode,
+  type OoxmlRunNode,
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import {
@@ -41,7 +42,8 @@ import {
   replaceChildren,
   type EditOptions,
 } from '../package/ooxml-edit.ts';
-import { equivalentNodes } from './ooxml-node-equality.ts';
+import { runFragment, splitRun } from './tree-op-split-runs.ts';
+import { equivalentElementNamesAndAttributes, equivalentNodes } from './ooxml-node-equality.ts';
 import { sameRevision } from './same-revision.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { TEXT_DEPS, fromEdit } from './tree-op-nodes.ts';
@@ -82,7 +84,7 @@ export function textNode(mint: () => string, value: string, deleted: boolean): O
   );
 }
 
-/** A `w:r` over its children — the ONE spelling of the run shape this module writes. */
+/** New content in w:ins (CT_RunTrackChange, §17.13.5.18) has no source session. */
 function runOf(mint: () => string, children: readonly OoxmlNode[]): OoxmlNode {
   return build(mint(), 'run', 'r', [], children);
 }
@@ -581,15 +583,24 @@ function applyTrackedInsertion(
           cursor.offset = end;
           continue;
         }
-        if (fieldSite?.kind === 'atRunIndex' && node.id === fieldSite.run.id) {
+        if (
+          fieldSite?.kind === 'atRunIndex' &&
+          node.kind === 'run' &&
+          node.id === fieldSite.run.id
+        ) {
           const children = childrenOf(node);
           const properties = () =>
             afterNote ? fieldProperties() : insertedRunProperties(mint, node);
-          const head = runOf(mint, children.slice(0, fieldSite.index));
-          const tail = runOf(mint, [
-            ...children.filter(isRunProperties).map((child) => copy(mint, child)),
-            ...children.slice(fieldSite.index),
-          ]);
+          const head = runFragment(mint, node, children.slice(0, fieldSite.index), true);
+          const tail = runFragment(
+            mint,
+            node,
+            [
+              ...children.filter(isRunProperties).map((child) => copy(mint, child)),
+              ...children.slice(fieldSite.index),
+            ],
+            !contentOf(head).length
+          );
           const own = insertionAuthor([...stack, node]) === revision.author;
           const inserted = own
             ? payload.nodes
@@ -828,47 +839,16 @@ function applyTrackedInsertion(
   return fromEdit(replaceChildren(part, paragraph.id, children, options), effect);
 }
 
-/** Split a run at a local offset, keeping its `w:rPr` on both halves. */
-export function splitRun(
-  mint: () => string,
-  offsets: ParagraphOffsetIndex,
-  run: OoxmlNode,
-  local: number
-): [OoxmlNode, OoxmlNode] {
-  const properties = childrenOf(run).filter(isRunProperties);
-  const head: OoxmlNode[] = [];
-  const tail: OoxmlNode[] = [];
-  let seen = 0;
-  for (const child of childrenOf(run)) {
-    if (isRunProperties(child)) continue;
-    const length = offsets.lengthOf(child);
-    if (seen + length <= local) head.push(child);
-    else if (seen >= local) tail.push(child);
-    else if (child.kind === 'text' || child.kind === 'deletedText') {
-      const value = childrenOf(child).find((grand) => grand.kind === 'textValue');
-      const raw = value && value.kind === 'textValue' ? value.value : '';
-      const at = local - seen;
-      head.push(textNode(mint, raw.slice(0, at), child.kind === 'deletedText'));
-      tail.push(textNode(mint, raw.slice(at), child.kind === 'deletedText'));
-    } else tail.push(child);
-    seen += length;
-  }
-  return [
-    runOf(mint, [...properties.map((child) => copy(mint, child)), ...head]),
-    runOf(mint, [...properties.map((child) => copy(mint, child)), ...tail]),
-  ];
-}
-
 /** Put new content into an existing run at a local offset — the extend-my-own-insertion path. */
 function splitRunAndInsert(
   mint: () => string,
   offsets: ParagraphOffsetIndex,
-  run: OoxmlNode,
+  run: OoxmlRunNode,
   local: number,
   payload: TrackedInsertionPayload
 ): OoxmlNode[] {
   const [head, tail] = splitRun(mint, offsets, run, local);
-  if (payload.nodes) {
+  if (payload.nodes && !run.attributes.length) {
     const content = [
       ...childrenOf(head).filter((child) => !isRunProperties(child)),
       ...payload.nodes(mint),
@@ -884,7 +864,9 @@ function splitRunAndInsert(
   // whatever formatting the caret sits in and lose its reference style.
   return [
     ...(contentOf(head).length > 0 ? [head] : []),
-    ...payload.runs!(mint),
+    ...(payload.nodes
+      ? [runOf(mint, [...insertedRunProperties(mint, run), ...payload.nodes(mint)])]
+      : payload.runs!(mint)),
     ...(contentOf(tail).length > 0 ? [tail] : []),
   ];
 }
@@ -965,6 +947,7 @@ function mergedRevisionRuns(
   if (
     previous?.kind !== 'run' ||
     next?.kind !== 'run' ||
+    !equivalentElementNamesAndAttributes(previous, next) ||
     !mergeableTextRun(previous) ||
     !mergeableTextRun(next)
   ) {

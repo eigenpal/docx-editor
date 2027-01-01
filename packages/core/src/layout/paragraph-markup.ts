@@ -62,7 +62,9 @@ export function paragraphMarkup(
     const prompt = cue.kind === 'placeholder';
     const style = {
       ...resolveLayoutRunStyle([], input.themeFonts),
-      fontSizePt: Math.min(base.fontSizePt, prompt ? 11 : 9),
+      // w:readModeInkLockDown (CT_ReadingModeInkLockDown, §17.15.1.66)
+      // scales the label cap as well as the surrounding paragraph.
+      fontSizePt: Math.min(base.fontSizePt, (prompt ? 11 : 9) * (base.readingScale ?? 1)),
       italic: prompt,
     };
     const label = (name: string) =>
@@ -140,7 +142,9 @@ export function paragraphMarkup(
         for (let i = 0; i < pieces.length; i++) {
           const piece = pieces[i]!;
           if (
-            piece.style.noProof ||
+            // Each w:rubyBase run can override inherited w:noProof. Defer that
+            // decision to the base run's resolved style (CT_OnOff, §17.3.2.21).
+            (piece.style.noProof && !piece.ruby) ||
             piece.end <= piece.start ||
             piece.breakKind ||
             piece.inlineDrawing ||

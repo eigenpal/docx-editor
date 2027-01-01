@@ -124,6 +124,8 @@ export interface ResolvedRunStyle {
   };
   /** Points. `w:sz` is half-points, so 22 becomes 11. */
   readonly fontSizePt: number;
+  /** Undo the display-only reading scale when reporting or copying a type size. @internal */
+  readonly readingScale?: number;
   /** RRGGBB, or null for the inherited/automatic colour. */
   readonly color: string | null;
   readonly bold: boolean;
@@ -296,6 +298,8 @@ export interface ThemeFonts {
    * @internal
    */
   readonly noLeading?: true;
+  /** Text scale on a virtual page (CT_ReadingModeInkLockDown, §17.15.1.66). @internal */
+  readonly readingScale?: number;
 }
 
 /** A document with no theme part: every theme reference falls back to its explicit name. */
@@ -326,9 +330,20 @@ const DEFAULT_RUN_STYLE_WITHOUT_LEADING: ResolvedRunStyle = Object.freeze({
   noLeading: true as const,
 });
 
+function unscaledDefault(themeFonts: ThemeFonts | undefined): ResolvedRunStyle {
+  return themeFonts?.noLeading ? DEFAULT_RUN_STYLE_WITHOUT_LEADING : DEFAULT_RUN_STYLE;
+}
+
 /** {@link DEFAULT_RUN_STYLE} as measured in the document that `themeFonts` belongs to. */
 export function defaultRunStyleOf(themeFonts: ThemeFonts | undefined): ResolvedRunStyle {
-  return themeFonts?.noLeading ? DEFAULT_RUN_STYLE_WITHOUT_LEADING : DEFAULT_RUN_STYLE;
+  const style = unscaledDefault(themeFonts);
+  return themeFonts?.readingScale
+    ? {
+        ...style,
+        readingScale: themeFonts.readingScale,
+        fontSizePt: style.fontSizePt * themeFonts.readingScale,
+      }
+    : style;
 }
 
 /**
@@ -376,7 +391,7 @@ export function resolveRunStyle(
 ): ResolvedRunStyle {
   const style: {
     -readonly [K in keyof ResolvedRunStyle]: ResolvedRunStyle[K];
-  } = { ...defaultRunStyleOf(themeFonts) };
+  } = { ...unscaledDefault(themeFonts) };
 
   // Theme references resolve through the document's theme language only; the run's own
   // language never selects a theme face.
@@ -607,6 +622,11 @@ export function resolveRunStyle(
   // A cascade that never names this slot, not even through the document defaults, takes
   // the document body East Asian face.
   style.fontFamilyEastAsia ??= themeFonts?.minorEastAsia ?? null;
+  if (themeFonts?.readingScale) {
+    style.readingScale = themeFonts.readingScale;
+    style.fontSizePt *= themeFonts.readingScale;
+    complex.fontSizePt *= themeFonts.readingScale;
+  }
   style.complexLane = {
     fontFamily: complex.fontFamilyAuthored ? complex.fontFamily : null,
     fontSizePt: complex.fontSizePt,
@@ -768,6 +788,7 @@ export function runStylesEqual(a: ResolvedRunStyle, b: ResolvedRunStyle): boolea
     a.complexLane?.bold === b.complexLane?.bold &&
     a.complexLane?.italic === b.complexLane?.italic &&
     a.fontSizePt === b.fontSizePt &&
+    a.readingScale === b.readingScale &&
     a.color === b.color &&
     a.textOutline?.widthPt === b.textOutline?.widthPt &&
     a.textOutline?.color === b.textOutline?.color &&

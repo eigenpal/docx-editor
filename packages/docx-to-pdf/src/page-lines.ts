@@ -8,7 +8,7 @@ import {
   forEachSemanticSpan,
   forEachSemanticStory,
   forEachStoryParagraphFragment,
-  lineSegments,
+  lineSegmentsForExport,
   type LineRecord,
   type PageRecord,
   type ParagraphFragmentRecord,
@@ -63,7 +63,7 @@ export class LayoutSpans {
     forEachSemanticStory(this.layout, ({ host }) =>
       forEachStoryParagraphFragment(host, (paragraph) => {
         for (const line of paragraph.lines) {
-          const segments = lineSegments(line);
+          const segments = lineSegmentsForExport(line);
           const ordered = segments.length < 2 ? segments : this.inDocumentOrder([...segments]);
           for (const { spans } of ordered) read(paragraph, spans);
         }

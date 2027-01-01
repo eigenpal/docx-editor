@@ -107,6 +107,10 @@
     "status": "partial",
     "notes": "All four locations are accepted, and Before/After land INSIDE the list at its first and last position \u2014 the same places Start and End name. A list is a set of paragraphs sharing a w:numId rather than a contiguous region of the story, so 'before the list' is a position in the story, not in the list, and Word.Paragraph#insertParagraph is the member that addresses it. A refusal on two of the four locations would fail scripts written against the shape; a silent unnumbered insert outside the list would answer a paragraph the list does not contain. Text may contain \\v, which inserts a manual line break (w:br); text reads report the break as \\v, so read text can be written back. Other paragraph-mark characters refuse."
   },
+  "Word.ContentControl#text": {
+    "status": "partial",
+    "notes": "With formsDesign enabled, opening a document updates matching glossary entries from displayed plain-text prompts. Empty controls can use the updated prompts. Complex or conflicting prompts keep their saved entries. A phonetic guide in a text control contributes the base once. The control value omits its pronunciation."
+  },
   "Word.ContentControl#getRange": {
     "status": "partial",
     "notes": "All six locations are accepted. Whole and Content answer the same stretch, and Before/After answer the content's own edges, because a control's boundary marks occupy no offset in the text this API addresses \u2014 there is no position between a mark and the first character for a range to start at. Refusing four of the six would fail scripts written against the shape; answering an invented offset would be worse."
@@ -165,15 +169,15 @@
   },
   "Word.Range#insertTable": {
     "status": "partial",
-    "notes": "Creates a rectangular table with optional row-major string values. Before/After use range endpoints. At the end of a non-empty paragraph that has a next paragraph, does not end a section, and has no pending paragraph mark revision, with only bookmark or comment range ends between them, the table goes before the next paragraph without a split; elsewhere, insertion may split a paragraph, and adjacent tables retain a paragraph separator. Nested table authoring refuses. Initial values commit atomically. Table insertion is the only mutation in its sync; sync before using its returned proxy. Table insertion and deletion, table value replacement, row additions and deletions, and cell shading and vertical alignment support native revisions. A tracked table insertion marks each row, each cell paragraph mark, and the initial values as inserted, so rejecting it restores the surrounding paragraphs. An author can configure a complete proposed table while it has no foreign revisions. Existing table properties and columns require direct edits. Tracked table value replacement and ranges across paragraphs refuse in collaboration. A range whose text moved since it was read refuses with StaleDocument. A table that would land inside the field codes of a field that spans paragraphs refuses with NotSupported, and nothing commits."
+    "notes": "Creates a rectangular table with optional row-major string values. Before/After use range endpoints. At the end of a non-empty paragraph that has a next paragraph, does not end a section, and has no pending paragraph mark revision, with only bookmark or comment range ends between them, the table goes before the next paragraph without a split; elsewhere, insertion may split a paragraph, and adjacent tables retain a paragraph separator. Nested table authoring refuses. Initial values commit atomically. Table insertion is the only mutation in its sync; sync before using its returned proxy. Table insertion and deletion, table value replacement, row additions and deletions, and cell shading and vertical alignment support native revisions. A tracked table insertion marks each row, each cell paragraph mark, and the initial values as inserted, so rejecting it restores the surrounding paragraphs. An author can configure a complete proposed table while it has no foreign revisions. Existing table properties and columns require direct edits. Tracked table value replacement and ranges across paragraphs refuse in collaboration. A range whose text moved since it was read refuses with StaleDocument. A table that would land inside the field codes of a field that spans paragraphs refuses with NotSupported, and nothing commits. Uses a valid default table style and one supported automatic caption above or below the table. TrackMineOnly also tracks the caption and its paragraph mark."
   },
   "Word.Body#insertTable": {
     "status": "partial",
-    "notes": "Inserts a rectangular table with optional row-major string values at the Start or End of the body, with the same rules as Word.Range#insertTable at the body's first or last position. A table at the End is followed by an empty paragraph. A body inside a table cell refuses with InvalidArgument, because nested table authoring refuses. Start on a body that starts with a table refuses with InvalidArgument, because two tables need a paragraph between them. Table insertion is the only mutation in its sync; sync before using its returned proxy. TrackMineOnly marks each row, each cell paragraph mark, and the initial values as inserted."
+    "notes": "Inserts a rectangular table with optional row-major string values at the Start or End of the body, with the same rules as Word.Range#insertTable at the body's first or last position. A table at the End is followed by an empty paragraph. A body inside a table cell refuses with InvalidArgument, because nested table authoring refuses. Start on a body that starts with a table refuses with InvalidArgument, because two tables need a paragraph between them. Table insertion is the only mutation in its sync; sync before using its returned proxy. TrackMineOnly marks each row, each cell paragraph mark, and the initial values as inserted. Uses a valid default table style and one supported automatic caption above or below the table. TrackMineOnly also tracks the caption and its paragraph mark."
   },
   "Word.Paragraph#insertTable": {
     "status": "partial",
-    "notes": "Inserts a rectangular table with optional row-major string values Before or After the paragraph, with the same rules as Word.Range#insertTable at the paragraph's start or end. A paragraph inside a table cell refuses with InvalidArgument, because nested table authoring refuses. Table insertion is the only mutation in its sync; sync before using its returned proxy. TrackMineOnly marks each row, each cell paragraph mark, and the initial values as inserted. A table that would land inside the field codes of a field that spans paragraphs refuses with NotSupported, and nothing commits."
+    "notes": "Inserts a rectangular table with optional row-major string values Before or After the paragraph, with the same rules as Word.Range#insertTable at the paragraph's start or end. A paragraph inside a table cell refuses with InvalidArgument, because nested table authoring refuses. Table insertion is the only mutation in its sync; sync before using its returned proxy. TrackMineOnly marks each row, each cell paragraph mark, and the initial values as inserted. A table that would land inside the field codes of a field that spans paragraphs refuses with NotSupported, and nothing commits. Uses a valid default table style and one supported automatic caption above or below the table. TrackMineOnly also tracks the caption and its paragraph mark."
   },
   "Word.Table#values": {
     "status": "partial",
@@ -277,7 +281,7 @@
   },
   "Word.Field#updateResult": {
     "status": "partial",
-    "notes": "Computes PAGE/NUMPAGES cached text from actual semantic pagination, including section page numbering formats. Headless runtimes require explicit pagination measurement options; browser runtimes use the current surface layout. Missing pagination, unsupported instructions or non-rewritable results refuse with NotSupported. Multiple result updates can share one sync, including one paragraph; mixing with other writes refuses atomically. Save/reopen retains computed cache text. Synthetic fixed measurers are used only in deterministic tests, not as a default capability claim. A field inside a pending insertion is listed and its code reads, but this write refuses until the insertion is accepted."
+    "notes": "Computes PAGE/NUMPAGES cached text from actual semantic pagination, including section page numbering formats. Headless runtimes require explicit pagination measurement options. Browser runtimes use print layout even when the editor shows virtual pages. Missing pagination, unsupported instructions or non-rewritable results refuse with NotSupported. Multiple result updates can share one sync, including one paragraph; mixing with other writes refuses atomically. Save/reopen retains computed cache text. Synthetic fixed measurers are used only in deterministic tests, not as a default capability claim. A field inside a pending insertion is listed and its code reads, but this write refuses until the insertion is accepted."
   },
   "Word.Field#delete": {
     "status": "partial",
@@ -791,9 +795,21 @@
     "status": "unsupported",
     "notes": "Always refuses with NotSupported, because the document model has no file system. Read the file and call compareFromBase64 instead."
   },
+  "Word.Body#text": {
+    "status": "partial",
+    "notes": "Each phonetic guide contributes its base text once. The pronunciation stays outside the text."
+  },
+  "Word.Paragraph#text": {
+    "status": "partial",
+    "notes": "Each phonetic guide contributes its base text once. The pronunciation stays outside the text."
+  },
+  "Word.Body#search": {
+    "status": "partial",
+    "notes": "Search matches the complete base text of a phonetic guide, alone or in a longer phrase. It skips partial matches and the pronunciation."
+  },
   "Word.Range#text": {
     "status": "partial",
-    "notes": "Reads the range's text through its paragraph identity and offsets. A range whose text moved since it was read refuses with StaleDocument. Search again after an edit before the range's end in its paragraph."
+    "notes": "Reads the range's text through its paragraph identity and offsets. A phonetic guide contributes its base text once and omits the pronunciation. A range whose text moved since it was read refuses with StaleDocument. Search again after an edit before the range's end in its paragraph."
   },
   "Word.Range#font": {
     "status": "partial",
@@ -825,7 +841,7 @@
   },
   "Word.Range#search": {
     "status": "partial",
-    "notes": "Searches within the range's paragraph identity and offsets. A range whose text moved since it was read refuses with StaleDocument. Each result range follows the same rule."
+    "notes": "Searches within the range's paragraph identity and offsets. Matches can include the complete base of a phonetic guide. A range whose text moved since it was read refuses with StaleDocument. Each result range follows the same rule."
   },
   "Word.Range#clear": {
     "status": "partial",
@@ -877,7 +893,7 @@
   },
   "Word.Paragraph#search": {
     "status": "partial",
-    "notes": "Searches within one paragraph and accepts the same search options as Body#search. Text reads and matches use the runtime's revision text view. A paragraph from getFirst or getLast can be searched in the sync that resolves it."
+    "notes": "Searches within one paragraph and accepts the same search options as Body#search. Matches can include the complete base of a phonetic guide. Text reads and matches use the runtime's revision text view. A paragraph from getFirst or getLast can be searched in the sync that resolves it."
   },
   "Word.Table#mergeCells": {
     "status": "partial",
@@ -1089,7 +1105,7 @@
   },
   "Word.TableOfContents#updatePageNumbers": {
     "status": "partial",
-    "notes": "Rewrites the page number of each row from the pagination the host lays out for the sync, in one pass. Other page updates can share the sync; any other edit refuses with ConflictingChanges. The rows stay, so a table with no rows stays empty, and a row whose heading the engine cannot find keeps its number. A server runtime needs the pagination option; without it the call refuses with NotSupported. Instructions with switches the engine cannot read, such as \\p or \\t, and \\n with a level range refuse with NotSupported. TrackMineOnly refuses with NotSupported. With \\n and no level range, nothing changes. Each update reads the layout from before the sync, so when new numbers move headings to other pages, call it again in a new sync."
+    "notes": "Rewrites each row’s page number in one pass from the pagination measured for the sync. Browser updates use print layout even on virtual pages. Other page updates can share the sync; any other edit refuses with ConflictingChanges. The rows stay, so a table with no rows stays empty, and a row whose heading the engine cannot find keeps its number. A server runtime needs the pagination option; without it the call refuses with NotSupported. Instructions with switches the engine cannot read, such as \\p or \\t, and \\n with a level range refuse with NotSupported. TrackMineOnly refuses with NotSupported. With \\n and no level range, nothing changes. Each update reads the layout from before the sync, so when new numbers move headings to other pages, call it again in a new sync."
   },
   "Word.TableOfContents#upperHeadingLevel": {
     "status": "partial",

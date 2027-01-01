@@ -10015,6 +10015,7 @@ p.docx-review__refused {
 /* Field results can span many word boxes. Native selection and field shading
    provide feedback without outlining each separately painted word. */
 
+.docx-text-form-status[data-field-guidance],
 .docx-text-form-status[data-field-error] {
   position: fixed;
   inset: auto 16px 16px auto;
@@ -10028,6 +10029,14 @@ p.docx-review__refused {
   border-radius: 6px;
   background: var(--doc-bg);
   color: var(--doc-text);
+}
+
+.docx-text-form-status[data-field-guidance] {
+  border-color: var(--doc-border);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  pointer-events: none;
+  unicode-bidi: isolate;
 }
 
 /* ── Dialogs ───────────────────────────────────────────────────────────────

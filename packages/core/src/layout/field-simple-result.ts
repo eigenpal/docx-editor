@@ -56,7 +56,8 @@ import {
 } from './field-run-text.ts';
 import { parseSymbolInstruction, symbolFieldGlyph } from './field-symbol.ts';
 import type { SpanLinkRecord } from './semantic-records.ts';
-import { isSymbolRunChild, symbolGlyphOf } from './symbol-run.ts';
+import { hidesFieldResult } from './field-form.ts';
+import { fieldCharacterText, isRunCharacter } from './field-run-character.ts';
 import {
   consumeScanNode,
   createFieldParseState,
@@ -252,7 +253,7 @@ export function collectSimpleFieldDisplay(args: {
 
           // A collected display string cannot carry a per-glyph font switch, so only a
           // `w:sym` with a real Unicode equivalent joins it; the rest are skipped.
-          if (isSymbolRunChild(grand)) {
+          if (isRunCharacter(grand)) {
             // Only content this display mode keeps counts (vanish-hidden still does) —
             // synthesis must fill the view a `w:del`-wrapped result is resolved out of,
             // matching the complex-field walk.
@@ -263,11 +264,11 @@ export function collectSimpleFieldDisplay(args: {
               );
               continue;
             }
-            const glyph = symbolGlyphOf(grand);
-            if (!glyph?.unicode) continue;
             if (style.hidden || !revisionsVisible(local, displayMode, args.authorFilter)) continue;
+            const literal = fieldCharacterText(grand, props, style, cascadeRuns, themeFonts);
+            if (!literal) continue;
             captureStyle(props, style);
-            text += glyph.text;
+            text += literal;
             continue;
           }
 
@@ -470,8 +471,9 @@ function projectSimpleFieldDisplay(
   // fldSimple (CT_SimpleField, ECMA-376 Part 1, 17.16.19) with fldLock (ST_OnOff, Part 1, 22.9.2.7)
   // paints its child runs. Resolve links separately so a lock does not disable navigation.
   const locked = args.inheritedLock || !!fieldOnOffAttribute(simple, 'fldLock');
-  const display = collectSimpleFieldDisplay({ ...args, locked });
   const instr = locked ? '' : (fldSimpleInstr(simple) ?? '');
+  if (hidesFieldResult(instr)) return null;
+  const display = collectSimpleFieldDisplay({ ...args, locked });
   const props = display.resultProps ?? inheritedRunProperties;
   // ADVANCE (17.16.5.2) has no value: its saved result never shows, and its marker moves the
   // text after it on its line.

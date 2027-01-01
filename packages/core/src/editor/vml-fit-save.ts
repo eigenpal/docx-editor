@@ -55,7 +55,7 @@ export function surfaceSaveSteps(
   const pkg = surface.session.currentPackage();
   if (!(finalLayout.get(surface)?.() ?? true)) return surface.session.saveSteps();
   // v:textbox (CT_Textbox, Part 4 §19.1.2.22) inside v:rect (CT_Rect, §19.1.2.16)
-  // needs its printed height. Reflow a labeled document only if it has fitted boxes.
+  // needs its printed height. Reflow the document for print only if it has fitted boxes.
   let heights = laidOutTextboxHeights(surface, fullLayoutOf(surface));
   if (heights.length > 0 && surface.printedPages) {
     heights = laidOutTextboxHeights(surface, surface.printedPages());

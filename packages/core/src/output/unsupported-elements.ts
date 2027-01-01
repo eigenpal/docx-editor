@@ -1,4 +1,9 @@
-import type { LayoutBox, StyleSpanRecord } from '@docx-editor.dev/core/layout';
+import { applyRunFaceStyle } from './semantic-paint-run-face.ts';
+import {
+  DEFAULT_DRAWING_PAINT_STRINGS,
+  type DrawingPaintStrings,
+} from './drawing-paint-strings.ts';
+import type { StyleSpanRecord } from '@docx-editor.dev/core/layout';
 import type { UnsupportedElement } from '@docx-editor.dev/core/layout';
 export type {
   UnsupportedElement,
@@ -283,10 +288,13 @@ export function isUnsupportedComponentTarget(target: EventTarget | null): boolea
 /** Paint an opaque content box using geometry reserved by the layout projection. */
 export function paintUnsupportedContent(
   document: Document,
-  content: NonNullable<StyleSpanRecord['unsupported']>,
-  bounds: LayoutBox,
-  scale: number
+  span: StyleSpanRecord,
+  ctx: Parameters<typeof applyRunFaceStyle>[2] & { drawingStrings?: DrawingPaintStrings },
+  faceStyle: StyleSpanRecord['style']
 ): HTMLElement {
+  const content = span.unsupported!;
+  const bounds = span.box;
+  const scale = ctx.scale;
   const element = document.createElement('span');
   element.className = 'layout-run docx-unsupported-content';
   element.setAttribute('contenteditable', 'false');
@@ -294,6 +302,54 @@ export function paintUnsupportedContent(
   element.style.position = 'relative';
   element.style.width = `${content.width * scale}px`;
   element.style.height = `${content.height * scale}px`;
+  if (content.ink || content.notice) element.style.width = String(bounds.width * scale) + 'px';
+  if (content.ink) {
+    const { ink } = content;
+    element.dataset.docxInk = '';
+    element.style.verticalAlign = 'bottom';
+    element.setAttribute('role', 'img');
+    element.setAttribute(
+      'aria-label',
+      ctx.drawingStrings?.inkAnnotation ?? DEFAULT_DRAWING_PAINT_STRINGS.inkAnnotation!
+    );
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + ink.width + ' ' + ink.height);
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', '100%');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', ink.path);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    path.setAttribute('stroke-width', '1.5');
+    svg.append(path);
+    element.append(svg);
+    return element;
+  }
+  if (content.preview || content.notice) {
+    element.dataset.docxUnsupported = content.element.localName;
+    applyRunFaceStyle(element, faceStyle, ctx, span.text);
+    element.style.verticalAlign = 'baseline';
+    element.style.whiteSpace = 'pre';
+    element.style.lineHeight = element.style.height;
+    element.textContent = span.text;
+    if (content.notice) {
+      const label =
+        ctx.drawingStrings?.omittedContent ?? DEFAULT_DRAWING_PAINT_STRINGS.omittedContent!;
+      element.title = label(content.notice);
+      if (content.notice === 'altChunk') {
+        element.textContent = element.title;
+        element.style.overflow = 'hidden';
+        element.style.textOverflow = 'ellipsis';
+      }
+      element.setAttribute('role', 'img');
+      element.setAttribute('aria-label', element.title);
+      element.style.textDecoration = 'underline dotted';
+    }
+    return element;
+  }
   element.style.verticalAlign = 'bottom';
   element.style.pointerEvents = 'auto';
   const fallback = document.createElement('span');

@@ -35,6 +35,14 @@ export function pageMarginSettingsFrom(
   return atTop ? AT_TOP : undefined;
 }
 
+export function pageSettingsForLayout(
+  settings: OoxmlElement | null | undefined,
+  readingPage: PageMarginSettings['readingPage']
+): PageMarginSettings | undefined {
+  const margins = pageMarginSettingsFrom(settings);
+  return readingPage ? { ...margins, readingPage } : margins;
+}
+
 /** What `geometryOfSection` reads, or undefined when no setting changes a section's sides. */
 export function sectionMarginSettings(
   document: DocumentMarginSettings | undefined,

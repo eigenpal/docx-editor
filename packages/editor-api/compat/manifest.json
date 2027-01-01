@@ -710,6 +710,10 @@
   ],
   "divergences": [
     {
+      "uid": "Word.Body#text / Word.Paragraph#text / Word.Range#text / Word.ContentControl#text / Word.Body#search / Word.Paragraph#search / Word.Range#search",
+      "note": "A phonetic guide contributes its base text once. Search skips matches that cover only part of the base. Replacing the complete base removes the guide."
+    },
+    {
       "uid": "Word.Document#getBookmarkRange / Word.Document#getBookmarkRangeOrNullObject / Word.Bookmark#range",
       "note": "Table column bookmarks support text, paragraph, and font reads, font writes, and browser selection. Operations that require a continuous span refuse with NotSupported. A grid that cuts a merged cell or lacks a selected cell also refuses."
     },
@@ -794,6 +798,10 @@
       "note": "All four locations are accepted, and Before/After land INSIDE the list at its first and last position \u2014 the same places Start and End name. A list is a set of paragraphs sharing a w:numId rather than a contiguous region of the story, so 'before the list' is a position in the story, not in the list, and Word.Paragraph#insertParagraph is the member that addresses it. A refusal on two of the four locations would fail scripts written against the shape; a silent unnumbered insert outside the list would answer a paragraph the list does not contain."
     },
     {
+      "uid": "Word.ContentControl#text",
+      "note": "With formsDesign enabled, opening a document updates matching glossary entries from displayed plain-text prompts. Empty controls can use the updated prompts. Complex or conflicting prompts keep their saved entries."
+    },
+    {
       "uid": "Word.ContentControl#getRange",
       "note": "All six locations are accepted. Whole and Content answer the same stretch, and Before/After answer the content's own edges, because a control's boundary marks occupy no offset in the text this API addresses \u2014 there is no position between a mark and the first character for a range to start at. Refusing four of the six would fail scripts written against the shape; answering an invented offset would be worse."
     },
@@ -871,15 +879,15 @@
     },
     {
       "uid": "Word.Range#insertTable",
-      "note": "Creates a rectangular table with optional row-major string values. Before/After use range endpoints. At the end of a non-empty paragraph that has a next paragraph, does not end a section, and has no pending paragraph mark revision, with only bookmark or comment range ends between them, the table goes before the next paragraph without a split; elsewhere, insertion may split a paragraph, and adjacent tables retain a paragraph separator. Nested table authoring refuses. Initial values commit atomically. Table insertion is the only mutation in its sync; sync before using its returned proxy. Table insertion and deletion, table value replacement, row additions and deletions, and cell shading and vertical alignment support native revisions. A tracked table insertion marks each row, each cell paragraph mark, and the initial values as inserted, so rejecting it restores the surrounding paragraphs. An author can configure a complete proposed table while it has no foreign revisions. Existing table properties and columns require direct edits. Tracked table value replacement and ranges across paragraphs refuse in collaboration."
+      "note": "Creates a rectangular table with optional row-major string values. Before/After use range endpoints. At the end of a non-empty paragraph that has a next paragraph, does not end a section, and has no pending paragraph mark revision, with only bookmark or comment range ends between them, the table goes before the next paragraph without a split; elsewhere, insertion may split a paragraph, and adjacent tables retain a paragraph separator. Nested table authoring refuses. Initial values commit atomically. Table insertion is the only mutation in its sync; sync before using its returned proxy. Table insertion and deletion, table value replacement, row additions and deletions, and cell shading and vertical alignment support native revisions. A tracked table insertion marks each row, each cell paragraph mark, and the initial values as inserted, so rejecting it restores the surrounding paragraphs. An author can configure a complete proposed table while it has no foreign revisions. Existing table properties and columns require direct edits. Tracked table value replacement and ranges across paragraphs refuse in collaboration. Uses a valid default table style and one supported automatic caption above or below the table. TrackMineOnly also tracks the caption and its paragraph mark."
     },
     {
       "uid": "Word.Body#insertTable",
-      "note": "Inserts a rectangular table with optional row-major string values at the Start or End of the body, with the same rules as Word.Range#insertTable at the body's first or last position. A table at the End is followed by an empty paragraph. A body inside a table cell refuses with InvalidArgument, because nested table authoring refuses. Start on a body that starts with a table refuses with InvalidArgument, because two tables need a paragraph between them. Table insertion is the only mutation in its sync; sync before using its returned proxy. TrackMineOnly marks each row, each cell paragraph mark, and the initial values as inserted."
+      "note": "Inserts a rectangular table with optional row-major string values at the Start or End of the body, with the same rules as Word.Range#insertTable at the body's first or last position. A table at the End is followed by an empty paragraph. A body inside a table cell refuses with InvalidArgument, because nested table authoring refuses. Start on a body that starts with a table refuses with InvalidArgument, because two tables need a paragraph between them. Table insertion is the only mutation in its sync; sync before using its returned proxy. TrackMineOnly marks each row, each cell paragraph mark, and the initial values as inserted. Uses a valid default table style and one supported automatic caption above or below the table. TrackMineOnly also tracks the caption and its paragraph mark."
     },
     {
       "uid": "Word.Paragraph#insertTable",
-      "note": "Inserts a rectangular table with optional row-major string values Before or After the paragraph, with the same rules as Word.Range#insertTable at the paragraph's start or end. A paragraph inside a table cell refuses with InvalidArgument, because nested table authoring refuses. Table insertion is the only mutation in its sync; sync before using its returned proxy. TrackMineOnly marks each row, each cell paragraph mark, and the initial values as inserted."
+      "note": "Inserts a rectangular table with optional row-major string values Before or After the paragraph, with the same rules as Word.Range#insertTable at the paragraph's start or end. A paragraph inside a table cell refuses with InvalidArgument, because nested table authoring refuses. Table insertion is the only mutation in its sync; sync before using its returned proxy. TrackMineOnly marks each row, each cell paragraph mark, and the initial values as inserted. Uses a valid default table style and one supported automatic caption above or below the table. TrackMineOnly also tracks the caption and its paragraph mark."
     },
     {
       "uid": "Word.Table#values",
@@ -991,7 +999,7 @@
     },
     {
       "uid": "Word.Field#updateResult",
-      "note": "Computes PAGE/NUMPAGES cached text from actual semantic pagination, including section page numbering formats. Headless runtimes require explicit pagination measurement options; browser runtimes use the current surface layout. Missing pagination, unsupported instructions or non-rewritable results refuse with NotSupported. Multiple result updates can share one sync, including one paragraph; mixing with other writes refuses atomically. Save/reopen retains computed cache text. Synthetic fixed measurers are used only in deterministic tests, not as a default capability claim. A field inside a pending insertion is listed and its code reads, but this write refuses until the insertion is accepted."
+      "note": "Computes PAGE/NUMPAGES cached text from actual semantic pagination, including section page numbering formats. Headless runtimes require explicit pagination measurement options. Browser runtimes use print layout even when the editor shows virtual pages. Missing pagination, unsupported instructions or non-rewritable results refuse with NotSupported. Multiple result updates can share one sync, including one paragraph; mixing with other writes refuses atomically. Save/reopen retains computed cache text. Synthetic fixed measurers are used only in deterministic tests, not as a default capability claim. A field inside a pending insertion is listed and its code reads, but this write refuses until the insertion is accepted."
     },
     {
       "uid": "Word.Field#delete",
