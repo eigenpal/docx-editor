@@ -7,6 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { parseClientClock, type LogicalId } from './identity.ts';
 import { identityRuns, type IdentityRun } from './paragraph-identity-index.ts';
 import { isCopyAt, type Identity, type TextIdentities } from './paragraph-text-identity.ts';
+import type { CopyPlace } from './paragraph-text-following-copies.ts';
 import type { FollowingText, PlacedText } from './paragraph-text-follow.ts';
 
 /** A move, a move put back by undo or redo, or a copy without a live move. */
@@ -63,14 +64,18 @@ export function dependencyRuns(
 /**
  * The following text a paragraph shows, without characters it already shows. Copies of one
  * character in two deleted paragraphs, or a copy and its original, can follow to one place;
- * the paragraph's own text comes first, then the pieces in their one order on every replica.
+ * the paragraph's own text comes first, then the copy that `FollowingCopies` chose
+ * (`placeOf`), then the pieces in their one order on every replica. A character whose copy
+ * shows as following text of another paragraph does not show here.
  * What a piece holds behind a character left out shows behind the copy that stays: two joins
  * (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22) can copy one text, with typing only in one copy.
  */
 export function distinctIncoming(
+  paragraph: LogicalId,
   incoming: readonly FollowingText[],
   identities: TextIdentities,
-  hidden: ReadonlySet<number>
+  hidden: ReadonlySet<number>,
+  placeOf: (identity: Identity) => CopyPlace | null
 ): readonly FollowingText[] {
   if (incoming.length === 0) return incoming;
   const seen = new Set<Identity>();
@@ -85,26 +90,32 @@ export function distinctIncoming(
   const typed = new Map<string, string>();
   incoming.forEach((following, index) => {
     const { positions, identities: own, items, source } = following;
+    /** Where the run being read starts, and the characters of it that show here. */
     let start = 0;
+    let kept: number[] = [];
     const add = (end: number): void => {
-      if (end === start) return;
-      if (end - start === positions.length) {
+      const shown = kept;
+      const from = start;
+      start = end + 1;
+      kept = [];
+      if (shown.length === 0) return;
+      if (shown.length === positions.length) {
         distinct.push(following);
         return;
       }
       const part = {
-        positions: positions.slice(start, end),
-        identities: own.slice(start, end),
-        items: items.slice(start, end),
+        positions: shown.map((at) => positions[at]!),
+        identities: shown.map((at) => own[at] ?? null),
+        items: shown.map((at) => items[at]!),
       };
-      let after = own[start - 1];
+      let after = own[from - 1];
       if (!after) {
         distinct.push({ ...following, ...part });
         return;
       }
       last ??= new Map(incoming.flatMap((one, at) => (one.before ? [] : [[one.after, at]])));
       // What someone typed right behind that character comes first.
-      if (items[start] !== own[start])
+      if (items[shown[0]!] !== own[shown[0]!])
         for (let next = typed.get(after); next; next = typed.get(next)) after = next;
       const at = Math.max(index, last.get(after) ?? index);
       const rest = waiting.get(at);
@@ -113,13 +124,18 @@ export function distinctIncoming(
       else waiting.set(at, [piece]);
     };
     own.forEach((id, at) => {
-      if (id === null) return;
-      if (seen.has(id)) {
-        add(at);
-        start = at + 1;
+      if (id === null) {
+        kept.push(at);
         return;
       }
+      if (seen.has(id)) {
+        add(at);
+        return;
+      }
+      const place = placeOf(id);
+      if (place && (place.target !== paragraph || place.source !== following.source)) return;
       seen.add(id);
+      kept.push(at);
       const front = at > 0 ? own[at - 1] : null;
       if (front && items[at] === id) typed.set(front, id);
     });
