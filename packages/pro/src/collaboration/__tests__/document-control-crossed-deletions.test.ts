@@ -11,6 +11,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import * as Y from 'yjs';
 import { reviewModule } from '../../review/review-module.ts';
+import { seedGeneration } from '../room-generation.ts';
 import { zipDocument } from './document-peer-support.ts';
 import {
   closePeers,
@@ -92,12 +93,19 @@ for (const clients of [
   [22, 11],
 ] as const) {
   describe(`client IDs ${clients.join(' and ')}`, () => {
-    const two = async (middle: string) => {
-      const a = await open('Alice', clients[0], build(middle));
+    const join = async (from: { ydoc: Y.Doc } | Uint8Array) => {
+      const a = await open('Alice', clients[0], from);
       const b = await open('Bob', clients[1], a);
       exchange(a, b);
       return { a, b };
     };
+    const two = (middle: string) => join(build(middle));
+    // A stored room can hold an empty control without placeholder text, where two values set at
+    // the same time both stay.
+    const twoInEmpty = async (type: string) =>
+      join(
+        stored(await seedGeneration(build(control(type, '')), 'field-update', { keepBound: true }))
+      );
 
     for (const [name, kind, first, second, prompt] of KINDS)
       for (const [undoes, redoes] of [
@@ -106,7 +114,7 @@ for (const clients of [
         ['ba', 'ab'],
       ] as const)
         test(`each deletes one of two values in a ${name} control, undo ${undoes}, redo ${redoes}`, async () => {
-          const { a, b } = await two(control(kind, ''));
+          const { a, b } = await twoInEmpty(kind);
           const person = { a, b };
           set(a, first);
           set(b, second);
