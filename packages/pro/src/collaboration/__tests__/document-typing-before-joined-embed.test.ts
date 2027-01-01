@@ -540,6 +540,37 @@ for (const { label, ids } of ORDERS) {
         expectLines(['OneSiwo', 'end']);
       });
     }
+    // The first tab stands in front of `d`. It was not between `d` and the text that follows it.
+    test('splitting joined text after a tab keeps the tab in front of its letter', async () => {
+      const lead = [text('x'), text('bc'), `${TAB}${text('d')}`].join('</w:p><w:p>');
+      const room = await openRoom(ids, lead, `${TAB}${text('ef')}`);
+      const { alice, bob, join, harness, expectLines } = room;
+      const carol = await harness.joinDetached(alice, 'carol');
+      const everyone = [alice, bob, carol];
+      const exchange = (): void => {
+        for (let round = 0; round < 2; round += 1) {
+          for (const from of everyone) {
+            for (const to of everyone) {
+              if (from === to) continue;
+              const missing = Y.encodeStateAsUpdate(from.ydoc, Y.encodeStateVector(to.ydoc));
+              Y.applyUpdate(to.ydoc, missing, 'relay');
+            }
+          }
+        }
+      };
+      room.pause();
+      join(alice, 1);
+      join(bob, 2);
+      harness.apply(carol, [{ op: 'deleteBlock', blockId: room.paragraph(carol, 0) }], BODY);
+      join(carol, 0);
+      exchange();
+      expectLines(['bc>d>ef', 'end'], carol);
+      const joined = room.paragraph(alice, 0);
+      harness.apply(alice, [{ op: 'splitParagraph', paragraphId: joined, offset: 5 }], BODY);
+      exchange();
+      expectLines(['bc>d>', 'ef', 'end'], carol);
+    });
+
     test('two participants type in an empty paragraph, and one joins it', async () => {
       const room = await openRoom(ids, text('One'), '');
       const { alice, bob, type, join, expectLines } = room;

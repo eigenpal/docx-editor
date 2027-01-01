@@ -17,7 +17,12 @@ import * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
 import type { Token } from './paragraph-text-diff.ts';
 import type { FollowingText } from './paragraph-text-follow-types.ts';
-import { nodeIdentity, type Identity, type TextIdentities } from './paragraph-text-identity.ts';
+import {
+  itemIdentity,
+  nodeIdentity,
+  type Identity,
+  type TextIdentities,
+} from './paragraph-text-identity.ts';
 import { marksOfText, textMarksOf } from './paragraph-text-marks.ts';
 import type { ParagraphWrite } from './paragraph-text-moves.ts';
 import { firstItem, structAt } from './yjs-items.ts';
@@ -73,6 +78,10 @@ export class NodeSides {
     const beside = typedBeside(source, piece, origin);
     const edge = beside === null ? undefined : places.get(beside);
     if (edge === undefined) return false;
+    // A node on the far side of the character the text is placed beside was not between them:
+    // the tab in `>dX` stands in front of `d`, and `X` behind it.
+    const anchor = places.get(piece.after);
+    if (anchor !== undefined && (piece.before ? at > anchor : at < anchor)) return false;
     return piece.before ? at >= edge : at <= edge;
   }
 
@@ -88,6 +97,9 @@ export class NodeSides {
         places.set(`${client}:${clock}`, at);
         const identity = nodeIdentity(marks, client, clock);
         if (!places.has(identity)) places.set(identity, at);
+        // A character that an earlier move brought here keeps its first identity.
+        const copied = itemIdentity(text, item, clock - start);
+        if (!places.has(copied)) places.set(copied, at);
       }
     }
     return places;
@@ -144,4 +156,4 @@ function behindOwn(source: Y.Text, from: Y.ID, client: number, node: Identity): 
 }
 
 /** What {@link NodeSides} reads of following text. */
-type PlacedPiece = Pick<FollowingText, 'source' | 'items' | 'before'>;
+type PlacedPiece = Pick<FollowingText, 'source' | 'items' | 'before' | 'after'>;
