@@ -9,7 +9,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // join. Bob's run (w:r, CT_R, §17.3.2.25) then shows in the second paragraph under an ID with
 // that paragraph's tag. A second join copies the ID and removes the paragraph. An edit of that
 // run has to go to the paragraph that shows it, not to the one the tag names. After a split,
-// the ID has the tags of both paragraphs, and only one of them still exists.
+// the ID has the tags of several paragraphs: of one that is gone, or of live ones that no
+// longer show the run.
 
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { writeOoxmlPackage, type OoxmlPackage } from '@docx-editor.dev/core/store';
@@ -89,9 +90,10 @@ for (const order of [
         const paragraphId = ids()[index]!;
         harness.apply(peer, [{ op: 'insertText', paragraphId, offset, text }], BODY);
       };
-      const split = (peer: Peer, offset: number) => {
+      const split = (peer: Peer, offset: number, index = 0) => {
         later();
-        harness.apply(peer, [{ op: 'splitParagraph', paragraphId: ids()[0]!, offset }], BODY);
+        const paragraphId = ids()[index]!;
+        harness.apply(peer, [{ op: 'splitParagraph', paragraphId, offset }], BODY);
       };
       const join = () => {
         later();
@@ -164,6 +166,31 @@ for (const order of [
           expectBoth([first, rest.replace('d', 'YZd')]);
         });
       }
+
+      test(`typing after two splits, with a ${node} before the run`, async () => {
+        const { alice, bob, type, split, expectBoth } = await rejoined(node);
+        split(alice, 1);
+        split(alice, 1, 1);
+        expectBoth(['a', 'b', '*cCd']);
+        type(bob, 3, 'X', 2);
+        expectBoth(['a', 'b', '*cCXd']);
+        type(alice, 4, 'Y', 2);
+        expectBoth(['a', 'b', '*cCXYd']);
+      });
+
+      test(`typing after a split and an undo of the join, with a ${node}`, async () => {
+        const { alice, bob, type, split, expectBoth, shown } = await rejoined(node);
+        split(bob, 2);
+        later();
+        expect(alice.room.session.undo()).toBe(true);
+        const before = shown(alice);
+        expect(before.join('')).toBe('ab*cCd');
+        const index = before.findIndex((text) => text.includes('C'));
+        const after = before[index]!.indexOf('C') + 1;
+        type(alice, after, 'X', index);
+        type(bob, after + 1, 'Y', index);
+        expectBoth(before.map((text) => text.replace('C', 'CXY')));
+      });
 
       test(`both type there at the same time, after a ${node}`, async () => {
         const { pair, alice, bob, type, expectBoth, shown } = await rejoined(node);

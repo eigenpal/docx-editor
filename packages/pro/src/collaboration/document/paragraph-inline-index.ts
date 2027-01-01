@@ -276,8 +276,9 @@ export class InlineIndex {
       const holders = this.holders.get(candidate);
       if (holders) {
         // A tag names the paragraph that shows the node, whatever holds its shell now. A join
-        // can copy a tagged ID out of a paragraph it removes, which then shows nothing. When a
-        // split follows, the copy shows with the tags of both paragraphs: the live one counts.
+        // can copy a tagged ID out of a paragraph it removes, which then shows nothing. After a
+        // split, the copy's text shows as `<run>~<tag>~<older tag>~t`: a paragraph tags its run
+        // in front of what the text's own ID already has. So the first live paragraph counts.
         let tagged: LogicalId | null = null;
         for (const tag of tags) {
           const named = this.taggedOwner(tag, holders);
@@ -292,7 +293,7 @@ export class InlineIndex {
       const at = candidate.lastIndexOf('~');
       if (at < 0) return null;
       const segment = candidate.slice(at + 1);
-      if (TAG.test(segment) && !tags.includes(segment)) tags.push(segment);
+      if (TAG.test(segment)) tags.unshift(segment);
       candidate = candidate.slice(0, at);
     }
     return null;
