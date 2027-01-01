@@ -31,6 +31,7 @@ import {
   commentAnchorsOfStory,
   commentsOfPart,
   threadStateOfPart,
+  type CommentAnchor,
   type CommentRecord,
   type CommentThreadState,
 } from './comment-reads.ts';
@@ -51,7 +52,6 @@ import {
   type ReviewCommentItem,
   type ReviewItem,
   type ReviewModelInput,
-  type ReviewPosition,
   type ReviewRange,
   type ReviewRevisionItem,
   type ReviewRevisionKind,
@@ -546,23 +546,23 @@ export function commentSpanKey({ start, end }: ReviewRange): string | null {
  */
 export function commentItemsOf(
   comments: readonly CommentRecord[],
-  anchors: readonly {
-    commentId: string;
-    partName: string;
-    start: ReviewPosition;
-    end: ReviewPosition;
-    orphaned: boolean;
-  }[],
+  anchors: readonly CommentAnchor[],
   threadState: ReadonlyMap<string, CommentThreadState>
 ): ReviewCommentItem[] {
-  // A later anchor for the same id replaces an earlier one, as the map constructor did.
-  const anchorById = new Map<string, (typeof anchors)[number]>();
-  for (const anchor of anchors) anchorById.set(anchor.commentId, anchor);
+  // Separate stories can use the same id. Keep the last complete pair,
+  // even when its ends coincide (§17.13.4.5). Otherwise keep the first
+  // standalone reference, as the owner scan does for thread inference.
+  const anchorById = new Map<string, CommentAnchor>();
+  for (const anchor of anchors) {
+    const previous = anchorById.get(anchor.commentId);
+    if (previous && !previous.orphaned && (anchor.orphaned || anchor.referenceOnly)) continue;
+    anchorById.set(anchor.commentId, anchor);
+  }
   const byParaId = new Map<string, CommentRecord>();
   const byId = new Map<string, CommentRecord>();
   // Each comment's anchor and `w15:commentEx` record, by its index in `comments`. A
   // reply-rich thread otherwise upper-cased each paraId and looked up each record three times.
-  const anchorAt: ((typeof anchors)[number] | undefined)[] = [];
+  const anchorAt: (CommentAnchor | undefined)[] = [];
   const stateAt: (CommentThreadState | undefined)[] = [];
   for (const comment of comments) {
     let state: CommentThreadState | undefined;

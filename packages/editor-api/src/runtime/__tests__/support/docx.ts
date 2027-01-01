@@ -54,11 +54,11 @@ export function docx(body: string, styles?: string): Uint8Array {
   });
 }
 
-/** A package with one top-level comment anchored to "commented words". */
-export function commentedDocx(): Uint8Array {
-  const body =
-    `<w:p><w:commentRangeStart w:id="7"/><w:r><w:t>commented words</w:t></w:r>` +
-    `<w:commentRangeEnd w:id="7"/><w:r><w:commentReference w:id="7"/></w:r></w:p>`;
+/** A package with one top-level comment. The default body anchors it to "commented words". */
+export function commentedDocx(
+  body = `<w:p><w:commentRangeStart w:id="7"/><w:r><w:t>commented words</w:t></w:r>` +
+    `<w:commentRangeEnd w:id="7"/><w:r><w:commentReference w:id="7"/></w:r></w:p>`
+): Uint8Array {
   const comment =
     `<w:comment w:id="7" w:author="Ada Lovelace" w:initials="AL">` +
     `<w:p><w:r><w:t>Is this the right clause?</w:t></w:r></w:p></w:comment>`;

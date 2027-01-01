@@ -5,7 +5,11 @@ category: 'Pro'
 order: 62
 ---
 
-Comments attach a discussion thread to a text range. They share the review rail, the `useReview()` hook, and the card layout with [tracked changes](/docs/2.x/pro/tracked-changes). Comments require `reviewModule()` from [`@docx-editor.dev/pro`](/docs/2.x/pro), which uses the EigenPal Pro License.
+Comments attach a discussion thread to a text range or a single position. They share the review rail, the `useReview()` hook, and the card layout with [tracked changes](/docs/2.x/pro/tracked-changes). Comments require `reviewModule()` from [`@docx-editor.dev/pro`](/docs/2.x/pro), which uses the EigenPal Pro License.
+
+If a DOCX stores a comment reference without range markers, select its card to move the caret there. The editor leaves the surrounding text unselected. A pair of range markers takes priority over the reference position.
+
+If you use `commentAnchorsOfStory()` from `@docx-editor.dev/core/store`, check `CommentAnchor.referenceOnly` to identify a standalone reference. A range can also start and end at the same position.
 
 ## Add a comment
 

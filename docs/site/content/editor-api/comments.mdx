@@ -30,6 +30,8 @@ Browser writes also require the Pro review module and an editable document. Serv
 
 ## Read threads
 
+A DOCX can store a single comment reference without range markers. Both `Document.comments` and `Body.getComments()` include these comments in their respective stories. `Comment.getRange()` returns a collapsed range at the reference. Its `text` is an empty string. Read `Comment.content` for the discussion text. Pass a reply key to `getReviewItemRange()` to read the range of the thread.
+
 The following example loads thread properties after membership:
 
 ```ts
