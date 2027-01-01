@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Selecting a table bookmark includes cells outside its saved columns.",
+  "after": "Selecting a table bookmark restricts formatting and typing to its saved cells.",
+  "reason": "All peers read the existing cell, text, and formatting operations. The selection and its validation stay local.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-bookmark-editors.test.ts"
+  ],
+  "changeset": "table-bookmark-columns",
+  "migration": null
+}

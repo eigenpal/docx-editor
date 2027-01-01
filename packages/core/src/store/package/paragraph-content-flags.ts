@@ -15,6 +15,7 @@ export const CONTROL = 256;
 export const BREAK = 512;
 export const SYMBOL = 1024;
 export const POSITIONAL_TAB = 2048;
+export const RUBY = 4096;
 /** Every flag: the answer for a node that is not a paragraph, or a scan that gave up. */
 const ALL =
   FIELD |
@@ -28,25 +29,26 @@ const ALL =
   CONTROL |
   BREAK |
   SYMBOL |
-  POSITIONAL_TAB;
+  POSITIONAL_TAB |
+  RUBY;
 
 // The next flags stay out of `paragraphContentFlags`: its callers read a zero as "no special
 // content", and none of these is special to them. Read them with `knownNodeFacts`.
 /** An ordinary tab in a run. */
-export const TAB = 4096;
+export const TAB = 8192;
 /** A w:footnoteReference or w:endnoteReference (CT_FtnEdnRef, §§17.11.14, 17.11.7). */
-export const NOTE_REFERENCE = 8192;
+export const NOTE_REFERENCE = 16384;
 /**
  * An element that can move a list number: a paragraph mark revision (CT_TrackChange,
  * §§17.13.5.15, 17.13.5.20, 17.13.5.21, 17.13.5.26) or a w:pPrChange (CT_PPrChange, §17.13.5.29).
  */
-export const MARK_CHANGE = 16384;
+export const MARK_CHANGE = 32768;
 /** An element with a w14:paraId (MS-DOCX §2.6.2.3). */
-export const PARAGRAPH_ID = 32768;
+export const PARAGRAPH_ID = 65536;
 /** A w:pPr (CT_PPr, §17.3.1.26) among the children; only between a node and its parent. */
-export const PROPERTIES = 65536;
+export const PROPERTIES = 131072;
 /** Text with a character that takes the eastAsia slot of w:rFonts (CT_Fonts, §17.3.2.26). */
-export const EAST_ASIAN_TEXT = 131072;
+export const EAST_ASIAN_TEXT = 262144;
 /** Every flag there is. */
 export const EVERY_FLAG = ALL | TAB | NOTE_REFERENCE | MARK_CHANGE | PARAGRAPH_ID | EAST_ASIAN_TEXT;
 export const PARAGRAPH_FLAG_NODE_LIMIT = 4096;
@@ -89,6 +91,8 @@ const NAME_FLAGS: ReadonlyMap<string, number> = new Map([
   ['txbxContent', NESTED_PARAGRAPH],
   // A w:sym (CT_Sym, §17.3.3.30) names a face apart from w:rFonts.
   ['sym', SYMBOL],
+  // A copy of the label alone would lose w:ruby (CT_Ruby, §17.3.3.25).
+  ['ruby', RUBY],
   // A w:ptab (CT_PTab, §17.3.3.23) takes no model offset, so a deletion looks for it.
   ['ptab', POSITIONAL_TAB],
   ['tab', TAB],

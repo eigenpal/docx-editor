@@ -114,6 +114,10 @@ await runtime.run(async (context) => {
 
 Each write sync creates a separate transaction. Earlier successful transactions remain if a later transaction fails. Linked headers or footers can share content. Re-read that content before making a dependent edit through another section.
 
+### Search for the complete base of a phonetic guide
+
+Text reads return the base once and omit the pronunciation. Search skips matches that include only part of the base. Replace the whole base only when you intend to remove the guide too.
+
 ### Read text boxes before you edit an empty-looking body
 
 A text box is its own story, so `body.text` and `body.search()` do not include its text. Some documents keep all of their visible text in floating text boxes, anchored by empty body paragraphs. If `body.text` is empty or short, read the shapes before you choose an edit target. Text inserted into an empty anchor paragraph usually appears behind the boxes.
@@ -546,6 +550,8 @@ A tracked deletion or replacement that covers an equation strikes the whole equa
 
 Within one paragraph, a tracked deletion past both ends of an inline content control proposes removing the control. An unlocked control that holds one end of a bookmark, comment, permission, or move range directly, not inside a link, and holds no other control, is struck from inside instead, so accept keeps the control and both ends of the range. Any other control that holds one end of such a range refuses with `GeneralException` and `edit.unsupported-content`. A control that holds an `sdtLocked` or `sdtContentLocked` control refuses with `GeneralException` and `edit.protected-content`; an untracked deletion refuses it with `InvalidArgument`.
 
+Load `placeholderShown` with `text` to distinguish a shared prompt from a value. With `w:formsDesign` enabled, opening a document updates matching glossary entries from edited plain-text prompts. Empty controls can then use those prompts. Complex or conflicting prompts keep their saved entries.
+
 The words of an inline content control join the ranges around it. `paragraph.contentControls` and `range.contentControls` list the controls that the paragraph or range overlaps, including a control that holds the whole range. Before you plan edits, load them with `cannotEdit`, `tag`, and `text`, for each word range in one sync, and keep each locked control as one unit. A replacement or deletion of part of a content-locked control fails, and `error.debugInfo.innerError.code` is `edit.protected-content`. The outer code is `GeneralException` with `TrackMineOnly` and `InvalidArgument` without it, so branch on the inner code. With tracking on, a deletion or replacement that covers the whole control proposes removing the control as one deletion. If the control holds a tracked change, the edit fails with `NotImplemented` and `edit.revision-unsupported`; leave the control for a person to review. Without tracking, a replacement of text inside a tracked deletion, such as a content control that another author deleted, fails with `NotImplemented` and `edit.revision-unsupported`. An insertion inside a placeholder prompt, or a replacement of part of it, fails with `NotSupported` and `edit.indivisible-content`; insert at the start of the prompt, or replace the whole prompt.
 
 Map each difference between the old and the new words to one call. The last range of a paragraph has no space after it:
@@ -757,6 +763,14 @@ await runtime.run(async (context) => {
   await context.sync();
 });
 ```
+
+## Insert a table
+
+Use `Body.insertTable`, `Paragraph.insertTable`, or `Range.insertTable`.
+Sync the insertion before you change the returned table.
+The document can supply a default table style and an automatic caption above or below the table.
+To override the style, set `Table.style` to an existing table style name.
+With `TrackMineOnly`, the caption and its paragraph mark are insertions.
 
 ## Insert table rows
 

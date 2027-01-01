@@ -242,6 +242,15 @@ export function embedItemAt(text: Y.Text, index: number): Y.Item | null {
   return null;
 }
 
+/** Whether the visible character at `index` is an embed that names a registry node. */
+export function namesNode(text: Y.Text | null, index: number): boolean {
+  const content = text && embedItemAt(text, index)?.content;
+  return (
+    content instanceof Y.ContentEmbed &&
+    typeof (content.embed as { n?: unknown } | null)?.n === 'string'
+  );
+}
+
 /** Where a live item stands in a text's visible content, or null when it is not there. */
 export function positionOfItem(text: Y.Text, target: Y.Item): number | null {
   let at = 0;
@@ -379,6 +388,29 @@ export function holderItem(value: unknown): Y.Item | null {
 /** The ID of the item that holds a shared type, or null before it is integrated. */
 export function itemIdOf<Event>(type: Y.AbstractType<Event>): ItemId | null {
   return type._item?.id ?? null;
+}
+
+/** The most writes of one map key that a search passes. */
+const MAX_WRITES = 64;
+
+/** The writes of `key` that this replica knows, the one that counts first. Also deleted ones. */
+export function* writesOf(map: object, key: string): Generator<Y.Item> {
+  let item: Y.Item | null = (map as Y.Map<unknown>)._map.get(key) ?? null;
+  for (let steps = 0; item && steps < MAX_WRITES; steps += 1, item = item.left) yield item;
+}
+
+/** The value `key` had before `transaction`; undefined when it had none. */
+export function valueBefore(transaction: Y.Transaction, map: object, key: string): unknown {
+  for (const item of writesOf(map, key)) {
+    const { client, clock } = item.id;
+    if (clock >= (transaction.beforeState.get(client) ?? 0)) continue;
+    const deletedNow = transaction.deleteSet.clients
+      .get(client)
+      ?.some((range) => clock >= range.clock && clock < range.clock + range.len);
+    if (item.deleted && !deletedNow) return undefined;
+    return item.content instanceof Y.ContentAny ? item.content.arr[0] : undefined;
+  }
+  return undefined;
 }
 
 /**

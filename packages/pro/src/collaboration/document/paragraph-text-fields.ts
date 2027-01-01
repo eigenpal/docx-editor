@@ -12,7 +12,10 @@ import type { Step, Token } from './paragraph-text-diff.ts';
 import type { ParagraphWrite } from './paragraph-text-moves.ts';
 import type { DocumentRegistry } from './registry.ts';
 
-type Write = ParagraphWrite<Token> & { readonly id: LogicalId; readonly text: Y.Text | null };
+export type Write = ParagraphWrite<Token> & {
+  readonly id: LogicalId;
+  readonly text: Y.Text | null;
+};
 
 export interface ResultText {
   readonly field: string;
@@ -172,6 +175,15 @@ export function fieldReplacements(
   }
   if (!texts.size && !discarded.size) return null;
   if (texts.size) writtenResults.set(write.text, { paragraph: write.id, texts, filled });
+  return { steps: replaceWhole(write, discarded, inserted), discarded: [...discarded] };
+}
+
+/** The steps that delete every `discarded` token and insert every `inserted` one whole. */
+export function replaceWhole(
+  write: Write,
+  discarded: ReadonlySet<number>,
+  inserted: ReadonlySet<number>
+): readonly Step[] {
   // Preserve every unchanged token, including spaces between adjacent
   // results. An unconstrained diff can instead pair equal digits across a
   // space, deleting and inserting the same space in each participant's edit.
@@ -185,8 +197,7 @@ export function fieldReplacements(
       anchored.push({ op: 'eq', before: l++, after: r++ });
     } else break;
   }
-  if (l === write.before.length && r === write.after.length)
-    return { steps: anchored, discarded: [...discarded] };
+  if (l === write.before.length && r === write.after.length) return anchored;
   // A new w:t replaces the whole result. Do not retain isolated common
   // digits (e.g. 12 becoming 120). A peer must see one complete insert.
   const steps: Step[] = [];
@@ -195,5 +206,5 @@ export function fieldReplacements(
       steps.push({ op: 'del', before: step.before }, { op: 'ins', after: step.after });
     } else steps.push(step);
   }
-  return { steps, discarded: [...discarded] };
+  return steps;
 }

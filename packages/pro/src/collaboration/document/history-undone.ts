@@ -14,6 +14,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * that step clears exactly those marks.
  */
 import * as Y from 'yjs';
+import { stepWrites, keepProofStateDirty } from './undo-step-writes.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
 import { canRedoJoin, redoJoinAnchor } from './empty-join-anchor.ts';
 import type { PackageMaterializer } from './materialize.ts';
@@ -25,6 +26,8 @@ import {
 } from './history-removed-content.ts';
 import { hasQueuedTyping, separateQueuedTyping } from './queued-text-history.ts';
 import type { DocumentRegistry } from './registry.ts';
+import { followShownValues } from './control-value-attributes.ts';
+import { collapseBesidePutBack } from './control-value-copies.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
 import { FIRST_STATE, recordRestoredOutsideStrikes } from './paragraph-text-restored-strikes.ts';
 import { relistSplitEntries } from './split-points.ts';
@@ -435,7 +438,10 @@ export function stepHistory(
   const opposite = direction === 'undo' ? history.redoStack : history.undoStack;
   const popped = stack[stack.length - 1];
   if (popped) separateQueuedTyping(registry, popped);
-  const created = direction === 'undo' ? createdBy(registry, popped) : new Set<string>();
+  const giveShownValuesTheirAttributes = followShownValues(registry);
+  const from = Y.getState(registry.doc.store, registry.doc.clientID);
+  let writes = direction === 'undo' ? stepWrites(registry, popped) : null;
+  const created = writes?.created ?? new Set<string>();
   // A redo lists a kept record again and creates none, so the step it pushes takes the list of
   // the comments, thread entries, and notes of the step it restores.
   const moves = popped?.meta.get(MOVED_CELLS) as CellMoves | undefined;
@@ -589,16 +595,14 @@ export function stepHistory(
   // Yjs passes over a step that changed nothing and reverts the one below it.
   const reverted = (stepped as HistoryStep | null) ?? popped;
   if (reverted !== popped) {
-    nodes = createdNodes(
-      registry,
-      reverted,
-      direction === 'undo' ? createdBy(registry, reverted) : []
-    );
+    writes = direction === 'undo' ? stepWrites(registry, reverted) : null;
+    nodes = createdNodes(registry, reverted, writes?.created ?? []);
   } else nodes = withCopiedCells(nodes, columns.suggested);
   // The restore marks and the deletion records follow the history step in one transaction,
   // so each paragraph they touch reads its text again once, not once per write. No undo
   // stack tracks that transaction.
   repair(() => {
+    if (writes?.proof) keepProofStateDirty(registry, writes.proof);
     const removed = removeProposalCopies(registry, copies);
     if (removed.length > 0) {
       pushed ??= pushCopiesOnly(opposite);
@@ -666,6 +670,8 @@ export function stepHistory(
   // Once the restore marks are in, the characters the undo put back follow the text they
   // were typed after, unless a copy a later split left behind shows them.
   if (texts.length > 0) repair(() => removeStrandedCopies(registry, texts));
+  repair(() => collapseBesidePutBack(registry, history as unknown as Y.UndoManager, from));
+  repair(giveShownValuesTheirAttributes);
   if (alone) {
     // The step that undoes this undo is the group's step too, even when it changes nothing.
     pushed ??= pushCopiesOnly(opposite);
@@ -774,21 +780,6 @@ function hasShownCopy(
 ): boolean {
   for (let at = from; at < to; at += 1) if (follow.shownCopy(`${client}:${at}`)) return true;
   return false;
-}
-
-/** The nodes whose records a step created. */
-function createdBy(registry: DocumentRegistry, step: StackItemShape | undefined): Set<string> {
-  const created = new Set<string>();
-  const nodes = registry.schema.nodes as unknown;
-  for (const { item } of itemsIn(
-    registry.doc,
-    (step as { insertions?: unknown } | undefined)?.insertions
-  )) {
-    if ((item.parent as unknown) === nodes && item.parentSub !== null) {
-      created.add(item.parentSub);
-    }
-  }
-  return created;
 }
 
 /** Whether `item` is a character or inline element of a paragraph's shared text. */

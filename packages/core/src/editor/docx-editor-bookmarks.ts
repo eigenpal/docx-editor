@@ -5,7 +5,7 @@
 
 import type { CanResult, EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
-import { bookmarkCount, bookmarkNameRefusal } from './surface-bookmarks.ts';
+import { bookmarkCount, bookmarkNameRefusal, CELL_BOOKMARK_REFUSAL } from './surface-bookmarks.ts';
 
 type BookmarkCommand = Extract<
   EditorCommand,
@@ -31,6 +31,8 @@ export function bookmarkCommandRefusal(
     const invalid = bookmarkNameRefusal(command.name);
     if (invalid) return { ok: false, code: 'invalidArgs', reason: invalid };
     const refusal = surface.bookmarkEditing.insertRefusal(command.name);
+    if (refusal === CELL_BOOKMARK_REFUSAL)
+      return { ok: false, code: 'unsupported', reason: refusal };
     return refusal ? { ok: false, code: 'locked', reason: refusal } : null;
   }
   const count = bookmarkCount(surface.session, command.name);

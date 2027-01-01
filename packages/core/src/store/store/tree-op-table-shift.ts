@@ -15,6 +15,8 @@
 // content moves away gives way to a fresh cell, as in a merge: kept, it would read to a replica
 // as removing the content after it moved.
 
+import { containingCell } from '../package/bookmark-columns.ts';
+import { affectsColumnBookmark } from '../package/bookmark-list.ts';
 import { createNodeIdAllocator, replaceNode, type EditOptions } from '../package/ooxml-edit.ts';
 import type {
   OoxmlElement,
@@ -95,6 +97,34 @@ function planShift(part: OoxmlPart, op: ShiftOp, limits?: TableTopologyLimits): 
   if (!affected) return { ok: false, reason: 'cells-cannot-shift' };
   if (affected.some((entry) => cellHasRevision(table, entry)))
     return { ok: false, reason: 'cell-has-revision' };
+  // A shift can remove an edge marker or move another cell into the
+  // saved columns. A shift in unrelated rows leaves both untouched.
+  const moving = op.direction === 'left' ? selected : affected;
+  let firstRow = Infinity;
+  let lastRow = -1;
+  let firstColumn = Infinity;
+  let lastColumn = -1;
+  for (const cell of moving) {
+    firstRow = Math.min(firstRow, cell.rowIndex);
+    lastRow = Math.max(lastRow, cell.rowIndex);
+    firstColumn = Math.min(firstColumn, cell.startCol);
+    lastColumn = Math.max(lastColumn, cell.endCol);
+  }
+  let movingIds: Set<string> | undefined;
+  if (
+    affectsColumnBookmark(part, op.tableId, (range, pair) => {
+      if (range.firstRow > lastRow || range.lastRow < firstRow) return false;
+      if (firstColumn <= range.last && (op.direction === 'left' || lastColumn >= range.first))
+        return true;
+      movingIds ??= new Set(moving.map((cell) => cell.cell.id));
+      for (const id of [pair.startNodeId, pair.endNodeId]) {
+        const cell = containingCell(part, id, range.table);
+        if (cell && movingIds.has(cell.cell.id)) return true;
+      }
+      return false;
+    })
+  )
+    return { ok: false, reason: 'unsupported' };
   return { ok: true, plan: { table, selected } };
 }
 

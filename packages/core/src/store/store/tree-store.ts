@@ -1,7 +1,7 @@
 import { resolutionOptions } from './revision-resolution-effects.ts';
 import { stylesPartOf } from '../package/ooxml-indexes.ts';
 import { applySplitTrackedOp, forgetChangedParts } from './split-cut-tracker.ts';
-import { boundWriteBack, noteBoundStoreWrite } from './bound-value-write-back.ts';
+import { applyStorySideEffects } from './transaction-side-effects.ts';
 import { commitInvariantRefusal } from './transaction-commit-invariants.ts';
 import { createFormsTextReplacementContext } from './forms-text-replacement.ts';
 import { restoreHistoryPackage } from './history-package-index.ts';
@@ -738,20 +738,15 @@ export class TreeDocumentStore {
         ...(rejection.detail ? { detail: rejection.detail } : {}),
       };
     }
-    // A two-way bound control writes its value back to its store node (`w:dataBinding`,
-    // §17.5.2.6), in this transaction: one revision and one undo step.
-    const bound = applied > 0 ? boundWriteBack(before, working, touched, this.storyPartName) : null;
-    noteBoundStoreWrite(this, bound?.shellWritten ?? false);
-    if (bound) {
-      for (const name of bound.changed) touched.add(name);
-      working = bound.pkg;
-      if (bound.storyChanged && IMPACT_RANK['flow-structural'] > IMPACT_RANK[impact]) {
-        impact = 'flow-structural';
-      }
+    if (applied === 0) return { ok: true, change: null };
+
+    const effects = applyStorySideEffects(this, before, working, touched, this.storyPartName);
+    working = effects.pkg;
+    if (effects.storyChanged && IMPACT_RANK['flow-structural'] > IMPACT_RANK[impact]) {
+      impact = 'flow-structural';
     }
 
     // Ops that left every part as it was change nothing: no revision, no undo step, no update.
-    if (applied === 0) return { ok: true, change: null };
     if (unchangedPackage(before, working)) {
       // Reapplying the same w:rPr (CT_RPr, ECMA-376 Part 1 §17.3.2.28)
       // can move the index to a discarded root. Restore the original

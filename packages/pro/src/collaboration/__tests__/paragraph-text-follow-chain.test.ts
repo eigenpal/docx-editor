@@ -25,7 +25,7 @@ function piece(source: string, after: string, identities: string[]): FollowingTe
 }
 
 function place(
-  waiting: { following: FollowingText; after: string[] }[],
+  waiting: { following: FollowingText; after: string[]; adjoins?: true }[],
   incoming: [string, FollowingText[]][]
 ): [string, string, string][] {
   const placed: [string, string, string][] = [];
@@ -70,6 +70,28 @@ describe('placeAfterFollowing', () => {
     ] as [string, FollowingText[]][][]) {
       expect(place([waiting], incoming)).toEqual([['deleted', '1:5', 'a']]);
     }
+  });
+
+  test('goes with the piece it stands behind when no character it went in after shows', () => {
+    const at = (start: number, following: FollowingText) => ({
+      ...following,
+      positions: following.positions.map((position) => position + start),
+    });
+    const shown = piece('deleted', '1:1', ['1:5', '1:6']);
+    const typed = { following: at(2, piece('deleted', '9:9', ['1:7'])), after: ['9:9'] };
+    const next = { following: at(3, piece('deleted', '9:8', ['1:8'])), after: ['9:8'] };
+    const adjoining = [
+      { ...typed, adjoins: true as const },
+      { ...next, adjoins: true as const },
+    ];
+    const incoming: [string, FollowingText[]][] = [['target', [shown]]];
+    expect(place(adjoining, incoming)).toEqual([
+      ['deleted', '1:1', 'target'],
+      ['deleted', '1:1', 'target'],
+    ]);
+    // Without `adjoins`, or with a gap between them, it stays unplaced.
+    expect(place([typed], incoming)).toEqual([]);
+    expect(place([adjoining[1]!], incoming)).toEqual([]);
   });
 
   test('follows a piece placed the same way, and stops at the nesting limit', () => {

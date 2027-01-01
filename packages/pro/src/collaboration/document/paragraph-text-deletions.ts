@@ -253,8 +253,8 @@ export class TextDeletions {
     }
   }
 
-  /** Read the keys a transaction changed again, and tell listeners what they record. */
-  refreshKeys(keys: Iterable<string | null>): void {
+  /** Read the keys a transaction changed again. Tells listeners what they record, and returns it. */
+  refreshKeys(keys: Iterable<string | null>): readonly DeletedRun[] {
     const changed: DeletedRun[] = [];
     for (const key of keys) {
       if (key === null) continue;
@@ -264,8 +264,8 @@ export class TextDeletions {
       for (const run of before) changed.push(run);
       for (const run of after) changed.push(run);
     }
-    if (changed.length === 0) return;
-    for (const listener of this.listeners) listener(changed);
+    if (changed.length > 0) for (const listener of this.listeners) listener(changed);
+    return changed;
   }
 
   private refresh(key: string, value: unknown): void {
@@ -320,6 +320,11 @@ export class TextDeletions {
 }
 
 const deletionsByDoc = new WeakMap<Y.Doc, TextDeletions>();
+const changedRuns = new WeakMap<Y.Transaction, readonly DeletedRun[]>();
+
+/** The identities that a finished transaction recorded or withdrew. */
+export const deletionsChangedIn = (transaction: Y.Transaction): readonly DeletedRun[] =>
+  changedRuns.get(transaction) ?? [];
 
 /**
  * The deletions of a document. The index reads each changed key before any observer of the
@@ -332,7 +337,7 @@ export function textDeletionsOf(doc: Y.Doc): TextDeletions {
   const created = new TextDeletions(doc, map);
   doc.on('beforeObserverCalls', (transaction: Y.Transaction) => {
     const keys = changedKeysOf(transaction, map);
-    if (keys) created.refreshKeys(keys);
+    if (keys) changedRuns.set(transaction, created.refreshKeys(keys));
   });
   deletionsByDoc.set(doc, created);
   deletions = created;

@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, validateOoxmlPart, type OoxmlPart } from '../package/ooxml-tree.ts';
 import {
+  bookmarkColumnRange,
   bookmarkPairScanTestRecorder,
   listBookmarkPairs,
   listBookmarks,
@@ -37,6 +38,34 @@ function load(body: string): OoxmlPart {
   if (!result.ok) throw new Error(result.reason);
   return result.part;
 }
+
+test('all row bookmarks share one grid read even when the table has no properties', () => {
+  const rows = Array.from(
+    { length: 640 },
+    (_, i) =>
+      '<w:tr><w:tc><w:p>' +
+      '<w:bookmarkStart w:id="' +
+      i +
+      '" w:name="Row' +
+      i +
+      '" w:colFirst="0" w:colLast="0"/>' +
+      '<w:r><w:t>text</w:t></w:r><w:bookmarkEnd w:id="' +
+      i +
+      '"/></w:p></w:tc></w:tr>'
+  );
+  const part = load(
+    '<w:tbl><w:tblGrid><w:gridCol w:w="1500"/></w:tblGrid>' + rows.join('') + '</w:tbl>'
+  );
+  const ranges = listBookmarkPairs(part).map((pair) => bookmarkColumnRange(part, pair));
+  expect(ranges).toHaveLength(rows.length);
+  const first = ranges[0];
+  expect(first).toBeTruthy();
+  expect(
+    ranges.every(
+      (range, i) => range?.table === first?.table && range?.firstRow === i && range.lastRow === i
+    )
+  ).toBe(true);
+});
 
 /** A complete scan of the same tree: a new root object misses every root cache. */
 function scanned(part: OoxmlPart): readonly BookmarkRecord[] {

@@ -2483,6 +2483,9 @@ export interface LineSegment {
 export function lineSegments(line: LineRecord): readonly LineSegment[];
 
 // @public
+export function lineSegmentsForExport(line: LineRecord): readonly LineSegment[];
+
+// @public
 export function linesOf(layout: SemanticLayout): LineRecord[];
 
 // @public
@@ -4103,6 +4106,26 @@ export function revisionsVisible(revisions: readonly RevisionAttribution[], mode
 export const roundFontUnitToFixedPoint: (fontUnits: number, denominator: number, numerator: number, mode: FixedPointRoundingMode) => FixedPoint;
 
 // @public
+export interface RubyRunRecord {
+    readonly baseline: number;
+    readonly box: LayoutBox;
+    readonly level: 'base' | 'guide';
+    readonly rotated?: true;
+    readonly style: ResolvedRunStyle;
+    readonly text: string;
+}
+
+// @public
+export interface RubySpanRecord {
+    readonly geometry: {
+        readonly baseline: number;
+        readonly box: LayoutBox;
+    };
+    readonly guideText: string;
+    readonly runs: readonly RubyRunRecord[];
+}
+
+// @public
 export function runBorderStrokesForLine(line: LineRecord): readonly ParagraphBorderStrokeRecord[];
 
 // @internal
@@ -5183,6 +5206,7 @@ export interface StyleSpanRecord extends SpanPaintMetrics {
     // (undocumented)
     readonly range: SourceRange;
     readonly revisions?: readonly RevisionAttribution[];
+    readonly ruby?: RubySpanRecord;
     readonly style: ResolvedRunStyle;
     // @internal
     readonly syntheticBold?: true;

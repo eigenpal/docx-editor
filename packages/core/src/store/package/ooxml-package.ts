@@ -16,6 +16,7 @@
 // One deliberate tolerance: a content-type record with malformed MIME syntax is ignored
 // (treated as absent) unless it decides the type of a part the document needs.
 
+import { usedLevelsExportPackage } from './used-levels-export.ts';
 import { contentTypeExportPackage } from './content-type-export.ts';
 import { textboxFallbackExportPackageSteps } from './textbox-fallback-export.ts';
 import { shapeFormatExportPackage } from './shape-format-export.ts';
@@ -799,13 +800,11 @@ function* packageEntries(
   pkg: OoxmlPackage,
   options: { readonly keepRevisionIds?: boolean }
 ): Generator<void, ReadonlyMap<string, Uint8Array>> {
-  // Concurrent note property writes can leave a repeated element in shared state; the saved
-  // file keeps the first copy, which is the one every reader uses.
-  // A room keeps its seeded [Content_Types].xml bytes; the saved file takes its content type
-  // index. Concurrent shape fill writes can leave an empty hidden fill or a disagreeing VML copy.
-  // Concurrent row deletions can leave a table with no rows; the saved file leaves it out.
-  // Replica bytes keep it, so a joining peer loads the shared state as it is.
-  const deduped = withoutDuplicateNoteProperties(pkg);
+  // Use the first note property, the content type index and matching shape fills.
+  // Normal saves also clear tentative flags on used levels and omit rowless tables.
+  // Replica bytes keep those records so joining peers load the shared state.
+  const metadata = options.keepRevisionIds ? pkg : usedLevelsExportPackage(pkg);
+  const deduped = withoutDuplicateNoteProperties(metadata);
   const cleaned = shapeFormatExportPackage(
     commentExportPackage(
       contentTypeExportPackage(options.keepRevisionIds ? deduped : withoutRowlessTables(deduped))

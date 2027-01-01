@@ -34,17 +34,22 @@ export interface WaitingPiece {
    * on goes elsewhere, and text typed after it goes along, also when Yjs put it in front.
    */
   readonly ownSource?: true;
+  /** Whether the piece stood before the character in `after` at an index, and not after it. */
+  readonly before?: (at: number) => boolean;
+  /** The piece stands right behind another one of its source, and goes with it at the latest. */
+  readonly adjoins?: true;
 }
 
 /**
  * Place each waiting piece after the nearest character it went in after that another
  * source's piece shows, in the paragraph that shows that piece, read from `incoming` once
  * every other piece is placed, by another source's piece unless the waiting piece takes its
- * own source's (`ownSource`). A piece placed this way can hold such a character for another
- * piece, so this repeats, at most {@link MAX_FOLLOW_NESTING} times. When two paragraphs show
- * one character, the one with the lower ID takes the piece, and of two sources the one with
- * the lower ID counts, on every replica. A piece none of whose characters shows is not
- * placed: a deleted source's shows nowhere, and a live source's stays in its paragraph.
+ * own source's (`ownSource`) or stood in front of the character. A piece placed this way can
+ * hold such a character for another piece, so this repeats, at most {@link MAX_FOLLOW_NESTING}
+ * times. When two paragraphs show one character, the one with the lower ID takes the piece, and
+ * of two sources the one with the lower ID counts, on every replica. A piece none of whose
+ * characters shows goes with the one it stands behind (`adjoins`). Any other is not placed: a
+ * deleted source's shows nowhere, and a live source's stays in its paragraph.
  */
 export function placeAfterFollowing<Entry extends WaitingPiece>(
   waiting: readonly Entry[],
@@ -73,22 +78,54 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
     const next: Entry[] = [];
     for (const entry of left) {
       const { source } = entry.following;
-      const after = entry.after.find((identity) => {
+      const at = entry.after.findIndex((identity, index) => {
         const shown = shownIn.get(identity);
-        return shown !== undefined && (entry.ownSource === true || shown.source !== source);
+        if (shown === undefined) return false;
+        return entry.ownSource === true || shown.source !== source || !!entry.before?.(index);
       });
+      const after = entry.after[at];
       if (after === undefined) next.push(entry);
       else {
-        const following = { ...entry.following, after, before: false };
+        const following = { ...entry.following, after, before: entry.before?.(at) ?? false };
         placed.push({ entry, following, target: shownIn.get(after)!.target });
       }
     }
-    if (placed.length === 0) return;
+    if (placed.length === 0) break;
     for (const { entry, following, target } of placed) {
       place(entry, following, target);
       note(target, following);
     }
     left = next;
+  }
+  placeBehindNeighbor(left, incoming, place);
+}
+
+/**
+ * Place each piece that `adjoins` with the piece of its source that ends right in front of it.
+ * Text typed where a picture (w:drawing, CT_Drawing, §17.3.3.9) stood names only the picture,
+ * which shows as no character once it moved on.
+ */
+function placeBehindNeighbor<Entry extends WaitingPiece>(
+  left: readonly Entry[],
+  incoming: ReadonlyMap<LogicalId, readonly FollowingText[]>,
+  place: (entry: Entry, following: FollowingText, target: LogicalId) => void
+): void {
+  const adjoining = left.filter((entry) => entry.adjoins);
+  if (adjoining.length === 0) return;
+  const sources = new Set(adjoining.map((entry) => entry.following.source));
+  const endsAt = new Map<string, { readonly piece: FollowingText; readonly target: LogicalId }>();
+  const note = (piece: FollowingText, target: LogicalId): void => {
+    if (sources.has(piece.source))
+      endsAt.set(`${piece.source} ${piece.positions.at(-1)! + 1}`, { piece, target });
+  };
+  for (const [target, pieces] of incoming) for (const piece of pieces) note(piece, target);
+  for (const entry of adjoining) {
+    const { source, positions, identities, items } = entry.following;
+    const neighbor = endsAt.get(`${source} ${positions[0]!}`);
+    if (!neighbor) continue;
+    const following = { ...neighbor.piece, positions, identities, items };
+    place(entry, following, neighbor.target);
+    note(following, neighbor.target);
   }
 }
 

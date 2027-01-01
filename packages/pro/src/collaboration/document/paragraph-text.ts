@@ -63,6 +63,7 @@ import {
   shellData,
   wrapperData,
 } from './paragraph-text-revisions.ts';
+import { emptyControlCopies } from './control-empty-copies.ts';
 import { agreeWrapperRevisions } from './paragraph-text-wrapper-revisions.ts';
 
 /** The record field that holds a paragraph's shared inline text. */
@@ -661,7 +662,10 @@ export function decodeItems(
   // Text whose place is not shown here still shows, at the end.
   for (const piece of view.following?.atEnd ?? []) show(piece);
   // One wrapper reads as one element, whatever revisions its characters saw around it.
-  return agreeWrapperRevisions(repairItems(items, placements, paragraphId, view.onRepair));
+  const empty = emptyControlCopies(items);
+  const shown = empty ? items.filter((_, at) => !empty.has(at)) : items;
+  const placed = empty ? placements.filter((_, at) => !empty.has(at)) : placements;
+  return agreeWrapperRevisions(repairItems(shown, placed, paragraphId, view.onRepair));
 }
 
 /**

@@ -11,7 +11,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // the picture in the paragraph it left, so it took the picture from every other participant.
 //
 // A join leaves the shared text of the paragraph that went. A picture that another participant
-// moves into that paragraph at the same time shows from there in the paragraph that stays.
+// moves into that paragraph at the same time shows from there in the paragraph that stays, also
+// when it has no character before it, and also when a second move put the picture elsewhere.
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
@@ -61,17 +62,21 @@ const relationships = (...entries: string[]) =>
 const IMAGE = `<Relationship Id="rId1" Type="${OFFICE}/image" Target="media/image1.png"/>`;
 const PNG = '<Default Extension="png" ContentType="image/png"/>';
 
+const body = (paragraphs: string) => ({
+  scope: BODY,
+  part: '/word/document.xml',
+  bytes: zipDocument(`${paragraphs}<w:sectPr/>`, {
+    overrides: PNG,
+    documentRels: relationships(IMAGE),
+    extraXml: { 'word/media/image1.png': 'image' },
+  }),
+});
+
 /** The story that holds the picture, and a document with it. */
 const STORIES = {
-  body: {
-    scope: BODY,
-    part: '/word/document.xml',
-    bytes: zipDocument(`${PARAGRAPHS}<w:sectPr/>`, {
-      overrides: PNG,
-      documentRels: relationships(IMAGE),
-      extraXml: { 'word/media/image1.png': 'image' },
-    }),
-  },
+  body: body(PARAGRAPHS),
+  long: body(`${PARAGRAPHS}${p('Four')}${p('Five')}`),
+  last: body(`${p('One')}${p('Two')}${p('Three')}${p('Four')}${p('Five', PICTURE)}`),
   header: {
     scope: { kind: 'headerFooter', rId: 'rId7' },
     part: '/word/header1.xml',
@@ -115,6 +120,18 @@ const paragraphsOf = (pkg: OoxmlPackage, story: Story): string[] =>
     ].join(' ')
   );
 
+/** Each paragraph as its text, with `*` where a picture stands, such as `Two*Three`. */
+const linesOf = (pkg: OoxmlPackage, story: Story): string[] =>
+  elements(pkg.parts.get(STORIES[story].part)!.root, 'p').map((paragraph) => {
+    let line = '';
+    walk(paragraph, (node) => {
+      if (node.kind === 'textValue') return;
+      if (node.localName === 't') line += nodeText(node);
+      else if (node.localName === 'drawing') line += '*';
+    });
+    return line;
+  });
+
 async function openRoom(ids: Readonly<Record<string, number>>, story: Story = 'body') {
   const harness = createPeerHarness('moved-picture-edits', { offlineEditing: true }, ids);
   cleanups.push(harness.cleanup);
@@ -134,6 +151,23 @@ async function openRoom(ids: Readonly<Record<string, number>>, story: Story = 'b
       expect(paragraphsOf(reopened.package, story)).toEqual([...paragraphs]);
     }
   };
+  /** As `expectShown`, with the place of the picture in each line. */
+  const expectLines = (lines: readonly string[], ...others: Peer[]): void => {
+    for (const peer of [alice, bob, ...others]) {
+      expect(peer.room.session.status()).toBe('ready');
+      harness.expectConverged(alice, peer);
+      const pkg = harness.packageOf(peer);
+      expect(linesOf(pkg, story)).toEqual([...lines]);
+      const reopened = readOoxmlPackage(writeOoxmlPackage(pkg));
+      if (!reopened.ok) throw new Error(reopened.reason);
+      expect(linesOf(reopened.package, story)).toEqual([...lines]);
+    }
+  };
+  /** Join the paragraph at `index` with the one after it. */
+  const join = (peer: Peer, index: number) => {
+    const [first, second] = elements(rootOf(peer), 'p').slice(index);
+    apply(peer, { op: 'joinParagraphs', firstId: first!.id, secondId: second!.id });
+  };
   const drawing = (peer: Peer) => elements(rootOf(peer), 'drawing')[0]!.id;
   /** Each edit is one undo step, also when it comes right after another. */
   const edit = (peer: Peer, op: (drawingNodeId: string) => TreeDocOp) => {
@@ -151,7 +185,7 @@ async function openRoom(ids: Readonly<Record<string, number>>, story: Story = 'b
       offset,
     }));
   };
-  return { ...pair, harness, expectShown, apply, paragraph, edit, move };
+  return { ...pair, harness, expectShown, expectLines, apply, paragraph, join, edit, move };
 }
 
 const square = (drawingNodeId: string): TreeDocOp => ({
@@ -254,6 +288,297 @@ for (const { label, ids } of ORDERS) {
       edit(alice, square);
       room.resume();
       expectShown(['One!', 'Two! anchor', 'Three'], await room.harness.join(bob, 'carol'));
+    });
+  });
+}
+
+/** What alice does to the paragraph `Three` before the join, and how it reads then. */
+const JOINED: Record<string, { readonly text: string; readonly ops: (id: string) => TreeDocOp[] }> =
+  {
+    'as it is in the file': { text: 'Three', ops: () => [] },
+    'with typed text at the start': {
+      text: 'xThree',
+      ops: (paragraphId) => [{ op: 'insertText', paragraphId, offset: 0, text: 'x' }],
+    },
+    'with bold text at the start': {
+      text: 'Three',
+      ops: (paragraphId) => [
+        {
+          op: 'setRunProperties',
+          paragraphId,
+          start: 0,
+          end: 2,
+          properties: [{ localName: 'b', value: null }],
+        },
+      ],
+    },
+    'without its first character': {
+      text: 'hree',
+      ops: (paragraphId) => [{ op: 'deleteText', paragraphId, start: 0, end: 1 }],
+    },
+    'without its text': {
+      text: '',
+      ops: (paragraphId) => [{ op: 'deleteText', paragraphId, start: 0, end: 5 }],
+    },
+  };
+
+for (const { label, ids } of ORDERS) {
+  describe(`a picture moves into a paragraph another participant joins: ${label}`, () => {
+    for (const [name, { text, ops }] of Object.entries(JOINED)) {
+      for (const offset of new Set([0, Math.min(1, text.length), text.length])) {
+        test(`the paragraph ${name}, at offset ${offset}`, async () => {
+          const room = await openRoom(ids);
+          const { alice, bob, expectLines, apply, paragraph, join, move } = room;
+          for (const op of ops(paragraph(alice, 'Three'))) apply(alice, op);
+          room.pause();
+          join(alice, 1);
+          move(bob, text, offset);
+          room.resume();
+          const joined = `Two${text.slice(0, offset)}*${text.slice(offset)}`;
+          expectLines(['One', joined], await room.harness.join(bob, 'carol'));
+          // The next edit writes the paragraph again.
+          apply(alice, {
+            op: 'insertText',
+            paragraphId: paragraph(alice, `Two${text}`),
+            offset: 0,
+            text: 'y',
+          });
+          expectLines(['One', `y${joined}`]);
+        });
+      }
+    }
+
+    test('in a header', async () => {
+      const room = await openRoom(ids, 'header');
+      room.pause();
+      room.join(room.alice, 1);
+      room.move(room.bob, 'Three');
+      room.resume();
+      room.expectLines(['One', 'Two*Three'], await room.harness.join(room.bob, 'carol'));
+    });
+
+    test.each([0, 1, 5])('undo and redo of the join, offset %d', async (offset) => {
+      const room = await openRoom(ids);
+      const { alice, bob, expectLines, join, move } = room;
+      const three = `${'Three'.slice(0, offset)}*${'Three'.slice(offset)}`;
+      room.pause();
+      join(alice, 1);
+      move(bob, 'Three', offset);
+      room.resume();
+      alice.room.session.undo();
+      expectLines(['One', 'Two', three]);
+      alice.room.session.redo();
+      expectLines(['One', `Two${three}`], await room.harness.join(bob, 'carol'));
+    });
+
+    test.each([0, 1, 5])('undo and redo of the move, offset %d', async (offset) => {
+      const room = await openRoom(ids);
+      const { alice, bob, expectLines, join, move } = room;
+      room.pause();
+      join(alice, 1);
+      move(bob, 'Three', offset);
+      room.resume();
+      bob.room.session.undo();
+      expectLines(['One*', 'TwoThree']);
+      bob.room.session.redo();
+      const three = `${'Three'.slice(0, offset)}*${'Three'.slice(offset)}`;
+      expectLines(['One', `Two${three}`], await room.harness.join(bob, 'carol'));
+    });
+
+    test.each([0, 1, 5])(
+      'undo and redo of the join, then of the move, offset %d',
+      async (offset) => {
+        const room = await openRoom(ids);
+        const { alice, bob, expectLines, join, move } = room;
+        const three = `${'Three'.slice(0, offset)}*${'Three'.slice(offset)}`;
+        room.pause();
+        join(alice, 1);
+        move(bob, 'Three', offset);
+        room.resume();
+        alice.room.session.undo();
+        alice.room.session.redo();
+        for (let round = 0; round < 3; round += 1) {
+          bob.room.session.undo();
+          expectLines(['One*', 'TwoThree']);
+          bob.room.session.redo();
+          expectLines(['One', `Two${three}`]);
+        }
+        alice.room.session.undo();
+        expectLines(['One', 'Two', three], await room.harness.join(bob, 'carol'));
+      }
+    );
+
+    test('the participant who joins also moves the picture to another paragraph', async () => {
+      const room = await openRoom(ids);
+      const { alice, bob, expectLines, join, move } = room;
+      room.pause();
+      move(alice, 'Two');
+      join(bob, 0);
+      move(bob, 'Three', 5);
+      room.resume();
+      expectLines(['OneTwo', 'Three*']);
+      // Each participant can still move the one picture.
+      move(alice, 'OneTwo', 3);
+      expectLines(['One*Two', 'Three']);
+      move(bob, 'Three', 2);
+      expectLines(['OneTwo', 'Th*ree'], await room.harness.join(bob, 'carol'));
+    });
+
+    test('the paragraph with one of two moves of the picture is deleted', async () => {
+      const room = await openRoom(ids);
+      const { alice, bob, expectLines, apply, paragraph, move } = room;
+      room.pause();
+      move(alice, 'Two', 1);
+      move(bob, 'Three', 1);
+      apply(bob, { op: 'deleteBlock', blockId: paragraph(bob, 'Two') });
+      room.resume();
+      expectLines(['One', 'T*hree']);
+      bob.room.session.undo();
+      room.harness.expectConverged(alice, bob);
+      expect(linesOf(room.harness.packageOf(bob), 'body').join('/').match(/\*/g)).toHaveLength(1);
+    });
+
+    test.each([
+      { at: 0, joined: 'ThreeFour*Five' },
+      { at: 2, joined: 'ThreeFourFi*ve' },
+      { at: 4, joined: 'ThreeFourFive*' },
+    ])('two participants join in a row, offset $at', async ({ at, joined }) => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, join, move } = room;
+      room.pause();
+      move(alice, 'Five', at);
+      join(alice, 2);
+      join(bob, 3);
+      room.resume();
+      expectLines(['One', 'Two', joined], await room.harness.join(bob, 'carol'));
+    });
+
+    test.each([
+      { shared: false, last: 'Two', lines: ['One', '*Two', 'Three', 'FourxFive'] },
+      { shared: true, last: 'One', lines: ['*One', 'Two', 'Three', 'FourxFive'] },
+      { shared: true, last: 'Two', lines: ['One', '*Two', 'Three', 'FourxFive'] },
+    ])('text typed where the picture stood stays, $last, shared: $shared', async (step) => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, apply, paragraph, join, move } = room;
+      if (!step.shared) room.pause();
+      move(alice, 'Five', 0);
+      if (step.shared) room.pause();
+      move(alice, step.last, 0);
+      apply(alice, {
+        op: 'insertText',
+        paragraphId: paragraph(alice, 'Five'),
+        offset: 0,
+        text: 'x',
+      });
+      join(bob, 3);
+      room.resume();
+      expectLines(step.lines, await room.harness.join(bob, 'carol'));
+    });
+
+    // The join copies the picture, and no stored field marks that copy. So the copy shows, at
+    // the place the picture had.
+    test.each([1, 2, 3, 4])('a move inside joined paragraph %s keeps one picture', async (at) => {
+      const words = ['One', 'Two', 'Three', 'Four', 'Five'];
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, join, move } = room;
+      const word = words[at]!;
+      move(alice, word, word.length);
+      room.pause();
+      move(alice, word, 2);
+      join(bob, at - 1);
+      room.resume();
+      words.splice(at - 1, 2, `${words[at - 1]}${word}*`);
+      expectLines(words, await room.harness.join(bob, 'carol'));
+    });
+
+    test('a move out of the joined paragraph keeps one picture', async () => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, join, move } = room;
+      move(alice, 'Three', 2);
+      room.pause();
+      move(alice, 'Five', 2);
+      join(bob, 1);
+      room.resume();
+      expectLines(['One', 'TwoTh*ree', 'Four', 'Five'], await room.harness.join(bob, 'carol'));
+    });
+
+    test('the picture goes in front of text that a join brought', async () => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, join, move } = room;
+      room.pause();
+      join(alice, 2);
+      move(alice, 'ThreeFour', 5);
+      join(bob, 1);
+      room.resume();
+      expectLines(['One', 'TwoThree*Four', 'Five'], await room.harness.join(bob, 'carol'));
+    });
+
+    test.each([
+      { at: 0, joined: 'Three*FourFive' },
+      { at: 2, joined: 'ThreeFo*urFive' },
+      { at: 4, joined: 'ThreeFour*Five' },
+    ])('a join behind the picture keeps its order, offset $at', async ({ at, joined }) => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, join, move } = room;
+      room.pause();
+      move(alice, 'Four', at);
+      join(alice, 3);
+      join(bob, 2);
+      room.resume();
+      expectLines(['One', 'Two', joined], await room.harness.join(bob, 'carol'));
+    });
+
+    test.each([0, 2])('undo of a deletion that took the picture, offset %d', async (offset) => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, apply, paragraph, join, move } = room;
+      const three = `${'Three'.slice(0, offset)}*${'Three'.slice(offset)}`;
+      room.pause();
+      move(alice, 'Three', offset);
+      join(bob, 1);
+      (bob.room.session as unknown as { undoManager: Y.UndoManager }).undoManager.stopCapturing();
+      apply(bob, { op: 'deleteBlock', blockId: paragraph(bob, 'One') });
+      room.resume();
+      bob.room.session.undo();
+      expectLines(['One', `Two${three}`, 'Four', 'Five']);
+      const paragraphId = paragraph(bob, 'TwoThree');
+      apply(bob, { op: 'splitParagraph', paragraphId, offset: 3 });
+      room.harness.expectConverged(alice, bob);
+      expect(linesOf(room.harness.packageOf(bob), 'long').join('').split('*')).toHaveLength(2);
+    });
+
+    test('one of two moves of the picture goes to a paragraph that is joined', async () => {
+      const room = await openRoom(ids, 'long');
+      const { alice, bob, expectLines, apply, paragraph, join, move } = room;
+      room.pause();
+      move(alice, 'Two', 1);
+      join(alice, 2);
+      apply(bob, { op: 'deleteBlock', blockId: paragraph(bob, 'Two') });
+      move(bob, 'Four', 1);
+      room.resume();
+      expectLines(['One', 'ThreeF*our', 'Five'], await room.harness.join(bob, 'carol'));
+    });
+    // Bob's deletion leaves his own edit no place until Alice's edits arrive. It then waited for
+    // a character that a paragraph out of the document passes on, and he never saw it.
+    test.each([
+      { kind: 'text', lines: ['TwoThreexFour', 'Five*'] },
+      { kind: 'picture', lines: ['TwoThree*Four', 'Five'] },
+    ])('$kind that waits for a place shows for its author', async ({ kind, lines }) => {
+      const room = await openRoom(ids, 'last');
+      const { alice, bob, expectLines, apply, paragraph, join, move } = room;
+      room.pause();
+      join(alice, 0);
+      join(alice, 1);
+      const paragraphId = paragraph(alice, 'OneTwo');
+      apply(alice, { op: 'splitParagraph', paragraphId, offset: 3 });
+      join(bob, 1);
+      apply(bob, { op: 'deleteBlock', blockId: paragraph(bob, 'One') });
+      if (kind === 'picture') move(bob, 'Four');
+      else {
+        const four = paragraph(bob, 'Four');
+        apply(bob, { op: 'insertText', paragraphId: four, offset: 0, text: 'x' });
+      }
+      room.resume();
+      expectLines(lines, await room.harness.join(bob, 'carol'));
     });
   });
 }

@@ -54,10 +54,12 @@ Every model object inherits `ClientObject` members, and every collection exposes
 | `Range` | `text`, `paragraphs`, `getRange`, `getTextRanges`, `expandTo`, `getReviewedText`, `contentControls`, `search`, `insertText`, `insertParagraph`, `clear`, `delete`, `select`; `font`, `languageId`, `style`, `hyperlink`, `bookmarks`, `getBookmarks`, `revisions`, `tables`, `inlinePictures`, `fields`; `insertTable`, `insertInlinePictureFromBase64`, `insertField`, `insertOoxml` (one equation), `insertBreak`, `insertContentControl`, `insertComment`, `insertBookmark` | [Text and ranges](/docs/2.x/editor-api/text-and-ranges) and the dedicated insertion guides. Deleting a whole paragraph can remove its complete plain fields. |
 | `ParagraphCollection` | `getFirst`, `getLast`, `getFirstOrNullObject`, `getLastOrNullObject` | [Search and navigation](/docs/2.x/editor-api/search-and-navigation) |
 | `RangeCollection` | `getFirst`, `getLast`, `getFirstOrNullObject` | [Search and navigation](/docs/2.x/editor-api/search-and-navigation) |
-| `Bookmark`, `BookmarkCollection` | Bookmark `name`, `range`, `select`, `delete`; collection `items` | [Search and navigation](/docs/2.x/editor-api/search-and-navigation) |
+| `Bookmark`, `BookmarkCollection` | Bookmark `name`, `range`, `select`, and `delete`, plus collection `items`. Table column ranges support text, fonts, and selection. | [Search and navigation](/docs/2.x/editor-api/search-and-navigation) |
 | `SearchOptions`, `SelectionMode` | Plain-text search flags and browser selection locations | [Search and navigation](/docs/2.x/editor-api/search-and-navigation) |
 | `InsertLocation`, `BesideLocation`, `BodyInsertParagraphLocation`, `BodyInsertTextLocation`, `ParagraphInsertTextLocation`, `RangeInsertTextLocation` | Insertion location enums and aliases | [Text and ranges](/docs/2.x/editor-api/text-and-ranges) |
 | `RangeLocation` | `getRange` location values | [Text and ranges](/docs/2.x/editor-api/text-and-ranges#address-existing-content) |
+
+`Body.insertTable`, `Paragraph.insertTable`, and `Range.insertTable` use [the document’s table style and caption settings](/docs/2.x/editor-api/tables#insert-a-table).
 
 ## Find formatting, list, table, and picture APIs
 
@@ -85,6 +87,8 @@ Font reads return authored values or `null`, not inherited formatting.
 
 ## Find field, story, and control APIs
 
+Text reads return the base text of a [phonetic guide](/docs/2.x/editor-api/text-and-ranges#search-text-with-phonetic-guides). Search matches must include the complete base.
+
 Text reads use `\v` for manual line breaks and U+000E for column breaks. See [Upgrade text processing](/docs/2.x/editor-api/text-and-ranges#upgrade-text-processing).
 
 | Object or type | Public members beyond inherited members | Guide |
@@ -96,7 +100,7 @@ Text reads use `\v` for manual line breaks and U+000E for column breaks. See [Up
 | `PageSetup` | `pageWidth`, `pageHeight`, `orientation`, `topMargin`, `bottomMargin`, `leftMargin`, `rightMargin`, `sectionStart` | [Page layout and stories](/docs/2.x/editor-api/page-layout-and-stories) |
 | `HeaderFooterType`, `PageOrientation`, `SectionStart`, `BreakType` | Story variants, orientation, section start, and break vocabulary | [Page layout and stories](/docs/2.x/editor-api/page-layout-and-stories) |
 | `NoteItem`, `NoteItemCollection`, `NoteItemType` | Note `type`, `text`, `body`, `delete`, `getNext`; collection `getFirst`; note kind values | [Page layout and stories](/docs/2.x/editor-api/page-layout-and-stories) |
-| `ContentControl` | `id`, `tag`, `title`, `subtype`, `isBound`, `cannotDelete`, `cannotEdit`, `placeholderShown`, `temporary`, `text`, `paragraphs`, `contentControls`, `getRange`, `setValue`, `insertText`, `delete` | [Content controls](/docs/2.x/editor-api/content-controls) |
+| `ContentControl` | `id`, `tag`, `title`, `subtype`, `isBound`, `cannotDelete`, `cannotEdit`, [`placeholderShown`](/docs/2.x/editor-api/content-controls#read-shared-prompts), `temporary`, `text`, `paragraphs`, `contentControls`, `getRange`, `setValue`, `insertText`, `delete` | [Content controls](/docs/2.x/editor-api/content-controls) |
 | `ContentControlCollection` | `getFirst`, `getFirstOrNullObject`, `getById`, `getByTag`, `getByTitle` | [Content controls](/docs/2.x/editor-api/content-controls) |
 | `ContentControlType`, `ContentControlSubtype`, `ContentControlValue`, `ContentControlLockState` | Creation vocabulary, DOCX subtype terms, typed values, and lock vocabulary | [Content controls](/docs/2.x/editor-api/content-controls) |
 

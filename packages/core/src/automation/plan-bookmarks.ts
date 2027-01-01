@@ -9,6 +9,7 @@
 // Deleting one in a story the batch does not write into is a package edit of that transaction
 // too, so a batch can delete bookmarks anywhere and still edit one story.
 
+import { resolveBookmark } from './bookmark-range.ts';
 import { bookmarkNameKey, bookmarkNameProblem } from '../store/package/bookmark-names.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import {
@@ -17,6 +18,8 @@ import {
   type BookmarkOpPosition,
 } from '../store/store/tree-op-bookmarks.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
+import { columnContains } from '../store/package/bookmark-columns.ts';
+import { bookmarkColumnRange, hasBookmarkColumns } from '../store/package/bookmark-list.ts';
 import type { AutomationHandleTable } from './handles.ts';
 import { bookmarkIn, bookmarkReads, type AutomationBookmarkRead } from './links.ts';
 import type { AutomationOperation } from './operations.ts';
@@ -24,7 +27,13 @@ import type { PlannedOperation } from './plan-types.ts';
 import { TARGET_REMOVED } from './target-removed.ts';
 import type { AutomationHandle, AutomationValue } from './protocol.ts';
 import type { AutomationPackageReads, AutomationStoryReads } from './reads.ts';
-import { resolveSpanRef, spanParagraphIds, spanValue, storyOfSpanRef } from './spans.ts';
+import {
+  resolveSpanRef,
+  spanParagraphIds,
+  spanValue,
+  storyOfSpanRef,
+  type ResolvedRange,
+} from './spans.ts';
 import { BODY_STORY, HEADER_FOOTER_VARIANTS, storyKey, type AutomationStoryId } from './stories.ts';
 
 type BookmarkOperation = Extract<
@@ -186,6 +195,55 @@ export function withEnclosedBookmarkDrops(
   return drops.length === 0 ? planned : { ...planned, ops: [...drops, ...planned.ops] };
 }
 
+const unsupportedColumns = () =>
+  refuse(
+    'unsupported-capability',
+    'the bookmarked columns do not form whole table cells',
+    'table-column-bookmark'
+  );
+
+// A rectangular range can omit paragraphs between its endpoints. Intersect
+// the two exact sets only when a bookmark or the query uses column limits.
+function sharesBookmarkCells(
+  story: AutomationStoryReads,
+  scope: ResolvedRange,
+  bookmark: AutomationBookmarkRead,
+  includeAdjacent: boolean
+): boolean | undefined {
+  if (!scope.columnBookmark && !hasBookmarkColumns(bookmark)) return undefined;
+  const target = resolveBookmark(story, bookmark);
+  // A pair crossing part of a merged cell still has a name. Keep it
+  // discoverable for deletion, but do not expose an unsafe range.
+  if (!target) {
+    const columns = bookmarkColumnRange(story.part, bookmark);
+    return (
+      !!columns &&
+      spanParagraphIds(scope, story).some((id) => columnContains(story.part, columns, id))
+    );
+  }
+  if (!target.columnBookmark && !scope.columnBookmark) return undefined;
+  const ids = scope.columnBookmark?.cells.paragraphIds ?? target.columnBookmark!.cells.paragraphIds;
+  const other = scope.columnBookmark ? target : scope;
+  if (other.columnBookmark) {
+    const included = new Set(other.columnBookmark.cells.paragraphIds);
+    return ids.some((id) => included.has(id));
+  }
+  return ids.some((id) => {
+    const index = story.indexOf(id);
+    const cell = {
+      start: [index, 0] as Point,
+      end: [index, story.rawText(id)?.length ?? 0] as Point,
+    };
+    const range = {
+      start: [other.start.index, other.start.offset] as Point,
+      end: [other.end.index, other.end.offset] as Point,
+    };
+    return scope.columnBookmark
+      ? bookmarkInRange(cell, range, includeAdjacent)
+      : bookmarkInRange(range, cell, includeAdjacent);
+  });
+}
+
 /** The range a bookmark handle names, with its story, or why it names none. */
 export function bookmarkHandleRange(
   handle: AutomationHandle,
@@ -205,13 +263,8 @@ export function bookmarkHandleRange(
       'this document no longer declares that bookmark',
       TARGET_REMOVED
     );
-  const point = (marker: { readonly paragraphId: string; readonly offset: number }) => ({
-    story: story.story,
-    paragraphId: marker.paragraphId,
-    index: story.indexOf(marker.paragraphId),
-    offset: marker.offset,
-  });
-  return { reads: story, range: { start: point(bookmark.start), end: point(bookmark.end) } };
+  const range = resolveBookmark(story, bookmark);
+  return range ? { reads: story, range } : unsupportedColumns();
 }
 
 /** Plan a bookmark operation. */
@@ -228,14 +281,20 @@ export function planBookmarks(
     return query({ kind: 'text', text: target.name });
   }
   if (operation.op === 'getBookmarks') {
-    const resolved = resolveSpanRef(operation.scope, handles, reads);
+    const resolved = resolveSpanRef(operation.scope, handles, reads, 'cells');
     if (!resolved.ok) return refuse(resolved.code, 'that span is not a place', resolved.detail);
     const story = storyOfSpanRef(operation.scope, handles, reads);
     if (!story.ok) return refuse(story.code, 'that span is not a place', story.detail);
     const scope = resolved.value;
     const covered = scope === null ? null : new Set(spanParagraphIds(scope, story.value));
-    const overlapping = bookmarkReads(story.value).filter((bookmark) => {
+    // A cell body can contain a column bookmark whose markers are both
+    // outside that cell. Pair in the full story, then intersect the scope.
+    const full = reads.story(story.value.story)!;
+    const overlapping = bookmarkReads(full).filter((bookmark) => {
       if (!covered || scope === null) return false;
+      if ('body' in operation.scope && story.value === full) return true;
+      const shared = sharesBookmarkCells(full, scope, bookmark, true);
+      if (shared !== undefined) return shared;
       // Overlap, not containment: a range that starts inside a bookmark and ends past it has
       // that bookmark.
       if (!covered.has(bookmark.start.paragraphId) && !covered.has(bookmark.end.paragraphId))
@@ -255,30 +314,30 @@ export function planBookmarks(
   }
 
   if (operation.op === 'getBookmarkNames') {
-    const resolved = resolveSpanRef(operation.scope, handles, reads);
+    const resolved = resolveSpanRef(operation.scope, handles, reads, 'cells');
     if (!resolved.ok) return refuse(resolved.code, 'that range is not a place', resolved.detail);
     const story = storyOfSpanRef(operation.scope, handles, reads);
     if (!story.ok) return refuse(story.code, 'that range is not a place', story.detail);
     const span = resolved.value;
     if (!span) return query({ kind: 'texts', texts: [] });
-    const at = (paragraphId: string, offset: number): Point => [
-      story.value.indexOf(paragraphId),
-      offset,
-    ];
+    const full = reads.story(story.value.story)!;
+    const at = (paragraphId: string, offset: number): Point => [full.indexOf(paragraphId), offset];
     const range = {
       start: at(span.start.paragraphId, span.start.offset),
       end: at(span.end.paragraphId, span.end.offset),
     };
-    const names = bookmarkReads(story.value, { includeHidden: operation.includeHidden })
-      .filter((bookmark) =>
-        bookmarkInRange(
-          range,
-          {
-            start: at(bookmark.start.paragraphId, bookmark.start.offset),
-            end: at(bookmark.end.paragraphId, bookmark.end.offset),
-          },
-          operation.includeAdjacent
-        )
+    const names = bookmarkReads(full, { includeHidden: operation.includeHidden })
+      .filter(
+        (bookmark) =>
+          sharesBookmarkCells(full, span, bookmark, operation.includeAdjacent) ??
+          bookmarkInRange(
+            range,
+            {
+              start: at(bookmark.start.paragraphId, bookmark.start.offset),
+              end: at(bookmark.end.paragraphId, bookmark.end.offset),
+            },
+            operation.includeAdjacent
+          )
       )
       .map((bookmark) => bookmark.name);
     return query({ kind: 'texts', texts: Object.freeze(names) });
@@ -291,18 +350,9 @@ export function planBookmarks(
       return refuse('unsupported-content', 'a bookmark name is a string');
     const found = findByName(reads, operation.name);
     if (!found) return query({ kind: 'spans', spans: [] });
-    const point = (marker: AutomationBookmarkRead['start']) => ({
-      story: found.story.story,
-      paragraphId: marker.paragraphId,
-      index: found.story.indexOf(marker.paragraphId),
-      offset: marker.offset,
-    });
-    return query({
-      kind: 'spans',
-      spans: [
-        spanValue({ start: point(found.bookmark.start), end: point(found.bookmark.end) }, handles),
-      ],
-    });
+    const range = resolveBookmark(found.story, found.bookmark);
+    if (!range) return unsupportedColumns();
+    return query({ kind: 'spans', spans: [spanValue(range, handles)] });
   }
 
   if (operation.op === 'insertBookmark') {

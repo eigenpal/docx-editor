@@ -36,14 +36,15 @@ type Delta = { insert?: unknown; attributes?: Record<string, unknown> }[];
 /** A paragraph's inline sequence from its shared text, as `view` says it shows. */
 function inlineItems(
   text: Y.Text,
-  embedOf: (logicalId: LogicalId) => OoxmlNode | null,
+  embedOf: (logicalId: LogicalId, holder: LogicalId) => OoxmlNode | null,
   limits: DocumentLimits,
   paragraphId: string,
   view?: ParagraphView,
   onCharacter?: (character: SharedCharacter | null) => void
 ): readonly LinearItem[] {
   const delta = sharedDelta(text) as Delta;
-  if (!view) return decodeItems(delta, embedOf, limits, paragraphId);
+  const ownEmbed = (id: LogicalId): OoxmlNode | null => embedOf(id, asLogicalId(paragraphId));
+  if (!view) return decodeItems(delta, ownEmbed, limits, paragraphId);
   const shown = view.shown(text);
   if (shown.hidden.size > 0 || shown.incoming.length > 0) view.noteDrift();
   // Many pieces can follow out of one source; its text is decoded once for all of them.
@@ -57,7 +58,7 @@ function inlineItems(
   for (const [source, wanted] of wantedBySource) {
     decodedBySource.set(
       source,
-      followingItems(view.textOf(source), source, wanted, embedOf, limits)
+      followingItems(view.textOf(source), source, wanted, (id) => embedOf(id, source), limits)
     );
   }
   const placement = placeFollowingText(shown);
@@ -88,7 +89,7 @@ function inlineItems(
   });
   const at = new Map<number, ShownSlot>();
   for (const [position, slot] of placement.atPosition) at.set(position, slotOf(slot));
-  return decodeItems(delta, embedOf, limits, paragraphId, {
+  return decodeItems(delta, ownEmbed, limits, paragraphId, {
     hidden: shown.hidden,
     following: {
       at,
@@ -176,9 +177,9 @@ export function inlineChildren(
   const lineages = new Set<string>();
   const items = inlineItems(
     text,
-    (id) => {
+    (id, holder) => {
       // Concurrent moves can leave one node embedded in two texts; it shows once.
-      if (view && !view.showsEmbed(id)) {
+      if (view && !view.showsEmbed(id, holder)) {
         view.noteDrift();
         return null;
       }

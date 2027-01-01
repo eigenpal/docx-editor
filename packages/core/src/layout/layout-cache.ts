@@ -1,5 +1,5 @@
 import { resetPreparedKeyScope } from './prepared-block-memo.ts';
-import { unsupportedContentOf } from './unsupported-content.ts';
+import { componentToken, unsupportedContentOf } from './unsupported-content.ts';
 import { enableParagraphReuse, clearParagraphReuse } from './paragraph-reuse-index.ts';
 import { registerWidthAlternativeReader } from './paragraph-cache-width-reuse.ts';
 import { ParagraphCacheLru } from './paragraph-cache-lru.ts';
@@ -425,12 +425,7 @@ function computeNodeToken(
   const unsupported = unsupportedContentOf(node);
   if (unsupported)
     attributes.push(
-      framedTokenJoin([
-        'unsupported',
-        unsupported.display,
-        String(unsupported.width),
-        String(unsupported.height),
-      ])
+      framedTokenJoin(['unsupported', componentToken(unsupported, layoutTokenDigest)])
     );
   // Attribute order is not semantic, but every tuple and sequence boundary must be. File
   // values may contain any printable delimiter, so length-prefix each component. Append in

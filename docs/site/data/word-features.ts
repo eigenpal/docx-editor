@@ -64,6 +64,14 @@ export interface WordFeature {
   docsLink?: string;
 }
 
+function structureSupport(
+  editing: FeatureStatus,
+  rendering: FeatureStatus,
+  roundTrip: FeatureStatus
+) {
+  return { category: 'structure', editing, rendering, roundTrip, tier: 'community' } as const;
+}
+
 export const FEATURE_CATEGORY_LABELS: Record<FeatureCategory, string> = {
   export: 'Export',
   text: 'Text & formatting',
@@ -77,6 +85,14 @@ export const FEATURE_CATEGORY_LABELS: Record<FeatureCategory, string> = {
   structure: 'Document structure & content controls',
   collaboration: 'Collaboration, i18n & editing UX',
 };
+
+const fullTextSupport = {
+  category: 'text',
+  editing: 'full',
+  rendering: 'full',
+  roundTrip: 'full',
+  tier: 'community',
+} as const;
 
 export const wordFeatures: WordFeature[] = [
   {
@@ -142,13 +158,9 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'text.basic-formatting',
     name: 'Bold, italic, underline, strikethrough',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
-      'Apply formatting to selected text or the word at the caret. At a word boundary or in an empty paragraph, formatting applies to the next text you type. Latin runs can retain kerning before punctuation, and spacing after the last character can stop at the margin.',
+      'Format selected text, the current word, or subsequent text at a word boundary or in an empty paragraph. Run splits retain editing session identifiers. Latin runs can keep kerning before punctuation and stop character spacing at the margin.',
   },
   {
     id: 'text.input-method',
@@ -170,7 +182,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      "The browser spellchecker and proofing extensions check the pages, with each run's language and no-proofing setting. You can undo corrections and share them during collaborative editing. Each browser decides whether it uses the run language.",
+      "Browsers and proofing extensions read no-proofing settings, but language support varies by browser. You can undo corrections and share them with collaborators. Text edits mark completed spelling and grammar checks as pending.",
     docsLink: '/docs/2.x/pro/spellcheck',
   },
   {
@@ -201,20 +213,12 @@ export const wordFeatures: WordFeature[] = [
     name: 'Subscript & superscript',
     notes:
       'Subscripts and superscripts use the font’s size and offset when available. They keep the original line height. An explicit vertical position can increase automatic and minimum line heights.',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
   },
   {
     id: 'text.fonts',
     name: 'Font family & size',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
       'The editor supports parenthesized font labels, intermediate weights, and proportional resizing, and shows font warnings below the workspace. While you type, the editor groups incoming fonts for one layout. Export waits for fonts and preserves checkbox widths, synthesized bold advances, and recorded selection metrics when available.',
     docsLink: '/docs/2.x/guides/fonts',
@@ -233,33 +237,21 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'text.color',
     name: 'Text color (RGB + theme colors)',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
       'Apply RGB colors or document theme colors to text. Saving preserves theme references so colors can follow the document theme. Automatic text paints white on a dark shading or shape fill and black on a light one.',
   },
   {
     id: 'text.highlight',
     name: 'Highlight & shading',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
       'Apply standard highlight colors or custom shading fills. Shading patterns display as solid colors that approximate their average tone. Formatting stops before the spaces at a line end, except on right-to-left lines and lines with pictures.',
   },
   {
     id: 'text.rtl',
     name: 'Right-to-left text: Arabic, Hebrew, Persian, and Urdu',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
       'Arabic letters join across formatting changes without kerning, and some characters share a caret position. If the italic face lacks Arabic, fallback tries the matching upright face first. PDF readers can copy mixed-direction text or isolated ligatures in different orders.',
     docsLink: '/docs/2.x/guides/right-to-left',
@@ -267,11 +259,7 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'text.cjk',
     name: 'Chinese, Japanese, and Korean text',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
       'Use your input method to insert or replace Chinese, Japanese, and Korean text, including on lines with tab leaders. Backspace clears the last letter of a Korean composition before it deletes preceding text. Vertical text displays only in table cells.',
     docsLink: '/docs/2.x/guides/cjk',
@@ -279,11 +267,7 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'text.indic-southeast-asian',
     name: 'Indic and Southeast Asian scripts',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
       'Devanagari, Bengali, Tamil, Telugu, Thai, Khmer, Myanmar, and other Brahmic scripts shape with their own script rules. Lines wrap at the painted text width. Accurate wrapping needs the font files.',
     docsLink: '/docs/2.x/docx-fidelity#fonts-and-text-direction',
@@ -343,6 +327,19 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     notes:
       'Insert and delete symbols as single characters. Fallback symbols keep their original width when known, and unmapped symbols can require the original font. You cannot find symbols or edit their formatting.',
+  },
+
+  {
+    id: 'text.phonetic-guides',
+    name: 'Phonetic guides',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'partial',
+    roundTrip: 'full',
+    tier: 'community',
+    notes:
+      'Read phonetic guides above or beside their base text. Select, copy, or delete each pair as one unit. You cannot edit the guide and base separately.',
+    docsLink: '/docs/2.x/guides/cjk#phonetic-guides',
   },
 
   // --- Paragraphs & styles ---------------------------------------------
@@ -505,7 +502,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply styles with custom numbering definitions. PDF export positions list numbers from the paragraph margin. It preserves gaps after left-to-right list markers when you copy text.',
+      'Apply styles with custom numbering definitions. Saving clears the unused flag on list levels that paragraphs use directly or through styles. PDF export measures numbers from the paragraph margin and preserves gaps after left-to-right markers when you copy text.',
   },
   {
     id: 'lists.continuation',
@@ -541,7 +538,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'AutoFit handles percentages, negative indents, shared borders, empty columns, trailing empty paragraphs, overlapping merges, aligned labels, and hinted bullets. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'Inserted tables use the document’s default table style and supported captions above or below the table. AutoFit handles percentages, negative indents, shared borders, empty columns, and overlapping merges. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths.',
   },
   {
     id: 'tables.rtl',
@@ -1101,7 +1098,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/bookmarks',
     notes:
-      'Add, find, navigate to, and delete bookmarks through the interface or document API. Internal links skip leading page or column breaks, even during opening, and marks follow joined header, footer, and note paragraphs. Protected bookmarks and bookmarks inside data-bound controls refuse changes.',
+      'Add, find, select, and delete bookmarks through the editor or document API. Table bookmarks select only the specified columns. The editor refuses a selection that cuts through a merged cell.',
   },
   {
     id: 'fields.page-numbers',
@@ -1218,7 +1215,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Fill supported text, number, and date fields, toggle checkboxes, and select dropdown entries, including under forms protection. Tabs align blank fields, checkboxes use balanced spacing and size their table rows, and blank dropdown choices keep their size. Unsupported formats, complex results, disabled fields, viewing mode, and suggesting mode can restrict changes.',
+      'Fill supported fields under forms protection, toggle checkboxes, and select dropdown entries. Read status text and press F1 for field help. In unprotected documents, edits can update simple arithmetic results when the field requests calculation.',
   },
 
   // --- Document structure & content controls ---------------------------------
@@ -1231,7 +1228,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Find, create, fill, and remove controls through the interface or API; a tracked paragraph deletion removes them too. Clearing an unlocked inline text control restores its prompt when tracking is off. Locks, rich text data bindings, tracked deletions, temporary controls, and multi-paragraph block controls restrict edits.',
+      'Find, create, fill, and remove controls through the interface or API. Form design can refresh shared text prompts, and galleries honor page breaks and hide decorated names. Locks, rich text data bindings, tracked deletions, temporary controls, and multi-paragraph block controls restrict edits.',
     docsLink: '/docs/2.x/guides/content-controls',
   },
   {
@@ -1273,22 +1270,14 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'structure.strict-conformance',
     name: 'Strict conformance documents',
-    category: 'structure',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...structureSupport('full', 'full', 'full'),
     notes:
       'The editor, PDF export, and document comparison open documents saved in the Strict conformance class. A saved document or a comparison redline uses the Transitional class with the same content. A comparison with no changes returns the original document.',
   },
   {
     id: 'structure.missing-parts',
     name: 'References to missing parts',
-    category: 'structure',
-    editing: 'partial',
-    rendering: 'partial',
-    roundTrip: 'preserved',
-    tier: 'community',
+    ...structureSupport('partial', 'partial', 'preserved'),
     notes:
       'You can edit text when the document refers to a missing part. Saving preserves unresolved references but cannot recover missing content.',
     docsLink: '/docs/2.x/guides/loading-and-saving#missing-parts',
@@ -1296,44 +1285,35 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'structure.misplaced-breaks',
     name: 'Breaks outside runs (w:br, w:cr)',
-    category: 'structure',
-    editing: 'partial',
-    rendering: 'partial',
-    roundTrip: 'full',
-    tier: 'community',
+    ...structureSupport('partial', 'partial', 'full'),
     notes:
       'The editor preserves breaks placed outside text runs without starting a line or page. Surrounding text remains visible and editable. Deleting text across these breaks keeps them.',
   },
   {
     id: 'structure.out-of-order-markup',
     name: 'Out-of-order and repeated markup',
-    category: 'structure',
-    editing: 'full',
-    rendering: 'partial',
-    roundTrip: 'full',
-    tier: 'community',
+    ...structureSupport('full', 'partial', 'full'),
     notes:
       'The editor recovers editable text from supported repeated or misplaced markup. Run properties directly inside a paragraph stay in place without formatting the text. Unsupported structures remain hidden and unchanged.',
   },
   {
+    id: 'structure.imports',
+    name: 'Embedded document text and XML content',
+    ...structureSupport('none', 'partial', 'preserved'),
+    notes:
+      'Simple DOCX and XHTML imports show read-only text. Matching paragraph styles use destination formatting unless the import requests source formatting. The screen shows simple ink traces, and other XML content gets a placeholder.',
+  },
+  {
     id: 'structure.macros',
     name: 'VBA macros',
-    category: 'structure',
-    editing: 'none',
-    rendering: 'none',
-    roundTrip: 'preserved',
-    tier: 'community',
+    ...structureSupport('none', 'none', 'preserved'),
     notes:
       'The editor never executes macros. It preserves the vbaProject part when you open and save the document.',
   },
   {
     id: 'structure.ole',
     name: 'OLE & embedded objects',
-    category: 'structure',
-    editing: 'partial',
-    rendering: 'partial',
-    roundTrip: 'preserved',
-    tier: 'community',
+    ...structureSupport('partial', 'partial', 'preserved'),
     notes:
       'The editor displays supported previews without running object content. You can resize inline VML object previews in editing mode and list, read, or replace objects through the API. Linked objects stay read-only, and an object pasted in another browser tab becomes its preview picture.',
   },

@@ -1593,7 +1593,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       }
 
       case 'getRange': {
-        const resolved = resolveSpanRef(operation.span, handles, packageReads);
+        const resolved = resolveSpanRef(operation.span, handles, packageReads, 'cells');
         if (!resolved.ok) return refuse(resolved.code, 'that span is not a place', resolved.detail);
         if (!resolved.value) return refuse('invalid-offset', 'empty story');
         if (!['Whole', 'Content', 'Start', 'End'].includes(operation.location))
@@ -1608,7 +1608,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         return query({ kind: 'span', span: spanValue(selected, handles) });
       }
       case 'getSpanParagraphs': {
-        const resolved = resolveSpanRef(operation.span, handles, packageReads);
+        const resolved = resolveSpanRef(operation.span, handles, packageReads, 'cells');
         if (!resolved.ok) return refuse(resolved.code, 'that span is not a place', resolved.detail);
         const story = storyOfSpanRef(operation.span, handles, packageReads);
         if (!story.ok) return refuse(story.code, 'that span is not a place', story.detail);
@@ -1653,7 +1653,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       case 'getSpanText': {
         if (!isTextProjection(operation.projection))
           return refuse('unsupported-content', 'unknown text projection', 'projection');
-        const resolved = resolveSpanRef(operation.span, handles, packageReads);
+        const resolved = resolveSpanRef(operation.span, handles, packageReads, 'cells');
         if (!resolved.ok) return refuse(resolved.code, 'that span is not a place', resolved.detail);
         const story = storyOfSpanRef(operation.span, handles, packageReads);
         if (!story.ok) return refuse(story.code, 'that span is not a place', story.detail);
@@ -1819,7 +1819,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
 
       case 'getFont':
       case 'getLanguage': {
-        const resolved = resolveSpanRef(operation.span, handles, packageReads);
+        const resolved = resolveSpanRef(operation.span, handles, packageReads, 'cells');
         if (!resolved.ok) return refuse(resolved.code, 'that span is not a place', resolved.detail);
         const story = storyOfSpanRef(operation.span, handles, packageReads);
         if (!story.ok) return refuse(story.code, 'that span is not a place', story.detail);
@@ -1833,7 +1833,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       }
 
       case 'setFont': {
-        const resolved = resolveSpanRef(operation.span, handles, packageReads);
+        const resolved = resolveSpanRef(operation.span, handles, packageReads, 'cells');
         if (!resolved.ok) return refuse(resolved.code, 'that span is not a place', resolved.detail);
         if (!resolved.value)
           return refuse('invalid-offset', 'that story holds no paragraph to format', 'empty-story');
@@ -2377,7 +2377,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         return planRevisionDecision(operation, handles, packageReads, pinDecision, decisions);
 
       case 'selectSpan': {
-        const resolved = resolveSpanRef(operation.span, handles, packageReads);
+        const resolved = resolveSpanRef(operation.span, handles, packageReads, 'cells');
         if (!resolved.ok) return refuse(resolved.code, 'that span is not a place', resolved.detail);
         if (!resolved.value)
           return refuse('invalid-offset', 'that story holds no paragraph to select', 'empty-story');

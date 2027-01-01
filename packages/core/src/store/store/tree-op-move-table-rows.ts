@@ -12,6 +12,7 @@
 // boundaries it covers are not places where columns can part. The planner widens the
 // selection to whole merge groups; the store refuses anything that still cuts one.
 
+import { affectsColumnBookmark } from '../package/bookmark-list.ts';
 import {
   applyEdits,
   createNodeIdAllocator,
@@ -368,6 +369,14 @@ function resolveColumnMove(
   const open = openColumnBoundaries(topology);
   if (!open) return { rejection: 'row-hides-cell' };
   if (!open[from] || !open[to + 1] || !open[before]) return { rejection: 'table-has-merge' };
+  if (
+    affectsColumnBookmark(
+      part,
+      op.tableId,
+      (range) => Math.min(from, before) <= range.last && Math.max(to, before - 1) >= range.first
+    )
+  )
+    return { rejection: 'unsupported' };
   return { topology, gridId: grid.id, from, to, before };
 }
 

@@ -60,6 +60,8 @@ await runtime.run(async (context) => {
 | `Document.getBookmarkRangeOrNullObject(name)` | Same, with a null object if absent |
 | `Document.deleteBookmark(name)` | Deletes the bookmark and keeps the text; no change if absent |
 
+For a table bookmark with column limits, `Range.text` returns the selected paragraphs in row order. The range includes only those paragraphs for font reads, font writes, and browser selection. Operations that require a continuous range, including replacement and deletion, fail with `NotSupported`. A bookmark that cuts through a merged cell also fails with `NotSupported`.
+
 `Range.insertBookmark(name)` takes a name that starts with a letter, or an underscore for a hidden bookmark. It holds only letters, digits, and underscores, up to 40 characters. Any other name makes `context.sync()` fail with `InvalidArgument`, and nothing in the batch is written. Lookup and deletion accept any name the document already uses.
 
 ## Select browser content

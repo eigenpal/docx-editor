@@ -14,6 +14,7 @@ import {
   paragraphContentFlags,
   paragraphHoldsTabOrDrawing,
   POSITIONAL_TAB,
+  RUBY,
   SYMBOL,
 } from '../package/paragraph-content-flags.ts';
 
@@ -29,7 +30,8 @@ const ALL_SCANS =
   CONTROL |
   BREAK |
   SYMBOL |
-  POSITIONAL_TAB;
+  POSITIONAL_TAB |
+  RUBY;
 
 function paragraph(inner: string): OoxmlElement {
   const result = readOoxmlPart(
@@ -46,6 +48,7 @@ function paragraph(inner: string): OoxmlElement {
 test('only a paragraph with no relevant descendants can skip all scans', () => {
   const plain = paragraph('<w:pPr/><w:r><w:t>plain text</w:t></w:r>');
   expect(paragraphContentFlags(plain)).toBe(0);
+  expect(paragraphContentFlags(paragraph('<w:r><w:ruby/></w:r>'))).toBe(RUBY);
   expect(paragraphContentFlags(plain.children[1]!)).toBe(ALL_SCANS);
   expect(paragraphContentFlags(paragraph('<w:hyperlink w:anchor="here"/>')) & LINK).toBe(LINK);
   expect(paragraphContentFlags(paragraph('<w:bookmarkStart w:name="here" w:id="1"/>'))).toBe(

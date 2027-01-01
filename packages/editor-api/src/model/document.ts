@@ -490,7 +490,8 @@ export class Document extends ModelObject {
   /**
    * The range of the bookmark with this name, compared without case. The main text is searched
    * first, then headers, footers and notes. `ItemNotFound` at the sync when no bookmark has the
-   * name.
+   * name. For table column bookmarks, text and font operations cover only the included cells.
+   * Replacement and deletion of a column range fail with `NotSupported`.
    *
    * @example
    * ```ts

@@ -49,7 +49,8 @@ import {
   encodeAttributes,
   type InlineAttributes,
 } from './paragraph-text.ts';
-import { fieldReplacements } from './paragraph-text-fields.ts';
+import { deleteLeftovers, leftoverValues } from './control-value-leftovers.ts';
+import { endValues, lostValues, replaceValues } from './control-value-writes.ts';
 import { recordSplitPoints } from './split-points.ts';
 import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
 import {
@@ -66,6 +67,7 @@ import {
   type ParagraphWrite,
 } from './paragraph-text-moves.ts';
 import {
+  embedStandsBefore,
   isCopyAt,
   movedCopyAt,
   textIdentities,
@@ -177,11 +179,11 @@ function insertEmbedMarked(
   position: number,
   embed: object,
   attributes: Readonly<Record<string, string>>,
-  follow: string | null,
+  follow: string | null = null,
   typed: {
     readonly identities: TextIdentities;
     readonly hasShownCopy: (id: string) => boolean;
-  } | null
+  } | null = null
 ): void {
   const item = insertAndFind(text, position, embed, attributes);
   if (!item) return;
@@ -189,7 +191,7 @@ function insertEmbedMarked(
     follow ??
     (typed && typedAfterMoved(text, item, typed.hasShownCopy)
       ? typedAnchor(typed.identities, position)
-      : null);
+      : embedStandsBefore(text, item));
   if (anchor) textMarksOf(text.doc!).markFollow(item.id.client, item.id.clock, 1, anchor);
 }
 
@@ -240,7 +242,9 @@ function writeParagraphText(
   joinIntoEmpty: boolean,
   hasShownCopy: (identity: string) => boolean,
   /** `wanted` written over `have`: `rebaseRevisions` for this paragraph. */
-  rebase: (have: InlineAttributes, wanted: InlineAttributes, inserted: boolean) => InlineAttributes
+  rebase: (have: InlineAttributes, wanted: InlineAttributes, inserted: boolean) => InlineAttributes,
+  /** The hidden characters this edit deletes as well (`lostValues`). */
+  lost: ReadonlySet<string>
 ): void {
   const blocks = blocksOf(before, steps);
   // What an insert at a position takes from its left: the attributes of the item before it.
@@ -324,6 +328,10 @@ function writeParagraphText(
       .filter((step): step is Extract<Step, { op: 'ins' }> => step.op === 'ins')
       .map((step) => after[step.after]!);
     let position = deleted.length > 0 ? deleted[0]! : block.after;
+    // Stand in front of a hidden value this edit deletes: its markers go if its author undoes
+    // it, and a value inside them then loses its w:sdt (ECMA-376 Part 1 §17.5.2.31).
+    if (deleted.length > 0) while (lost.has(identities?.ids[position - 1] ?? '')) position -= 1;
+    const start = position;
     // Typing next to a copy names it, in case an undo of the move takes the copy's markers.
     let follow = followAnchorAt(identities, position);
     // At the start of w:p (CT_P, ECMA-376 Part 1 §17.3.1.22), a replacement in front
@@ -358,10 +366,7 @@ function writeParagraphText(
       };
       left = first.attributes;
       if (typeof first.insert !== 'string') {
-        const typed =
-          identities && position === (deleted.length > 0 ? deleted[0]! : block.after)
-            ? { identities, hasShownCopy }
-            : null;
+        const typed = identities && position === start ? { identities, hasShownCopy } : null;
         insertEmbedMarked(text, position, first.insert, first.attributes, follow, typed);
         follow = null;
         position += 1;
@@ -372,18 +377,18 @@ function writeParagraphText(
       const source = first.attributes[ORIGIN_KEY];
       if (source) insertCopy(text, position, value, first.attributes, source);
       else if (follow) insertFollowing(text, position, value, first.attributes, follow);
-      else if (position === (deleted.length > 0 ? deleted[0]! : block.after)) {
+      else if (position === start) {
         insertTyped(text, position, value, first.attributes, identities, hasShownCopy);
       } else text.insert(position, value, { ...first.attributes });
       follow = null;
       position += value.length;
     }
-    const shift = position - (deleted.length > 0 ? deleted[0]! : block.after);
+    const shift = position - start;
     for (let at = deleted.length - 1; at >= 0;) {
-      let start = at;
-      while (start > 0 && deleted[start - 1]! + 1 === deleted[start]!) start -= 1;
-      deleteContent(text, deleted[start]! + shift, at - start + 1);
-      at = start - 1;
+      let first = at;
+      while (first > 0 && deleted[first - 1]! + 1 === deleted[first]!) first -= 1;
+      deleteContent(text, deleted[first]! + shift, at - first + 1);
+      at = first - 1;
     }
   }
 }
@@ -586,11 +591,10 @@ function adoptFollowingText(
         reads.delete(following.source);
         changedSources.add(following.source);
         if (from !== null) {
-          // Inserts go in from the end back, so a place this one passed on is still the same.
-          movedOut.push(from);
+          movedOut.push(from); // Inserts go from the end back, so other places are the same.
           if (from < insertAt) insertAt -= 1;
         }
-        text.insertEmbed(insertAt, first.embed, { ...landing(insertAt, first.attributes) });
+        insertEmbedMarked(text, insertAt, first.embed, landing(insertAt, first.attributes));
         landed.set(first.position, insertAt);
         insertAt += 1;
         continue;
@@ -911,19 +915,15 @@ export function applyInlinePlan(
   const holderOf = (token: Token, paragraph: number): string =>
     decodeAttributes(token.attributes, registry.limits, writes[paragraph]!.id).text?.id ?? '';
   const scopeOf = (paragraph: number): string => storyRootOf(registry, writes[paragraph]!.id);
-  const discarded: { paragraph: number; index: number }[] = [];
-  if (!cuts.length && !pastedCut) {
-    writes.forEach((write, paragraph) => {
-      const field = fieldReplacements(registry, write);
-      if (!field) return;
-      writes[paragraph] = { ...write, steps: field.steps };
-      for (const index of field.discarded) discarded.push({ paragraph, index });
-    });
-  }
+  const moves = cuts.length > 0 || pastedCut !== undefined;
+  const discarded = moves ? [] : replaceValues(registry, writes);
+  const leftovers = moves ? [] : leftoverValues(registry, writes, discarded);
   const split = diffSplits(registry, writes, cuts, (index, steps) => {
     writes[index] = { ...writes[index]!, steps };
   });
   const hiddenCopies = hiddenCopiesInPlan(writes);
+  const lost = new Set(lostValues(registry, writes));
+  deleteLeftovers(registry, leftovers, lost);
   const copied = markMoves(
     writes,
     (token, origin) => ({ ...token, attributes: { ...token.attributes, [ORIGIN_KEY]: origin } }),
@@ -964,8 +964,11 @@ export function applyInlinePlan(
       // A copy in this paragraph counts too: a later split can move it, and the typed text
       // must stay where its author saw it, not follow the deleted character it sits behind.
       (identity) => registry.inline.follow.shownCopy(identity) !== null,
-      (have, wanted, inserted) => rebaseRevisions(have, wanted, inserted, registry.limits, write.id)
+      (have, wanted, inserted) =>
+        rebaseRevisions(have, wanted, inserted, registry.limits, write.id),
+      lost
     );
+    endValues(registry, text);
     registry.inline.follow.invalidate(write.id);
   }
   for (const { write, ids, originals } of hiddenCopies) {
@@ -977,18 +980,15 @@ export function applyInlinePlan(
   }
   deleteHiddenCopies(registry, writes, copied);
   if (pastedCopies) deletePastedOriginals(registry, pastedCopies);
-  // An embedded object no paragraph holds any more is deleted, as a removed child is.
-  // The inline index updates when the transaction ends, so it still names the paragraphs this
-  // plan rewrote; only another paragraph's text keeps an object alive.
+  // An embedded object no paragraph holds is deleted, as a removed child is. The inline index
+  // updates when the transaction ends, so the paragraphs this plan rewrote do not count.
   const rewritten = new Set<LogicalId>(plan.paragraphs.map((paragraph) => paragraph.id));
   for (const id of plan.embedsBefore) {
-    if (embedsAfter.has(id)) continue;
+    if (embedsAfter.has(id) || !registry.hasNode(id) || registry.isTombstoned(id)) continue;
     if ([...registry.inline.holdersOf(id)].some((holder) => !rewritten.has(holder))) continue;
-    if (registry.hasNode(id) && !registry.isTombstoned(id)) {
-      if (registry.listingParents(id).length === 0) registry.tombstone(id);
-    }
+    if (registry.listingParents(id).length === 0) registry.tombstone(id);
   }
-  const deleted = new Set<string>();
+  const deleted = new Set<string>(lost);
   for (const write of writes)
     for (const identity of deletedIdentities(write)) deleted.add(identity);
   return {

@@ -21,11 +21,14 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import type { JoinBoundaries } from './join-sequences.ts';
 import type * as Y from 'yjs';
+import { namesNode } from './yjs-items.ts';
 import { parseClientClock, type LogicalId } from './identity.ts';
 import { IdentityIndex, identityRuns, type IdentityRun } from './paragraph-identity-index.ts';
 import {
   isCopyAt,
+  standsBehindLeft,
   textIdentities,
+  typedRightAfter,
   type Identity,
   type TextIdentities,
 } from './paragraph-text-identity.ts';
@@ -61,7 +64,8 @@ type Placement = FollowAnchor & Pick<FollowingText, 'target' | 'atStart' | 'join
  * A run `followingOf` found, with the characters it was typed after when none of them has a
  * shown copy: it waits for one of them to show as another source's following text.
  */
-type FoundFollowing = FollowingText & { readonly chain?: readonly Identity[] };
+type FoundFollowing = FollowingText &
+  Pick<WaitingPiece, 'adjoins'> & { readonly chain?: readonly Identity[] };
 
 /** Text typed in a source with the anchors it can follow by. */
 interface TypedOriginal {
@@ -647,28 +651,29 @@ export class TextFollow {
       if (!identities) continue;
       const outgoing = new Map<number, Identity | null>();
       if (!this.isDeleted(source)) outgoingBy.set(source, { identities, outgoing });
-      for (const { chain, ...following } of this.followingOf(source, identities, undefined, into)) {
+      const found = this.followingOf(source, identities, undefined, into);
+      for (const { chain, adjoins, ...following } of found) {
         const target = following.target ?? (chain ? null : this.shownCopy(following.after));
         if (target !== null) place(source, identities, following, target, outgoing);
         else if (this.isDeleted(source)) {
           // `movedAfter`, for a deleted source, gives an anchor no copy shows.
-          const after = identities.copiedAfter[following.positions[0]!] ?? [following.after];
-          waiting.push({ source, identities, following, after });
+          const at = following.positions[0]!;
+          const copied = identities.copiedAfter[at];
+          const anchors = copied ? null : identities.anchors[at];
+          const after = copied ?? anchors?.map((anchor) => anchor.identity) ?? [following.after];
+          const before = (index: number) => anchors?.[index]?.before === true;
+          this.readsOtherSources.add(source); // Also when no place shows yet.
+          waiting.push({ source, identities, following, after, before, adjoins });
         } else if (chain) {
-          waiting.push({ source, identities, following, after: chain, ownSource: true });
+          waiting.push({ source, identities, following, after: chain, ownSource: true, adjoins });
         }
       }
     }
-    // A deleted source passes nothing on (`outgoingOf`); a live one hides what it passes on.
-    placeAfterFollowing(waiting, this.incomingOf, (entry, following, target) =>
-      place(
-        entry.source,
-        entry.identities,
-        following,
-        target,
-        outgoingBy.get(entry.source)?.outgoing ?? new Map()
-      )
-    );
+    // A deleted source passes nothing on (`outgoingOf`). A live one hides what it passes on.
+    placeAfterFollowing(waiting, this.incomingOf, (entry, following, target) => {
+      const { source, identities } = entry;
+      place(source, identities, following, target, outgoingBy.get(source)?.outgoing ?? new Map());
+    });
     for (const [source, { identities, outgoing }] of outgoingBy) {
       if (outgoing.size === 0) continue;
       const positions = [...outgoing.keys()].sort((left, right) => left - right);
@@ -720,6 +725,7 @@ export class TextFollow {
       atStart?: true;
       joinRank?: readonly number[];
       chain?: readonly Identity[];
+      adjoins?: true;
       positions: number[];
       identities: (Identity | null)[];
       items: string[];
@@ -744,9 +750,8 @@ export class TextFollow {
       // A character that already has a shown copy shows there, not as following text, and an
       // original goes nowhere when this paragraph holds a copy of it, which follows instead.
       const isCopy = isCopyAt(identities, position);
-      // A copy an undo or redo wrote is a holder of its character itself: it follows like
-      // the typing it copies while no other copy shows that character, in this paragraph or
-      // another. A copy a move wrote here shows here, so the restored copy stays.
+      // A copy an undo or redo wrote holds its character itself: it follows like the typing it
+      // copies while no other copy shows that character. A copy a move wrote here stops it.
       const shownIn = id === null ? null : this.shownCopy(id);
       // A copy that adoption wrote here names what it showed after (`adoptFollowingText`): it
       // follows that character, with the rest of its item, as the typing it copies did.
@@ -756,8 +761,7 @@ export class TextFollow {
       const elsewhere =
         shownIn !== null &&
         !(shownIn === source && ((identities.restored[position] && !movedHere(id!)) || adopted));
-      // A partial delivery can leave an earlier character of this same paragraph
-      // already adopted by the destination. Its next character follows that copy.
+      // After a partial delivery, a character follows the adopted copy of the one before it.
       if (elsewhere && id && shownIn && into?.joinRank?.[0] && !identities.deleted[position])
         anchored = { identity: id, target: shownIn };
       if (
@@ -773,30 +777,32 @@ export class TextFollow {
       const live = asLive ?? !this.isDeleted(source);
       // The rest of an item, and an item typed right after following text, come along. Text
       // that only may follow (`chain`) does not take along an item with anchors of its own.
-      const continues: boolean =
+      const adjoins: boolean =
         open !== null &&
         (!identities.starts[position] ||
-          (position > 0 &&
-            identities.lefts[position] === identities.ids[position - 1] &&
+          (standsBehindLeft(identities, position) &&
             !(open.chain && identities.anchors[position])));
+      // Behind a picture it was not typed after, it goes along only without a place of its own.
+      const continues: boolean = adjoins && typedRightAfter(identities, position);
       const anchor: Placement | undefined =
         this.leadingAnchor(source, live, identities.anchors[position]) ??
         (live || continues
           ? undefined
           : this.movedAfter(source, identities, position, into, anchored));
-      // In a live paragraph, text whose anchors have no shown copy elsewhere can still follow
-      // one of them that shows as following text (`chainAnchorsOf`).
+      // Its anchors can also show only as following text (`chainAnchorsOf`).
+      const anchors = identities.anchors[position];
       const chain: readonly Identity[] | undefined =
-        anchor || !live || continues
+        anchor || continues || !anchors?.length
           ? undefined
-          : this.chainAnchors(source, identities.anchors[position]);
-      // Last, text whose anchor a participant deleted follows the characters that anchor was
-      // typed after, when one of them shows elsewhere (`TextIdentities.behind`).
-      const behind: Placement | undefined =
-        anchor || chain || !live || continues
+          : live
+            ? this.chainAnchors(source, anchors)
+            : anchors.map(({ identity }) => identity);
+      // Last, text with a deleted anchor follows what that was typed after (`behind`).
+      const placement: Placement | undefined =
+        anchor ??
+        (chain || !live || continues
           ? undefined
-          : this.leadingAnchor(source, live, identities.behind[position]);
-      const placement: Placement | undefined = anchor ?? behind;
+          : this.leadingAnchor(source, live, identities.behind[position]));
       if (placement || chain) {
         open = {
           source,
@@ -806,6 +812,7 @@ export class TextFollow {
           ...(placement?.atStart ? { atStart: true as const } : {}),
           ...(placement?.joinRank ? { joinRank: placement.joinRank } : {}),
           ...(chain ? { chain } : {}),
+          ...(adjoins ? { adjoins } : {}),
           positions: [position],
           identities: [id],
           items: [identities.items[position]!],
@@ -813,7 +820,7 @@ export class TextFollow {
         out.push(open);
         continue;
       }
-      if (open && continues) {
+      if (open && adjoins) {
         open.positions.push(position);
         open.identities.push(id);
         open.items.push(identities.items[position]!);
@@ -866,7 +873,8 @@ export class TextFollow {
   followingIds(source: LogicalId, live: boolean): (Identity | null)[] {
     const text = this.textOf(source);
     const runs = text ? this.followingOf(source, this.identitiesOf(source, text), live) : [];
-    return runs.flatMap((run) => run.identities);
+    // Text of a deleted paragraph that only may follow (`chain`) is deleted with it.
+    return runs.flatMap((run) => (run.chain && !live ? [] : run.identities));
   }
 
   /** Whether an original typed in `source` follows by one of its anchors, as `followingOf` reads them. */
@@ -955,12 +963,16 @@ export class TextFollow {
     // source follows by its own anchors. A copy's original does not hold it back: the copy
     // that shows hides its original (`shown`), and a shown copy elsewhere stopped it already.
     const id = identities.ids[position];
-    if (!id) return undefined;
+    if (!id) {
+      // A picture or another node a peer moved into the paragraph goes where typing there goes.
+      if (!namesNode(this.textOf(source), position)) return undefined;
+      const item = identities.items[position]!;
+      return placementAtJoin(source, item, into, anchored, this.isDeleted, identities, position);
+    }
     const holders = this.holdersOf(id);
     if (!isCopyAt(identities, position) && holders.length > 0) return undefined;
-    // Only copies can share an identity with an original in another source. The
-    // dependency index already tracks the holders of an original. Rechecking all
-    // empty joins on every unrelated keystroke also walked each chain again.
+    // Only copies share an identity with an original in another source. The dependency index
+    // tracks the holders of an original, so an unrelated keystroke rechecks no empty join.
     if (isCopyAt(identities, position)) {
       this.readsOtherSources.add(source);
       const originals = this.typedSources().get(id) ?? [];

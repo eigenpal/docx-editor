@@ -9,7 +9,7 @@ import { expect } from 'bun:test';
 import * as Y from 'yjs';
 import { strFromU8, unzipSync } from 'fflate';
 import { Awareness } from 'y-protocols/awareness';
-import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { createDocxEditor, type EditorModule } from '@docx-editor.dev/core/editor';
 import {
   canonicalOoxmlFingerprint,
   readOoxmlPackage,
@@ -43,9 +43,12 @@ export async function peer(
   name: string,
   host?: { ydoc: Y.Doc },
   bytes: Uint8Array = fixture,
-  fieldDate?: Date
+  fieldDate?: Date,
+  clientId?: number,
+  modules: readonly EditorModule[] = []
 ) {
   const ydoc = new Y.Doc();
+  if (clientId !== undefined) ydoc.clientID = clientId;
   const awareness = new Awareness(ydoc);
   if (host) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(host.ydoc));
   const room = await createDocumentCollaboration({
@@ -61,7 +64,7 @@ export async function peer(
     container,
     document: room.document,
     fieldDate,
-    modules: [collaborationModule({ session: room.session })],
+    modules: [...modules, collaborationModule({ session: room.session })],
     author: name,
   });
   const destroy = () => {
@@ -99,6 +102,9 @@ export function caret(peer: Peer, index: number, offset: number) {
   const point = { paragraphId: surface.session.paragraphIds()[index]!, offset };
   surface.setSelection({ anchor: point, head: point });
 }
+
+/** The text of saved XML, without its tags. */
+export const plainText = (xml: string): string => xml.split(/<[^>]*>/).join('');
 
 export const savedXml = async (peer: Peer) =>
   strFromU8(unzipSync(new Uint8Array(await peer.editor.save()))['word/document.xml']!);

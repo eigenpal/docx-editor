@@ -365,3 +365,143 @@ test('moving a bookmark into a third story removes every old part copy', async (
     runtime.dispose();
   }
 });
+
+describe('table column bookmarks', () => {
+  const cell = (value: string) => '<w:tc>' + p(value) + '</w:tc>';
+  const bytes = docx(
+    '<w:tbl><w:tblGrid>' +
+      '<w:gridCol w:w="1500"/>'.repeat(3) +
+      '</w:tblGrid>' +
+      '<w:tr><w:tc><w:p><w:bookmarkStart w:id="6" w:name="Band" w:colFirst="1" w:colLast="1"/>' +
+      '<w:r><w:t>North</w:t></w:r></w:p></w:tc>' +
+      cell('Red') +
+      cell('West') +
+      '</w:tr>' +
+      '<w:tr>' +
+      cell('East') +
+      '<w:tc>' +
+      p('Blue') +
+      p('Green') +
+      '</w:tc>' +
+      cell('South') +
+      '<w:bookmarkEnd w:id="6"/></w:tr></w:tbl><w:p/>'
+  );
+
+  test('reads and formats only the bookmarked paragraphs by name and by handle', async () => {
+    const runtime = await serverRuntime(bytes);
+    await runtime.run(async (context) => {
+      const byName = context.document.getBookmarkRange('band');
+      const books = context.document.body.bookmarks;
+      byName.load('text');
+      books.load('items');
+      await context.sync();
+      expect(byName.text).toBe('Red\rBlue\rGreen');
+      const byHandle = books.items[0]!.range;
+      byHandle.load('text');
+      const names = byName.getBookmarks();
+      await context.sync();
+      expect(byHandle.text).toBe(byName.text);
+      expect(names.value).toEqual(['Band']);
+      byHandle.font.bold = true;
+      await context.sync();
+    });
+    const saved = await reopen(runtime);
+    await saved.run(async (context) => {
+      const body = context.document.body;
+      const included = body.search('Blue').getFirst();
+      const excluded = body.search('East').getFirst();
+      const includedNames = included.getBookmarks();
+      const excludedNames = excluded.getBookmarks();
+      const band = context.document.getBookmarkRangeOrNullObject('Band');
+      band.load('text');
+      band.font.load('bold');
+      excluded.font.load('bold');
+      await context.sync();
+      expect(band.text).toBe('Red\rBlue\rGreen');
+      expect(band.font.bold).toBe(true);
+      expect(excluded.font.bold).not.toBe(true);
+      expect(includedNames.value).toEqual(['Band']);
+      expect(excludedNames.value).toEqual([]);
+    });
+  });
+  test('cell collections find bookmarks even when both markers are in other cells', async () => {
+    const runtime = await serverRuntime(bytes);
+    await runtime.run(async (context) => {
+      const table = context.document.body.tables.getFirst();
+      const included = table.getCell(0, 1).body;
+      const excluded = table.getCell(0, 0).body;
+      await context.sync();
+      const inside = included.bookmarks;
+      const outside = excluded.bookmarks;
+      inside.load('items');
+      outside.load('items');
+      await context.sync();
+      expect(inside.items).toHaveLength(1);
+      expect(outside.items).toHaveLength(0);
+    });
+  });
+  test('a change to an excluded cell does not invalidate the bookmark', async () => {
+    const runtime = await serverRuntime(bytes);
+    await runtime.run(async (context) => {
+      const band = context.document.getBookmarkRange('Band');
+      band.load('text');
+      await context.sync();
+      context.document.body.search('West').getFirst().insertText('Far', 'Replace');
+      await context.sync();
+      band.font.bold = true;
+      await context.sync();
+      band.font.load('bold');
+      await context.sync();
+      expect(band.font.bold).toBe(true);
+    });
+  });
+  test('an unsafe merge still has a name and can be removed', async () => {
+    const runtime = await serverRuntime(
+      docx(
+        '<w:tbl><w:tblGrid>' +
+          '<w:gridCol w:w="1500"/>'.repeat(3) +
+          '</w:tblGrid>' +
+          '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p>' +
+          '<w:bookmarkStart w:id="6" w:name="Band" w:colFirst="1" w:colLast="1"/>' +
+          '<w:r><w:t>Both</w:t></w:r></w:p></w:tc>' +
+          cell('Excluded') +
+          '<w:bookmarkEnd w:id="6"/></w:tr></w:tbl><w:p/>'
+      )
+    );
+    const code = await codeOf(() =>
+      runtime.run(async (context) => {
+        context.document.getBookmarkRange('Band').load('text');
+        await context.sync();
+      })
+    );
+    expect(code).toBe('NotSupported');
+    await runtime.run(async (context) => {
+      const books = context.document.body.bookmarks;
+      books.load('items');
+      const outside = context.document.body.search('Excluded').getFirst().getBookmarks();
+      await context.sync();
+      expect(outside.value).toEqual([]);
+      expect(books.items).toHaveLength(1);
+      books.items[0]!.delete();
+      await context.sync();
+    });
+    expect(await mainXmlOf(runtime)).not.toContain('bookmarkStart');
+  });
+
+  test('refuses linear replacement and deletion without widening the range', async () => {
+    const runtime = await serverRuntime(bytes);
+    const before = await mainXmlOf(runtime);
+    for (const method of ['replace', 'delete']) {
+      const code = await codeOf(() =>
+        runtime.run(async (context) => {
+          const range = context.document.getBookmarkRange('Band');
+          if (method === 'replace') range.insertText('New', 'Replace');
+          else range.delete();
+          await context.sync();
+        })
+      );
+      expect(code).toBe('NotSupported');
+      expect(await mainXmlOf(runtime)).toBe(before);
+    }
+  });
+});
