@@ -270,6 +270,25 @@ const HISTORIES: readonly {
     ],
     lines: ['ab', '', '>f'],
   })),
+  // The first letter brings the joined text into the line `e`, and the undo takes it out again.
+  ...[
+    { who: 'the participant who joined', typist: 'carol' as const },
+    { who: 'the participant who joined the first lines', typist: 'bob' as const },
+  ].map(({ who, typist }) => ({
+    name: `a split beside two joins, and then a letter, its undo and another letter of ${who}`,
+    paragraphs: ['abc', '>de', '>fg'],
+    rounds: [
+      ({ alice, bob, carol, join, split }: Room) => {
+        split(alice, 1, 2);
+        join(bob, 0);
+        join(carol, 1);
+      },
+      (room: Room) => room.type(room[typist], 1, 4, 'Q'),
+      (room: Room) => room.step(room[typist], 'undo'),
+      (room: Room) => room.type(room[typist], 1, 4, 'R'),
+    ],
+    lines: ['abc>d', 'e>fgR'],
+  })),
   // The line `b` holds a copy that nobody sees. The join brings the embed there, and the edit
   // of that line must not take it away.
   ...[

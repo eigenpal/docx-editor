@@ -140,18 +140,32 @@ export function showsInAnother(
 /**
  * Write again each embed that an edit brings to a paragraph whose text holds it already, where
  * another paragraph shows it. Nobody sees the held one, so a concurrent edit of the paragraph
- * deletes it: kept as the only one, the embed would be lost.
+ * deletes it: kept as the only one, the embed would be lost. An embed that this transaction
+ * wrote stays: an edit moves the text that follows a paragraph into it first, and the inline
+ * index names the paragraph the embed came from until the transaction ends.
  */
-export function embedsAgain<Write extends ParagraphWrite<Token> & { readonly id: LogicalId }>(
-  registry: DocumentRegistry,
-  writes: Write[]
-): void {
+export function embedsAgain<
+  Write extends ParagraphWrite<Token> & { readonly id: LogicalId; readonly text: Y.Text | null },
+>(registry: DocumentRegistry, writes: Write[]): void {
+  const started = registry.doc._transaction?.beforeState;
   writes.forEach((write, index) => {
-    const again = (step: Step): boolean =>
-      step.op === 'eq' && showsInAnother(registry, write.id, write.before[step.before]!);
-    if (!write.steps.some(again)) return;
+    const { text, before } = write;
+    if (!text) return;
+    const held = write.steps.flatMap((step) => {
+      const token = step.op === 'eq' ? before[step.before]! : null;
+      const shows = token?.position !== undefined && showsInAnother(registry, write.id, token);
+      return shows ? [token.position!] : [];
+    });
+    if (held.length === 0) return;
+    // Steps and items are both in text order.
+    const again = new Set(
+      itemIdsAt(text, held).flatMap(({ client, clock }, at) =>
+        started && clock >= (started.get(client) ?? 0) ? [] : [held[at]!]
+      )
+    );
+    if (again.size === 0) return;
     const steps = write.steps.flatMap((step): Step[] =>
-      step.op === 'eq' && again(step)
+      step.op === 'eq' && again.has(before[step.before]!.position ?? -1)
         ? [
             { op: 'del', before: step.before },
             { op: 'ins', after: step.after },
