@@ -32,10 +32,14 @@ function select(editor: Editor, from: number, to: number) {
   });
 }
 
+function runText(xml: string) {
+  return [...xml.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((t) => t[1]).join('');
+}
+
 function within(editor: Editor, tag = 'customXml') {
   const content = new RegExp(`<w:${tag}\\b[^>]*>(.*?)</w:${tag}>`, 's').exec(bodyXml(editor));
   expect(content).not.toBeNull();
-  return [...content![1]!.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((t) => t[1]).join('');
+  return runText(content![1]!);
 }
 
 test('retyping a whole value keeps the format and the original XML element through undo and reopen', async () => {
@@ -125,7 +129,7 @@ test('a multiline paste copies the properties to both parts and leaves the next 
   const xml = bodyXml(editor);
   expect(xml.split(props)).toHaveLength(3);
   const values = [...xml.matchAll(/<w:customXml [^>]+>(.*?)<\/w:customXml>/gs)].map((match) =>
-    match[1]!.replace(/<[^>]+>/g, '')
+    runText(match[1]!)
   );
   expect(values).toEqual(['North', 'East']);
   expect(within(editor, 'sdtContent')).toBe(' C');
