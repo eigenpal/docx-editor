@@ -227,6 +227,7 @@ export class InlineIndex {
       recordOf: (paragraph) => this.nodes.get(paragraph),
       textOf: (paragraph) => this.textOf(paragraph),
       order,
+      shownCopy: (identity) => this.follow.shownCopy(identity),
     });
     this.follow = new TextFollow(
       (id) => this.textOf(id),

@@ -136,6 +136,48 @@ const HISTORIES: readonly {
     lines: ['OXneTwo', 'City>'],
   },
   {
+    name: 'a split of a line and a join of the rest while another participant joins',
+    paragraphs: ['abcd', 'e>fg'],
+    rounds: [
+      ({ bob, carol, join, split }) => {
+        split(bob, 0, 2);
+        join(bob, 1);
+        join(carol, 0);
+      },
+    ],
+    lines: ['ab', 'cde>fg'],
+  },
+  {
+    name: 'a join while another participant splits the line above and joins the rest',
+    paragraphs: ['a', 'bcd>efg'],
+    rounds: [
+      ({ bob, carol, join, split }) => {
+        join(bob, 0);
+        split(carol, 0, 1);
+        join(carol, 1);
+      },
+    ],
+    lines: ['a', 'bcd>efg'],
+  },
+  {
+    name: 'joins, a deletion, and splits behind a hidden second copy of the text',
+    paragraphs: ['a', 'bcde', '>f'],
+    rounds: [
+      ({ alice, bob, carol, join, remove, split }) => {
+        join(alice, 1);
+        join(alice, 0);
+        join(bob, 0);
+        remove(bob, 0, 2, 5);
+        join(bob, 0);
+        split(bob, 0, 2);
+        join(carol, 0);
+        split(carol, 0, 5);
+      },
+      ({ carol, split }) => split(carol, 2, 0),
+    ],
+    lines: ['ab', '', '', '>f'],
+  },
+  {
     name: 'a join and a split while another participant types and joins',
     paragraphs: ['ab', 'cd>fgh'],
     rounds: [

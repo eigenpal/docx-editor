@@ -23,6 +23,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * embed then, as it shows the characters beside it. A paragraph that holds the embed in another
  * way, as where a peer dragged a picture to, keeps it.
  *
+ * A split can also be joined with the next paragraph, while another peer joins that paragraph
+ * to the one that was split. Both then hold copies of the joined text, with its embeds, and an
+ * embed shows where the copied characters beside it show.
+ *
  * All of this reads record fields, item order, authors, and deletions, which every replica holds
  * alike. It never reads what a deleted item held.
  *
@@ -41,6 +45,8 @@ export interface EmbedHolderReads {
   textOf(paragraph: LogicalId): Y.Text | null;
   /** Negative when paragraph `a` comes before paragraph `b` in the document. */
   order(a: LogicalId, b: LogicalId): number;
+  /** The paragraph that shows a moved copy of a character, or null when none does. */
+  shownCopy(identity: Identity): LogicalId | null;
 }
 
 /** What a paragraph's split points say. */
@@ -101,6 +107,12 @@ interface TakenOut {
   readonly nodes: ReadonlySet<string>;
   /** Nodes an undo put back, each with the next character that `firstCharactersOf` gives. */
   readonly putBack: ReadonlyMap<string, Identity | null>;
+  /**
+   * The copied character next to each node: in front of it, and behind it. A copy behind it of a
+   * character that stands in front of it says nothing about its place.
+   */
+  readonly inFront: ReadonlyMap<string, Identity>;
+  readonly behind: ReadonlyMap<string, Identity>;
 }
 
 /**
@@ -120,11 +132,17 @@ function nodesTakenOut(text: Y.Text, client: number): TakenOut {
   };
   const taken = new Set<string>();
   const putBack = new Map<string, Identity | null>();
+  const inFront = new Map<string, Identity>();
+  const copyBehind = new Map<string, Identity>();
   const embeds = new Map<Y.Item, string>();
   const seen = new Set<string>();
   const repeated = nodesRepeatedIn(text);
   const forward = new WalkEnds(client, isCopy, repeated);
   let last: Y.Item | null = null;
+  let near: Identity | null = null;
+  let copies = false;
+  const isText = (item: Y.Item): boolean =>
+    !item.deleted && item.content instanceof Y.ContentString;
   for (let item = firstItem(text); item; item = item.right) {
     last = item;
     const node = item.deleted ? null : embeddedNode(item);
@@ -132,25 +150,33 @@ function nodesTakenOut(text: Y.Text, client: number): TakenOut {
     if (node !== null && !seen.has(node)) {
       seen.add(node);
       embeds.set(item, node);
+      if (near !== null) inFront.set(node, near);
       if (marks.origin('replace', item.id.client, item.id.clock) !== null) putBack.set(node, null);
       else if (forward.meetsTaken(item.id.client)) taken.add(node);
     }
     forward.pass(item);
+    if (!isText(item)) continue;
+    near = isCopy(item) ? itemIdentity(text, item, item.length - 1) : null;
+    copies ||= near !== null;
   }
   const backward = new WalkEnds(client, isCopy, repeated);
-  const firsts = putBack.size > 0 ? firstCharactersOf(text, isCopy, marks) : null;
+  const firsts =
+    putBack.size > 0 || (copies && embeds.size > 0) ? firstCharactersOf(text, isCopy, marks) : null;
   let behind: Identity | null = null;
+  near = null;
   for (let item = last; item; item = item.left) {
     const node = embeds.get(item);
     if (node !== undefined) {
+      if (near !== null) copyBehind.set(node, near);
       if (putBack.has(node)) putBack.set(node, behind);
       else if (backward.meetsTaken(item.id.client)) taken.add(node);
     } else {
       behind = firsts?.get(item) ?? behind;
     }
     backward.pass(item);
+    if (isText(item)) near = isCopy(item) ? (firsts?.get(item) ?? null) : null;
   }
-  return { nodes: taken, putBack };
+  return { nodes: taken, putBack, inFront, behind: copyBehind };
 }
 
 /**
@@ -287,7 +313,17 @@ export class EmbedHolderChoice {
     // The split paragraph keeps the node while it also holds the text behind it. Otherwise that
     // text shows out of the paragraph where the undo put it back, and the node with it.
     if (behind !== undefined) return behind === null || this.charactersIn(holder).has(behind);
-    return out.nodes.has(node);
+    // Two joins, one of them behind the split, copy the same text and its embeds into both
+    // paragraphs. The embed shows where the copied characters beside it do.
+    // The split can fall between the embed and the character in front of it.
+    const inFront = this.showing(out.inFront.get(node));
+    const next = this.showing(out.behind.get(node));
+    if (inFront === holder || next === holder) return true;
+    return out.nodes.has(node) && next !== whole;
+  }
+
+  private showing(character: Identity | undefined): LogicalId | null {
+    return character === undefined ? null : this.reads.shownCopy(character);
   }
 
   private charactersIn(paragraph: LogicalId): ReadonlySet<Identity> {
