@@ -29,7 +29,7 @@ import {
   type OoxmlPackage,
 } from '../package/ooxml-package.ts';
 import { settingsPartOf } from '../package/note-properties.ts';
-import { placeholderTextOf } from '../package/building-blocks.ts';
+import { placeholderSourceOf } from '../package/building-blocks.ts';
 import { createProtectedRangeEdit } from './protected-range-edit.ts';
 import { documentProtectionRefusal, lifecycleProtectionRefusal } from './forms-protection.ts';
 import { isCommentPackageEdit } from './comment-package-edit.ts';
@@ -239,7 +239,8 @@ export class TreeDocumentStore {
   private readonly historyLimit: number;
   /** See {@link TreeDocumentStoreOptions.settingsPart}. */
   private readonly settingsPartOverride: (() => OoxmlPart | null | undefined) | undefined;
-  private readonly placeholderTextOverride: ((docPart: string) => string | undefined) | undefined;
+  private readonly placeholderOverride:
+    Pick<TreeDocumentStoreOptions, 'placeholderText' | 'placeholderFace'> | undefined;
   /** See {@link TreeDocumentStoreOptions.contentLockPolicy}. */
   private readonly contentLockPolicy: ContentLockPolicy | undefined;
   /** Package-aware story tag applied to publishes (including undo/redo). */
@@ -277,7 +278,8 @@ export class TreeDocumentStore {
     this.storyPartName = storyPartName ?? (isPart ? source.name : source.mainDocumentPart);
     this.historyLimit = options.historyLimit ?? 200;
     this.settingsPartOverride = options.settingsPart;
-    this.placeholderTextOverride = options.placeholderText;
+    const { placeholderText, placeholderFace } = options;
+    if (placeholderText) this.placeholderOverride = { placeholderText, placeholderFace };
     this.contentLockPolicy = contentLockPolicyOf(options.contentLockPolicy);
   }
 
@@ -611,9 +613,7 @@ export class TreeDocumentStore {
         ...(op.op === 'replaceTocResult' || op.op === 'insertToc'
           ? { tocStyles: stylesPartOf(working)?.root }
           : {}),
-        placeholderText:
-          this.placeholderTextOverride ??
-          ((docPart: string) => placeholderTextOf(working, docPart)),
+        ...(this.placeholderOverride ?? placeholderSourceOf(() => working)),
         ...(this.contentLockPolicy ? { contentLockPolicy: this.contentLockPolicy } : {}),
         ...(revisionIds ? { revisionIds } : {}),
         ...(trackedRevisionIds ? { trackedRevisionIds } : {}),

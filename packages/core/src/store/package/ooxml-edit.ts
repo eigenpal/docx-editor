@@ -99,6 +99,13 @@ export interface EditOptions {
    */
   readonly placeholderText?: (docPart: string) => string | undefined;
   /**
+   * The run formatting (`w:rPr`) of that prompt, so a cleared control does not show its prompt
+   * in the formatting of the removed value.
+   *
+   * @internal
+   */
+  readonly placeholderFace?: (docPart: string) => OoxmlNode | undefined;
+  /**
    * How a content control's `w:lock` is read for ops that only restyle text. Absent means
    * the default: `contentLocked` / `sdtContentLocked` refuse every write, formatting included.
    */

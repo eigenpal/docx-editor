@@ -126,11 +126,14 @@ async function saved(editor: Editor, story: 'document' | 'header1'): Promise<str
     .replace(/^.*?<w:(?:hdr|document)[^>]*>(?:<w:body>)?|<w:sectPr.*$|<\/w:hdr>$/gs, '');
 }
 
+/** A prompt has the formatting of its glossary entry, and not that of the removed value. */
+const promptRun = (prompt: string) => run(prompt, '<w:rStyle w:val="PlaceholderText"/>');
+
 /** `source` as a control saves it while it shows `prompt`. */
 const prompted = (source: string, prompt = PROMPT) =>
   source
     .replaceAll('<w:sdtPr>', '<w:sdtPr><w:showingPlcHdr/>')
-    .replaceAll(run('Report'), run(prompt, '<w:rStyle w:val="PlaceholderText"/><w:b/>'));
+    .replaceAll(run('Report'), promptRun(prompt));
 
 /** The order of the children of `w:sdtPr` is not part of what these tests check. */
 const contents = (xml: string) =>
@@ -184,7 +187,7 @@ describe('a bound control with an empty value', () => {
     const editor = mount(docx('Report', first, styled('Report')));
     clearFirstControl(editor);
     expect(contents(await saved(editor, 'header1'))).toBe(
-      contents(styled(PROMPT)).replace('[value]', '[prompt]')
+      contents(control(paragraph(promptRun(PROMPT)))).replace('[value]', '[prompt]')
     );
     editor.surface!.type('Plan');
     expect(contents(await saved(editor, 'header1'))).toBe(contents(styled('Plan')));
