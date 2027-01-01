@@ -114,6 +114,10 @@ await runtime.run(async (context) => {
 
 Each write sync creates a separate transaction. Earlier successful transactions remain if a later transaction fails. Linked headers or footers can share content. Re-read that content before making a dependent edit through another section.
 
+### Search for the complete base of a phonetic guide
+
+Text reads return the base once and omit the pronunciation. Search skips matches that include only part of the base. Replace the whole base only when you intend to remove the guide too.
+
 ### Read text boxes before you edit an empty-looking body
 
 A text box is its own story, so `body.text` and `body.search()` do not include its text. Some documents keep all of their visible text in floating text boxes, anchored by empty body paragraphs. If `body.text` is empty or short, read the shapes before you choose an edit target. Text inserted into an empty anchor paragraph usually appears behind the boxes.

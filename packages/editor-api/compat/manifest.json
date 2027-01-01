@@ -710,6 +710,10 @@
   ],
   "divergences": [
     {
+      "uid": "Word.Body#text / Word.Paragraph#text / Word.Range#text / Word.ContentControl#text / Word.Body#search / Word.Paragraph#search / Word.Range#search",
+      "note": "A phonetic guide contributes its base text once. Search skips matches that cover only part of the base. Replacing the complete base removes the guide."
+    },
+    {
       "uid": "Word.Document#getBookmarkRange / Word.Document#getBookmarkRangeOrNullObject / Word.Bookmark#range",
       "note": "Table column bookmarks support text, paragraph, and font reads, font writes, and browser selection. Operations that require a continuous span refuse with NotSupported. A grid that cuts a merged cell or lacks a selected cell also refuses."
     },

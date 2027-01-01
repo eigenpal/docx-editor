@@ -77,13 +77,15 @@ function maskUndrawn(text: string, drawn: Uint8Array): string {
  *
  * A result that wraps paints as several spans over the same unit, one on each line, so the
  * spans of one unit join in line order. A result of one character needs no entry: the
- * paragraph text already spells it.
+ * paragraph text already spells it. A w:ruby group (CT_Ruby, §17.3.3.25)
+ * always reads as U+FFFC, even for one ideograph. Spell every base.
  */
 export function fieldResultTexts(
   layout: SemanticLayout,
   paragraphId: string
 ): ReadonlyMap<number, string> {
   const results = new Map<number, string>();
+  let singleBases: Set<number> | undefined;
   const lines = new Set<object>();
   const placed = paragraphLinesFor(layout, paragraphId);
   const first = placed[0];
@@ -110,10 +112,12 @@ export function fieldResultTexts(
     for (const span of lineSegmentFor(line, paragraphId)?.spans ?? []) {
       if (!span.fieldAtom && !span.projected) continue;
       if (span.range.end - span.range.start !== 1) continue;
+      if (span.ruby && span.text.length === 1) (singleBases ??= new Set()).add(span.range.start);
       results.set(span.range.start, (results.get(span.range.start) ?? '') + span.text);
     }
   }
-  for (const [offset, text] of results) if (text.length <= 1) results.delete(offset);
+  for (const [offset, text] of results)
+    if (text.length <= 1 && !singleBases?.has(offset)) results.delete(offset);
   return results;
 }
 
@@ -143,7 +147,7 @@ export function fieldResultSpeller(
     if (!results) known.set(paragraphId, (results = fieldResultTexts(layout, paragraphId)));
     return results;
   };
-  // Only a field result wider than its model unit needs a substitution.
+  // Substitute long field results and phonetic bases at their one model offset.
   // Leave plain w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) intact. A range
   // marks the unit for slicing, while a whole cell can spell it immediately.
   const project = (paragraphId: string, spell: boolean): string => {

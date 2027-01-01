@@ -12,7 +12,7 @@
 
 import {
   fromHyphenGlyphs,
-  inlineCharacterTextOf,
+  inlineCharacterValueOf,
   withHyphenGlyphs,
 } from '../store/package/hyphen-text.ts';
 import { relationshipTargetIn, storyParagraphs, storyRootsOf } from '@docx-editor.dev/core/store';
@@ -44,13 +44,14 @@ import {
 import { paragraphDeletedRanges } from '../layout/paragraph-lines.ts';
 import { caretWordSelection } from '../layout/caret-word.ts';
 import {
-  LINK_DIVIDES_CONTROL_REASON,
+  LINK_DIVIDES_CONTENT_REASON,
   linkCaretAt,
-  linkRangeKeepsControls,
+  linkRangeKeepsContent,
   promptReplacedAt,
   type LinkCaret,
   type ReplacedPrompt,
 } from './hyperlink-placement.ts';
+import { rangePlainText } from './surface-selection-ops.ts';
 import { hyperlinkStyleFor, linkCharacterStyleIds } from '../store/package/hyperlink-style-edit.ts';
 
 /** WordprocessingML, for the demoted controls the reader preserves as generic nodes. */
@@ -117,7 +118,7 @@ function liveTextUnder(node: OoxmlNode, depth = 0): string {
   if (isInstrText(node) || node.kind === 'runProperties') return '';
   // A demoted content control is transparent to the offset walk, so it must be transparent
   // here too, or the link's label comes back empty for a span the offsets say has text.
-  const hyphen = inlineCharacterTextOf(node);
+  const hyphen = inlineCharacterValueOf(node);
   if (hyphen !== null) return hyphen;
   if (node.kind === 'generic' && !isInlineRunContainer(node) && !isContentControl(node)) return '';
   if (node.kind === 'tab') return '\t';
@@ -522,7 +523,7 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
         paragraphId === range.to.paragraphId && range.from.offset === range.to.offset;
       const retargets = existing !== null && (collapsed || withinLink(existing, range));
 
-      // A link that would divide an inline content control refuses here, before the mint too.
+      // Refuse a link that would divide or discard inline content before the mint too.
       let caret: LinkCaret | null = null;
       if (!retargets) {
         if (range.to.paragraphId !== paragraphId) return false; // a link cannot span paragraphs
@@ -542,9 +543,9 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
         }
         const placed = collapsed
           ? caret !== null
-          : linkRangeKeepsControls(part, paragraphId, offset, range.to.offset, tracked);
+          : linkRangeKeepsContent(part, paragraphId, offset, range.to.offset, tracked);
         if (!placed) {
-          deps.publishRefusal?.(LINK_DIVIDES_CONTROL_REASON);
+          deps.publishRefusal?.(LINK_DIVIDES_CONTENT_REASON);
           return false;
         }
       }
@@ -726,15 +727,25 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
           ops.push(...suggestReplaceOps({ paragraphId, start, end }, landing, display));
           start = landing;
           end = landing + display.length;
-        } else if (
-          input.text !== undefined &&
-          input.text !== deps.textOf(paragraphId).slice(start, end)
-        ) {
+        } else if (input.text !== undefined) {
           if (input.text.length === 0) return false;
-          const prompt = promptReplacedAt(part, paragraphId, start);
-          ops.push(...replaceTextOps({ paragraphId, start, end }, input.text, prompt));
-          start = prompt?.start ?? start;
-          end = start + input.text.length;
+          const raw = deps.textOf(paragraphId).slice(start, end);
+          // The link dialog starts with the selected, visible label. A w:ruby
+          // (CT_Ruby, §17.3.3.25) contributes only one position to the model.
+          // Wrap the original runs when the user kept the displayed label.
+          if (
+            input.text !== raw &&
+            (!raw.includes('\ufffc') ||
+              input.text !==
+                fromHyphenGlyphs(
+                  rangePlainText(deps.layout(), range.from, range.to, [paragraphId])
+                ))
+          ) {
+            const prompt = promptReplacedAt(part, paragraphId, start);
+            ops.push(...replaceTextOps({ paragraphId, start, end }, input.text, prompt));
+            start = prompt?.start ?? start;
+            end = start + input.text.length;
+          }
         }
       }
       if (end <= start) return false;
