@@ -519,6 +519,7 @@ export interface CommentAnchor {
     // (undocumented)
     readonly orphaned: boolean;
     readonly partName: string;
+    readonly referenceOnly?: true;
     // (undocumented)
     readonly start: CommentPosition;
 }
@@ -550,13 +551,7 @@ export interface CommentDeletionOwner {
 export function commentInitials(comment: CommentRecord): string;
 
 // @public
-export function commentItemsOf(comments: readonly CommentRecord[], anchors: readonly {
-    commentId: string;
-    end: ReviewPosition;
-    orphaned: boolean;
-    partName: string;
-    start: ReviewPosition;
-}[], threadState: ReadonlyMap<string, CommentThreadState>): ReviewCommentItem[];
+export function commentItemsOf(comments: readonly CommentRecord[], anchors: readonly CommentAnchor[], threadState: ReadonlyMap<string, CommentThreadState>): ReviewCommentItem[];
 
 // @public
 export function commentPartNameOf(pkg: OoxmlPackage, storyPartName: string): string;

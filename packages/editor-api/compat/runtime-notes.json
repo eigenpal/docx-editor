@@ -95,6 +95,10 @@
     "status": "partial",
     "notes": "Office.js declares Date, while CT_TrackChange permits an absent w:date and untrusted input can contain an invalid one. DocxEditor returns Date | null and the compatibility assertion verifies that excluding the documented null leaves the upstream Date shape."
   },
+  "Word.Comment#getRange": {
+    "status": "partial",
+    "notes": "For a single comment reference without range markers, getRange() returns a collapsed range at that position. A complete range takes priority. The reader does not guess a position for repeated references without a range."
+  },
   "Word.Comment#reply": {
     "status": "partial",
     "notes": "Office.js supplies the signed-in author through its host. DocxEditor has no ambient account identity, so createServer(bytes, { author }) and createBrowser(editor, { author }) carry the author explicitly. A missing or blank author refuses with NotSupported before queuing; browser sync can also refuse when the Pro review module, current editing mode, or live host does not permit the write. No static comment-write capability is published because those browser conditions are dynamic."

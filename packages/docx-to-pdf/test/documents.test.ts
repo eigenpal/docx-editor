@@ -46,6 +46,31 @@ test('native comment ranges and comments flag preserve text and pages', async ()
   }
 });
 
+test('a standalone comment reference puts a note on its own page', async () => {
+  const input = docx(
+    paragraph('Trail map') +
+      '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>North gate</w:t>' +
+      '<w:commentReference w:id="7"/></w:r></w:p>',
+    {
+      'word/_rels/document.xml.rels': `<Relationships xmlns="${REL}"><Relationship Id="comments" Type="${R}/comments" Target="comments.xml"/></Relationships>`,
+      'word/comments.xml': `<w:comments xmlns:w="${W}"><w:comment w:id="7" w:author="Reviewer"><w:p><w:r><w:t>Check the gate.</w:t></w:r></w:p></w:comment></w:comments>`,
+    }
+  );
+  const result = await exportPdf(input, { displayMode: 'proposed', useSystemFonts: false });
+  expect(result.diagnostics.some((d) => d.code === 'unanchored-comment')).toBe(false);
+  const pdf = await read(result.bytes);
+  try {
+    expect(pdf.numPages).toBe(2);
+    expect(await (await pdf.getPage(1)).getAnnotations()).toHaveLength(0);
+    const notes = await (await pdf.getPage(2)).getAnnotations();
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.subtype).toBe('Text');
+    expect(notes[0]!.contentsObj.str).toBe('Check the gate.');
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});
+
 test('All Markup with comments shrinks the page beside a pane of comment balloons', async () => {
   const input = docx(
     '<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>Commented text</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:p>',
