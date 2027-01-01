@@ -11,6 +11,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
 import { reviewModule } from '../../review/review-module.ts';
+import { seedGeneration } from '../room-generation.ts';
 import { zipDocument } from './document-peer-support.ts';
 import {
   closePeers,
@@ -78,12 +79,17 @@ for (const [low, high] of [
 ] as const) {
   describe(`the ${high} participant has the higher client ID`, () => {
     const clients = low === 'first' ? ([11, 22] as const) : ([22, 11] as const);
-    const two = async (bytes: Uint8Array) => {
-      const a = await open('Alice', clients[0], bytes);
+    const join = async (from: { ydoc: Y.Doc } | Uint8Array) => {
+      const a = await open('Alice', clients[0], from);
       const b = await open('Bob', clients[1], a);
       exchange(a, b);
       return { a, b };
     };
+    const two = (bytes: Uint8Array) => join(bytes);
+    // A new room shows a prompt in an empty control. A stored room can hold one without a prompt,
+    // where two values set at the same time both stay.
+    const twoInEmpty = async (type: string) =>
+      join(stored(await seedGeneration(build(type, ''), 'field-update', { keepBound: true })));
 
     for (const [name, type, content, first, second, next, shown] of [
       ['another value', DROPDOWN, run('Ann'), 'Bea', 'Cat', 'Dan', 'Dan'],
@@ -142,8 +148,20 @@ for (const [low, high] of [
       expect(plainText(await converged(a, b))).toBe('FirstA Dan Zend');
     });
 
-    test('the next value replaces both in a control that the file left empty', async () => {
+    test('one of two values set at the same time stays in an empty control of a new room', async () => {
       const { a, b } = await two(build(DROPDOWN, ''));
+      set(a, 'Bea');
+      set(b, 'Cat');
+      exchange(a, b);
+      expect(['Bea', 'Cat']).toContain(await value(a, b));
+      step(a, 'undo');
+      step(b, 'undo');
+      exchange(a, b);
+      expect(await value(a, b)).toBe('Choose an item.');
+    });
+
+    test('the next value replaces both in a control that the room left empty', async () => {
+      const { a, b } = await twoInEmpty(DROPDOWN);
       set(a, 'Bea');
       set(b, 'Cat');
       exchange(a, b);
@@ -157,7 +175,7 @@ for (const [low, high] of [
       ['types over', (person: Peer) => void person.editor.exec({ type: 'insertText', text: 'Q' })],
     ] as const)
       test(`the other value stays when somebody ${name} one of two values`, async () => {
-        const { a, b } = await two(build(DROPDOWN.replaceAll('dropDownList', 'comboBox'), ''));
+        const { a, b } = await twoInEmpty(DROPDOWN.replaceAll('dropDownList', 'comboBox'));
         set(a, 'Bea');
         set(b, 'Cat');
         exchange(a, b);
@@ -179,7 +197,7 @@ for (const [low, high] of [
     for (const own of [true, false])
       for (const turns of [true, false])
         test(`undo and redo of both deletions, ${own ? 'own' : 'other'} value, ${turns ? 'in turn' : 'at once'}`, async () => {
-          const { a, b } = await two(build(DROPDOWN, ''));
+          const { a, b } = await twoInEmpty(DROPDOWN);
           set(a, 'Bea');
           set(b, 'Cat');
           exchange(a, b);
@@ -222,7 +240,7 @@ for (const [low, high] of [
       for (const undoer of ['a', 'b'] as const)
         test(`${next} keeps its first characters while ${undoer} undoes a value that starts the same`, async () => {
           const DATE = '<w:date><w:dateFormat w:val="yyyy-MM-dd"/></w:date>';
-          const { a, b } = await two(build(DATE, ''));
+          const { a, b } = await twoInEmpty(DATE);
           set(a, '2024-02-03');
           set(b, '2025-11-16');
           exchange(a, b);
@@ -262,7 +280,7 @@ for (const [low, high] of [
 
     test('bold on one of two values, and a letter typed in it, keep the other one', async () => {
       const combo = DROPDOWN.replaceAll('dropDownList', 'comboBox');
-      const { a, b } = await two(build(combo, ''));
+      const { a, b } = await twoInEmpty(combo);
       set(a, 'Bea');
       set(b, 'Cat');
       exchange(a, b);
