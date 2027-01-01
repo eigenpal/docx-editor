@@ -13,6 +13,10 @@ import type { FollowingText } from './paragraph-text-follow.ts';
  * later one hides, and what only it holds, as typing one peer did there or a character the
  * other deleted from its copy, showed after all of the shown copy. Each run moved is hidden
  * where it is and becomes following text of the paragraph itself.
+ *
+ * Two undos that each put back an overlapping part of deleted text (`w:t`, CT_Text, ECMA-376
+ * Part 1 §17.3.3.31) leave a hidden copy too, in front of text nobody wrote after it. Such text
+ * keeps its place ({@link writtenBehind}).
  */
 export function besideDuplicates(
   paragraphId: LogicalId,
@@ -32,8 +36,15 @@ export function besideDuplicates(
     if (hidden.has(position) || !duplicates.has(position - 1) || !after || !shownHere.has(after)) {
       continue;
     }
+    const run = new Set<Identity>([after]);
     const positions: number[] = [];
-    for (let at = position; at < ids.length && !hidden.has(at); at += 1) positions.push(at);
+    for (let at = position; at < ids.length && !hidden.has(at); at += 1) {
+      if (!writtenBehind(identities, at, run, shownHere)) break;
+      positions.push(at);
+      const id = ids[at];
+      if (id) run.add(id);
+    }
+    if (positions.length === 0) continue;
     moved.push({
       source: paragraphId,
       after,
@@ -70,4 +81,30 @@ export function besideDuplicates(
   }
   for (const following of moved) for (const position of following.positions) hidden.add(position);
   return moved;
+}
+
+/**
+ * Whether the character at `position` was written after one of `run`, the hidden copy and the
+ * text moved with it so far: it names that one as what it stands behind, or as the nearest one
+ * it was written after that this paragraph shows. A copy a move wrote always counts, as one join
+ * writes the copies side by side. Other text only stands there because an undo put the copy in
+ * front of it.
+ */
+function writtenBehind(
+  identities: TextIdentities,
+  position: number,
+  run: ReadonlySet<Identity>,
+  shownHere: ReadonlySet<Identity>
+): boolean {
+  if (!identities.starts[position] || identities.moved[position]) return true;
+  if (identities.leftItems[position] === identities.items[position - 1]) return true;
+  const left = identities.lefts[position];
+  if (left && run.has(left)) return true;
+  const named =
+    identities.copiedAfter[position] ??
+    identities.anchors[position]
+      ?.filter((anchor) => !anchor.before)
+      .map(({ identity }) => identity);
+  const nearest = named?.find((identity) => shownHere.has(identity));
+  return nearest !== undefined && run.has(nearest);
 }

@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Two undos of overlapping deletions left the shared text twice in the paragraph, and showed it once. The text behind the hidden copy moved to the shown copy, also when nobody wrote it after that copy, so it could split a word.",
+  "after": "Text behind a hidden copy moves to the shown copy only when it was written after that copy, or when a join wrote it. Other text keeps its place.",
+  "reason": "Only the view of a hidden copy changes. Undo, marks, and stored text stay the same, so released versions read and write the same data. In a room with a released version, that version still shows the old order of such a paragraph until it updates.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-overlapping-deletion-undos.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-join-adopts-beside-duplicate.test.ts"
+  ],
+  "changeset": "overlapping-deletion-undos",
+  "migration": null
+}
