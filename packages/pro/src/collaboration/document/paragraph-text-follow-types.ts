@@ -6,6 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // What a read of shared text that follows other text returns (`paragraph-text-follow.ts`).
 import type { LogicalId } from './identity.ts';
 import type { Identity, TextIdentities } from './paragraph-text-identity.ts';
+import type { NodeSides } from './paragraph-text-moved-nodes.ts';
 
 /**
  * Characters of one paragraph's text, as the index last read them: their positions, and the
@@ -40,6 +41,24 @@ export interface FollowingText extends PlacedText {
   readonly besideOnly?: true;
 }
 
+/**
+ * A run a source's read found (`TextFollow.followingOf`), with the characters it was typed
+ * after when none of them has a shown copy: it waits for one of them to show as another
+ * source's following text.
+ */
+export interface FoundFollowing extends FollowingText {
+  readonly chain?: readonly Identity[];
+  /** Where the run that it stands right behind ends (`WaitingPiece.adjoins`). */
+  readonly adjoins?: number;
+}
+
+/** A found run while the read still adds characters to it. */
+export interface OpenFollowing extends FoundFollowing {
+  readonly positions: number[];
+  readonly identities: (Identity | null)[];
+  readonly items: string[];
+}
+
 /** What one paragraph shows of its own text, and what it shows of others'. */
 export interface ShownText {
   readonly identities: TextIdentities;
@@ -47,4 +66,6 @@ export interface ShownText {
   readonly hidden: ReadonlySet<number>;
   /** Text from deleted paragraphs that shows in this one. */
   readonly incoming: readonly FollowingText[];
+  /** On which side of the nodes in this paragraph the incoming text stood. */
+  readonly sides?: NodeSides;
 }

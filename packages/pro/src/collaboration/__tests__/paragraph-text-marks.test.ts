@@ -41,6 +41,34 @@ describe('text marks', () => {
     expect(textIdentities(text).moved).toEqual([true, true, true]);
   });
 
+  test('the copies of a character are found through copies of copies, and change with the marks', () => {
+    const { doc } = docWithText(7);
+    const marks = textMarksOf(doc);
+    expect(marks.copiesOf({ client: 1, clock: 100 })).toEqual([]);
+    marks.markCopy('move', 7, 10, 3, '1:100');
+    const before = marks.copies;
+    expect(marks.copiesOf({ client: 1, clock: 99 })).toEqual([]);
+    expect(marks.copiesOf({ client: 1, clock: 101 })).toEqual([{ client: 7, clock: 11 }]);
+    expect(marks.copiesOf({ client: 1, clock: 103 })).toEqual([]);
+    // A later copy of the copy, and a long copy that starts far in front of the character.
+    marks.markCopy('restore', 7, 20, 2, '7:11');
+    marks.markCopy('move', 7, 200, 102, '1:0');
+    expect(marks.copies).toBeGreaterThan(before);
+    expect(marks.copiesOf({ client: 1, clock: 101 })).toEqual([
+      { client: 7, clock: 11 },
+      { client: 7, clock: 20 },
+      { client: 7, clock: 301 },
+    ]);
+  });
+
+  test('copies that name each other are found once', () => {
+    const { doc } = docWithText(7);
+    const marks = textMarksOf(doc);
+    marks.markCopy('move', 7, 0, 1, '8:0');
+    marks.markCopy('move', 8, 0, 1, '7:0');
+    expect(marks.copiesOf({ client: 7, clock: 0 }).length).toBeLessThanOrEqual(2);
+  });
+
   test('a copy of a copy resolves to the first identity, also when the inner mark comes later', () => {
     const { doc, text } = docWithText(7);
     // Clocks 0 and 1 are the inner copy, 2 and 3 the outer one; Yjs may merge them in one item.
@@ -53,6 +81,38 @@ describe('text marks', () => {
     marks.markCopy('restore', 7, 0, 2, '1:500');
     expect(itemIdentity(text, item, 2)).toBe('1:500');
     expect(itemIdentity(text, item, 3)).toBe('1:501');
+  });
+
+  test('text typed after an embed stands behind the embed that an undo wrote in its place', () => {
+    const { doc, text } = docWithText(7);
+    text.insert(0, 'i');
+    text.insertEmbed(1, { tab: 1 });
+    text.insert(2, 'l');
+    text.delete(1, 1);
+    expect(textIdentities(text).anchors[1]).toEqual([{ identity: '7:1', before: false }]);
+    // The undo writes the embed twice, and each write names the one before it.
+    const marks = textMarksOf(doc);
+    let before = '7:1';
+    for (let write = 0; write < 2; write += 1) {
+      if (write > 0) text.delete(1, 1);
+      text.insertEmbed(1, { tab: 1 });
+      const written = textIdentities(text).items[1]!;
+      marks.markCopy('replace', 7, Number(written.slice(2)), 1, before);
+      before = written;
+    }
+    const { items, leftItems, anchors } = textIdentities(text);
+    expect(items).toEqual(['7:0', before, '7:2']);
+    expect(leftItems[2]).toBe(before);
+    expect(anchors[2]).toBeNull();
+  });
+
+  test('replace marks that name each other end after a bounded chain', () => {
+    const { doc, text } = docWithText(7);
+    text.insertEmbed(0, { tab: 1 });
+    const marks = textMarksOf(doc);
+    marks.markCopy('replace', 7, 0, 1, '8:0');
+    marks.markCopy('replace', 8, 0, 1, '7:0');
+    expect(textIdentities(text).items).toEqual(['7:0']);
   });
 
   test('marks that name each other end after a bounded chain', () => {

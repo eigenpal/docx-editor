@@ -33,13 +33,21 @@ import { relocatedMarkerLineage } from './relocated-markers.ts';
 import { joinAnchors } from './paragraph-text-identity.ts';
 import { undoneIntoOf } from './undo-unlisted-text.ts';
 import type { DocumentLimits } from './limits.ts';
-import { decodeAttributes, INLINE_FIELD } from './paragraph-text.ts';
+import {
+  decodeAttributes,
+  INLINE_FIELD,
+  repairedTextId,
+  repairedTextRun,
+} from './paragraph-text.ts';
+import { EmbedHolderChoice } from './embed-holder-choice.ts';
 import { TextFollow, type DocumentOrder, type ShownText } from './paragraph-text-follow.ts';
 
 /** How one paragraph shows what it shares with other paragraphs. */
 export interface ParagraphView {
   /** The ID a shell shows here. */
   shownId(id: string): string;
+  /** An ID derived from a shown one, made different from any another paragraph shows. */
+  freeId(id: string): string;
   /** Which characters of the paragraph's text show, and what text of others shows here. */
   shown(text: Y.Text, observed?: Map<string | null, string>): ShownText;
   /** Another paragraph's shared text, for text that follows a move into this one. */
@@ -115,6 +123,15 @@ function paragraphTag(paragraphId: string): string {
 }
 
 const TAG = /^\d{10}$/;
+
+/** The ID another one derives from, and what the derivation added, or null for a plain ID. */
+function derivedFrom(id: string): { readonly base: string; readonly part: string } | null {
+  const at = id.endsWith('/value') ? id.length - '/value'.length : id.lastIndexOf('~');
+  return at > 0 ? { base: id.slice(0, at), part: id.slice(at + 1) } : null;
+}
+
+/** How many derivations of a changed ID are read. A peer can write any ID, so there is a limit. */
+const MAX_DERIVATIONS = 64;
 
 /**
  * The paragraphs whose text names one ID, with the first of them by ID at hand. A peer can
@@ -194,10 +211,21 @@ export class InlineIndex {
   private readonly embeds = new Set<string>();
   /** For each embedded node several texts name, those of its holders that are in the document. */
   private readonly listed = new Map<string, Holders>();
+  /** Of those, the one that shows each node, for nodes several paragraphs in the document hold. */
+  private readonly shownIn = new Map<string, LogicalId>();
+  /**
+   * Nodes whose holders, or the texts of these, changed since `settleShown`, with the holder
+   * that showed each before. One change can name a node in any number of texts, so the index
+   * chooses once after all of them, not once for each.
+   */
+  private readonly unsettled = new Map<string, LogicalId>();
+  private readonly choice: EmbedHolderChoice;
   /** Paragraphs whose shown IDs changed because another paragraph's text changed. */
   private readonly affected = new Set<LogicalId>();
   /** A registry over a document it did not load reads every text on first use. */
   private built = false;
+  /** Each paragraph by its tag, once a text takes or gives up a tagged ID. */
+  private byTag: Map<string, LogicalId> | null = null;
   /** Whether a view read since the last `takeDrift` showed something its text does not say. */
   private drift = false;
   readonly follow: TextFollow;
@@ -213,6 +241,12 @@ export class InlineIndex {
     private readonly isGone: (paragraphId: LogicalId) => boolean = isDeleted,
     boundariesOf: (id: LogicalId) => JoinBoundaries | undefined = () => undefined
   ) {
+    this.choice = new EmbedHolderChoice({
+      recordOf: (paragraph) => this.nodes.get(paragraph),
+      textOf: (paragraph) => this.textOf(paragraph),
+      order,
+      shownCopy: (identity) => this.follow.shownCopy(identity),
+    });
     this.follow = new TextFollow(
       (id) => this.textOf(id),
       isDeleted,
@@ -334,9 +368,34 @@ export class InlineIndex {
   /** The ID a paragraph shows for a shell ID in its text: tagged unless it holds it first. */
   shownId(paragraphId: LogicalId, id: string): string {
     this.ensureBuilt();
+    return this.freeId(paragraphId, this.taggedId(paragraphId, id));
+  }
+
+  /**
+   * `id`, tagged while another paragraph shows it as its own. A paragraph derives the IDs of its
+   * tagged, repeated, and repaired shells. An edit writes them into its text, and a join or a
+   * move copies them to another paragraph, so the first one could derive the same ID again. The
+   * walk ends, because each step needs a longer ID that the document names.
+   */
+  freeId(paragraphId: LogicalId, id: string): string {
+    this.ensureBuilt();
+    let free = id;
+    for (;;) {
+      const holders = this.holders.get(free);
+      if (!holders || firstHolder(holders) === paragraphId) return free;
+      free = `${free}~${paragraphTag(paragraphId)}`;
+    }
+  }
+
+  private taggedId(paragraphId: LogicalId, id: string): string {
     // A record's ID is taken: only a damaged or hostile text names one for a shell.
     if (this.nodes.has(id)) return `${id}~${paragraphTag(paragraphId)}`;
     const holders = this.holders.get(id);
+    // No text holds the ID of a text element that a repair made, and the run it was made for
+    // can be another paragraph's. It shows as that run's ID shows here.
+    const run = holders ? null : repairedTextRun(id);
+    if (run !== null && this.holders.has(run))
+      return repairedTextId(this.taggedId(paragraphId, run));
     // A paragraph can show an ID its own text does not hold: text that follows a move into
     // it carries the IDs of the paragraph it was typed in.
     if (holders && !holders.has(paragraphId)) return `${id}~${paragraphTag(paragraphId)}`;
@@ -349,6 +408,7 @@ export class InlineIndex {
     this.ensureBuilt();
     return {
       shownId: (id) => this.shownId(paragraphId, id),
+      freeId: (id) => this.freeId(paragraphId, id),
       noteDrift: () => this.noteDrift(),
       showsEmbed: (id, holder) => {
         const holders = this.holders.get(id);
@@ -395,6 +455,7 @@ export class InlineIndex {
    */
   takeDrift(): boolean {
     this.follow.settle();
+    this.settleShown();
     const drift = this.drift || this.affected.size > 0;
     this.drift = false;
     return drift;
@@ -403,6 +464,7 @@ export class InlineIndex {
   /** Paragraphs that show other IDs since the last call, though their own text is unchanged. */
   takeAffected(): ReadonlySet<LogicalId> {
     this.follow.settle();
+    this.settleShown();
     if (this.affected.size === 0) return new Set();
     const taken = new Set(this.affected);
     this.affected.clear();
@@ -445,6 +507,8 @@ export class InlineIndex {
     this.textChanged(paragraphId);
     // Before the first read, the first read builds from the whole document instead.
     if (!this.built) return;
+    this.choice.forget(paragraphId);
+    this.byTag?.set(paragraphTag(paragraphId), paragraphId);
     const before = this.idsOf.get(paragraphId) ?? new Set<string>();
     const ids = new Set<string>();
     const embedded = new Set<string>();
@@ -473,6 +537,7 @@ export class InlineIndex {
     for (const id of ids) if (!before.has(id)) this.hold(id, paragraphId);
     if (ids.size > 0) this.idsOf.set(paragraphId, ids);
     else this.idsOf.delete(paragraphId);
+    if (this.shownIn.size > 0) for (const id of ids) this.chooseAgain(id);
     this.noteOthers(this.follow.paragraphChanged(paragraphId));
   }
 
@@ -502,12 +567,15 @@ export class InlineIndex {
   orderChanged(): void {
     if (!this.built) return;
     for (const id of this.follow.orderChanged()) this.affected.add(id);
+    this.choice.clear();
     this.relistHolders();
+    for (const id of this.shownIn.keys()) this.chooseAgain(id);
   }
 
   /**
    * The holder whose text shows an ID. An embedded node shows out of the first holder by ID
-   * that is in the document, so a paragraph that a peer deleted or joined away never takes a
+   * that is in the document, or the one concurrent splits leave it in (`embed-holder-choice.ts`),
+   * so a paragraph that a peer deleted or joined away never takes a
    * picture (`w:drawing`, CT_Drawing, ECMA-376 Part 1 §17.3.3.9) from the paragraph another
    * peer moved it to. With no holder in the document, it shows out of the first one whose text
    * follows into a paragraph there, so a deleted paragraph does not take it from a joined one.
@@ -515,6 +583,14 @@ export class InlineIndex {
   private showingHolder(id: string, holders: ReadonlySet<LogicalId>): LogicalId {
     const listed = this.listed.get(id);
     if (!listed) return firstHolder(holders);
+    if (listed.size > 1) {
+      let shown = this.shownIn.get(id);
+      if (shown === undefined) {
+        shown = this.choice.choose(id, listed, firstHolder(listed));
+        this.shownIn.set(id, shown);
+      }
+      return shown;
+    }
     if (listed.size > 0) return firstHolder(listed);
     const following = new Holders();
     for (const holder of holders)
@@ -522,19 +598,42 @@ export class InlineIndex {
     return firstHolder(following.size > 0 ? following : holders);
   }
 
-  /** Run a change of an embedded node's holders, and note each holder it shows or hides in. */
+  /** The holder that shows an embedded node now, or null when no text holds it. */
+  private shownHolder(id: string): LogicalId | null {
+    const holders = this.holders.get(id);
+    return holders && holders.size > 0 ? this.showingHolder(id, holders) : null;
+  }
+
+  /**
+   * Choose again which paragraph shows an embedded node that several in the document hold: the
+   * text of one of them or the document order changed.
+   */
+  private chooseAgain(id: string): void {
+    const before = this.shownIn.get(id);
+    if (before === undefined) return;
+    if (!this.unsettled.has(id)) this.unsettled.set(id, before);
+    this.shownIn.delete(id);
+  }
+
+  /** Run a change of an embedded node's holders, and note who showed it before. */
   private changeShowing(id: string, change: () => void): void {
-    const showing = (): LogicalId | null => {
-      const holders = this.holders.get(id);
-      return holders && holders.size > 0 ? this.showingHolder(id, holders) : null;
-    };
-    const before = showing();
+    // A node that no text held before changes only the paragraph that wrote it.
+    const before = this.unsettled.has(id) ? null : this.shownHolder(id);
+    if (before !== null) this.unsettled.set(id, before);
     change();
-    const after = showing();
-    // A node that no text held before, or none holds now, changes only the paragraph that wrote it.
-    if (before === null || after === null || before === after) return;
-    this.holderAffected(before);
-    this.holderAffected(after);
+    this.shownIn.delete(id);
+  }
+
+  /** Note each paragraph where an embedded node now shows or hides, after all changes. */
+  private settleShown(): void {
+    for (const [id, before] of this.unsettled) {
+      const after = this.shownHolder(id);
+      // A node that no text holds now changes only the paragraph that wrote it.
+      if (after === null || before === after) continue;
+      this.holderAffected(before);
+      this.holderAffected(after);
+    }
+    this.unsettled.clear();
   }
 
   /**
@@ -656,6 +755,7 @@ export class InlineIndex {
       if (paragraphId < first) this.affected.add(first);
     }
     const alone = holders.size < 2;
+    if (holders.size === 0) this.derivedIdChanged(id, paragraphId);
     holders.add(paragraphId);
     if (alone) this.holdersChanged(holders);
   }
@@ -669,10 +769,45 @@ export class InlineIndex {
     if (holders.size === 0) {
       this.holders.delete(id);
       this.embeds.delete(id);
+      this.derivedIdChanged(id, paragraphId);
       return;
     }
     // The next holder now shows the ID bare.
     if (wasFirst) this.affected.add(firstHolder(holders));
+  }
+
+  /**
+   * A text took a derived ID, or gave it up. Another paragraph can derive the same one (`freeId`):
+   * the paragraph whose tag it has, or one that holds the ID it derives from. It reads again.
+   */
+  private derivedIdChanged(id: string, paragraphId: LogicalId): void {
+    let derived = derivedFrom(id);
+    for (let depth = 0; derived && depth < MAX_DERIVATIONS; depth += 1) {
+      const { base, part } = derived;
+      if (TAG.test(part)) {
+        const shown = this.paragraphWithTag(part);
+        if (shown !== null && shown !== paragraphId) this.affected.add(shown);
+        return;
+      }
+      const holders = this.holders.get(base);
+      if (holders) {
+        for (const holder of holders) if (holder !== paragraphId) this.holderAffected(holder);
+        return;
+      }
+      derived = derivedFrom(base);
+    }
+  }
+
+  /** The paragraph with this tag. Keeps the tags, because one change can name many of them. */
+  private paragraphWithTag(tag: string): LogicalId | null {
+    if (!this.byTag) {
+      const byTag = new Map<string, LogicalId>();
+      this.nodes.forEach((_record, id) => {
+        if (this.textOf(id)) byTag.set(paragraphTag(id), asLogicalId(id));
+      });
+      this.byTag = byTag;
+    }
+    return this.byTag.get(tag) ?? null;
   }
 
   /**
@@ -704,6 +839,10 @@ export class InlineIndex {
     this.idsOf.clear();
     this.embeds.clear();
     this.listed.clear();
+    this.shownIn.clear();
+    this.unsettled.clear();
+    this.choice.clear();
+    this.byTag = null;
     this.nodes.forEach((record, id) => {
       if (isNodeMap(record) && record.get(INLINE_FIELD) instanceof Y.Text) {
         this.paragraphChanged(keyId(id));
@@ -716,6 +855,7 @@ export class InlineIndex {
     if (this.built) return;
     this.rebuild();
     this.follow.settle();
+    this.unsettled.clear();
     this.affected.clear();
   }
 

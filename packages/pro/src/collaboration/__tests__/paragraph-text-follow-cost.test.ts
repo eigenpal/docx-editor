@@ -6,7 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Two peers that join one paragraph at once can leave moved text in a deleted paragraph that
 // no other paragraph holds. Placing that text reads what every other source typed. A
 // keystroke elsewhere must not then cost a read of the whole document.
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import * as Y from 'yjs';
 import { asLogicalId, type LogicalId } from '../document/identity.ts';
 import { TextFollow } from '../document/paragraph-text-follow.ts';
@@ -60,6 +60,47 @@ function keystrokeCost(paragraphs: number, withDeletedSource: boolean): number {
   return (performance.now() - started) / keystrokes;
 }
 
+/**
+ * How many characters are looked up to place `pieces` typed letters of a deleted paragraph
+ * whose second half a split took out of it.
+ */
+function lookupsForSplitAndDeleted(pieces: number): number {
+  const doc = new Y.Doc();
+  const marks = textMarksOf(doc);
+  const half = 1000;
+  const source = doc.getText('gone');
+  doc.clientID = 1;
+  source.insert(0, 'x'.repeat(half * 2));
+  doc.clientID = 3;
+  for (let at = 0; at < pieces; at += 1) source.insert(half - 10 - at * 4, 'Q');
+  doc.clientID = 2;
+  source.delete(half + pieces, half);
+  const tail = doc.getText('tail');
+  tail.insert(0, 'x'.repeat(half));
+  marks.markCopy('move', 2, 0, half, `1:${half}`);
+  const texts = new Map([
+    ['gone', source],
+    ['tail', tail],
+  ]);
+  const follow = new TextFollow(
+    (id) => texts.get(id) ?? null,
+    (id) => id === 'gone',
+    (left, right) => (left < right ? -1 : 1),
+    () => {},
+    () => null
+  );
+  const lookups = spyOn(marks, 'origin');
+  try {
+    for (const id of texts.keys()) follow.paragraphChanged(asLogicalId(id));
+    follow.settle();
+    // The paragraph was deleted on purpose, so nothing typed in it shows in the split part.
+    expect(follow.shown(asLogicalId('tail'), tail).incoming).toEqual([]);
+    return lookups.mock.calls.length;
+  } finally {
+    lookups.mockRestore();
+  }
+}
+
 describe('following text cost', () => {
   test('a deleted source that reads other sources keeps a keystroke near its usual cost', () => {
     const usual = keystrokeCost(1500, false);
@@ -67,6 +108,13 @@ describe('following text cost', () => {
     // Rebuilding every source's typed text on each placement made this about 70 times the
     // usual cost on 2,000 paragraphs, and it grew with the document.
     expect(withSource).toBeLessThan(Math.max(usual * 8, 1));
+  });
+
+  test('typing in a split and deleted paragraph reads its text once for all letters', () => {
+    const one = lookupsForSplitAndDeleted(1);
+    expect(one).toBeGreaterThan(0);
+    // Each letter read the whole paragraph again for each of its neighbors: seconds to sync.
+    expect(lookupsForSplitAndDeleted(40)).toBeLessThan(one * 2);
   });
 
   test('many paragraphs that hold one moved run cost about their text to show', () => {

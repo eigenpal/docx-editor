@@ -10,10 +10,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import * as Y from 'yjs';
 import { controlTexts, type ControlText } from './control-texts.ts';
 import { rememberDecisions } from './control-decision-return.ts';
+import { deletedWithControls, rememberPartialDeletions } from './control-partial-deletions.ts';
 import { rememberReplaced } from './control-value-attributes.ts';
 import { tokensOfText, type Step, type Token } from './paragraph-text-diff.ts';
 import { fieldReplacements, replaceWhole, type Write } from './paragraph-text-fields.ts';
 import type { TextIdentities } from './paragraph-text-identity.ts';
+import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 
 /** The most `w:t` IDs kept per paragraph and list; the oldest go first. */
@@ -56,10 +58,47 @@ export function setHere(text: Y.Text, clocks: readonly number[]): boolean {
 type ShownWrite = Write & { readonly shownIdentities: TextIdentities | null };
 
 /** Say that the edit of `text` is written: what this replica writes next is not its value. */
-export function endValues(registry: DocumentRegistry, text: Y.Text, write: ShownWrite): void {
+export function endValues(
+  registry: DocumentRegistry,
+  text: Y.Text,
+  write: ShownWrite,
+  writes: readonly Write[]
+): void {
   rememberDecisions(registry, text, write);
+  rememberPartialDeletions(registry, text, write, writes);
   const span = wholeValues.get(text)?.spans.at(-1);
   if (span?.to === Infinity) span.to = Y.getState(registry.doc.store, registry.doc.clientID);
+}
+
+const noValues = (): WholeValues => ({
+  written: new Map(),
+  replaced: new Set(),
+  prompts: new Set(),
+  had: new Map(),
+  spans: [],
+});
+
+/**
+ * Say that this replica wrote `tokens` into `text` as the placeholder text of a control, from
+ * its clock `from` on. Call it after the write.
+ */
+export function rememberPrompt(
+  registry: DocumentRegistry,
+  paragraph: LogicalId,
+  text: Y.Text,
+  tokens: readonly Token[],
+  from: number
+): void {
+  const values = wholeValues.get(text) ?? noValues();
+  wholeValues.set(text, values);
+  for (const copy of controlTexts(registry, paragraph, tokens)) {
+    rememberAt(values.written, copy.text, from);
+    remember(values.prompts, copy.text);
+    // Nobody cleared the control, so text that an undo puts back replaces this text.
+    values.had.set(copy.text, new Map());
+  }
+  if (values.spans.length >= MAX_IDS) values.spans.shift();
+  values.spans.push({ from, to: Y.getState(registry.doc.store, registry.doc.clientID) });
 }
 
 /** Whether this replica replaced the whole value that `id`, a `w:t` of `text`, held. */
@@ -235,13 +274,7 @@ function controlReplacements(
   const known = new Set(before.map((copy) => copy.text));
   const whole = ({ properties }: ControlText): boolean =>
     properties.choice || properties.prompt(registry.doc.clientID) || (linked && properties.bound);
-  const values: WholeValues = earlier ?? {
-    written: new Map(),
-    replaced: new Set(),
-    prompts: new Set(),
-    had: new Map(),
-    spans: [],
-  };
+  const values = earlier ?? noValues();
   const clock = Y.getState(registry.doc.store, registry.doc.clientID);
   const inserted = new Set<number>();
   const replaced = new Set<string>();
@@ -334,7 +367,7 @@ export function lostValues(
     readonly shownIdentities: TextIdentities | null;
   })[]
 ): string[] {
-  const lost: string[] = [];
+  const lost = deletedWithControls(registry, writes);
   let kept: Set<string> | undefined;
   for (const { id, text, before, after, hidden, shownIdentities, steps } of writes) {
     if (!text || !shownIdentities || hidden.size === 0) continue;

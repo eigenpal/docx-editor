@@ -4,11 +4,96 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 /** What `paragraph-text-follow.ts` reads from one text's identities. */
+import type * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
 import { identityRuns, type IdentityRun } from './paragraph-identity-index.ts';
-import { isCopyAt, type Identity, type TextIdentities } from './paragraph-text-identity.ts';
+import {
+  isCopyAt,
+  textIdentities,
+  type Identity,
+  type TextIdentities,
+} from './paragraph-text-identity.ts';
+import type { FollowAnchor } from './paragraph-text-moves.ts';
 import type { CopyPlace } from './paragraph-text-following-copies.ts';
 import type { FollowingText, PlacedText } from './paragraph-text-follow.ts';
+
+/** The paragraphs whose identities stay cached after a read. */
+const MAX_CACHED_IDENTITIES = 64;
+
+/**
+ * The identities of the texts read last. A source's stay: placing following text reads every
+ * source again.
+ */
+export class CachedIdentities {
+  private readonly cached = new Map<LogicalId, { text: Y.Text; identities: TextIdentities }>();
+  /** The cached paragraphs that are not sources, read last at the end. */
+  private readonly recent = new Set<LogicalId>();
+
+  constructor(private readonly isSource: (paragraphId: LogicalId) => boolean) {}
+
+  read(paragraphId: LogicalId, text: Y.Text): TextIdentities {
+    let entry = this.cached.get(paragraphId);
+    if (entry?.text !== text) {
+      entry = { text, identities: textIdentities(text) };
+      this.cached.set(paragraphId, entry);
+    }
+    this.touch(paragraphId);
+    return entry.identities;
+  }
+
+  /** A paragraph was read, or became a source, or is one no longer. */
+  touch(paragraphId: LogicalId): void {
+    this.recent.delete(paragraphId);
+    if (!this.cached.has(paragraphId) || this.isSource(paragraphId)) return;
+    this.recent.add(paragraphId);
+    if (this.recent.size <= MAX_CACHED_IDENTITIES) return;
+    this.delete(this.recent.values().next().value!);
+  }
+
+  delete(paragraphId: LogicalId): void {
+    this.cached.delete(paragraphId);
+    this.recent.delete(paragraphId);
+  }
+
+  clear(): void {
+    this.cached.clear();
+    this.recent.clear();
+  }
+}
+
+/**
+ * Which sources placed their text by whether a paragraph is deleted. Most such paragraphs
+ * hold a character the text names, and the index tells when one of those comes or goes. A
+ * character that a participant deleted is not in the index, so its paragraph is noted here.
+ */
+export class DeletionReads {
+  private readonly answers = new Map<LogicalId, { deleted: boolean; sources: Set<LogicalId> }>();
+  /** The source that is placed now, which depends on each answer. */
+  reader: LogicalId | null = null;
+
+  constructor(private readonly isDeletedNow: (paragraphId: LogicalId) => boolean) {}
+
+  readonly isDeleted = (paragraphId: LogicalId): boolean => {
+    const deleted = this.isDeletedNow(paragraphId);
+    if (this.reader === null || this.reader === paragraphId) return deleted;
+    const answer = this.answers.get(paragraphId);
+    if (answer) answer.sources.add(this.reader);
+    else this.answers.set(paragraphId, { deleted, sources: new Set([this.reader]) });
+    return deleted;
+  };
+
+  /** Take the sources that read another answer for a paragraph than it has now. */
+  outdated(paragraphId: LogicalId, deleted: boolean): Iterable<LogicalId> {
+    const answer = this.answers.get(paragraphId);
+    if (!answer || answer.deleted === deleted) return [];
+    this.answers.delete(paragraphId);
+    return answer.sources;
+  }
+
+  clear(): void {
+    this.answers.clear();
+  }
+}
 
 /** A move, a move put back by undo or redo, or a copy without a live move. */
 type CopyKind = 'move' | 'reput' | 'other';
@@ -56,6 +141,8 @@ export function dependencyRuns(
   for (const anchors of identities.anchors)
     for (const anchor of anchors ?? []) add(anchor.identity);
   for (const anchors of identities.behind) for (const anchor of anchors ?? []) add(anchor.identity);
+  for (const anchors of identities.beyond.values())
+    for (const anchor of anchors) add(anchor.identity);
   for (const copied of identities.copiedAfter) for (const identity of copied ?? []) add(identity);
   for (const identity of joinedAfter ?? []) add(identity);
   return runs;
@@ -215,4 +302,53 @@ export function joinTarget(
   return original !== null && !isDeleted(original)
     ? { identity, target: original, atStart: true }
     : null;
+}
+
+/**
+ * The anchors of `TextIdentities.beyond` for the item at `position`, when a split left the item
+ * alone: the text behind it, which `isHere` looks up, does not show in this paragraph. Items
+ * beside it that wait for a place in the same way do not count.
+ */
+export function anchorsBeyond(
+  identities: TextIdentities,
+  position: number,
+  isHere: (identity: Identity) => boolean
+): readonly FollowAnchor[] | null {
+  const anchors = identities.beyond.get(position);
+  if (!anchors) return null;
+  let waits = true;
+  for (let at = position; at < identities.ids.length; at += 1) {
+    if (identities.starts[at]) waits = identities.beyond.has(at);
+    if (waits || identities.deleted[at]) continue;
+    const id = identities.ids[at] ?? null;
+    return id === null || isHere(id) ? null : anchors;
+  }
+  return anchors;
+}
+
+/** Tells whether this text holds a copy of a character that a move, not an undo or redo, wrote. */
+export function movedCopiesIn(identities: TextIdentities): (id: Identity) => boolean {
+  let moved: Set<Identity> | null = null;
+  return (id) => {
+    if (!moved) {
+      const found = new Set<Identity>();
+      identities.ids.forEach((other, at) => {
+        if (other && identities.moved[at] && !identities.restored[at]) found.add(other);
+      });
+      moved = found;
+    }
+    return moved.has(id);
+  };
+}
+
+/** Hide each original whose copy shows as following text. */
+export function hideCopied(
+  identities: TextIdentities,
+  hidden: Set<number>,
+  following: { readonly size: number; has(id: Identity): boolean }
+): void {
+  if (following.size === 0) return;
+  identities.ids.forEach((id, position) => {
+    if (id !== null && !isCopyAt(identities, position) && following.has(id)) hidden.add(position);
+  });
 }

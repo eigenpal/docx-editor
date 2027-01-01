@@ -48,8 +48,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
+import type { IdentityRun } from './paragraph-identity-index.ts';
 import { itemIdentity, type Identity } from './paragraph-text-identity.ts';
-import { marksOfText } from './paragraph-text-marks.ts';
+import { MAX_MARK_CHAIN, marksOfText, type MarkLookup } from './paragraph-text-marks.ts';
 import type { FollowAnchor } from './paragraph-text-moves.ts';
 import { firstItem, structAt } from './yjs-items.ts';
 
@@ -167,6 +168,22 @@ function inFrontReader(
   };
 }
 
+/**
+ * The character a copy followed when its paragraph took it along, or null for one a move
+ * brought. A copy an undo or redo put back has no mark of its own and names the one it replaces.
+ */
+function followOf(marks: MarkLookup, client: number, clock: number): FollowAnchor | null {
+  for (let step = 0; step < MAX_MARK_CHAIN; step += 1) {
+    const follow = marks.follow(client, clock);
+    if (follow) return follow;
+    const replaced = marks.origin('replace', client, clock);
+    if (!replaced) return null;
+    clock = replaced.clock + (clock - replaced.firstClock);
+    client = replaced.client;
+  }
+  return null;
+}
+
 /** The places in a source of the moved copies a paragraph holds, in the paragraph's order. */
 function* heldPlaces(
   text: Y.Text,
@@ -187,7 +204,7 @@ function* heldPlaces(
       const identity = itemIdentity(text, item, offset);
       const at = places.get(identity);
       if (at === undefined) continue;
-      const follow = marks.follow(item.id.client, clock);
+      const follow = followOf(marks, item.id.client, clock);
       const putBack = marks.origin('restore', item.id.client, clock) !== null;
       yield { at, identity, follow, deleted: item.deleted, putBack, item };
     }
@@ -554,5 +571,51 @@ export class CopyHolderOrder {
     }
     keys.set(source, held);
     return held;
+  }
+
+  /**
+   * For each of `length` consecutive clocks from `from`, how many of `entries` hold it, and
+   * how many of those show it instead of `paragraphId` (none for null). Each holder's order is
+   * read once, and a sweep counts the rest: a peer that copies one run into many paragraphs
+   * made a scan of every holder for every character cost the copies squared times the run.
+   */
+  coverage(
+    kind: 'move' | 'restore',
+    entries: readonly { readonly run: IdentityRun; readonly paragraph: LogicalId }[],
+    client: number,
+    from: number,
+    length: number,
+    paragraphId: LogicalId | null
+  ): { readonly any: Int32Array; readonly later: Int32Array } {
+    const any = new Int32Array(length + 1);
+    const later = new Int32Array(length + 1);
+    // The texts the run's characters come from, read once per piece.
+    const pieces =
+      paragraphId !== null && kind === 'move' && entries.length > 0
+        ? this.segments(paragraphId, entries, client, from, length)
+        : [{ start: 0, end: length, source: null, taken: null }];
+    for (const entry of entries) {
+      const first = Math.max(entry.run.start, from) - from;
+      const last = Math.min(entry.run.end, from + length) - from;
+      if (first >= last) continue;
+      any[first]! += 1;
+      any[last]! -= 1;
+      if (paragraphId === null) continue;
+      for (const piece of pieces) {
+        const start = Math.max(first, piece.start);
+        const end = Math.min(last, piece.end);
+        if (start >= end) continue;
+        const { source, taken } = piece;
+        if (this.compare(entry.paragraph, paragraphId, source, taken) > 0) {
+          later[start]! += 1;
+          later[end]! -= 1;
+        }
+      }
+    }
+    for (let at = 1; at <= length; at += 1) {
+      any[at]! += any[at - 1]!;
+      later[at]! += later[at - 1]!;
+    }
+    return { any, later };
   }
 }

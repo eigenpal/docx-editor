@@ -32,6 +32,14 @@ import {
 import { deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
 import { asLogicalId, isNextClock, type LogicalId } from './identity.ts';
 import { rejectDangerousKey } from './limits.ts';
+import { isRecord } from './paragraph-text-codec.ts';
+import {
+  keepShownOrder,
+  markInFront,
+  shownBeside,
+  shownOrder,
+} from './paragraph-text-adopted-order.ts';
+import { blocksOf, groups } from './paragraph-text-blocks.ts';
 import { spliceStartIn } from './paragraph-text-splice.ts';
 import type { DocumentRegistry } from './registry.ts';
 import {
@@ -43,6 +51,7 @@ import {
   type Token,
 } from './paragraph-text-diff.ts';
 import {
+  attributesByPosition,
   attributeSignature,
   decodeAttributes,
   encodeAttributes,
@@ -52,13 +61,18 @@ import { deleteLeftovers, leftoverValues } from './control-value-leftovers.ts';
 import { rememberMovedPictures, rememberRemovedPicture, seenNow } from './moved-pictures.ts';
 import { endValues, lostValues, replaceValues } from './control-value-writes.ts';
 import { recordSplitPoints } from './split-points.ts';
-import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
+import { diffSplits, type OldPlace, type SplitCut } from './paragraph-text-split-diff.ts';
 import {
   deletedIdentities,
   deleteHiddenCopies,
+  deleteUnheldNodes,
+  embedsAgain,
   goes,
   hiddenCopiesInPlan,
+  showsInAnother,
+  type HeldOriginals,
 } from './paragraph-text-hidden-copies.ts';
+import { markMovedNode, nodesTakenOut } from './paragraph-text-moved-nodes.ts';
 import {
   insertCopy,
   markMoves,
@@ -83,38 +97,6 @@ import { positionsNow, type FollowingText } from './paragraph-text-follow.ts';
 import { placeFollowingText } from './paragraph-text-placement.ts';
 import type { InlinePlan } from './paragraph-text-writer.ts';
 import { recordStrikesSeen, sharedDelta, withoutStrikesSeen } from './paragraph-text-strikes.ts';
-
-interface Block {
-  /** Equal tokens, or a run of deletions and insertions. */
-  readonly kind: 'eq' | 'change';
-  readonly steps: Step[];
-  /** The shared text position after the last equal token before this block, or 0. */
-  readonly after: number;
-}
-
-function blocksOf(before: readonly Token[], steps: readonly Step[]): Block[] {
-  const blocks: Block[] = [];
-  let after = 0;
-  for (const step of steps) {
-    const kind = step.op === 'eq' ? 'eq' : 'change';
-    const last = blocks[blocks.length - 1];
-    if (last && last.kind === kind) last.steps.push(step);
-    else blocks.push({ kind, steps: [step], after });
-    if (step.op === 'eq') after = before[step.before]!.position! + 1;
-  }
-  return blocks;
-}
-
-/** Group consecutive values with one key. */
-function groups<T>(items: readonly T[], key: (item: T) => string): T[][] {
-  const out: T[][] = [];
-  for (const item of items) {
-    const last = out[out.length - 1];
-    if (last && key(last[last.length - 1]!) === key(item)) last.push(item);
-    else out.push([item]);
-  }
-  return out;
-}
 
 /**
  * The follow attribute for text typed at `position`: the copy right before it, or at the
@@ -179,6 +161,8 @@ function insertEmbedMarked(
   position: number,
   embed: object,
   attributes: Readonly<Record<string, string>>,
+  /** The item an edit takes the node out of (`paragraph-text-moved-nodes.ts`). */
+  movedFrom: string | undefined,
   follow: string | null = null,
   typed: {
     readonly identities: TextIdentities;
@@ -187,6 +171,7 @@ function insertEmbedMarked(
 ): void {
   const item = insertAndFind(text, position, embed, attributes);
   if (!item) return;
+  if (movedFrom) markMovedNode(text.doc!, item, movedFrom);
   const anchor =
     follow ??
     (typed && typedAfterMoved(text, item, typed.hasShownCopy)
@@ -205,22 +190,6 @@ export function insertFollowing(
 ): void {
   const item = insertAndFind(text, position, value, attributes);
   if (item) textMarksOf(text.doc!).markFollow(item.id.client, item.id.clock, value.length, anchor);
-}
-
-/**
- * The attributes of each position of a shared text, hidden positions too, as Yjs stores them:
- * an insert compares its attributes with these and writes a marker for each that differs. A
- * strike a character is left out of (`sharedDelta`) still counts here, so an insert after it
- * carries the strike on in `b` and writes no marker that a peer's decision would not reach.
- */
-function attributesByPosition(text: Y.Text): InlineAttributes[] {
-  const out: InlineAttributes[] = [];
-  for (const op of text.toDelta() as { insert: unknown; attributes?: InlineAttributes }[]) {
-    const attributes = op.attributes ?? {};
-    const length = typeof op.insert === 'string' ? op.insert.length : 1;
-    for (let at = 0; at < length; at += 1) out.push(attributes);
-  }
-  return out;
 }
 
 /** How one attributes object changes into another, and what it changes from. */
@@ -244,7 +213,11 @@ function writeParagraphText(
   /** `wanted` written over `have`: `rebaseRevisions` for this paragraph. */
   rebase: (have: InlineAttributes, wanted: InlineAttributes, inserted: boolean) => InlineAttributes,
   /** The hidden characters this edit deletes as well (`lostValues`). */
-  lost: ReadonlySet<string>
+  lost: ReadonlySet<string>,
+  /** Whether a token is an embed that another paragraph shows. The edit never replaced it. */
+  showsElsewhere: (token: Token) => boolean,
+  /** The items this edit takes nodes out of (`nodesTakenOut`). */
+  takenOut: ReadonlyMap<string, string>
 ): void {
   const blocks = blocksOf(before, steps);
   // What an insert at a position takes from its left: the attributes of the item before it.
@@ -327,17 +300,18 @@ function writeParagraphText(
     const inserted = block.steps
       .filter((step): step is Extract<Step, { op: 'ins' }> => step.op === 'ins')
       .map((step) => after[step.after]!);
-    let position = deleted.length > 0 ? deleted[0]! : block.after;
+    const replaced = deletions.filter((step) => !showsElsewhere(before[step.before]!));
+    let position = replaced.length > 0 ? before[replaced[0]!.before]!.position! : block.after;
     // Stand in front of a hidden value this edit deletes: its markers go if its author undoes
     // it, and a value inside them then loses its w:sdt (ECMA-376 Part 1 §17.5.2.31).
-    if (deleted.length > 0) while (lost.has(identities?.ids[position - 1] ?? '')) position -= 1;
+    if (replaced.length > 0) while (lost.has(identities?.ids[position - 1] ?? '')) position -= 1;
     const start = position;
     // Typing next to a copy names it, in case an undo of the move takes the copy's markers.
     let follow = followAnchorAt(identities, position);
     // At the start of w:p (CT_P, ECMA-376 Part 1 §17.3.1.22), a replacement in front
     // of surviving text belongs before that text if a concurrent edit moves the paragraph.
     // Publish the existing before-character mark. A reader can also use it on redo.
-    if (deletions[0]?.before === 0 && inserted.length > 0) {
+    if (replaced[0]?.before === 0 && inserted.length > 0) {
       const next = before[deletions[deletions.length - 1]!.before + 1];
       const survivor = next?.position === undefined ? null : identities?.ids[next.position];
       if (survivor) follow = `^${survivor}`;
@@ -367,7 +341,8 @@ function writeParagraphText(
       left = first.attributes;
       if (typeof first.insert !== 'string') {
         const typed = identities && position === start ? { identities, hasShownCopy } : null;
-        insertEmbedMarked(text, position, first.insert, first.attributes, follow, typed);
+        const from = 'n' in first.insert ? takenOut.get(first.insert.n) : undefined;
+        insertEmbedMarked(text, position, first.insert, first.attributes, from, follow, typed);
         follow = null;
         position += 1;
         continue;
@@ -386,8 +361,9 @@ function writeParagraphText(
     const shift = position - start;
     for (let at = deleted.length - 1; at >= 0;) {
       let first = at;
-      while (first > 0 && deleted[first - 1]! + 1 === deleted[first]!) first -= 1;
-      deleteContent(text, deleted[first]! + shift, at - first + 1);
+      while (deleted[first]! !== start && deleted[first - 1] === deleted[first]! - 1) first -= 1;
+      const from = deleted[first]!;
+      deleteContent(text, from < start ? from : from + shift, at - first + 1);
       at = first - 1;
     }
   }
@@ -485,8 +461,26 @@ function adoptFollowingText(
     readonly positions: readonly number[];
     readonly landed: ReadonlyMap<number, number>;
   }
-  /** Write one piece at `start`. */
-  const adoptPiece = (following: FollowingText, start: number): Written => {
+  /** The nodes this paragraph's own text shows, as a tab that two participants' joins moved. */
+  let shownEmbeds: Set<unknown> | null = null;
+  const showsEmbed = (node: unknown): boolean => {
+    if (!shownEmbeds) {
+      shownEmbeds = new Set();
+      let at = 0;
+      for (const { insert } of sharedDelta(text)) {
+        if (typeof insert !== 'string' && isRecord(insert) && !shown.hidden.has(at))
+          shownEmbeds.add(insert.n);
+        at += typeof insert === 'string' ? insert.length : 1;
+      }
+    }
+    return node !== undefined && shownEmbeds.has(node);
+  };
+  /** Write one piece at `start`, in front of the character `beside` or after it. */
+  const adoptPiece = (
+    following: FollowingText,
+    start: number,
+    beside = following.after
+  ): Written => {
     const landed = new Map<number, number>();
     const source = registry.inline.textOf(following.source);
     if (!source) return { positions: [], landed };
@@ -533,8 +527,12 @@ function adoptFollowingText(
             position: position + offset,
           });
         }
-      } else if (wanted.has(position) && op.insert !== null && typeof op.insert === 'object') {
-        const item = embedItemAt(source, position);
+      } else if (wanted.has(position) && isRecord(op.insert)) {
+        // Written here again, it stands twice, and two participants can each delete another one.
+        // Deleted with its paragraph, it shows nowhere, and an undo looks for it where it was.
+        const gone = registry.isTombstoned(asLogicalId(String(op.insert.n)));
+        const stays = gone || (source !== text && showsEmbed(op.insert.n));
+        const item = stays ? null : embedItemAt(source, position);
         if (item) {
           pieces.push({
             kind: 'embed',
@@ -578,7 +576,7 @@ function adoptFollowingText(
     // What each copy shows after: the character the piece showed after, then the last
     // character copied before it. It follows that character when an undo takes the
     // characters around the copy out of this paragraph.
-    let copiedAfter = following.before ? `^${following.after}` : following.after;
+    let copiedAfter = following.before ? `^${beside}` : beside;
     for (const run of runs) {
       const first = run[0]!;
       const last = run[run.length - 1]!;
@@ -586,6 +584,8 @@ function adoptFollowingText(
       if (first.kind === 'embed') {
         copiedAfter = nextAfter;
         // Deleted first: a moved embed in the same text must never stand twice.
+        const { client, clock } = first.item.id;
+        const movedFrom = `${client}:${clock}`;
         const from = source === text ? positionOfItem(text, first.item) : null;
         deleteItem(source, first.item);
         reads.delete(following.source);
@@ -594,7 +594,8 @@ function adoptFollowingText(
           movedOut.push(from); // Inserts go from the end back, so other places are the same.
           if (from < insertAt) insertAt -= 1;
         }
-        insertEmbedMarked(text, insertAt, first.embed, landing(insertAt, first.attributes));
+        const attributes = landing(insertAt, first.attributes);
+        insertEmbedMarked(text, insertAt, first.embed, attributes, movedFrom);
         landed.set(first.position, insertAt);
         insertAt += 1;
         continue;
@@ -642,9 +643,14 @@ function adoptFollowingText(
       adoptInside(kid.following, adoptPiece(kid.following, start));
     }
   };
-  for (const root of placed) {
+  const isGone = (node: LogicalId): boolean => registry.isTombstoned(node);
+  // Read before the first write moves the places.
+  const neighbors = placed.map(({ following, at, atEnd }) =>
+    atEnd ? undefined : shownBeside(following, at, text, shown, isGone)
+  );
+  for (const [index, root] of placed.entries()) {
     const start = root.atEnd ? Math.max(root.at, 0) : root.following.before ? root.at : root.at + 1;
-    adoptInside(root.following, adoptPiece(root.following, now(start)));
+    adoptInside(root.following, adoptPiece(root.following, now(start), neighbors[index]));
   }
   // Still written, at the end: lost, the write would have typed it again without its identity.
   for (const following of unplaced) {
@@ -795,38 +801,6 @@ export interface InlineWritten {
   readonly pastedCut?: ReadonlySet<string>;
 }
 
-/**
- * Characters in their first place that a deleted paragraph's copies hid, kept until the
- * writes of the same edit show whether those writes copy them again.
- */
-export type HeldOriginals = readonly {
-  readonly holder: LogicalId;
-  readonly text: Y.Text;
-  readonly items: readonly ItemId[];
-  readonly identities: readonly string[];
-}[];
-
-/**
- * Delete the held originals that the edit's writes did not copy. An original hides behind a
- * copy of it wherever the copy is, so one the writes copied again can stay. Deleting it
- * anyway showed nothing on a replica that receives this edit before the update its copy
- * depends on: Yjs applies the deletion at once and holds the copy back, so a participant's
- * own typing vanished there until the missing update arrived.
- */
-export function deleteHeldOriginals(
-  registry: DocumentRegistry,
-  held: HeldOriginals,
-  copied: ReadonlySet<string>
-): void {
-  for (const { holder, text, items, identities } of held) {
-    const doomed = items.filter((_, at) => goes(identities[at]!, copied));
-    if (doomed.length === 0) continue;
-    deleteItemIds(text, doomed);
-    registry.inline.follow.invalidate(holder);
-    registry.inline.noteDrift();
-  }
-}
-
 /** Write a plan's paragraphs. Runs inside the journal's Yjs transaction, after its records. */
 export function applyInlinePlan(
   registry: DocumentRegistry,
@@ -862,6 +836,13 @@ export function applyInlinePlan(
       ? splitJoinedEdit(registry, plan, encoded)
       : undefined;
   const adopted = new Set<LogicalId>();
+  /** The order each paragraph showed its text in, where text that follows is adopted. */
+  const orders = new Map<LogicalId, readonly string[]>();
+  for (const { id } of routed || cuts.length > 0 || pastedCut ? [] : plan.paragraphs) {
+    const text = registry.inline.textOf(id);
+    const shown = text && registry.inline.viewOf(id).shown(text);
+    if (shown && shown.incoming.length > 0) orders.set(id, shownOrder(shown));
+  }
   for (let pass = 0, again = !routed; again && pass <= plan.paragraphs.length; pass += 1) {
     again = false;
     for (const { id } of plan.paragraphs) {
@@ -875,6 +856,9 @@ export function applyInlinePlan(
       }
     }
   }
+  /** Shown characters that stand elsewhere after the adoption. */
+  const reordered: OldPlace[] = [];
+  const keptHere = new Set<string>();
   for (const paragraph of routed ?? plan.paragraphs) {
     const { id, after } = paragraph;
     const record = registry.schema.nodes.get(id);
@@ -894,21 +878,25 @@ export function applyInlinePlan(
     const before = text
       ? tokensOfText(text, shown?.hidden, { limits: registry.limits, paragraphId: id })
       : [];
-    const steps = diffTokens(
-      before,
-      tokens,
-      true,
-      'offset' in paragraph ? paragraph.offset : splice && spliceStartIn(paragraph.after, splice)
-    );
+    const at =
+      'offset' in paragraph ? paragraph.offset : splice && spliceStartIn(paragraph.after, splice);
+    const identities = shown?.identities.ids ?? [];
+    const order = orders.get(id);
+    const kept =
+      text && order && keepShownOrder(order, before, tokensOfText(text), identities, tokens);
+    for (const index of kept?.left ?? []) reordered.push({ paragraph: writes.length, index });
+    for (const identity of kept?.copied ?? []) keptHere.add(identity);
+    const written = kept?.after ?? tokens;
+    const steps = kept?.steps.slice() ?? diffTokens(before, tokens, true, at);
     writes.push({
       id,
       record,
       text,
       before,
       // Preserve the inline w:sdt (CT_SdtRun, ECMA-376 Part 1 §17.5.2.31) across the splice.
-      after: keepStoredWrappers(before, tokens, steps, registry, id),
+      after: keepStoredWrappers(before, written, steps, registry, id),
       steps,
-      identities: shown?.identities.ids ?? [],
+      identities,
       shownIdentities: shown?.identities ?? null,
       hidden: shown?.hidden ?? new Set(),
     });
@@ -922,6 +910,7 @@ export function applyInlinePlan(
   const split = diffSplits(registry, writes, cuts, (index, steps) => {
     writes[index] = { ...writes[index]!, steps };
   });
+  embedsAgain(registry, writes);
   const hiddenCopies = hiddenCopiesInPlan(writes);
   const lost = new Set(lostValues(registry, writes));
   deleteLeftovers(registry, leftovers, lost);
@@ -935,7 +924,8 @@ export function applyInlinePlan(
     holderOf,
     scopeOf,
     split.pairs,
-    split.deleted.concat(discarded)
+    split.deleted.concat(discarded, reordered),
+    keptHere
   );
   // A paste of a cut moves the cut text: what this edit did not move otherwise.
   const pastedCopies = pastedCut
@@ -943,6 +933,7 @@ export function applyInlinePlan(
     : null;
   if (pastedCopies && pastedCopies.copied.size > 0) registry.inline.noteDrift();
   recordSplitPoints(writes);
+  const takenOut = nodesTakenOut(writes);
   const cut = cuts.length === 1 && !pastedCut ? cuts[0] : undefined;
   const joined =
     cut &&
@@ -966,9 +957,12 @@ export function applyInlinePlan(
       (identity) => registry.inline.follow.shownCopy(identity) !== null,
       (have, wanted, inserted) =>
         rebaseRevisions(have, wanted, inserted, registry.limits, write.id),
-      lost
+      lost,
+      (token) => showsInAnother(registry, write.id, token),
+      takenOut
     );
-    endValues(registry, text, write);
+    markInFront(text, keptHere);
+    endValues(registry, text, write, writes);
     registry.inline.follow.invalidate(write.id);
   }
   if (!moves && removedHere.size === 0) rememberMovedPictures(registry, writes);
@@ -981,13 +975,7 @@ export function applyInlinePlan(
   }
   deleteHiddenCopies(registry, writes, copied);
   if (pastedCopies) deletePastedOriginals(registry, pastedCopies);
-  // An embedded object that no paragraph outside this plan holds is deleted, as a removed child.
-  const rewritten = new Set<LogicalId>(plan.paragraphs.map((paragraph) => paragraph.id));
-  for (const id of plan.embedsBefore) {
-    if (embedsAfter.has(id) || !registry.hasNode(id) || registry.isTombstoned(id)) continue;
-    if ([...registry.inline.holdersOf(id)].some((holder) => !rewritten.has(holder))) continue;
-    if (registry.listingParents(id).length === 0) registry.tombstone(id);
-  }
+  deleteUnheldNodes(registry, plan, embedsAfter);
   const deleted = new Set<string>(lost);
   for (const write of writes)
     for (const identity of deletedIdentities(write)) deleted.add(identity);
