@@ -481,6 +481,7 @@ export interface CommentAnchor {
     // (undocumented)
     readonly orphaned: boolean;
     readonly partName: string;
+    readonly referenceOnly?: true;
     // (undocumented)
     readonly start: CommentPosition;
 }

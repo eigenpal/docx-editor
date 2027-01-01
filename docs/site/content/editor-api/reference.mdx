@@ -125,6 +125,8 @@ For tracked operations and collaboration limits, see [Supported tracked edits](/
 | `CritiqueAnnotation` | `critique`, `range`, `accept`, `reject` | [Proofing annotations](/docs/2.x/editor-api/proofing-annotations) |
 | `AnnotationSet`, `Critique`, `CritiquePopupOptions`, `CritiqueColorScheme`, `AnnotationState` | Critique data, suggestions, color schemes, and annotation states | [Proofing annotations](/docs/2.x/editor-api/proofing-annotations) |
 
+For a comment with one reference and no range markers, `Comment.getRange()` returns a collapsed range at that position. For a reply key, `getReviewItemRange()` returns the range of the thread.
+
 ## Find host extensions
 
 Host factories, capabilities, previews, input budgets, and collaboration setup are DocxEditor infrastructure, not Office.js add-in APIs. Review item ranges, body-scoped bookmarks and revisions, document notes, typed control values, and nullable review dates differ from Office.js; see [Office.js compatibility](/docs/2.x/editor-api/office-js-api).

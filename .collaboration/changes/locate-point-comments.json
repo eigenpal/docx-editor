@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A comment without range markers could appear without a position or disappear from a body query.",
+  "after": "A single reference anchors its comment at the saved position. A complete range still takes priority.",
+  "reason": "Readers use the existing comment reference and model offsets. The document format and operations stay the same.",
+  "tests": [
+    "packages/core/src/store/__tests__/comment-anchor-memo.test.ts",
+    "packages/editor-api/src/runtime/__tests__/runtime-review-item-range.test.ts",
+    "packages/docx-to-pdf/test/documents.test.ts"
+  ],
+  "changeset": "point-comment-references",
+  "migration": null
+}
