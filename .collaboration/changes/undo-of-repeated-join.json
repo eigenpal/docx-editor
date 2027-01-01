@@ -1,0 +1,10 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "When two participants joined the same paragraphs at the same time, the text held each joined tab, break, or picture once for each join. The next edit of that paragraph deleted all but one of them. An undo of the join that wrote the remaining one then took it from everyone.",
+  "after": "An edit that leaves the shown tab, break, or picture in its place also leaves the other one, so the undo of one join leaves the one that the other join wrote. An edit that deletes or moves the shown one still deletes both. Where the joined text has letters, an edit writes the same as before.",
+  "reason": "No stored field, identity, or update meaning changes. The edit writes fewer deletions, and the reading of shared state does not change: a released participant already shows only the last place of a repeated tab, break, or picture.",
+  "tests": ["packages/pro/src/collaboration/__tests__/document-undo-of-repeated-join.test.ts"],
+  "changeset": "undo-of-repeated-join",
+  "migration": null
+}
