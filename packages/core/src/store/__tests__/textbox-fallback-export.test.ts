@@ -9,6 +9,13 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { readOoxmlPackage, writeOoxmlPackage } from '../package/ooxml-package.ts';
 import { textboxStoriesInPart } from '../package/textbox-stories.ts';
 import { withPart } from '../package/ooxml-package.ts';
+import {
+  collectOwnerCommentSpans,
+  commentAnchorsOfStory,
+  commentAnchorsOfStoryTransient,
+} from '../store/comment-reads.ts';
+import { createCommentScanBudget } from '../package/comment-lifecycle-scan.ts';
+import { W14_NAMESPACE_URI } from '../package/ooxml-shared.ts';
 import { applyTreeOp } from '../store/tree-ops.ts';
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
 
@@ -144,6 +151,45 @@ describe('text box fallback stories on save', () => {
       strFromU8(unzipSync(saved)['word/document.xml']!)
     );
   });
+
+  for (const requires of ['wps', 'x99']) {
+    test(`the comment follows only the selected text box with Requires="${requires}"`, () => {
+      const files = unzipSync(docx('Modern', 'Older', requires));
+      const xml = strFromU8(files['word/document.xml']!);
+      files['word/document.xml'] = strToU8(
+        xml
+          .replace('<w:document ', `<w:document xmlns:w14="${W14_NAMESPACE_URI}" `)
+          .replace('<w:p><w:r><w:t>Modern', '<w:p w14:paraId="11111111"><w:r><w:t>Modern')
+          .replace('<w:p><w:r><w:t>Older', '<w:p w14:paraId="22222222"><w:r><w:t>Older')
+          .replaceAll('<w:txbxContent>', '<w:txbxContent><w:commentRangeStart w:id="7"/>')
+          .replaceAll('</w:txbxContent>', '<w:commentRangeEnd w:id="7"/></w:txbxContent>')
+      );
+      const result = readOoxmlPackage(zipSync(files));
+      if (!result.ok) throw new Error(result.reason);
+      const part = result.package.parts.get(result.package.mainDocumentPart)!;
+      const expected = requires === 'wps' ? 'Modern' : 'Older';
+      expect(textValueIn(part.root, expected)).not.toBeNull();
+      const anchors = commentAnchorsOfStory(part);
+      expect(anchors).toHaveLength(1);
+      expect(anchors).toEqual(commentAnchorsOfStoryTransient(part));
+      expect(anchors[0]).toMatchObject({
+        commentId: '7',
+        orphaned: false,
+        start: { offset: 0 },
+        end: { offset: expected.length },
+      });
+      const { spans, ownerIds } = collectOwnerCommentSpans(part.root, createCommentScanBudget());
+      // An inactive paragraph still owns its id when resolution needs another id.
+      expect(ownerIds?.values).toEqual(new Set(['11111111', '22222222']));
+      expect(spans.get('7')).toMatchObject({
+        startParagraphId: anchors[0]!.start.paragraphId,
+        endOffset: expected.length,
+      });
+      const saved = strFromU8(unzipSync(writeOoxmlPackage(result.package))['word/document.xml']!);
+      expect(saved.match(/<w:commentRangeStart /g)).toHaveLength(2);
+      expect(saved.match(/<w:commentRangeEnd /g)).toHaveLength(2);
+    });
+  }
 
   test('a fallback that layout selects is the live copy and is kept', () => {
     const loaded = readOoxmlPackage(docx('Ignored', 'Painted', 'x99'));
