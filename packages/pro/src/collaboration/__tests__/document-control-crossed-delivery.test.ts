@@ -13,8 +13,13 @@ import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { readOoxmlPackage, serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import * as Y from 'yjs';
 import { reviewModule } from '../../review/review-module.ts';
+import {
+  forgetPartialDeletion,
+  partialDeletionsOf,
+} from '../document/control-partial-deletions.ts';
 import { TEXT_DELETIONS_KEY } from '../document/paragraph-text-deletions.ts';
 import { zipDocument } from './document-peer-support.ts';
+import { recordsOf } from './room-records-support.ts';
 import { closePeers, para, peer, plainText, run, type Peer } from './document-field-peers.ts';
 afterEach(() => {
   setSystemTime();
@@ -91,6 +96,14 @@ function remove(person: Peer, text: string): void {
   expect(person.editor.exec({ type: 'deleteText' }).ok).toBe(true);
 }
 
+/** Type in the control, after its first character. */
+function type(person: Peer, text: string): void {
+  const { paragraphId, start } = valueOf(person);
+  const point = { paragraphId, offset: start + 1 };
+  person.editor.surface!.setSelection({ anchor: point, head: point });
+  expect(person.editor.exec({ type: 'insertText', text }).ok).toBe(true);
+}
+
 /** Press Enter after the `A` in front of the control. */
 function enter(person: Peer): void {
   const surface = person.editor.surface!;
@@ -124,9 +137,12 @@ async function saved({ people }: Room): Promise<(readonly [string, number, numbe
   return found;
 }
 
-/** `0 -abc` deletes, `0 enter`, `0 undo`, `0 redo`, and `=` delivers everything. */
+/** `0 -abc` deletes, `0 +y` types, `0 clear`, `0 enter`, `0 undo`, `0 redo`, and `=` delivers everything. */
 async function play(clients: readonly number[], history: string): Promise<Room> {
-  const made = await room(clients);
+  return playIn(await room(clients), history);
+}
+
+async function playIn(made: Room, history: string): Promise<Room> {
   for (const edit of history.split(', ')) {
     nextStep();
     if (edit === '=') {
@@ -136,11 +152,55 @@ async function play(clients: readonly number[], history: string): Promise<Room> 
     const [who, what] = edit.split(' ') as [string, string];
     const person = made.people[Number(who)]!;
     if (what === 'enter') enter(person);
+    else if (what === 'clear') remove(person, valueOf(person).text);
     else if (what.startsWith('-')) remove(person, what.slice(1));
+    else if (what.startsWith('+')) type(person, what.slice(1));
     else expect(person.editor.exec({ type: what as 'undo' | 'redo' }).ok).toBe(true);
   }
   made.deliver();
   return made;
+}
+
+const rememberedOf = (person: Peer) =>
+  [...partialDeletionsOf(recordsOf({ room: person })).values()].flatMap((controls) => [
+    ...controls.values(),
+  ]);
+
+/**
+ * The same two people, where the second one is on an earlier version: their undo does not record
+ * that placeholder text of the first one goes. Their updates pass a document that removes it.
+ */
+function asEarlier({ people }: Room): Room {
+  const [first, second] = people as [Peer, Peer];
+  const records = recordsOf({ room: second });
+  const between = new Y.Doc();
+  const deletions = between.getMap(TEXT_DELETIONS_KEY);
+  const send = (from: Y.Doc, to: Y.Doc): void =>
+    Y.applyUpdate(to, Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)), 'relay');
+  send(second.ydoc, between);
+  /** Records of the second person that name placeholder text of the first one beside text. */
+  const strip = (): void => {
+    const { text } = valueOf(second);
+    if (text === PROMPT) return;
+    const writerOf = (key: string): string => key.slice(1).split(':')[0]!;
+    const writers = new Set([...deletions.keys()].map(writerOf));
+    for (const [key, value] of [...deletions.entries()]) {
+      const [author] = String(value).split(':');
+      if (author !== writerOf(key) && writers.has(author!)) deletions.delete(key);
+    }
+  };
+  const deliver = (): void => {
+    for (let round = 0; round < 4; round += 1) {
+      // An earlier version remembers no deletion, so it writes no placeholder text for it.
+      for (const entry of rememberedOf(second)) forgetPartialDeletion(records, entry);
+      send(second.ydoc, between);
+      strip();
+      send(between, first.ydoc);
+      send(first.ydoc, between);
+      send(between, second.ydoc);
+    }
+  };
+  return { people, deliver };
 }
 
 const EMPTY = [PROMPT, 1, 1] as const;
@@ -271,6 +331,56 @@ for (const clients of [
         expect(await view()).toEqual([EMPTY]);
         send(alice.ydoc, bob.ydoc);
       }
+    });
+
+    // Each history in a room with a person on an earlier version, whose undo does not record that
+    // the placeholder text goes, and in a room where both have this version.
+    test.each([
+      ['an undo and a redo of both', '0 undo, =, 1 redo, =, 0 redo, =', EMPTY],
+      ['typed text that its author undoes', '0 +y, =, 1 redo, =, 0 undo, =', EMPTY],
+      ['a clear after an Enter of the other person', '1 enter, =, 1 clear, =', EMPTY],
+      ['a clear after an Enter of the same person', '0 enter, =, 1 clear, =', EMPTY],
+      ['a second clear after an Enter', '1 enter, =, 0 clear, =', EMPTY],
+    ] as const)('placeholder text shows again after %s', async (_, rest, expected) => {
+      for (const isEarlier of [false, true]) {
+        let made = await room(clients.slice(0, 2));
+        if (isEarlier) made = asEarlier(made);
+        await playIn(made, `1 -abc, =, 0 clear, =, 1 undo, =, ${rest}`);
+        expect(await saved(made)).toEqual([expected, expected]);
+      }
+    });
+
+    test('a clear and an undo cross beside an Enter, and the control is cleared again', async () => {
+      for (const again of [0, 1]) {
+        const made = await room(clients.slice(0, 2));
+        set(made.people[1]!, 'T');
+        await playIn(made, '=, 0 clear, 1 undo, 1 enter, =');
+        expect(await saved(made)).toEqual([left('abcdef'), left('abcdef')]);
+        await playIn(made, `${again} clear, =`);
+        expect(await saved(made)).toEqual([EMPTY, EMPTY]);
+        await playIn(made, `${again} undo, =`);
+        expect(await saved(made)).toEqual([left('abcdef'), left('abcdef')]);
+      }
+    });
+
+    test('a control that one person removes does not return with a later edit', async () => {
+      const made = await room(clients.slice(0, 2));
+      await playIn(made, '1 -abc, =, 0 clear, =, 1 undo, =');
+      const [alice] = made.people as [Peer, Peer];
+      const { paragraphId, start, text } = valueOf(alice);
+      nextStep();
+      // The spaces around the control go too, so the edit removes it.
+      alice.editor.surface!.setSelection({
+        anchor: { paragraphId, offset: start - 1 },
+        head: { paragraphId, offset: start + text.length + 1 },
+      });
+      expect(alice.editor.exec({ type: 'deleteText' }).ok).toBe(true);
+      made.deliver();
+      for (const view of await saved(made)) expect(view.slice(1)).toEqual([0, 0]);
+      await playIn(made, '0 undo, =');
+      expect(await saved(made)).toEqual([left('abc'), left('abc')]);
+      await playIn(made, '0 redo, =');
+      for (const view of await saved(made)) expect(view.slice(1)).toEqual([0, 0]);
     });
 
     test('a control that one person clears keeps the text that an undo returns', async () => {

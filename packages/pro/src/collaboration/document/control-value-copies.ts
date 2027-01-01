@@ -27,6 +27,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * placeholder text goes, as it does beside a value.
  */
 import * as Y from 'yjs';
+import { hidePrompt } from './control-hidden-prompts.ts';
 import { isBaselineClient } from '../compact/layout.ts';
 import {
   controlTexts,
@@ -486,60 +487,13 @@ function besideOwnPrompt(text: Y.Text, mine: Copy, theirs: Copy): 'value' | 'the
   return shows ? 'theirs' : 'value';
 }
 
-/** Placeholder text of this replica, and the identities of the returned text beside it. */
+/** Placeholder text of this replica beside returned text. */
 interface GivenWay {
   readonly step: Step;
   readonly mine: Copy;
   readonly flags: readonly LogicalId[];
   readonly text: Y.Text;
-  readonly by: string[];
-}
-
-/** Placeholder text that this replica deleted because of returned text, by its records. */
-interface HiddenPrompt {
-  readonly text: Y.Text;
-  readonly control: string;
-  readonly keys: readonly string[];
-  readonly flags: readonly LogicalId[];
-  readonly by: readonly string[];
-}
-const hiddenPrompts = new WeakMap<Y.Doc, HiddenPrompt[]>();
-
-/**
- * Show the placeholder text again after a redo removed the returned text that replaced it, when
- * the control is empty. A participant who removes the whole control deletes its placeholder
- * text too (`deletedWithControls`), so it stays away then.
- */
-function showHiddenPrompts(registry: DocumentRegistry): void {
-  const { doc } = registry;
-  const hidden = hiddenPrompts.get(doc);
-  if (!hidden) return;
-  const deletions = textDeletionsOf(doc);
-  const isGone = (identity: string): boolean => {
-    const [client, clock] = identity.split(':').map(Number);
-    return deletions.isDeleted(client!, clock!);
-  };
-  const ready = hidden.filter(({ by }) => by.every(isGone));
-  if (ready.length === 0) return;
-  hiddenPrompts.set(
-    doc,
-    hidden.filter((entry) => !ready.includes(entry))
-  );
-  const again = ready.filter(({ text, control }) => {
-    const paragraph = paragraphOfText(registry, text);
-    if (!paragraph || text.length > registry.limits.maxTextLength) return false;
-    const { tokens } = ownTextOf(registry, paragraph, text);
-    return !controlTexts(registry, paragraph, tokens).some(
-      (found) => found.control === control && !found.empty
-    );
-  });
-  if (again.length === 0) return;
-  doc.transact(() => {
-    for (const { keys, flags } of again) {
-      deletions.withdraw(keys);
-      for (const id of flags) registry.schema.nodes.get(id)?.set(NODE_DELETED_FIELD, false);
-    }
-  }, ONE_VALUE);
+  readonly paragraph: LogicalId;
 }
 
 /** What changed around the values that this replica compares. */
@@ -558,7 +512,6 @@ export function collapseControlValues(
   history: Y.UndoManager
 ): void {
   if (transaction.local) return;
-  showHiddenPrompts(registry);
   // An undo can withdraw the deletion of placeholder text that somebody typed beside since.
   const changed = deletionsChangedIn(transaction);
   const again = itemsIn(transaction.doc, changed);
@@ -700,9 +653,7 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
             losses.drop(step, type, mine);
             for (const flag of flags) losses.nodes.set(flag, { step });
           } else if (!mine.empty) {
-            const given = givenWay.get(mine.text) ?? { step, mine, flags, text: type, by: [] };
-            givenWay.set(mine.text, given);
-            given.by.push(...identitiesOf(type, theirs));
+            givenWay.set(mine.text, { step, mine, flags, text: type, paragraph });
           }
           continue;
         }
@@ -749,20 +700,14 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
       for (const key of deletions.record(deletedRunsOf(added))) joinSteps(by, map, key);
     }
     // One record each, so that each can show again without the others.
-    for (const { step, mine, flags, text, by } of givenWay.values()) {
-      const keys = [...deletions.record(deletedRunsOf(identitiesOf(text, mine)))];
-      for (const key of keys) joinStep(step, map, key);
-      for (const id of flags) {
-        const record = registry.schema.nodes.get(id);
-        if (!record) continue;
-        record.set(NODE_DELETED_FIELD, true);
-        joinStep(step, record, NODE_DELETED_FIELD);
-      }
-      let all = hiddenPrompts.get(doc);
-      if (!all) hiddenPrompts.set(doc, (all = []));
-      all.push({ text, control: mine.control, keys, flags, by });
-      if (all.length > MAX_DELETIONS) all.shift();
-    }
+    for (const { step, mine, flags, text, paragraph } of givenWay.values())
+      hidePrompt(
+        registry,
+        { text, paragraph, control: mine.control },
+        identitiesOf(text, mine),
+        flags,
+        step
+      );
   }, ONE_VALUE);
 }
 
