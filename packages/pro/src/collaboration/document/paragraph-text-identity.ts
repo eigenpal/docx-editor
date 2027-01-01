@@ -367,9 +367,18 @@ function offeredIdentity(marks: MarkLookup, item: Y.Item, clock: number): Identi
     : null;
 }
 
-/** Whether what the item at `position` was typed after can be what stands before it. */
-export function standsBehindLeft(identities: TextIdentities, position: number): boolean {
-  return position > 0 && identities.lefts[position] === identities.ids[position - 1];
+/**
+ * Whether what the item at `position` was typed after can be what stands before it, or is one of
+ * `run`, the items that go along up to there: two people can type after one tab at once.
+ */
+export function standsBehindLeft(
+  identities: TextIdentities,
+  position: number,
+  run: readonly string[] = []
+): boolean {
+  if (position > 0 && identities.lefts[position] === identities.ids[position - 1]) return true;
+  const left = identities.leftItems[position];
+  return !!left && run.includes(left);
 }
 
 /**
@@ -463,13 +472,6 @@ export function textIdentities(text: Y.Text): TextIdentities {
   let hasLeadingAnchors = false;
   const putBack = new Map<Identity, number>();
   const repeats = new Set<number>();
-  const inFront = new Set<Identity | null>();
-  let read = 0;
-  /** Whether the text read so far holds `identity`. Only a text with put-back embeds asks. */
-  const standsInFront = (identity: Identity): boolean => {
-    for (; read < ids.length; read += 1) inFront.add(ids[read]!);
-    return inFront.has(identity);
-  };
   const doc = text.doc;
   const identityAt = (item: Y.Item, clock: number): Identity | null =>
     offeredIdentity(marks, item, clock);
@@ -519,11 +521,8 @@ export function textIdentities(text: Y.Text): TextIdentities {
       ? { live: null, item: null, deleted: [] }
       : original instanceof Y.Item
         ? walkLeftFrom(doc, originOfClock(original, retyped![1]), identityAt)
-        : walkLeft(doc, item, identityAt);
-    // A second copy of a character goes on behind nothing: the first one shows it.
-    const copyOf = isCopy ? identityIn(marks, item.id.client, item.id.clock) : null;
-    const repeated = copyOf !== null && putBack.size > 0 && standsInFront(copyOf);
-    const walk = repeated ? found : endedAtEmbed(found, putBack, items);
+        : walkLeft(doc, isText ? item : firstWrite(doc, marks, item), identityAt);
+    const walk = endedAtEmbed(found, putBack, items);
     if (!isText && noteEarlierWrites(marks, item, items.length, putBack)) repeats.add(items.length);
     // A follow attribute is what the typer meant, so it is the only anchor. Without one, the
     // deleted characters the text was typed after are, nearest first.

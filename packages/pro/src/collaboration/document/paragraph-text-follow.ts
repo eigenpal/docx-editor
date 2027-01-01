@@ -776,10 +776,10 @@ export class TextFollow {
       // A split moves a suffix, so text after a character it moves always moves with it, but
       // text before that character stays where its author saw it. Text typed before a copy
       // follows it only out of a paragraph that is gone, or that a deleted table holds.
-      // The rest of an item, and an item typed right after following text, come along. Text that
-      // only may follow (`chain`) takes along no item with anchors of its own.
+      // The rest of an item, and an item typed after following text, come along. Text that only
+      // may follow (`chain`) takes along no item with anchors of its own.
       const starts = identities.starts[position];
-      const leads = standsBehindLeft(identities, position);
+      const leads = standsBehindLeft(identities, position, open?.items);
       const adjoins: boolean =
         open !== null && (!starts || (leads && !(open.chain && identities.anchors[position])));
       // Behind a picture it was not typed after, it goes along only without a place of its own.
