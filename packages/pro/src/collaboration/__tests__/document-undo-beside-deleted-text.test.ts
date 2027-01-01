@@ -398,6 +398,22 @@ const EDITED_BETWEEN: readonly {
     ],
     lines: ['One', 'RedZTwo'],
   },
+  {
+    name: 'a letter written again in a word that was split after a join took it',
+    paragraphs: ['One', 'Two'],
+    rounds: [
+      ({ bob, carol, join, remove, split, type }) => {
+        remove(bob, 1, 0, 1);
+        join(bob, 0);
+        type(carol, 1, 1, 'Red');
+        split(carol, 1, 3);
+      },
+      ({ carol, type }) => type(carol, 0, 4, 'Z'),
+      ({ carol, undo }) => undo(carol),
+      ({ carol, redo }) => redo(carol),
+    ],
+    lines: ['OneRZewo', 'd'],
+  },
 ];
 
 describe('an undo keeps what another participant typed after the edit in its place', () => {

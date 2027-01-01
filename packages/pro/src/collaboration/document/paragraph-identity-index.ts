@@ -236,6 +236,8 @@ export class IdentityIndex {
     }
     // Which holder shows a copy depends on all the copies each one holds (`CopyHolderOrder`), so
     // a change of some of them can move the others to or from another paragraph.
+    // The order also reads whether the letter before a copy is there. A change of originals alone
+    // touches no other holder: the order chooses again when one of its copies changes next.
     if (copies && changed.some((run) => run.kind !== 'original'))
       for (const run of runs) if (run.kind !== 'original') touch(run);
     // A character in its first place hides behind a copy, so a copy that arrives or leaves
