@@ -73,6 +73,8 @@ export interface CollaborationRoomConfig<TConnect, THandle extends Collaboration
   readonly hookName: string;
   readonly createRoom: (options: TConnect) => Promise<THandle>;
   readonly hostModules: readonly EditorModule[];
+  /** Passed to the collaboration module the hook adds. */
+  readonly licenseKey: string | undefined;
   readonly autoRoom: TConnect | null;
   /** Identity key of `autoRoom`; a change retriggers the auto connect. */
   readonly autoKey: string;
@@ -320,11 +322,15 @@ export function useCollaborationRoom<TConnect, THandle extends CollaborationRoom
   }, [autoKey, connectRoom, owner, publish]);
 
   const hostModules = config.hostModules;
+  const { licenseKey } = config;
   const session = room?.session ?? null;
   const modules = useMemo(() => {
     if (!session) return hostModules;
-    return Object.freeze([...hostModules, collaborationModule({ session })]);
-  }, [hostModules, session]);
+    return Object.freeze([
+      ...hostModules,
+      collaborationModule({ session, ...(licenseKey === undefined ? {} : { licenseKey }) }),
+    ]);
+  }, [hostModules, licenseKey, session]);
 
   return useMemo(
     () => ({

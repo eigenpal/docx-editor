@@ -294,6 +294,63 @@ describe('DocxEditorCollaboration.CaretLabels (Vue)', () => {
   });
 });
 
+describe('identify (Vue)', () => {
+  test('avatars and caret labels show the verified person, not a copied name', async () => {
+    const identify = (participant: CollaborationParticipant) =>
+      participant.actorId === 'rosa' ? { name: 'Rosa K.', avatarUrl: '/team/rosa.jpg' } : {};
+    const session = stubSession();
+    session.setParticipants([
+      participantOf('rosa', 'Rosa Klein'),
+      participantOf('mallory', 'Rosa Klein'),
+    ]);
+    const mounted = mountEditorTree(
+      () => [
+        h(DocxEditorCollaboration.Avatars, { session, identify }),
+        h(
+          DocxEditorCollaboration.CaretLabels,
+          { session, identify },
+          {
+            default: (props: {
+              selection: CollaborationRemoteSelection;
+              participant: CollaborationParticipant | null;
+              avatarUrl?: string;
+            }) => h('i', `${props.selection.name}|${props.participant?.name}|${props.avatarUrl}`),
+          }
+        ),
+      ],
+      docx(PLAIN),
+      () => [],
+      [collaborationModule({ session })]
+    );
+    try {
+      await flush();
+      mounted
+        .editor()
+        .setRevisionStyles({ authors: { 'Rosa Klein': { avatarUrl: '/declared.jpg' } } });
+      const id = mounted.editor().surface!.session.paragraphIds()[0]!;
+      session.setRemotes([caretOf('rosa', 'Rosa Klein', id), caretOf('mallory', 'Rosa Klein', id)]);
+      session.notify();
+      await nextTick();
+      await flush();
+      const avatars = [
+        ...mounted.container.querySelectorAll<HTMLElement>('[data-collaboration-avatar]'),
+      ];
+      expect(avatars.map((avatar) => avatar.title)).toEqual(['Rosa K.', 'Rosa Klein']);
+      expect(avatars.map((avatar) => avatar.querySelector('img')?.getAttribute('src'))).toEqual([
+        '/team/rosa.jpg',
+        undefined,
+      ]);
+      expect(
+        [...mounted.container.querySelectorAll('.docx-remote-caret-label')].map(
+          (label) => label.textContent
+        )
+      ).toEqual(['Rosa K.|Rosa K.|/team/rosa.jpg', 'Rosa Klein|Rosa Klein|undefined']);
+    } finally {
+      mounted.unmount();
+    }
+  });
+});
+
 describe('DocxEditorCollaboration.Avatars (Vue)', () => {
   test('sorts local first then by name, shows initials, and marks the parts', async () => {
     const session = stubSession();

@@ -24,6 +24,7 @@ export function activatedCustomNodeOf(resolved: ResolvedCustomNodeActivation, ed
 export interface CollaborationAvatarProps {
     readonly children?: VNode | VNode[];
     readonly className?: string;
+    readonly identify?: CollaborationIdentify;
     readonly participant: CollaborationParticipant;
 }
 
@@ -39,6 +40,7 @@ export interface CollaborationAvatarRenderProps {
 export interface CollaborationAvatarsProps {
     readonly children?: (props: CollaborationAvatarRenderProps) => VNode | VNode[];
     readonly className?: string;
+    readonly identify?: CollaborationIdentify;
     readonly max?: number;
     readonly session?: CollaborationSession | null;
 }
@@ -71,6 +73,7 @@ export interface CollaborationCaretLabelRenderProps {
 // @public
 export interface CollaborationCaretLabelsProps {
     readonly children?: (props: CollaborationCaretLabelRenderProps) => VNode | VNode[];
+    readonly identify?: CollaborationIdentify;
     readonly session?: CollaborationSession | null;
 }
 
@@ -112,6 +115,9 @@ export type CollaborationFailureCode =
 | 'invalid-saved-room' | 'saved-room-unavailable'
 /** @deprecated Emitted by nothing. Kept for compatibility; do not branch on these. */
 | 'baseline-digest-mismatch' | 'experimental-collaboration-existing-paragraphs-only' | 'experimental-collaboration-text-only' | 'experimental-collaboration-untracked-text-only' | 'immutable-baseline-changed' | 'immutable-metadata-changed' | 'invalid-shared-metadata' | 'local-mirror-failed' | 'paragraph-set-mismatch' | 'shared-schema-invalid' | 'unsupported-root-key';
+
+// @public
+export type CollaborationIdentify = (participant: CollaborationParticipant) => CollaborationVerifiedIdentity | null | undefined;
 
 // @public
 export interface CollaborationIdentity {
@@ -218,6 +224,12 @@ export interface CollaborationStatusSnapshot {
 }
 
 // @public
+export interface CollaborationVerifiedIdentity {
+    readonly avatarUrl?: string;
+    readonly name?: string;
+}
+
+// @public
 export type CommentMarkerStyle = 'initials' | 'icon';
 
 // @public
@@ -268,6 +280,10 @@ export const DocxEditorCollaboration: {
             default: undefined;
             type: StringConstructor;
         };
+        identify: {
+            default: undefined;
+            type: PropType<CollaborationIdentify>;
+        };
         participant: {
             required: true;
             type: PropType<CollaborationParticipant>;
@@ -279,17 +295,26 @@ export const DocxEditorCollaboration: {
             default: undefined;
             type: StringConstructor;
         };
+        identify: {
+            default: undefined;
+            type: PropType<CollaborationIdentify>;
+        };
         participant: {
             required: true;
             type: PropType<CollaborationParticipant>;
         };
     }>>, {
         className: string;
+        identify: CollaborationIdentify;
     }, {}>;
     Avatars: vue.DefineComponent<{
         className: {
             default: undefined;
             type: StringConstructor;
+        };
+        identify: {
+            default: undefined;
+            type: PropType<CollaborationIdentify>;
         };
         max: {
             default: undefined;
@@ -306,6 +331,10 @@ export const DocxEditorCollaboration: {
             default: undefined;
             type: StringConstructor;
         };
+        identify: {
+            default: undefined;
+            type: PropType<CollaborationIdentify>;
+        };
         max: {
             default: undefined;
             type: NumberConstructor;
@@ -316,10 +345,15 @@ export const DocxEditorCollaboration: {
         };
     }>>, {
         className: string;
+        identify: CollaborationIdentify;
         max: number;
         session: CollaborationSession | null;
     }, {}>;
     CaretLabels: vue.DefineComponent<{
+        identify: {
+            default: undefined;
+            type: PropType<CollaborationIdentify>;
+        };
         session: {
             default: undefined;
             type: PropType<CollaborationSession | null>;
@@ -327,11 +361,16 @@ export const DocxEditorCollaboration: {
     }, () => VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>[] | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
+        identify: {
+            default: undefined;
+            type: PropType<CollaborationIdentify>;
+        };
         session: {
             default: undefined;
             type: PropType<CollaborationSession | null>;
         };
     }>>, {
+        identify: CollaborationIdentify;
         session: CollaborationSession | null;
     }, {}>;
     Status: vue.DefineComponent<{
@@ -1281,7 +1320,7 @@ export function useDocumentCollaboration(options?: MaybeRefOrGetter<UseDocumentC
 export type UseDocumentCollaborationConnectOptions = CreateDocumentCollaborationOptions;
 
 // @public
-export interface UseDocumentCollaborationOptions {
+export interface UseDocumentCollaborationOptions extends ProLicenseOptions {
     readonly modules?: readonly EditorModule[];
     readonly room?: UseDocumentCollaborationConnectOptions | null;
 }

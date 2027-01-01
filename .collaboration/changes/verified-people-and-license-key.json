@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Presence chrome found pictures only by the published name, and the collaboration hooks took no license key.",
+  "after": "A host function can name a participant by actor ID, and the hooks pass a license key to the collaboration module.",
+  "reason": "Each replica resolves names, pictures, and its license key locally. Presence messages, document operations, and shared state stay unchanged.",
+  "tests": [
+    "packages/pro/src/__tests__/collaboration-presence-ui.test.tsx",
+    "packages/pro/src/__tests__/collaboration-presence-ui-vue.test.ts",
+    "packages/pro/src/__tests__/use-document-collaboration.test.tsx",
+    "packages/pro/src/__tests__/use-document-collaboration-vue.test.ts"
+  ],
+  "changeset": "collaboration-identify-and-license",
+  "migration": null
+}

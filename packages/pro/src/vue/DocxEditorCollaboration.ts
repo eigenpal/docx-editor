@@ -35,8 +35,10 @@ import {
   participantInitials,
   presenceAccentOf,
   presenceAccentsOf,
-  presenceAvatarUrlOf,
+  presentedParticipantOf,
+  type CollaborationIdentify,
   type PresenceAccent,
+  type PresentedParticipant,
 } from '../collaboration/presence-chrome.ts';
 import { CollaborationStatusNotice } from './CollaborationStatusNotice.ts';
 import { useCollaborationParticipants } from './useCollaborationParticipants.ts';
@@ -88,6 +90,11 @@ export interface CollaborationCaretLabelsProps {
    */
   readonly session?: CollaborationSession | null;
   /**
+   * Resolves a participant to a person you verified, by actor ID. The result replaces the name
+   * and the picture declared for that name. It does not change the color.
+   */
+  readonly identify?: CollaborationIdentify;
+  /**
    * Scoped slot: `#default="{ selection, participant, color }"`. Without it the label shows
    * the collaborator's name, matching the engine default.
    */
@@ -113,6 +120,11 @@ export interface CollaborationAvatarsProps {
    * editor above holds; `null` renders nothing.
    */
   readonly session?: CollaborationSession | null;
+  /**
+   * Resolves a participant to a person you verified, by actor ID. The result replaces the name
+   * and the picture declared for that name. It does not change the color.
+   */
+  readonly identify?: CollaborationIdentify;
   /** Avatars shown before the rest collapse into one "+N" chip. Omit to show everyone. */
   readonly max?: number;
   /** Classes added to the part's root element. */
@@ -125,19 +137,30 @@ export interface CollaborationAvatarsProps {
 export interface CollaborationAvatarProps {
   /** The participant to show. */
   readonly participant: CollaborationParticipant;
+  /**
+   * Resolves a participant to a person you verified, by actor ID. The result replaces the name
+   * and the picture declared for that name. It does not change the color.
+   */
+  readonly identify?: CollaborationIdentify;
   /** Classes added to the part's root element. */
   readonly className?: string;
   /** Default slot: replaces the initials inside the disc; the accent background stays. */
   readonly children?: VNode | VNode[];
 }
 
+/** What a stack resolved for its participants, by actor ID. */
+interface AvatarStack {
+  readonly accents: ReadonlyMap<string, PresenceAccent>;
+  readonly presented: ReadonlyMap<string, PresentedParticipant>;
+}
+
 /**
- * The stack's resolved accents, so an avatar inside it shares the stack's slot allocation.
- * A stack of colourless names the roster does not carry must still fan out across the ramp,
- * and two standalone resolutions would both take the first free slot.
+ * The stack's resolved accents and identities, so an avatar inside it shares the stack's slot
+ * allocation. A stack of colourless names the roster does not carry must still fan out across
+ * the ramp, and two standalone resolutions would both take the first free slot.
  */
-const AvatarAccentKey: InjectionKey<ComputedRef<ReadonlyMap<string, PresenceAccent>>> = Symbol(
-  'docx-collaboration-avatar-accents'
+const AvatarStackKey: InjectionKey<ComputedRef<AvatarStack>> = Symbol(
+  'docx-collaboration-avatar-stack'
 );
 
 /**
@@ -181,38 +204,42 @@ const CollaborationAvatar = defineComponent({
   name: 'CollaborationAvatar',
   props: {
     participant: { type: Object as PropType<CollaborationParticipant>, required: true },
+    identify: { type: Function as PropType<CollaborationIdentify>, default: undefined },
     className: { type: String, default: undefined },
   },
   setup(props, { slots }) {
     const editorRef = useDocxEditor();
     const roster = useReviewAuthors();
-    const stackAccents = inject(AvatarAccentKey, null);
+    const stack = inject(AvatarStackKey, null);
     return () => {
       // With an editor in context the ENGINE resolves the accent (`presenceColorFor`), so
       // the disc takes the same colour as the painted caret; the arithmetic is the
       // no-editor fallback.
       const editor = editorRef.value;
       const accent =
-        stackAccents?.value.get(props.participant.actorId) ??
+        stack?.value.accents.get(props.participant.actorId) ??
         presenceAccentOf(
           roster.value,
           props.participant,
           editor ? (name) => editor.presenceColorFor(name) : undefined,
           editor ? (name) => editor.getReviewAuthorStyle(name)?.color : undefined
         );
-      const avatarUrl = presenceAvatarUrlOf(
-        roster.value,
-        props.participant.name,
-        editor ? (author) => editor.getReviewAuthorStyle(author) : undefined
-      );
+      const { participant, avatarUrl } =
+        (props.identify ? undefined : stack?.value.presented.get(props.participant.actorId)) ??
+        presentedParticipantOf(
+          roster.value,
+          props.participant,
+          props.identify,
+          editor ? (author) => editor.getReviewAuthorStyle(author) : undefined
+        );
       // A slot wins outright; otherwise the declared picture, and initials only when there is
       // none — the accent stays behind the image, so a broken URL still reads.
       const content =
         slots.default?.() ??
         (avatarUrl !== undefined
           ? h('img', { class: 'docx-collaboration-avatar__image', src: avatarUrl, alt: '' })
-          : participantInitials(props.participant.name));
-      return avatarVNode(props.participant, accent, props.className, content);
+          : participantInitials(participant.name));
+      return avatarVNode(participant, accent, props.className, content);
     };
   },
 });
@@ -225,6 +252,7 @@ const CollaborationAvatars = defineComponent({
   name: 'CollaborationAvatars',
   props: {
     session: { type: Object as PropType<CollaborationSession | null>, default: undefined },
+    identify: { type: Function as PropType<CollaborationIdentify>, default: undefined },
     max: { type: Number, default: undefined },
     className: { type: String, default: undefined },
   },
@@ -251,19 +279,23 @@ const CollaborationAvatars = defineComponent({
     });
     // One lookup per participant, beside the accents, so a stack of ten is ten resolutions
     // rather than ten components each walking the roster.
-    const avatarUrls = computed(() => {
+    const presented = computed(() => {
       const editor = editorRef.value;
       const styleFor = editor ? (author: string) => editor.getReviewAuthorStyle(author) : undefined;
-      const urls = new Map<string, string>();
-      for (const participant of participants.value) {
-        if (urls.has(participant.name)) continue;
-        const url = presenceAvatarUrlOf(roster.value, participant.name, styleFor);
-        if (url !== undefined) urls.set(participant.name, url);
-      }
-      return urls;
+      return new Map(
+        participants.value.map((participant) => [
+          participant.actorId,
+          presentedParticipantOf(roster.value, participant, props.identify, styleFor),
+        ])
+      );
     });
-    const sorted = computed(() => orderedParticipants(participants.value));
-    provide(AvatarAccentKey, accents);
+    const sorted = computed(() =>
+      orderedParticipants([...presented.value.values()].map((entry) => entry.participant))
+    );
+    provide(
+      AvatarStackKey,
+      computed(() => ({ accents: accents.value, presented: presented.value }))
+    );
     return () => {
       if (sorted.value.length === 0) return null;
       const shown =
@@ -286,7 +318,7 @@ const CollaborationAvatars = defineComponent({
                     participant,
                     color: accents.value.get(participant.actorId)!.color,
                     initials: participantInitials(participant.name),
-                    ...avatarUrlProp(avatarUrls.value.get(participant.name)),
+                    ...avatarUrlProp(presented.value.get(participant.actorId)?.avatarUrl),
                   }),
                 ])
               : h(CollaborationAvatar, { key: participant.actorId, participant })
@@ -324,6 +356,7 @@ const CollaborationCaretLabels = defineComponent({
   name: 'CollaborationCaretLabels',
   props: {
     session: { type: Object as PropType<CollaborationSession | null>, default: undefined },
+    identify: { type: Function as PropType<CollaborationIdentify>, default: undefined },
   },
   setup(props, { slots }) {
     const editorRef = useDocxEditor();
@@ -359,9 +392,26 @@ const CollaborationCaretLabels = defineComponent({
       if (anchors.value.length === 0) return null;
       const accents = presenceAccentsOf(roster.value, participants.value);
       return anchors.value.map((anchor) => {
-        const { selection } = anchor;
-        const participant =
-          participants.value.find((candidate) => candidate.actorId === selection.actorId) ?? null;
+        const { selection: published } = anchor;
+        const known = participants.value.find(
+          (candidate) => candidate.actorId === published.actorId
+        );
+        const fromSelection: CollaborationParticipant = {
+          actorId: published.actorId,
+          name: published.name,
+          ...(published.color !== undefined ? { color: published.color } : {}),
+          isLocal: false,
+        };
+        const { participant, avatarUrl } = presentedParticipantOf(
+          roster.value,
+          known ? { ...known, name: published.name } : fromSelection,
+          props.identify,
+          editorRef.value ? (author) => editorRef.value!.getReviewAuthorStyle(author) : undefined
+        );
+        const selection =
+          participant.name === published.name
+            ? published
+            : { ...published, name: participant.name };
         // The engine wrote its resolved colour onto the label it positioned; reading it back
         // means chrome and paint CANNOT disagree. The roster derivation only stands in for a
         // label painted without one.
@@ -369,28 +419,15 @@ const CollaborationCaretLabels = defineComponent({
         const color =
           painted !== ''
             ? painted
-            : (accents.get(selection.actorId)?.color ??
-              presenceAccentOf(roster.value, {
-                actorId: selection.actorId,
-                name: selection.name,
-                ...(selection.color !== undefined ? { color: selection.color } : {}),
-                isLocal: false,
-              }).color);
+            : (accents.get(published.actorId)?.color ??
+              presenceAccentOf(roster.value, fromSelection).color);
         return h(Teleport, { to: anchor.element, key: selection.actorId }, [
           slots.default
             ? slots.default({
                 selection,
-                participant,
+                participant: known ? participant : null,
                 color,
-                ...avatarUrlProp(
-                  presenceAvatarUrlOf(
-                    roster.value,
-                    selection.name,
-                    editorRef.value
-                      ? (author) => editorRef.value!.getReviewAuthorStyle(author)
-                      : undefined
-                  )
-                ),
+                ...avatarUrlProp(avatarUrl),
               })
             : selection.name,
         ]);

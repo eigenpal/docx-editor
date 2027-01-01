@@ -83,6 +83,8 @@ export interface CollaborationRoomConfig<TConnect, THandle extends Collaboration
   readonly hookName: string;
   readonly createRoomOf: () => (options: TConnect) => Promise<THandle>;
   readonly hostModulesOf: () => readonly EditorModule[];
+  /** Passed to the collaboration module the composable adds. */
+  readonly licenseKeyOf: () => string | undefined;
   readonly autoRoomOf: () => TConnect | null;
   /** Identity key of the auto room; a change retriggers the auto connect. */
   readonly autoKeyOf: () => string;
@@ -136,7 +138,11 @@ export function useCollaborationRoom<TConnect, THandle extends CollaborationRoom
   ): readonly EditorModule[] => {
     assertHostModulesHaveNoCollaboration(config.hookName, hostModules);
     if (!session) return hostModules;
-    return Object.freeze([...hostModules, collaborationModule({ session })]);
+    const licenseKey = config.licenseKeyOf();
+    return Object.freeze([
+      ...hostModules,
+      collaborationModule({ session, ...(licenseKey === undefined ? {} : { licenseKey }) }),
+    ]);
   };
 
   // Annotated: `shallowRef` overload inference on a generic union otherwise widens the type.

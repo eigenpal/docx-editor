@@ -8,6 +8,7 @@ import type { CollaborationFailure } from '@docx-editor.dev/core/collaboration';
 import type { EditorModule } from '@docx-editor.dev/core/editor';
 import type { CollaborationSession } from '../collaboration/types.ts';
 import type { CreateDocumentCollaborationOptions } from '../collaboration/document-session.ts';
+import type { ProLicenseOptions } from '../license.ts';
 import {
   EMPTY_MODULES,
   useCollaborationRoom,
@@ -41,7 +42,7 @@ interface InjectedDocumentCollaborationOptions extends UseDocumentCollaborationO
 }
 
 /** Input for {@link useDocumentCollaboration}. @public */
-export interface UseDocumentCollaborationOptions {
+export interface UseDocumentCollaborationOptions extends ProLicenseOptions {
   /**
    * Host modules. The hook adds `collaborationModule` when a room is ready.
    * A host collaboration contribution is a configuration error and throws.
@@ -132,6 +133,7 @@ export function useDocumentCollaboration(
     hookName: 'useDocumentCollaboration',
     createRoom: createRoomOf(options),
     hostModules: options.modules ?? EMPTY_MODULES,
+    licenseKey: options.licenseKey,
     autoRoom: options.room ?? null,
     autoKey: roomKeyOf(options.room ?? null),
     // This hook does not expose rejoin: the consumer owns `ydoc`, `awareness`, and the
