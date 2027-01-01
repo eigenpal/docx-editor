@@ -629,8 +629,7 @@ function paintSpan(
   // Ink resolves the face through the span's font slot; `span.style` itself stays the
   // run's full resolution for every consumer that reads formatting rather than glyphs.
   const faceStyle = styleForFontSlot(span.style, span.fontSlot);
-  if (span.unsupported)
-    return paintUnsupportedContent(document, span.unsupported, span.box, ctx.scale);
+  if (span.unsupported) return paintUnsupportedContent(document, span, ctx, faceStyle);
   if (span.ruby) return paintRuby(document, span, ctx);
   if (span.equation) {
     const element = document.createElement('span');

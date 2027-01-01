@@ -2,10 +2,13 @@
 import type {
   HeadlessDocumentView,
   OoxmlElement,
+  OoxmlGenericElementNode,
   OoxmlNode,
   OoxmlPart,
 } from '@docx-editor.dev/core/store';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-tree.ts';
+import type { InkAnnotation } from './ink-annotations.ts';
+import type { ImportedParagraph } from './imported-paragraphs.ts';
 import { isRunDrawingAtom } from './field-drawing-atom.ts';
 import type { UnsupportedElement, UnsupportedElementLayout } from './unsupported-content-types.ts';
 import { projectOmmlEquation } from '../store/package/omml-equation.ts';
@@ -16,6 +19,13 @@ export interface UnsupportedContentRecord {
   readonly display: 'inline' | 'block';
   readonly width: number;
   readonly height: number;
+  /** A built-in read-only import. No content offsets belong to its preview or notice. */
+  readonly preview?: readonly ImportedParagraph[];
+  /** A paragraph boundary in the imported body, distinct from a wrapped line. */
+  readonly paragraphBreakBefore?: boolean;
+  readonly notice?: 'altChunk' | 'XML';
+  /** null means the document hides this ink annotation on screen. */
+  readonly ink?: InkAnnotation | null;
 }
 /** Host dimensions in points; absent keeps the engine's hidden fallback. @internal */
 export type UnsupportedContentResolver = (
@@ -84,14 +94,87 @@ export function isUnsupportedContentCandidate(node: OoxmlNode): node is OoxmlEle
   return !INVISIBLE_WML.has(node.localName) && !node.localName.endsWith('Pr');
 }
 
-/** Geometry exists only on a host's projected clone. @internal */
+function builtIn(
+  node: OoxmlElement,
+  ownerPartName: string,
+  preview?: readonly ImportedParagraph[]
+): UnsupportedContentRecord {
+  const block = node.localName === 'altChunk';
+  const display = block ? 'block' : 'inline';
+  const notice = block ? 'altChunk' : 'XML';
+  return {
+    element: {
+      nodeId: node.id,
+      ownerPartName,
+      namespaceUri: WML_NAMESPACE_URI,
+      localName: node.localName,
+      source: node,
+      placement: display,
+      label: '[' + notice + ']',
+    },
+    display,
+    width: 0,
+    height: 0,
+    ...(preview ? { preview } : { notice }),
+  };
+}
+
+// One trace can appear in many runs. Never repeat the entire path in their cache keys.
+const inkKeys = new WeakMap<InkAnnotation, string>();
+
+/** Include content, visibility and geometry in the paragraph cache key. @internal */
+export function componentToken(
+  record: UnsupportedContentRecord,
+  digest: (text: string) => string
+): string {
+  const ink = record.ink;
+  let key = ink && inkKeys.get(ink);
+  if (ink && !key) {
+    key = digest(ink.path);
+    inkKeys.set(ink, key);
+  }
+  return JSON.stringify([
+    record.display,
+    record.width,
+    record.height,
+    record.preview,
+    record.notice,
+    key,
+  ]);
+}
+
+/** Keep package-dependent preview data on the clone only. @internal */
+export function importPreview(
+  node: OoxmlGenericElementNode,
+  owner: string,
+  paragraphs: readonly ImportedParagraph[]
+): OoxmlGenericElementNode {
+  const clone = { ...node };
+  records.set(clone, builtIn(node, owner, paragraphs));
+  return clone;
+}
+
+/** ECMA-376 Part 1 §17.3.3.2 w:contentPart (CT_Rel) and §17.17.2.1 w:altChunk
+ * (CT_AltChunk) call for a visible notice when an import cannot be read. An explicit
+ * host projection takes precedence. A foreign namesake (including w14) is unrelated. */
 export function unsupportedContentOf(node: OoxmlNode): UnsupportedContentRecord | undefined {
-  return records.get(node);
+  const record = records.get(node);
+  if (
+    record ||
+    node.kind !== 'generic' ||
+    node.namespaceUri !== WML_NAMESPACE_URI ||
+    (node.localName !== 'altChunk' && node.localName !== 'contentPart')
+  )
+    return record;
+  const hash = node.id.indexOf('#');
+  const fallback = builtIn(node, hash < 0 ? '' : node.id.slice(0, hash));
+  records.set(node, fallback);
+  return fallback;
 }
 
 /** A block's read-only layout paragraph, never inserted into the document store. @internal */
 export function unsupportedBlockParagraph(node: OoxmlNode): OoxmlElement | undefined {
-  const record = records.get(node);
+  const record = unsupportedContentOf(node);
   if (!record || record.element.placement !== 'block' || node.kind === 'textValue')
     return undefined;
   const existing = blockParagraphs.get(node);
@@ -127,6 +210,29 @@ export function createUnsupportedContentProjector(resolve: UnsupportedContentRes
   part(part: OoxmlPart): OoxmlPart;
   view(view: HeadlessDocumentView): HeadlessDocumentView;
 } {
+  return createContentProjector((element) => {
+    const size = resolve(element);
+    if (
+      !size ||
+      !Number.isFinite(size.width) ||
+      !Number.isFinite(size.height) ||
+      size.width <= 0 ||
+      size.height <= 0
+    )
+      return null;
+    return {
+      element,
+      display: element.placement,
+      width: Math.min(size.width, 100_000),
+      height: Math.min(size.height, 100_000),
+    };
+  });
+}
+
+/** Share the placement rules and incremental traversal between built-in and custom previews. */
+export function createContentProjector(
+  resolve: (element: UnsupportedElement) => UnsupportedContentRecord | null
+) {
   const parts = new WeakMap<OoxmlPart, OoxmlPart>();
   const nodes = new WeakMap<OoxmlNode, OoxmlNode>();
   const visit = (
@@ -148,25 +254,10 @@ export function createUnsupportedContentProjector(resolve: UnsupportedContentRes
         placement,
         label: node.localName,
       });
-      const size = resolve(element);
-      if (
-        !size ||
-        !Number.isFinite(size.width) ||
-        !Number.isFinite(size.height) ||
-        size.width <= 0 ||
-        size.height <= 0
-      )
-        return node;
+      const record = resolve(element);
+      if (!record) return node;
       const clone = { ...node };
-      records.set(
-        clone,
-        Object.freeze({
-          element,
-          display: placement,
-          width: Math.min(size.width, 100_000),
-          height: Math.min(size.height, 100_000),
-        })
-      );
+      records.set(clone, Object.freeze(record));
       nodes.set(node, clone);
       return clone;
     }
@@ -198,7 +289,7 @@ export function createUnsupportedContentProjector(resolve: UnsupportedContentRes
   };
   return {
     part: projectPart,
-    view(view) {
+    view(view: HeadlessDocumentView) {
       const overrides: Partial<HeadlessDocumentView> = {
         part: () => projectPart(view.part()),
         currentPackage: () => {

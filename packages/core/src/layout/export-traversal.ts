@@ -11,7 +11,7 @@ import type {
 import type { AnchoredDrawingRecord } from './drawing-layout.ts';
 import { headerFooterAnchoredDrawingOrigin } from './header-footer-drawing-origin.ts';
 import { everyStoryOrder } from './document-order.ts';
-import { lineSegments, type LineSegment } from './line-segments.ts';
+import { lineSegmentsForExport, type LineSegment } from './line-segments.ts';
 import {
   forEachSemanticStory,
   forEachStoryParagraphFragment,
@@ -143,7 +143,7 @@ function visitStory(
         return;
       }
       for (const line of block.lines) {
-        const visual = lineSegments(line);
+        const visual = lineSegmentsForExport(line);
         const segments = visual.length < 2 ? visual : [...visual].sort(compareSegments);
         for (const segment of segments) {
           for (const span of segment.spans) {

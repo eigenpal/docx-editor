@@ -237,7 +237,7 @@ export {
   type StoryParagraphFragmentContext,
   type TextboxOwnerRecord,
 } from './export-traversal.ts';
-export { lineSegments, type LineSegment } from './line-segments.ts';
+export { lineSegments, lineSegmentsForExport, type LineSegment } from './line-segments.ts';
 export { vectorShapeInkClip } from './vector-shape-ink.ts';
 export {
   groupPictureLayerDrawing,

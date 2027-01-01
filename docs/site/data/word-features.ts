@@ -64,6 +64,14 @@ export interface WordFeature {
   docsLink?: string;
 }
 
+function structureSupport(
+  editing: FeatureStatus,
+  rendering: FeatureStatus,
+  roundTrip: FeatureStatus
+) {
+  return { category: 'structure', editing, rendering, roundTrip, tier: 'community' } as const;
+}
+
 export const FEATURE_CATEGORY_LABELS: Record<FeatureCategory, string> = {
   export: 'Export',
   text: 'Text & formatting',
@@ -1179,7 +1187,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Fill supported text, number, and date fields, toggle checkboxes, and select dropdown entries, including under forms protection. Tabs align blank fields, checkboxes use balanced spacing and size their table rows, and blank dropdown choices keep their size. Unsupported formats, complex results, disabled fields, viewing mode, and suggesting mode can restrict changes.',
+      'Fill supported fields under forms protection, toggle checkboxes, and select dropdown entries. Read status text and press F1 for field help. In unprotected documents, edits can update simple arithmetic results when the field requests calculation.',
   },
 
   // --- Document structure & content controls ---------------------------------
@@ -1192,7 +1200,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Find, create, fill, and remove controls through the interface or API; a tracked paragraph deletion removes them too. Clearing an unlocked inline text control restores its prompt when tracking is off. Locks, rich text data bindings, tracked deletions, temporary controls, and multi-paragraph block controls restrict edits.',
+      'Find, create, fill, and remove controls through the interface or API. Form design can refresh shared text prompts, and galleries honor page breaks and hide decorated names. Locks, rich text data bindings, tracked deletions, temporary controls, and multi-paragraph block controls restrict edits.',
     docsLink: '/docs/2.x/guides/content-controls',
   },
   {
@@ -1234,22 +1242,14 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'structure.strict-conformance',
     name: 'Strict conformance documents',
-    category: 'structure',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...structureSupport('full', 'full', 'full'),
     notes:
       'The editor, PDF export, and document comparison open documents saved in the Strict conformance class. A saved document or a comparison redline uses the Transitional class with the same content. A comparison with no changes returns the original document.',
   },
   {
     id: 'structure.missing-parts',
     name: 'References to missing parts',
-    category: 'structure',
-    editing: 'partial',
-    rendering: 'partial',
-    roundTrip: 'preserved',
-    tier: 'community',
+    ...structureSupport('partial', 'partial', 'preserved'),
     notes:
       'You can edit text when the document refers to a missing part. Saving preserves unresolved references but cannot recover missing content.',
     docsLink: '/docs/2.x/guides/loading-and-saving#missing-parts',
@@ -1257,44 +1257,35 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'structure.misplaced-breaks',
     name: 'Breaks outside runs (w:br, w:cr)',
-    category: 'structure',
-    editing: 'partial',
-    rendering: 'partial',
-    roundTrip: 'full',
-    tier: 'community',
+    ...structureSupport('partial', 'partial', 'full'),
     notes:
       'The editor preserves breaks placed outside text runs without starting a line or page. Surrounding text remains visible and editable. Deleting text across these breaks keeps them.',
   },
   {
     id: 'structure.out-of-order-markup',
     name: 'Out-of-order and repeated markup',
-    category: 'structure',
-    editing: 'full',
-    rendering: 'partial',
-    roundTrip: 'full',
-    tier: 'community',
+    ...structureSupport('full', 'partial', 'full'),
     notes:
       'The editor recovers editable text from supported repeated or misplaced markup. Run properties directly inside a paragraph stay in place without formatting the text. Unsupported structures remain hidden and unchanged.',
   },
   {
+    id: 'structure.imports',
+    name: 'Embedded document text and XML content',
+    ...structureSupport('none', 'partial', 'preserved'),
+    notes:
+      'Simple DOCX and XHTML imports show read-only text. Matching paragraph styles use destination formatting unless the import requests source formatting. The screen shows simple ink traces, and other XML content gets a placeholder.',
+  },
+  {
     id: 'structure.macros',
     name: 'VBA macros',
-    category: 'structure',
-    editing: 'none',
-    rendering: 'none',
-    roundTrip: 'preserved',
-    tier: 'community',
+    ...structureSupport('none', 'none', 'preserved'),
     notes:
       'The editor never executes macros. It preserves the vbaProject part when you open and save the document.',
   },
   {
     id: 'structure.ole',
     name: 'OLE & embedded objects',
-    category: 'structure',
-    editing: 'partial',
-    rendering: 'partial',
-    roundTrip: 'preserved',
-    tier: 'community',
+    ...structureSupport('partial', 'partial', 'preserved'),
     notes:
       'The editor displays supported previews without running object content. You can resize inline VML object previews in editing mode and list, read, or replace objects through the API. Linked objects stay read-only, and an object pasted in another browser tab becomes its preview picture.',
   },

@@ -1,3 +1,4 @@
+import { designPrompts } from './design-prompts.ts';
 import { readOmitsElements } from '../package/ooxml-read-metadata.ts';
 // Bound content controls open showing the value of the node they are bound to.
 //
@@ -55,19 +56,32 @@ import {
 /** Bounded like the other open passes: no walk deeper than the tree reader allows. */
 const MAX_DEPTH = 96;
 
-function boundControls(root: OoxmlNode): OoxmlElement[] {
+function boundControls(
+  part: OoxmlPart,
+  prompts?: ReturnType<typeof designPrompts>
+): OoxmlElement[] {
   // Without w:dataBinding (CT_DataBinding, ECMA-376 Part 1 §17.5.2.6)
   // no content control can read a value from a store.
-  if (root.kind !== 'textValue' && readOmitsElements(root, ['dataBinding'])) return [];
+  const needed = prompts ? ['dataBinding', 'showingPlcHdr'] : ['dataBinding'];
+  const root = part.root;
+  if (readOmitsElements(root, needed)) return [];
   const found: OoxmlElement[] = [];
-  const stack: { readonly node: OoxmlNode; readonly depth: number }[] = [{ node: root, depth: 0 }];
+  const stack: {
+    readonly node: OoxmlNode;
+    readonly depth: number;
+  }[] = [{ node: root, depth: 0 }];
   while (stack.length > 0) {
     const { node, depth } = stack.pop()!;
     if (node.kind === 'textValue' || depth > MAX_DEPTH) continue;
     // A bound control's content is rebuilt whole, so nothing inside it is visited.
-    if (isContentControlNode(node) && contentControlSummaryOf(node).dataBinding) {
-      found.push(node);
-      continue;
+    if (isContentControlNode(node)) {
+      const properties = contentControlSummaryOf(node);
+      if (prompts && properties.showingPlaceholder && properties.placeholderDocPart)
+        prompts.collect(part, node, properties.placeholderDocPart);
+      if (properties.dataBinding) {
+        found.push(node);
+        continue;
+      }
     }
     for (let i = node.children.length - 1; i >= 0; i -= 1)
       stack.push({ node: node.children[i]!, depth: depth + 1 });
@@ -267,7 +281,7 @@ function applyRefresh(
 export function refreshBoundContentControls(
   part: OoxmlPart,
   stores: ReadonlyMap<string, OoxmlElement>,
-  controls: readonly OoxmlElement[] = boundControls(part.root),
+  controls: readonly OoxmlElement[] = boundControls(part),
   placeholderText?: PlaceholderText
 ): OoxmlPart {
   if (stores.size === 0 || controls.length === 0) return part;
@@ -296,7 +310,8 @@ export function refreshBoundContentControls(
  * footers and notes showing its store's current value.
  *
  * Every open path runs this before the store is built, so a refreshed control is part of the
- * opened document, not an edit: it adds no undo step and leaves the document clean. Run it
+ * opened document, not an edit: it adds no undo step and leaves the document clean.
+ * With formsDesign enabled, this also saves edited plain-text prompts into the glossary. Run it
  * before `materializeGlossaryPlaceholders`, which fills a control saved with no content. A
  * control whose value cannot be placed keeps the content the file saved.
  *
@@ -306,13 +321,15 @@ export function refreshBoundContentControls(
  */
 export function refreshBoundContent(pkg: OoxmlPackage): OoxmlPackage {
   const names = documentStoryPartNames(pkg);
+  const prompts = designPrompts(pkg);
   // Most documents bind nothing, and then no store part is read.
   const found: { readonly part: OoxmlPart; readonly controls: OoxmlElement[] }[] = [];
   for (const name of names) {
     const part = pkg.parts.get(name);
-    const controls = part ? boundControls(part.root) : [];
+    const controls = part ? boundControls(part, prompts) : [];
     if (part && controls.length > 0) found.push({ part, controls });
   }
+  pkg = prompts?.finish() ?? pkg;
   if (found.length === 0) return pkg;
   const stores = bindingStores(pkg);
   if (stores.size === 0) return pkg;

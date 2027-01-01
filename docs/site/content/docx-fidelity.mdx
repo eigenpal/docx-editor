@@ -262,6 +262,10 @@ While a large document opens, cards for later comments and tracked changes wait 
 
 <FeatureMatrix category="structure" />
 
+The editor, PDF, and Markdown show simple internal `w:altChunk` paragraphs in the document body. The preview excludes fields, links, tables, and external files. Saving keeps the original parts and relationships.
+
+The screen shows simple inline InkML traces unless `w:revisionView` hides ink. PDF and Markdown show an XML placeholder. Complex traces, brush settings, and channel mappings are unsupported.
+
 Typing and pasting preserve partially selected ending prompts. For editing rules, see [Content controls](/docs/2.x/guides/content-controls).
 
 ### Collaboration, languages, and editing

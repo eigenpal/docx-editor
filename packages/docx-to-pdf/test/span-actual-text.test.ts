@@ -6,8 +6,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { markerLogicalText } from '../src/marker-markup.ts';
 import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
-import { exportPdf } from '../src/index.ts';
+import { exportPdf, PdfFidelityError } from '../src/index.ts';
 import { docx } from './fixture.ts';
+import { directions } from '../../core/src/layout/__tests__/document-import-fixtures.ts';
 
 const ARIAL = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>';
 const run = (text: string, properties = '') =>
@@ -69,6 +70,33 @@ async function copiedText(input: Uint8Array) {
     .map((region) => region.text)
     .join('');
 }
+
+test('copy read-only import text and an XML notice in document order', async () => {
+  expect(await copiedText(directions())).toBe('BeginCross the bridge.Up[XML]hill');
+});
+
+test('strict export refuses a preview or a placeholder', async () => {
+  const input = directions();
+  const options = { useSystemFonts: false };
+  const { diagnostics } = await exportPdf(input, options);
+  expect(diagnostics).toContainEqual(
+    expect.objectContaining({
+      code: 'embedded-content-preview',
+      severity: 'approximation',
+      pageIndex: 0,
+    })
+  );
+  expect(diagnostics).toContainEqual(
+    expect.objectContaining({
+      code: 'embedded-content-omitted',
+      severity: 'unsupported',
+      pageIndex: 0,
+    })
+  );
+  await expect(exportPdf(input, { ...options, fidelityPolicy: 'strict' })).rejects.toBeInstanceOf(
+    PdfFidelityError
+  );
+});
 
 test.each(['text', 'margin'])('copy the body before a table anchored to %s', async (anchor) => {
   const position = `<w:tblpPr w:vertAnchor="${anchor}" w:tblpX="5000" w:tblpY="100"/>`;

@@ -1,5 +1,6 @@
 // Canonical document-view composition root shared by browser and exporter hosts.
 
+import { documentWithImports } from './document-imports.ts';
 import { pageSettingsForLayout } from './page-margin-settings.ts';
 import type { HeadlessDocumentView, OoxmlNode } from '@docx-editor.dev/core/store';
 import type { FieldResultsMode } from '../store/package/field-result-mode.ts';
@@ -7,7 +8,7 @@ import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
 import type { DocumentLinkProjectors } from './document-link-projector.ts';
 import type { FieldLinkProjector } from './field-pieces.ts';
 import {
-  createDocumentNotesInput,
+  documentNotesForPackage,
   type CreateDocumentNotesInputOptions,
 } from './document-notes-input.ts';
 import {
@@ -106,6 +107,8 @@ type DocumentCoordinatedSemanticOption = SemanticOptionsWithRole<'document-coord
 export interface LayoutDocumentViewOptions {
   readonly view: HeadlessDocumentView;
   readonly revision: number;
+  /** Apply annotation visibility on the editable screen only. */
+  readonly screen?: boolean;
   readonly measurer: TextMeasurer;
   readonly cache: ParagraphLayoutCache<readonly PendingLine[]>;
   readonly session: LayoutSession;
@@ -143,6 +146,7 @@ type LayoutDocumentViewSink = 'notes' | 'semantic-layout' | 'both';
 /** Every coordinator input must declare—and then enter—each sink that consumes it. */
 const _LAYOUT_DOCUMENT_VIEW_OPTION_SINKS = {
   view: 'both',
+  screen: 'semantic-layout',
   revision: 'semantic-layout',
   measurer: 'both',
   cache: 'both',
@@ -222,8 +226,10 @@ function* layoutDocumentViewInModeSteps(
   } satisfies CreateDocumentNotesInputOptions &
     Record<keyof CreateDocumentNotesInputOptions, unknown> &
     Record<CoordinatorInputsFor<'notes'>, unknown>;
-  const notes = createDocumentNotesInput(noteOptions);
+  const pkg = options.view.currentPackage();
+  const notes = documentNotesForPackage(noteOptions, pkg);
   const semanticInputs = {
+    screen: options.screen,
     view: options.view,
     revision: options.revision,
     measurer: options.measurer,
@@ -284,10 +290,12 @@ function* layoutDocumentViewInModeSteps(
     revisionAuthorFilter: semanticInputs.revisionAuthorFilter,
     bodyBlockLimit: semanticInputs.bodyBlockLimit,
   } satisfies SemanticLayoutOptions & Record<DocumentCoordinatedSemanticOption, unknown>;
-  yield;
-  return yield* layoutSemanticDocumentSteps(
-    semanticInputs.view.part(),
-    semanticInputs.revision,
-    semanticOptions
+  const body = documentWithImports(
+    semanticInputs.view,
+    semanticOptions.styleCascade,
+    semanticInputs.screen,
+    pkg
   );
+  yield;
+  return yield* layoutSemanticDocumentSteps(body, semanticInputs.revision, semanticOptions);
 }

@@ -4,6 +4,11 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { decodePort, PNG_1X1 } from './image-decode-harness.ts';
+import {
+  chunk,
+  importPackage,
+  pathParagraph,
+} from '../../layout/__tests__/document-import-fixtures.ts';
 import { guideParagraph, phoneticGuide } from '../../layout/__tests__/ruby-fixture.ts';
 import { addingSettings } from './saved-page-view-fixture.ts';
 import { openDocumentForExport } from '../../export/export-session.ts';
@@ -67,6 +72,29 @@ function size(layout: SemanticLayout, text: string) {
     .flatMap((line) => line.spans)
     .find((span) => span.text === text)!.style.fontSizePt;
 }
+
+// w:altChunk (CT_AltChunk, §17.17.2.1) with either w:matchSrc (CT_OnOff, §17.17.2.3)
+// choice uses w:readModeInkLockDown (CT_ReadingModeInkLockDown, §17.15.1.66) on screen.
+test('reading pages scale imported styles once and keep the original size limit for print', async () => {
+  const body = paragraph('North') + chunk() + chunk('<w:matchSrc/>') + paragraph('South');
+  const source = pathParagraph.replace('Cross the bridge.', 'Hill');
+  const large = source.replace('<w:r>', '<w:r><w:rPr><w:sz w:val="80"/></w:rPr>');
+  const bytes = importPackage(body, { data: importPackage(source + large) });
+  const sizes = (layout: SemanticLayout) =>
+    linesOf(layout)
+      .flatMap((line) => line.spans)
+      .filter((span) => span.unsupported?.preview)
+      .map((span) => span.style.fontSizePt);
+  const original = [12, 40, 12, 40];
+  expect(sizes(await printed(bytes))).toEqual(original);
+  for (const scale of [0.75, 2]) {
+    const { editor, layout } = open(addingSettings(bytes, virtual(String(100 * scale) + '%')));
+    expect(sizes(layout())).toEqual(original.map((pt) => pt * scale));
+    const saved = new Uint8Array(await editor.save());
+    expect(sizes(await printed(saved))).toEqual(original);
+    expect(sizes(open(saved).layout())).toEqual(sizes(layout()));
+  }
+});
 
 test('reading pages scale both levels of phonetic guides and keep their printed distance', async () => {
   const explicit = guideParagraph(

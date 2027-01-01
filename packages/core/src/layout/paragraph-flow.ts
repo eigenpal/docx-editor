@@ -15,6 +15,7 @@ import {
   appendBreakSpan,
   appendInlineGroup,
   appendUnsupportedContent,
+  componentRows,
 } from './unsupported-content-flow.ts';
 import { besideFloatWidth } from './legacy-inline-beside-float.ts';
 import { continuationPiecesWithRules } from './paragraph-continuation-pieces.ts';
@@ -901,20 +902,22 @@ export function breakParagraph(
     if (piece.unsupported || piece.equation || piece.ruby || piece.inlineDrawing)
       borders.beforeObject();
     if (piece.unsupported) {
-      const unsupported = piece.unsupported;
-      const atomWidth = Math.min(unsupported.width, lineAvailable());
-      if (unsupported.display === 'block' && holdsContent()) closeLine();
-      if (holdsContent() && line.width + atomWidth > lineAvailable()) closeLine();
-      exclusionProbe.setMetrics(
-        { height: unsupported.height, baseline: unsupported.height },
-        atomWidth
-      );
-      applyInlineObjectSkipIfNeeded(atomWidth, unsupported.height);
-      if (!ensurePlacementWidth(atomWidth)) continue;
-      appendUnsupportedContent(line, piece, paragraphId, lineOrigin() + line.width, atomWidth);
-      wordStartSpan = -1;
-      lastEmitted = '';
-      if (unsupported.display === 'block') closeLine();
+      for (const row of componentRows(piece, measurer, lineAvailable())) {
+        const unsupported = row.unsupported;
+        const atomWidth = Math.min(unsupported.width, lineAvailable());
+        if (unsupported.display === 'block' && holdsContent()) closeLine();
+        if (holdsContent() && line.width + atomWidth > lineAvailable()) closeLine();
+        exclusionProbe.setMetrics(
+          { height: unsupported.height, baseline: row.baseline ?? unsupported.height },
+          atomWidth
+        );
+        applyInlineObjectSkipIfNeeded(atomWidth, unsupported.height);
+        if (!ensurePlacementWidth(atomWidth)) continue;
+        appendUnsupportedContent(line, row, paragraphId, lineOrigin() + line.width, atomWidth);
+        wordStartSpan = -1;
+        lastEmitted = '';
+        if (unsupported.display === 'block') closeLine();
+      }
       continue;
     }
     if (piece.equation || piece.ruby) {

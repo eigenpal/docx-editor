@@ -174,8 +174,8 @@ import {
   type ContentControlMenuHost,
 } from './content-control-widget-menu.ts';
 import { createLegacyCheckboxInteraction } from './surface-legacy-checkbox.ts';
-import { createTextFormFieldInteraction } from './surface-text-form-fields.ts';
-import { formsProtectionEnabled, sectionProtectsForms } from '@docx-editor.dev/core/store';
+import { readDocumentProtection } from '../store/package/document-protection.ts';
+import { createTextFormFieldInteraction, formFieldHost } from './surface-text-form-fields.ts';
 import { createSurfaceCharacterDeletion } from './surface-character-deletion.ts';
 // Engine-owned paginated paragraph surface (composition root).
 // Painted pages are the editable surface; seams live in sibling surface-*.ts modules.
@@ -1628,6 +1628,7 @@ export function mountPaginatedSurface(
     drawingBundle.sync(session);
     const view = unsupportedProjection.view(session);
     return yield* layoutDocumentViewSteps({
+      screen: !context || context.live,
       view: context?.body ? { ...view, part: () => context.body! } : view,
       revision,
       measurer,
@@ -3165,6 +3166,10 @@ export function mountPaginatedSurface(
     const attributed = trackedOps(
       checkSelection && textFormInteraction ? textFormInteraction.annotate(ops) : ops
     );
+    const calculate =
+      checkSelection && scope.kind === 'body' && editingMode === 'edit' && !showFieldCodes
+        ? textFormInteraction?.calculation(attributed)
+        : undefined;
     if (scope.kind === 'body') bodySelection.beforeFormat(attributed);
     const result = applyJournaledOps(
       attributed,
@@ -3176,6 +3181,13 @@ export function mountPaginatedSurface(
       capture
     );
     if (checkSelection) textFormInteraction?.afterApply(result.committed);
+    // Reuse this edit's undo group and collaboration gate. A protected
+    // form grants writes to the input alone, never to its dependents.
+    if (result.committed && calculate && !readDocumentProtection(session.settingsRoot()).enforced) {
+      const update = calculate(session.part());
+      if (update && !writeRefusal(true, [update], false))
+        applyJournaledOps([update], selectionAfter, selectionAfter, scope);
+    }
     if (result.committed && attributed.some(isTrackedEdit)) {
       runtimeOptions.onTrackedChange?.();
     }
@@ -5782,24 +5794,23 @@ export function mountPaginatedSurface(
 
   // The selection mirror uses this handle to avoid adopting selection mid-drag.
   let pointer: PointerController | null = null;
+  const formHost = formFieldHost(
+    session,
+    pagesLayer,
+    () => selection,
+    (op) => applyTextFormOperation(op, commit, applyOps)
+  );
   const textFormRules = createTextFormFieldInteraction(
     {
       onRequest: options.onRequestTextFormField,
       onInvalidRequest: options.onRequestInvalidTextFormField,
       locale: dateLocale.get,
       translate: (key, params) => translate?.(key, params) ?? key,
-      pagesLayer,
+      ...formHost,
       get container() {
         return container;
       },
       listeners: hostListeners,
-      part: (paragraphId?: string) =>
-        partOfNodeId(session, paragraphId ?? selection.head.paragraphId) ?? session.part(),
-      parts: () => session.storyParts(),
-      protected: (paragraphId = selection.head.paragraphId) =>
-        formsProtectionEnabled(session.settingsRoot()) &&
-        sectionProtectsForms(partOfNodeId(session, paragraphId) ?? session.part(), paragraphId),
-      selection: () => selection,
       // A mix of intents, so the lane states each: a press must not move the paper (an empty
       // FORMTEXT field is zero-length, so it arrives as a caret the ordinary rule WOULD
       // follow), while the caret restored after a dialog wants that rule.
@@ -5808,7 +5819,6 @@ export function mountPaginatedSurface(
       // ordinary rule refuses. Tab and the edit command ask for it here.
       reveal: revealTravelledTo,
       editable: () => editingMode === 'edit' && !showFieldCodes,
-      apply: (op) => applyTextFormOperation(op, commit, applyOps),
       save: (ops, next) =>
         applyTextFormSave(ops, next, {
           session,
@@ -5842,33 +5852,23 @@ export function mountPaginatedSurface(
   registerContentLockPolicy(surface, options.contentLockPolicy);
   registerSurfacePackageLimits(surface, options.limits);
   legacyCheckboxInteraction = createLegacyCheckboxInteraction({
-    pagesLayer,
-    part: (paragraphId?: string) =>
-      partOfNodeId(session, paragraphId ?? selection.head.paragraphId) ?? session.part(),
+    ...formHost,
     // Suggesting presses through, so the write path refuses the untracked toggle with a reason.
     editable: () => editingMode !== 'view' && !showFieldCodes,
-    protected: (paragraphId) =>
-      formsProtectionEnabled(session.settingsRoot()) &&
-      sectionProtectsForms(partOfNodeId(session, paragraphId) ?? session.part(), paragraphId),
-    selection: () => selection,
     // `none`: the toggle is a press on the control, so the paper stays put under it. A
     // range never scrolled anyway; stating it keeps one rule for every pointer lane, and
     // covers a zero-length field range that would arrive here as a caret.
     select: (next) => setSelection(next, false, 'none'),
-    apply: (op) => applyTextFormOperation(op, commit, applyOps),
   });
   legacyDropdownInteraction = createLegacyDropdownInteraction({
-    pagesLayer,
+    ...formHost,
     settings: () => settingsPartOf(session.currentPackage()),
-    part: (paragraphId) =>
-      partOfNodeId(session, paragraphId ?? selection.head.paragraphId) ?? session.part(),
     editable: () => editingMode === 'edit' && !showFieldCodes,
     // Wrapped, not passed by reference: a bare `setSelection` forwards whatever arguments
     // the caller happens to have. `none` for the same reason as the checkbox above.
     select: (next) => setSelection(next, false, 'none'),
     canApply: (op) => session.editable && writeRefusal(true, [op], false) === null,
     history: (action) => surface[action](),
-    apply: (op) => applyTextFormOperation(op, commit, applyOps),
   });
   const tableRefusal = {
     publish: (reason: string) => void publishRefusal(reason),
@@ -5908,6 +5908,7 @@ export function mountPaginatedSurface(
     const inputMethodKey = selectionSync.noteKeyDown(event);
     directionChord.keydown(event);
     if (compositionPageBreak.keydown(event, inputMethodKey, selectionSync.isComposing())) return;
+    if (!inputMethodKey && textFormInteraction?.help(event)) return;
     if (legacyDropdownInteraction?.keydown(event) || inputMethodKey) return;
     // The browser may have moved its caret without delivering the queued `selectionchange`
     // yet. Close that window before a command resolves its TreeDocOp from model selection.

@@ -109,7 +109,7 @@
   },
   "Word.ContentControl#text": {
     "status": "partial",
-    "notes": "A phonetic guide in a text control contributes the base once. The control value omits its pronunciation."
+    "notes": "With formsDesign enabled, opening a document updates matching glossary entries from displayed plain-text prompts. Empty controls can use the updated prompts. Complex or conflicting prompts keep their saved entries. A phonetic guide in a text control contributes the base once. The control value omits its pronunciation."
   },
   "Word.ContentControl#getRange": {
     "status": "partial",

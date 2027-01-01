@@ -5,6 +5,7 @@ import {
   type HeadlessDocumentView,
   type OoxmlElement,
   type OoxmlNode,
+  type OoxmlPackage,
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
 import {
@@ -86,7 +87,14 @@ function sectionPropertyNodes(
 export function createDocumentNotesInput(
   options: CreateDocumentNotesInputOptions
 ): NotesLayoutInput | undefined {
-  const pkg = options.view.currentPackage();
+  return documentNotesForPackage(options, options.view.currentPackage());
+}
+
+/** Share the package snapshot with the other readers of this layout pass. @internal */
+export function documentNotesForPackage(
+  options: CreateDocumentNotesInputOptions,
+  pkg: OoxmlPackage
+): NotesLayoutInput | undefined {
   const footnotesPart = resolveNotesPart(pkg, 'footnote');
   const endnotesPart = resolveNotesPart(pkg, 'endnote');
   if (!footnotesPart && !endnotesPart) return undefined;
