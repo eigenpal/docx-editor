@@ -9,7 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // CT_Text, §17.3.3.31), so a repair gives it one. When an undo of a join puts such text in two
 // paragraphs, each repaired element needs an ID of its own, or no participant can open the room.
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import * as Y from 'yjs';
 import {
   readOoxmlPackage,
@@ -32,7 +32,15 @@ import {
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup());
+  setSystemTime();
 });
+
+let now = 1_800_000_000_000;
+/** Move past the shared undo manager's capture window, so the next edit is its own step. */
+function later(): void {
+  now += 2_000;
+  setSystemTime(new Date(now));
+}
 
 const DRAWINGML = 'http://schemas.openxmlformats.org/drawingml/2006';
 const RELATIONSHIPS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -118,12 +126,14 @@ async function openRoom(ids: Readonly<Record<string, number>>, lines: readonly s
       const index = seen.findIndex((line) => line.includes(mark));
       type(peer, index, seen[index]!.indexOf(mark) + 1, text);
     },
-    joinFirst: (peer: Peer) =>
+    join: (peer: Peer, index = 0) =>
       harness.apply(
         peer,
-        [{ op: 'joinParagraphs', firstId: idAt(peer, 0), secondId: idAt(peer, 1) }],
+        [{ op: 'joinParagraphs', firstId: idAt(peer, index), secondId: idAt(peer, index + 1) }],
         BODY
       ),
+    split: (peer: Peer, index: number, offset: number) =>
+      harness.apply(peer, [{ op: 'splitParagraph', paragraphId: idAt(peer, index), offset }], BODY),
     /** Every participant shows `expected`, also after a save, and a new one can open the room. */
     expectLines: async (expected: readonly string[]): Promise<void> => {
       for (const peer of peers) expect(peer.room.session.status()).toBe('ready');
@@ -151,7 +161,7 @@ for (const { label, ids } of ORDERS) {
     ])('$lines with `B` typed before $before', async ({ lines, before, expected }) => {
       const room = await openRoom(ids, lines);
       room.type(room.bob, 1, 2, 'A');
-      room.joinFirst(room.alice);
+      room.join(room.alice);
       room.sync();
       room.typeBefore(room.bob, before, 'B');
       room.sync();
@@ -163,7 +173,7 @@ for (const { label, ids } of ORDERS) {
     test('text typed at the same time as the undo', async () => {
       const room = await openRoom(ids, ['a*', 'b*c']);
       room.type(room.bob, 1, 2, 'A');
-      room.joinFirst(room.alice);
+      room.join(room.alice);
       room.sync();
       room.typeBefore(room.bob, 'A', 'B');
       room.alice.room.session.undo();
@@ -174,7 +184,7 @@ for (const { label, ids } of ORDERS) {
     test('text typed on both sides of a letter joined to a picture', async () => {
       const room = await openRoom(ids, ['*', 'a']);
       room.type(room.bob, 1, 1, 'A');
-      room.joinFirst(room.alice);
+      room.join(room.alice);
       room.sync();
       room.typeBefore(room.bob, 'a', 'B');
       room.typeBefore(room.bob, 'A', 'C');
@@ -189,7 +199,7 @@ for (const { label, ids } of ORDERS) {
       const openRepaired = async () => {
         const room = await openRoom(ids, [line, 'b*c']);
         room.type(room.bob, 1, 2, 'Q');
-        room.joinFirst(room.alice);
+        room.join(room.alice);
         room.sync();
         room.typeBefore(room.bob, 'b', 'R');
         room.sync();
@@ -203,7 +213,7 @@ for (const { label, ids } of ORDERS) {
         room.typeBefore(room.bob, 'Q', 'E');
         room.sync();
         room.typeAfter(room.alice, 'Q', 'B');
-        room.joinFirst(room.bob);
+        room.join(room.bob);
         room.sync();
         room.typeAfter(room.alice, 'Q', 'C');
         room.sync();
@@ -215,7 +225,7 @@ for (const { label, ids } of ORDERS) {
       test('three participants and two undos', async () => {
         const room = await openRepaired();
         room.typeAfter(room.carol, 'Q', 'E');
-        room.joinFirst(room.alice);
+        room.join(room.alice);
         room.sync();
         room.typeAfter(room.carol, 'Q', 'B');
         room.bob.room.session.undo();
@@ -225,6 +235,36 @@ for (const { label, ids } of ORDERS) {
         await room.expectLines([`${line}E`, 'b*Bc']);
       });
     });
+  });
+}
+
+for (const { label, ids } of ORDERS) {
+  describe(`typing after an undone join and a split: ${label}`, () => {
+    for (const mark of Object.keys(NODES)) {
+      for (const again of [false, true]) {
+        test(`beside ${mark}${again ? ', joined again' : ''}`, async () => {
+          const room = await openRoom(ids, [`ab${mark}`, 'cd']);
+          const { alice, bob, carol, sync, type, join, split, expectLines } = room;
+          const step = (edit: () => void): void => {
+            later();
+            edit();
+            sync();
+          };
+          step(() => join(alice));
+          step(() => type(bob, 0, 4, 'C'));
+          step(() => alice.room.session.undo());
+          if (again) step(() => join(alice));
+          const at = again ? 0 : 1;
+          step(() => split(alice, at, again ? 4 : 1));
+          step(() => type(bob, at + 1, 1, 'Y'));
+          step(() => type(carol, at + 1, 2, 'Z'));
+          const first = again ? [`ab${mark}c`] : [`ab${mark}`, 'c'];
+          await expectLines([...first, 'CYZd']);
+          step(() => join(alice, at));
+          await expectLines(again ? [`ab${mark}cCYZd`] : [`ab${mark}`, 'cCYZd']);
+        });
+      }
+    }
   });
 }
 
