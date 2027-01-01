@@ -188,7 +188,13 @@ stage('hasReviewContent', () => session.hasReviewContent());
 // `filterItems(session.reviewItems())` is the visible review queue. The bench does not mount a
 // surface, so it measures these reads, not the paint or the review rail.
 const predicateVisibility = createRevisionAuthorVisibility();
-const reviewView = createReviewViewState(undefined, true, () => {});
+const reviewView = createReviewViewState(
+  undefined,
+  true,
+  () => {},
+  { hideContentChanges: false, hideFormattingChanges: false },
+  session
+);
 const layoutFilter = () => surfaceRevisionFilter(reviewView, predicateVisibility, session);
 const firstRevisionId = items.find((item) => item.kind === 'revision')?.id;
 let predicateCalls = 0;

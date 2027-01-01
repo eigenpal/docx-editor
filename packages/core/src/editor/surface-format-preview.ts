@@ -1,4 +1,5 @@
 import { carryPageParagraphNames, pageNamedParagraphs } from '../layout/story-fragments.ts';
+import { hasCompactPages } from '../layout/compact-pages.ts';
 import { reindexAndRestackPages } from '../layout/page-restacking.ts';
 import { translateParagraphFragment } from '../layout/paragraph-frame.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
@@ -86,7 +87,7 @@ export function joinPreviewPages(
         if (at + 1 < old.fragments.length)
           pages.push({ ...old, fragments: old.fragments.slice(at + 1) });
         for (let k = j + 1; k < layout.pages.length; k++) pages.push(layout.pages[k]!);
-        const stacked = reindexAndRestackPages(pages);
+        const stacked = reindexAndRestackPages(pages, hasCompactPages(layout) ? 0 : undefined);
         // A moved sheet keeps its paragraph membership. The page that
         // lost some of its paragraphs above is a new object with no memo.
         for (let k = completed; k < stacked.length; k++) {

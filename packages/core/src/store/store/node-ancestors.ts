@@ -1,7 +1,7 @@
 // The ancestors of a few nodes, for walks that only act near them.
 
 import { parentNodeOf } from '../package/ooxml-edit.ts';
-import { partIndexes } from '../package/ooxml-index-storage.ts';
+import { indexedPartSize, partIndexes } from '../package/ooxml-index-storage.ts';
 import type { OoxmlPart } from '../package/ooxml-tree.ts';
 
 /**
@@ -33,6 +33,7 @@ export function pathsToSparseTargets(
   owners?: ReadonlyMap<string, unknown>
 ): ReadonlySet<string> | undefined {
   const index = partIndexes.get(part.root);
-  if (!index?.uniqueIds || (targets.size + (owners?.size ?? 0)) * 16 >= index.nodes.size) return;
+  if (!index?.uniqueIds || (targets.size + (owners?.size ?? 0)) * 16 >= indexedPartSize(index))
+    return;
   return ancestorIdsOf(part, owners ? [...targets.keys(), ...owners.keys()] : targets.keys());
 }

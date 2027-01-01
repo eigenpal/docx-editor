@@ -63,7 +63,7 @@ export type BookmarkGrids = Map<string, ReturnType<typeof readMergeableTable>>;
 
 export function columnRange(
   part: OoxmlPart,
-  pair: BookmarkRecord,
+  pair: Pick<BookmarkRecord, 'startNodeId' | 'endNodeId' | 'start' | 'end'>,
   limits: BookmarkColumns,
   grids: BookmarkGrids
 ): ColumnRange | null | undefined {

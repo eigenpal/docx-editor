@@ -80,6 +80,8 @@ const editor = createDocxEditor({
 
 ## Edit saved field results
 
+By default, the editor treats each simple field as one unit. It places saved XML labels and proofing marks at that unit’s edges. Editable results can show these marks inside the field text.
+
 Set `fieldResults` to `'editable'` when you create the editor to let users edit saved results:
 
 ```ts

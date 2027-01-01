@@ -6,10 +6,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 /**
  * Writing a routed local edit into paragraphs' shared texts.
  *
- * A paragraph's shared text can hold positions its view hides: a moved copy another
- * paragraph shows, or a character behind a copy of it. The diff runs over shown tokens only,
- * and each change is written at its token's position in the shared text, from the end back,
- * so a hidden position keeps its place between two shown ones.
+ * A paragraph's shared text can hold positions its view hides: a moved copy another paragraph
+ * shows, or a character behind a copy of it. The diff runs over shown tokens only. Each change
+ * goes to its token's shared position, from the end back, so hidden positions keep their place.
  */
 import * as Y from 'yjs';
 import { splitJoinedEdit, storyRootOf } from './joined-edit.ts';
@@ -50,6 +49,7 @@ import {
   type InlineAttributes,
 } from './paragraph-text.ts';
 import { deleteLeftovers, leftoverValues } from './control-value-leftovers.ts';
+import { rememberMovedPictures, rememberRemovedPicture, seenNow } from './moved-pictures.ts';
 import { endValues, lostValues, replaceValues } from './control-value-writes.ts';
 import { recordSplitPoints } from './split-points.ts';
 import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
@@ -756,10 +756,8 @@ export function deleteCopiesOfRemoved(
 }
 
 /**
- * Delete the records removed paragraphs embedded, as a drawing with a text box, unless the
- * edit embedded them again elsewhere, as a join does, or another paragraph holds them. A peer
- * who moved one at the same time, as Enter does, then shows nothing of it; an undo of the
- * removal puts the records back with the paragraph.
+ * Delete the records removed paragraphs embedded, unless the edit embedded them again elsewhere
+ * or another paragraph holds them. A picture a peer moved stays (`moved-pictures.ts`).
  */
 export function deleteEmbedsOfRemoved(
   registry: DocumentRegistry,
@@ -768,12 +766,15 @@ export function deleteEmbedsOfRemoved(
   written: InlineWritten
 ): void {
   const removedSet = new Set<string>(removed);
+  const seen = embeds.size > 0 ? seenNow(registry) : new Map<number, number>();
   for (const node of embeds) {
     if (written.embedded.has(node) || rejectDangerousKey(node)) continue;
     const id = asLogicalId(node);
-    if ([...registry.inline.holdersOf(id)].some((holder) => !removedSet.has(holder))) continue;
-    if (!registry.hasNode(id) || registry.isTombstoned(id)) continue;
-    if (registry.listingParents(id).length === 0) registry.tombstone(id);
+    const holders = [...registry.inline.holdersOf(id)];
+    if (holders.some((holder) => !removedSet.has(holder)) || !registry.hasNode(id)) continue;
+    if (registry.isTombstoned(id) || registry.listingParents(id).length > 0) continue;
+    rememberRemovedPicture(registry, id, holders, seen);
+    registry.tombstone(id);
   }
 }
 
@@ -797,7 +798,7 @@ export interface InlineWritten {
   readonly copied: ReadonlySet<string>;
   readonly deleted: ReadonlySet<string>;
   readonly embedded: ReadonlySet<string>;
-  /** The characters of an earlier cut that a paste of it copied (`markPastedCut`). */
+  /** What a paste of an earlier cut copied (`markPastedCut`). */
   readonly pastedCut?: ReadonlySet<string>;
 }
 
@@ -909,7 +910,7 @@ export function applyInlinePlan(
       text,
       before,
       // Preserve the inline w:sdt (CT_SdtRun, ECMA-376 Part 1 §17.5.2.31) across the splice.
-      after: keepStoredWrappers(before, tokens, steps, registry.limits, id),
+      after: keepStoredWrappers(before, tokens, steps, registry, id),
       steps,
       identities: shown?.identities.ids ?? [],
       shownIdentities: shown?.identities ?? null,
@@ -942,10 +943,9 @@ export function applyInlinePlan(
     split.deleted.concat(discarded)
   );
   // A paste of a cut moves the cut text: what this edit did not move otherwise.
-  const pastedCopies =
-    pastedCut === undefined
-      ? null
-      : markPastedCut(registry, pastedCut.id, writes, pastedCut.landed);
+  const pastedCopies = pastedCut
+    ? markPastedCut(registry, pastedCut.id, writes, pastedCut.landed)
+    : null;
   if (pastedCopies && pastedCopies.copied.size > 0) registry.inline.noteDrift();
   recordSplitPoints(writes);
   const cut = cuts.length === 1 && !pastedCut ? cuts[0] : undefined;
@@ -974,9 +974,10 @@ export function applyInlinePlan(
       lost,
       (token) => showsInAnother(registry, write.id, token)
     );
-    endValues(registry, text);
+    endValues(registry, text, write);
     registry.inline.follow.invalidate(write.id);
   }
+  if (!moves && removedHere.size === 0) rememberMovedPictures(registry, writes);
   for (const { write, ids, originals } of hiddenCopies) {
     const doomed = ids.filter((_, at) => goes(originals[at]!, copied));
     if (!write.text || doomed.length === 0) continue;

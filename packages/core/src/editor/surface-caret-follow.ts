@@ -6,8 +6,9 @@
 // still be virtualized, so it has no element to measure.
 
 import { surfaceTopInScroller } from './surface-pages.ts';
+import { storyCaretAt } from './surface-story-geometry.ts';
 import type { TextMeasurer } from '@docx-editor.dev/core/layout';
-import { caretAt, type SemanticLayout, type SemanticSelection } from '@docx-editor.dev/core/layout';
+import type { SemanticLayout, SemanticSelection } from '@docx-editor.dev/core/layout';
 
 /**
  * Whether the viewport may move to the selection this write leaves behind.
@@ -29,8 +30,8 @@ export interface CaretViewFollower {
    * Bring the selection's moving end into view, and record the page it is on.
    *
    * `force` is a deliberate move (a selection write, an edit). Without it — the ordinary
-   * repaint — only a caret that layout moved to ANOTHER page is followed, so a scroll never
-   * snaps the reader back to a caret that has not moved.
+   * repaint — only a caret that layout moved to ANOTHER page is followed, and only from a
+   * place in view, so a scroll never snaps the reader back to a caret they left behind.
    */
   follow(force: boolean, mode: CaretFollowMode): void;
   /**
@@ -62,8 +63,29 @@ export function createCaretViewFollower(deps: {
   /** The destination may have been a shell; build it outside the paint that moved there. */
   scheduleRematerialize(): void;
 }): CaretViewFollower {
-  let lastCaretPageIndex: number | null = null;
+  /** Where the caret was last seen: its page, and its place on the stack of sheets in points. */
+  let last: {
+    readonly pageIndex: number;
+    readonly top: number;
+    readonly height: number;
+  } | null = null;
   let held = false;
+
+  /** The scroll offsets of a caret. */
+  const span = (caret: NonNullable<typeof last>, scroller: HTMLElement) => {
+    const scale = deps.scale();
+    const top = caret.top * scale + surfaceTopInScroller(deps.container, scroller);
+    return { top, bottom: top + caret.height * scale };
+  };
+
+  /** Whether the reader scrolled away from the place where the caret was last seen. */
+  const leftBehind = (before: NonNullable<typeof last>, scroller: HTMLElement): boolean => {
+    const { top, bottom } = span(before, scroller);
+    const viewportBottom = scroller.scrollTop + scroller.clientHeight;
+    if (bottom < scroller.scrollTop) return true;
+    // At the end of a document that became shorter, the browser moved the view, not the reader.
+    return top > viewportBottom && viewportBottom < scroller.scrollHeight - 1;
+  };
 
   return {
     without(body) {
@@ -98,34 +120,32 @@ export function createCaretViewFollower(deps: {
 
       const preferredPageIndex = deps.preferredPageIndex();
       const preferredLineId = deps.preferredLineId?.();
-      const layout = deps.layout();
-      const geometry = caretAt(layout, selection.head, {
+      const at = storyCaretAt(deps.layout(), selection.head, {
         measurer: deps.measurer(),
         ...(preferredPageIndex !== undefined ? { preferredPageIndex } : {}),
         ...(preferredLineId !== undefined ? { preferredLineId } : {}),
       });
-      if (!geometry) return;
-      const changedPage = lastCaretPageIndex !== null && lastCaretPageIndex !== geometry.pageIndex;
+      if (!at) return;
+      const before = last;
       // Recorded whatever happens next, for everything that reaches here — a caller declines
       // the SCROLL, never the record. This is the only writer, and a stale value tells the
       // next repaint the caret moved to another page when it did not, which scrolls the
       // reader back to a caret they deliberately scrolled away from. A range in `head` mode
       // records its head, which is where the next collapsed write will be.
-      lastCaretPageIndex = geometry.pageIndex;
-      if (mode === 'none' || (!force && !changedPage)) return;
+      const now = { pageIndex: at.caret.pageIndex, top: at.top, height: at.caret.height };
+      last = now;
+      if (mode === 'none') return;
+      if (!force && (!before || before.pageIndex === now.pageIndex)) return;
 
-      const page = layout.pages[geometry.pageIndex];
       const scroller = deps.scroller();
-      if (!page || !scroller || scroller.clientHeight <= 0) return;
+      if (!scroller || scroller.clientHeight <= 0) return;
+      // The pages after an edit lay out in the background, so the caret can change page after
+      // the reader scrolled away from it.
+      if (!force && before && leftBehind(before, scroller)) return;
 
-      const scale = deps.scale();
-      const contentTop = page.contentBox.y - page.box.y;
-      const top =
-        (page.box.y + contentTop + geometry.y) * scale +
-        surfaceTopInScroller(deps.container, scroller);
-      const bottom = top + geometry.height * scale;
       const viewportTop = scroller.scrollTop;
       const viewportBottom = viewportTop + scroller.clientHeight;
+      const { top, bottom } = span(now, scroller);
       let target = viewportTop;
       if (top < viewportTop + EDGE_PADDING_PX) {
         target = top - EDGE_PADDING_PX;

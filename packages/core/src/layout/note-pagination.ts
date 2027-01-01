@@ -88,11 +88,8 @@ import { splitNoteFragments } from './note-splitting.ts';
 import { evictsReferenceLine } from './note-eviction-guard.ts';
 import { continuedRow } from './note-table-reference-band.ts';
 import { holdOutReserveNeed } from './note-reserve-holdout.ts';
-import {
-  recordNoteMarkProjection,
-  searchFootnoteReserves,
-  type ReserveSearchState,
-} from './note-reserve-search.ts';
+import { reprojectBodyNoteMarks } from './note-mark-projection.ts';
+import { searchFootnoteReserves, type ReserveSearchState } from './note-reserve-search.ts';
 export { noteRoundBlocks } from './note-reserve-search.ts';
 import type { ReserveComputeRange, ReserveComputeResult } from './note-reserve-walk.ts';
 import { takeReadReserves, withReadReserves } from './note-reserve-resume.ts';
@@ -101,14 +98,12 @@ import { fingerprintNotesInput } from './note-input-fingerprint.ts';
 import { reindexAndRestackPages } from './page-restacking.ts';
 import type {
   BlockFragmentRecord,
-  LineRecord,
   NoteAreaRecord,
   NoteStoryRecord,
   PageNoteStream,
   PageRecord,
   ParagraphFragmentRecord,
   SemanticLayout,
-  StyleSpanRecord,
   TextMeasurer,
 } from './semantic-records.ts';
 import type { ParagraphLayoutCache } from './layout-cache.ts';
@@ -714,137 +709,6 @@ function buildMarkContext(
     marks,
     ...(reservedMarkText ? { reservedMarkText } : {}),
   };
-}
-
-/**
- * Replace provisional body citation digits with page-aware marks after attach.
- *
- * Body layout runs with {@link provisionalNoteMarks} (no `pageIndex`, so `eachPage`
- * behaves like continuous). {@link attachNotesToLayout} then derives final marks with
- * page assignment. This walk updates only `to-note` projected span *display* text —
- * source ranges, box geometry (reserved width), and note areas stay untouched — so
- * digit refinement cannot reflow or corrupt interaction offsets.
- *
- * Structural sharing: unchanged spans/lines/fragments/pages keep identity.
- */
-export function reprojectBodyNoteMarks(
-  layout: SemanticLayout,
-  noteMarks: NoteMarkContext
-): SemanticLayout {
-  if (noteMarks.marks.size === 0) return layout;
-
-  let anyPageChanged = false;
-  const pages = layout.pages.map((page) => {
-    // Most pages of a long document carry no note reference at all; their fragment trees
-    // are identity-stable across passes, so the answer memoizes and the reprojection walk
-    // skips them in O(1) instead of visiting every span per keystroke.
-    if (!blocksCarryNoteNav(page.fragments)) return page;
-    const fragments = reprojectBodyBlocks(page.fragments, noteMarks);
-    if (fragments === page.fragments) return page;
-    recordNoteMarkProjection(page.fragments, fragments);
-    anyPageChanged = true;
-    return { ...page, fragments };
-  });
-  return anyPageChanged ? { ...layout, pages } : layout;
-}
-
-/** Whether any span under `blocks` is a projected to-note citation, memoized by identity. */
-const blocksNoteNavMemos = new WeakMap<readonly BlockFragmentRecord[], boolean>();
-
-function blocksCarryNoteNav(blocks: readonly BlockFragmentRecord[]): boolean {
-  const cached = blocksNoteNavMemos.get(blocks);
-  if (cached !== undefined) return cached;
-  let found = false;
-  const visit = (list: readonly BlockFragmentRecord[]): void => {
-    for (const block of list) {
-      if (found) return;
-      if (block.kind === 'paragraph') {
-        for (const line of block.lines) {
-          for (const span of line.spans) {
-            if (span.projected && span.noteNav?.direction === 'to-note') {
-              found = true;
-              return;
-            }
-          }
-        }
-        continue;
-      }
-      for (const row of block.rows) {
-        for (const cell of row.cells) visit(cell.blocks);
-      }
-    }
-  };
-  visit(blocks);
-  blocksNoteNavMemos.set(blocks, found);
-  return found;
-}
-
-function reprojectBodyBlocks(
-  blocks: readonly BlockFragmentRecord[],
-  noteMarks: NoteMarkContext
-): readonly BlockFragmentRecord[] {
-  let changed = false;
-  const next = blocks.map((block) => {
-    if (block.kind === 'paragraph') {
-      const updated = reprojectParagraphFragment(block, noteMarks);
-      if (updated !== block) changed = true;
-      return updated;
-    }
-    let rowsChanged = false;
-    const rows = block.rows.map((row) => {
-      let cellsChanged = false;
-      const cells = row.cells.map((cell) => {
-        const nested = reprojectBodyBlocks(cell.blocks, noteMarks);
-        if (nested === cell.blocks) return cell;
-        cellsChanged = true;
-        return { ...cell, blocks: nested };
-      });
-      if (!cellsChanged) return row;
-      rowsChanged = true;
-      return { ...row, cells };
-    });
-    if (!rowsChanged) return block;
-    changed = true;
-    return { ...block, rows };
-  });
-  return changed ? next : blocks;
-}
-
-function reprojectParagraphFragment(
-  fragment: ParagraphFragmentRecord,
-  noteMarks: NoteMarkContext
-): ParagraphFragmentRecord {
-  let linesChanged = false;
-  const lines = fragment.lines.map((line) => {
-    const updated = reprojectLine(line, noteMarks);
-    if (updated !== line) linesChanged = true;
-    return updated;
-  });
-  return linesChanged ? { ...fragment, lines } : fragment;
-}
-
-function reprojectLine(line: LineRecord, noteMarks: NoteMarkContext): LineRecord {
-  let spansChanged = false;
-  const spans = line.spans.map((span) => {
-    const updated = reprojectBodyCitationSpan(span, noteMarks);
-    if (updated !== span) spansChanged = true;
-    return updated;
-  });
-  return spansChanged ? { ...line, spans } : line;
-}
-
-function reprojectBodyCitationSpan(
-  span: StyleSpanRecord,
-  noteMarks: NoteMarkContext
-): StyleSpanRecord {
-  if (!span.projected || span.noteNav?.direction !== 'to-note') return span;
-  const mark = noteMarks.marks.get(span.noteNav.scopeId);
-  // Absent key: leave provisional text (dangling / unknown). null = customMarkFollows.
-  if (mark === undefined) return span;
-  const text = mark ?? '';
-  if (span.text === text) return span;
-  // Keep box.width — eachPage reserved measurement already sized for the widest mark.
-  return { ...span, text };
 }
 
 /**

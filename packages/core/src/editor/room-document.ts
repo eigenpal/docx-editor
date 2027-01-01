@@ -6,7 +6,11 @@
 
 import type { EditorCollaborationSession } from '../collaboration/index.ts';
 import { readOoxmlPackageSteps, type OoxmlPackage } from '../store/package/ooxml-package.ts';
-import type { OoxmlPackageLimits, OoxmlPackageResult } from '../store/package/ooxml-package.ts';
+import type {
+  OoxmlPackageLimits,
+  OoxmlPackagePrefixListener,
+  OoxmlPackageResult,
+} from '../store/package/ooxml-package.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { openPackageSteps } from '../store/store/opening-package.ts';
 
@@ -47,12 +51,14 @@ export function roomDocumentSize(bytes: Uint8Array): DocumentSize | null {
 /**
  * Read the document of `session` when `bytes` stand for it or are the file it wrote, else read
  * `bytes`. When the session's document does not open, the file it wrote does, and the session
- * then reports its own failure.
+ * then reports its own failure. `onPrefix` hears the first blocks of a very long file, as
+ * `readOoxmlPackageSteps` tells them.
  */
 export function* readDocumentSteps(
   bytes: Uint8Array,
   session: RoomDocumentSource | undefined,
-  limits: OoxmlPackageLimits | undefined
+  limits: OoxmlPackageLimits | undefined,
+  onPrefix?: OoxmlPackagePrefixListener
 ): Generator<void, OoxmlPackageResult> {
   const standIn = standIns.has(bytes);
   const shared =
@@ -61,7 +67,7 @@ export function* readDocumentSteps(
     const opened = yield* openPackageSteps(shared, limits);
     if (opened.ok || standIn) return opened;
   }
-  return yield* readOoxmlPackageSteps(bytes, limits);
+  return yield* readOoxmlPackageSteps(bytes, limits, onPrefix);
 }
 
 function sizeOf(pkg: OoxmlPackage): DocumentSize {

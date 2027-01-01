@@ -25,6 +25,10 @@ export function componentRows(
     const rows: ComponentPiece[] = [];
     for (const paragraph of box.preview) {
       const style = { ...piece.style, ...paragraph.style };
+      // w:readModeInkLockDown (CT_ReadingModeInkLockDown, §17.15.1.66).
+      // An inherited size already includes the reading scale.
+      if (paragraph.style.fontSizePt !== undefined && piece.style.readingScale)
+        style.fontSizePt = paragraph.style.fontSizePt * piece.style.readingScale;
       const measure = (text: string) => measurer.measure(displayText(text, style), style);
       let rest = paragraph.text;
       do {

@@ -1,13 +1,6 @@
 import { validMeasurement } from './action-report-comment.mjs';
 import type { WorkGroup } from './action-attribution.ts';
-import {
-  jumpActions,
-  jumpSizes,
-  jumpTitle,
-  jumpWork,
-  scanActions,
-  scanSize,
-} from './action-shapes.ts';
+import { jumpActions, jumpSizes, jumpTitle, scanActions, scanSize } from './action-shapes.ts';
 import { reads } from './read-registry.ts';
 
 // Keep zero measurements. An absent row means this case was never measured.
@@ -80,12 +73,7 @@ export function workRows(
     ];
   }
   if (jumpActions.includes(label)) {
-    // The enforced limits are in jumpWork(). Only the first jump needs an index.
-    const first = label === 'first header jump';
-    return [
-      row('store.node', 'builds', Number(first)),
-      row('store.node', 'visits', first ? jumpWork(size, runs ?? 1).target : 0),
-    ];
+    return [row('store.node', 'builds', 0), row('store.node', 'visits', 0)];
   }
   if (find.includes(label)) {
     const warm = ['warm Find', 'Find after undo', 'Find after redo'].includes(label);

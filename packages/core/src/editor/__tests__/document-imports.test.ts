@@ -7,6 +7,7 @@ import { createDocxEditor } from '../docx-editor.ts';
 import {
   chunk,
   directions,
+  directionsOrder,
   importPackage,
   start,
   withMarker,
@@ -75,6 +76,43 @@ test('typing after imported text keeps both original relationships and parts on 
   expect(reopened.preview().textContent).toBe('Cross the bridge.');
   expect(reopened.notice().textContent).toBe('[XML]');
 });
+
+for (const [action, expected] of [
+  ['bold', 'Up*hill'],
+  ['break', 'U|p*hill'],
+  ['paste', 'Ua|b|cp*hill'],
+] as const) {
+  test(
+    action + ' before an XML reference keeps its position on undo, redo, and reopen',
+    async () => {
+      const { editor, surface } = open();
+      putCaret(surface, 1, 1);
+      if (action === 'bold') {
+        const paragraphId = surface.session.paragraphIds()[1]!;
+        surface.setSelection({
+          anchor: { paragraphId, offset: 0 },
+          head: { paragraphId, offset: 1 },
+        });
+        expect(editor.exec({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+      } else if (action === 'break') surface.splitParagraph();
+      else surface.type('a\nb\nc');
+
+      const order = (data: ArrayBuffer) => {
+        const parts = unzipSync(new Uint8Array(data));
+        expect(strFromU8(parts['word/sign.xml']!)).toContain('Map');
+        return directionsOrder(strFromU8(parts['word/document.xml']!));
+      };
+      const edited = 'Begin|' + expected + '|';
+      expect(order(await editor.save())).toBe(edited);
+      expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+      expect(order(await editor.save())).toBe('Begin|Up*hill|');
+      expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+      const reopened = open(await editor.save());
+      expect(order(await reopened.editor.save())).toBe(edited);
+      expect(reopened.notice().textContent).toBe('[XML]');
+    }
+  );
+}
 
 test('adding and removing a custom renderer restores the document preview', () => {
   const { editor, preview, notice } = open();

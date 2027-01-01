@@ -546,6 +546,10 @@ await runtime.run(async (context) => {
 
 A field, an equation, a picture, or a note reference reads as one unit that never splits and joins the word it touches. A field reads as its result, which can contain spaces, such as `Section 4.2`. An equation, a picture, and a note reference read as U+FFFC. A tab ends a range only when you list `'\t'` as a mark. `trimSpacing` removes spaces, tabs, and column breaks from the edges of each range; use it to read words, not to plan deletions. `Range.getRange('Start')` and `'End'` answer an insertion point; `'After'` fails with `NotSupported`. Ranges in different stories make `expandTo()` fail with `InvalidArgument`.
 
+In a read-only document, limit text edits to a single paragraph inside a range for everyone.
+An author label does not authenticate a named user. Do not turn off tracking or protection after a refusal.
+Check `debugInfo.innerError.code` for `edit.protected-content` and reconsider the edit.
+
 A tracked deletion or replacement that covers an equation strikes the whole equation. Accept removes it, and reject restores it.
 
 Within one paragraph, a tracked deletion past both ends of an inline content control proposes removing the control. An unlocked control that holds one end of a bookmark, comment, permission, or move range directly, not inside a link, and holds no other control, is struck from inside instead, so accept keeps the control and both ends of the range. Any other control that holds one end of such a range refuses with `GeneralException` and `edit.unsupported-content`. A control that holds an `sdtLocked` or `sdtContentLocked` control refuses with `GeneralException` and `edit.protected-content`; an untracked deletion refuses it with `InvalidArgument`.

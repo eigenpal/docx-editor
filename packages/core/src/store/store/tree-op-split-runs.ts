@@ -174,7 +174,10 @@ function divideRunContent(
     if (isRunPropertiesNode(child)) continue;
     const segment = ownSegments.find((candidate) => contains(child, candidate.node.id));
     if (!segment) {
-      headContent.push(child);
+      // A w:contentPart (CT_Rel, ECMA-376 Part 1 §17.3.3.2) occupies no text offset.
+      // Keep it after the preceding content, including text already split into the tail.
+      const side = tailContent.length ? tailContent : headContent;
+      side.push(child);
       continue;
     }
     if (segment.end <= offset) headContent.push(child);

@@ -41,6 +41,7 @@ import { flowBlocksInBox, type HostedStoryFlowDeps } from './semantic-table-layo
 import type { BlockFragmentRecord, TextMeasurer } from './semantic-records.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 import { drawingTextCascade } from './drawing-text-cascade.ts';
+import { storyWithMarkup } from './story-markup.ts';
 import { textboxStoryBlocks } from './story-roots.ts';
 import {
   NESTED_PARAGRAPH,
@@ -677,7 +678,7 @@ export function layoutTextboxStory(
     ? drawingTextCascade(options.styleCascade)
     : options.styleCascade;
   const blocks: readonly OoxmlElement[] = textboxStoryBlocks(
-    story.content,
+    storyWithMarkup(story.content, styleCascade),
     options.displayMode,
     options.revisionAuthorFilter
   );

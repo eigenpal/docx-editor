@@ -428,6 +428,8 @@ In Vue, `inject(ReviewRailContext, null)` returns a ref. Register inside `watchE
 
 ## Switch the review display
 
+Set `reviewDisplayMode` to choose the opening view. If you omit it, the review module reads `w:revisionView`. The `w:insDel` and `w:formatting` attributes control content and formatting changes independently. If the file hides content changes, the editor opens in No Markup unless formatting marks remain visible. Choose All Markup to show both types without changing the saved settings.
+
 Drive the `review.simpleMarkup`, `review.allMarkup`, `review.noMarkup`, or `review.original` slot with `useEditorCommand`:
 
 ```tsx
@@ -613,7 +615,7 @@ Without the module, the editor renders revisions in their final state and keeps 
 - A tracked edit over another author's change of that kind refuses with `edit.tracked-foreign-revision-unsupported`.
 - On a comment card, `Delete` removes the thread. On a tracked-change card, it discards the suggestion.
 - In viewing mode, readers can select and copy text, and links work. Every edit is refused.
-- Tracked-changes protection requires suggesting mode. Forms and comments-only protection refuse it, and read-only protection opens in viewing mode.
+- Tracked-changes protection requires suggesting mode. Forms, comments-only, and read-only protection refuse suggesting mode, including inside editable text ranges.
 - Turning on forms protection while suggesting switches to editing mode and sets `lastRejection`. See [Document protection](/docs/2.x/guides/document-protection).
 - Change bars mark changed lines in body, tables, headers, footers, notes, and text boxes. A click on a bar toggles Simple Markup and All Markup.
 - Headers, footers, footnotes, and endnotes track changes in their own scopes. The saved file keeps each scope's revisions as standard revision markup.

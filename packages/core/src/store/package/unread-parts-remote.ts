@@ -14,13 +14,9 @@
 
 import { asciiFold } from './opc-names.ts';
 import { optionalPartKeys, type OptionalPartRole } from './ooxml-optional-parts.ts';
-import {
-  decodeXmlBytes,
-  parsedXmlContentType,
-  type OoxmlPackage,
-  type OoxmlUnreadPart,
-} from './ooxml-package.ts';
+import { parsedXmlContentType, type OoxmlPackage, type OoxmlUnreadPart } from './ooxml-package.ts';
 import { readOoxmlPart, type OoxmlReadRejection } from './ooxml-tree.ts';
+import { decodeXmlBytes } from './xml-bytes.ts';
 
 /**
  * Why these bytes cannot be read, or null when they can. Keyed on the byte array, which a

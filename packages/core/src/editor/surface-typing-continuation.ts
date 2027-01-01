@@ -41,6 +41,13 @@ export interface TypingContinuation {
   /** Whether text typed at `position` continues the last keystroke. */
   continuesAt(position: SemanticPosition): boolean;
   /**
+   * {@link continuesAt}, unless the reader selected that caret again: text typed there stays
+   * outside a content control that starts there (`w:sdt`, CT_SdtRun, §17.5.2.31).
+   */
+  staysBeside(position: SemanticPosition): boolean;
+  /** An explicit selection, which can be at the same position and so moves no caret. */
+  reselected(): void;
+  /**
    * A typed `insertText` with `bias: 'preceding'` when it continues the last keystroke,
    * else the op as given. Call it for every typed insertion, because it also notes the
    * streak for `landed`. `eligible` is false when the insertion replaces a selection; an op
@@ -65,6 +72,7 @@ export function createTypingContinuation(
   // The streak a continuing insertion at `at` extends, read when its op is built: the
   // commit that follows clears the caret before `landed` records the new one.
   let extending: { at: SemanticPosition; start: SemanticPosition } | null = null;
+  let selectedAgain = false;
   const caretOf = (selection: SemanticSelection): SemanticPosition | null =>
     selection.anchor.paragraphId === selection.head.paragraphId &&
     selection.anchor.offset === selection.head.offset
@@ -88,6 +96,7 @@ export function createTypingContinuation(
       const head = caretOf(selection);
       const kept = extending;
       extending = null;
+      selectedAgain = false;
       if (head === null) return forget();
       const from = { paragraphId: head.paragraphId, offset: head.offset - length };
       start = kept !== null && same(kept.at, from) ? kept.start : from;
@@ -121,6 +130,10 @@ export function createTypingContinuation(
       if (deleted !== null) deleted = after;
     },
     continuesAt,
+    staysBeside: (position) => !selectedAgain && continuesAt(position),
+    reselected() {
+      selectedAgain = true;
+    },
     continued(op, eligible) {
       const continues = op.op === 'insertText' && continuesAt(op);
       extending =

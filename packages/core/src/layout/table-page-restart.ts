@@ -160,6 +160,24 @@ export interface TablePageStart extends Omit<TableResume, 'ordinals'> {
 
 const pageStarts = new WeakMap<TableFragmentRecord, TablePageStart>();
 const fragmentSources = new WeakMap<TableFragmentRecord, SemanticTableStructure>();
+/** Page starts of fragments whose widths moved since: good for a preview, not for a restart. */
+const previewStarts = new WeakMap<TableFragmentRecord, TablePageStart>();
+
+/** The start a preview may paginate from at the page of `fragment` (`table-edit-preview.ts`). */
+export function previewPageStart(fragment: TableFragmentRecord): TablePageStart | undefined {
+  return pageStarts.get(fragment) ?? previewStarts.get(fragment);
+}
+
+/**
+ * Keep the page starts of a table whose column widths moved while every row kept its page, for
+ * previews. A restart reads none of them: the kept pages have no structure to compare with.
+ */
+export function carryPreviewStarts(replacements: ReadonlyMap<object, object>): void {
+  for (const [before, after] of replacements) {
+    const start = previewPageStart(before as TableFragmentRecord);
+    if (start && after !== before) previewStarts.set(after as TableFragmentRecord, start);
+  }
+}
 
 /** Record that the paginator laid `fragment` out from `structure`, opening at `start`. */
 export function noteTableFragment(
@@ -354,18 +372,22 @@ export function tablePageRestartTestRecorder(): {
   };
 }
 
-export interface TableRestartPlan {
+/** How a pagination continues at the top of a page of the previous pass. */
+export interface TableRestart {
   /** Pages kept by identity: the restart opens page `pageIndex`. */
   readonly pageIndex: number;
   /** The body flow checkpoint to resume from: at the top of that page. */
   readonly checkpoint: FlowCheckpoint;
   readonly resume: TableResume;
+  /** Give `deps` back the pass budgets it held before the plan, when the paginator refuses. */
+  restoreBudgets(): void;
+}
+
+export interface TableRestartPlan extends TableRestart {
   /** Cell break keys of the previous table node that the kept pages reported. */
   readonly breakKeys: number;
   /** The kept pages' keys are not a prefix of the list: keep it whole, each key once. */
   readonly mergeKeys: boolean;
-  /** Give `deps` back the pass budgets it held before the plan, when the paginator refuses. */
-  restoreBudgets(): void;
 }
 
 function setBudgets(deps: TableFlowDeps, budgets: PassBudgets): void {
@@ -373,6 +395,37 @@ function setBudgets(deps: TableFlowDeps, budgets: PassBudgets): void {
     deps.borderOwnershipBudget.intervalsRemaining = budgets.intervals;
   if (deps.vMergeResolveBudget && budgets.cells !== undefined)
     deps.vMergeResolveBudget.cellsRemaining = budgets.cells;
+}
+
+/**
+ * Continue at `start`, the top of page `pageIndex`, with the flow before the table in `before`.
+ * Sets the pass budgets in `deps` to what the previous pass had left at that page.
+ */
+export function resumeAtPageStart(
+  start: TablePageStart,
+  before: FlowCheckpoint,
+  pageIndex: number,
+  ordinals: Map<string, number>,
+  deps: TableFlowDeps
+): TableRestart {
+  const { rowIndex: _row, flow, budgets, ...resume } = start;
+  const held: PassBudgets = {
+    intervals: deps.borderOwnershipBudget?.intervalsRemaining,
+    cells: deps.vMergeResolveBudget?.cellsRemaining,
+  };
+  setBudgets(deps, budgets);
+  return {
+    restoreBudgets: () => setBudgets(deps, held),
+    pageIndex,
+    checkpoint: {
+      ...before,
+      pageCount: pageIndex,
+      pageFragments: [],
+      cursorY: 0,
+      lineCounter: flow.lineCounter,
+    },
+    resume: { ...resume, ordinals },
+  };
 }
 
 /**
@@ -462,34 +515,19 @@ export function tablePageRestart(
       for (const placed of fragments[kept]!.rows)
         if (!placed.isHeaderRepeat && !ordinals.has(placed.id))
           ordinals.set(placed.id, placed.rowIndex);
-    const { rowIndex: _row, flow, budgets, ...resume } = start;
     if (observer) {
       observer.restarts += 1;
       observer.keptPages += pageIndex;
     }
-    const held: PassBudgets = {
-      intervals: deps.borderOwnershipBudget?.intervalsRemaining,
-      cells: deps.vMergeResolveBudget?.cellsRemaining,
-    };
-    setBudgets(deps, budgets);
     return {
-      restoreBudgets: () => setBudgets(deps, held),
-      pageIndex,
-      checkpoint: {
-        ...before,
-        pageCount: pageIndex,
-        pageFragments: [],
-        cursorY: 0,
-        lineCounter: flow.lineCounter,
-      },
-      resume: { ...resume, ordinals },
+      ...resumeAtPageStart(start, before, pageIndex, ordinals, deps),
       // A text update on a kept page moved its row's keys to the end of the table's list
       // (`registerEditedTableCellBreakKeys`), so the kept pages' keys are no longer its
       // first ones. Keep the whole list then, each key once, until the table is paginated
       // whole again (`registerMergedTableCellBreakKeys`).
       ...(wholeKeyList(kept.textUpdated, read.previous)
         ? { breakKeys: 0, mergeKeys: true }
-        : { breakKeys: flow.breakKeys, mergeKeys: false }),
+        : { breakKeys: start.flow.breakKeys, mergeKeys: false }),
     };
   }
   return null;

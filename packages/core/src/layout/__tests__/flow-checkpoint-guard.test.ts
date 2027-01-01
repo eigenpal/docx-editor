@@ -31,6 +31,7 @@ import {
 } from '../table-float-position.ts';
 import { createRaisedPictureTables } from '../raised-picture-tables.ts';
 import { TextTableCarry } from '../table-text-carry.ts';
+import { EarlierLineMoves } from '../earlier-line-moves.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -94,9 +95,16 @@ function populatedCheckpoint() {
   raisedPictures.restore(source.pageCount, [
     { tableId: 'table', from: 0, to: 12, anchorIds: ['anchor'] },
   ]);
+  const lineMoves = new EarlierLineMoves();
+  const moves = lineMoves.edit(source.pageCount);
+  moves.pushes.set('0:anchor', { landed: 30, before: [{ order: 1, y: 10 }] });
+  moves.following.set('anchor', 14);
+  moves.lifted.set('anchor', new Map([['paragraph', 14]]));
+  moves.tables.set('anchor', new Map([['paragraph', 28]]));
   const owner = new FlowCheckpointOwner({
     textCarry,
     raisedPictures,
+    lineMoves,
     paragraphFrames,
     positionedFlow,
     pendingFloatIds,
@@ -123,6 +131,7 @@ function populatedCheckpoint() {
     floatSignals,
     anchorPageDeferCounts,
     raisedPictures,
+    lineMoves,
   };
 }
 
@@ -159,6 +168,10 @@ const changes = {
     ...c,
     raisedPictureMoves: [{ ...c.raisedPictureMoves![0]!, to: 13 }],
   }),
+  lineMoves: (c) => ({
+    ...c,
+    lineMoves: { ...c.lineMoves!, tables: new Map([['anchor', new Map([['paragraph', 14]])]]) },
+  }),
   positionedTableAnchorSignals: (c) => ({
     ...c,
     positionedTableAnchorSignals: [{ ...c.positionedTableAnchorSignals![0]!, anchorY: 99 }],
@@ -185,6 +198,20 @@ describe('the convergence comparison agrees with the map', () => {
         })),
       })
     ).toBe(true);
+  });
+  test('each kind of line move is compared', () => {
+    const moves = checkpoint.lineMoves!;
+    const shares = new Map([['anchor', new Map([['paragraph', 15]])]]);
+    for (const changed of [
+      { pushes: new Map([['0:anchor', { landed: 14, before: [] }]]) },
+      { following: new Map([['paragraph', 14]]) },
+      { lifted: shares },
+      { tables: shares },
+    ]) {
+      const other = { ...checkpoint, lineMoves: { ...moves, ...changed } };
+      expect(flowCheckpointsMatch(checkpoint, other)).toBe(false);
+      expect(flowCheckpointsMatch(other, checkpoint)).toBe(false);
+    }
   });
   for (const field of Object.keys(changes) as (keyof FlowCheckpoint)[]) {
     const guard: FlowCheckpointGuard = FLOW_CHECKPOINT_GUARDS[field];
@@ -245,6 +272,7 @@ test('restoring an empty checkpoint clears pending owners and keeps shared empty
     floatSignals,
     anchorPageDeferCounts,
     raisedPictures,
+    lineMoves,
   } = populatedCheckpoint();
   expect(raisedPictures.pushOf(checkpoint.pageCount, 'anchor')).toBe(12);
   const empty = {
@@ -252,6 +280,7 @@ test('restoring an empty checkpoint clears pending owners and keeps shared empty
     pendingParagraphFrames: undefined,
     pendingPositionedTableTokens: undefined,
     raisedPictureMoves: undefined,
+    lineMoves: undefined,
     positionedTableAnchorSignals: undefined,
     deferredAnchoredDrawings: [],
     anchorPageDeferCounts: new Map<string, number>(),
@@ -261,6 +290,7 @@ test('restoring an empty checkpoint clears pending owners and keeps shared empty
   expect(pendingFloatIds.size).toBe(0);
   expect(floatSignals).toEqual([]);
   expect(raisedPictures.pushOf(checkpoint.pageCount, 'anchor')).toBe(0);
+  expect(lineMoves.checkpoint(checkpoint.pageCount)).toBeUndefined();
   expect(anchorPageDeferCounts.size).toBe(0);
   const captured = owner.capture(state);
   const restored = owner.restore(captured);

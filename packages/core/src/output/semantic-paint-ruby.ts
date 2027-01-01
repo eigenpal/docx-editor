@@ -2,6 +2,8 @@ import type { StyleSpanRecord } from '../layout/semantic-records.ts';
 import { baselineShiftPtOf, displayText } from '../layout/run-style.ts';
 import type { PaintContext } from './semantic-paint.ts';
 import { applyRunFaceStyle, applyRunProofing } from './semantic-paint-run-face.ts';
+import { paragraphMarkOf } from '../layout/paragraph-markup-metadata.ts';
+import { setSavedProofingMark } from './screen-markup.ts';
 import { mountRunText } from './semantic-paint-run-decoration.ts';
 import { applyRevisionPresentation } from './semantic-paint-revisions.ts';
 
@@ -32,6 +34,7 @@ export function paintRuby(
   // Only absolutely positioned children. The host's bottom edge is the CSS baseline.
   css.verticalAlign = px(geometry.baseline - geometry.box.height);
   applyRevisionPresentation(host, span, ctx);
+  const mark = paragraphMarkOf(span);
   const rt = document.createElement('rt');
   rt.style.display = 'contents';
   for (const run of runs) {
@@ -39,6 +42,11 @@ export function paintRuby(
     piece.dataset.rubyRole = run.level;
     applyRunFaceStyle(piece, run.style, ctx, run.text);
     applyRunProofing(piece, run);
+    // An enclosing w:proofErr (CT_ProofErr, §17.13.8.1) marks the word in
+    // w:rubyBase, not w:rt (CT_RubyContent, §§17.3.3.27, 17.3.3.24).
+    // Respect each base run's w:noProof (CT_OnOff, §17.3.2.21).
+    if (run.level === 'base' && typeof mark === 'string' && !run.style.noProof)
+      setSavedProofingMark(piece, mark);
     const style = piece.style;
     style.position = 'absolute';
     style.whiteSpace = 'pre';
@@ -52,7 +60,14 @@ export function paintRuby(
     style.pointerEvents = 'none';
     // Paint w:u (CT_Underline, §17.3.2.40) and w:strike / w:dstrike
     // (CT_OnOff, §§17.3.2.37, 17.3.2.9) on each level.
-    mountRunText(document, piece, displayText(run.text, run.style), run.style, ctx.scale);
+    mountRunText(
+      document,
+      piece,
+      displayText(run.text, run.style),
+      run.style,
+      ctx.scale,
+      !!host.dataset.revisionKind
+    );
     // Absolutely positioned children do not inherit text decoration from
     // w:ins / w:del (CT_RunTrackChange, §§17.13.5.18, 17.13.5.14).
     // Only the group owns the revision id and background.

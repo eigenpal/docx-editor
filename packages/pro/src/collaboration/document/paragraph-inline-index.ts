@@ -287,34 +287,44 @@ export class InlineIndex {
   owner(id: string): LogicalId | null {
     this.ensureBuilt();
     let candidate = id;
-    let tag: string | null = null;
+    const tags: string[] = [];
     for (let depth = 0; depth < 64; depth += 1) {
       const holders = this.holders.get(candidate);
       if (holders) {
-        if (tag !== null) {
-          for (const holder of holders) if (paragraphTag(holder) === tag) return holder;
-          // Text that follows a move shows the IDs of the paragraph it was typed in, tagged
-          // with the paragraph that shows it.
-          for (const holder of holders) {
-            for (const target of this.follow.targetsFor(holder)) {
-              if (paragraphTag(target) === tag) return target;
-            }
-          }
-          // The tag names the paragraph that shows the node, whatever holds its shell now.
-          const shown = this.paragraphTagged(tag);
-          if (shown) return shown;
+        // A tag names the paragraph that shows the node, whatever holds its shell now. A join
+        // can copy a tagged ID out of a paragraph it removes, which then shows nothing. After a
+        // split, the copy's text shows as `<run>~<tag>~<older tag>~t`: a paragraph tags its run
+        // in front of what the text's own ID already has. So the first live paragraph counts.
+        let tagged: LogicalId | null = null;
+        for (const tag of tags) {
+          const named = this.taggedOwner(tag, holders);
+          if (named && !this.isDeleted(named)) return named;
+          tagged ??= named;
         }
-        return this.showingHolder(candidate, holders);
+        const shown = this.showingHolder(candidate, holders);
+        return tagged && this.isDeleted(shown) ? tagged : shown;
       }
       // A shell a repair gave the paragraph derives from the paragraph's own ID.
       if (candidate !== id && this.textOf(candidate)) return asLogicalId(candidate);
       const at = candidate.lastIndexOf('~');
       if (at < 0) return null;
       const segment = candidate.slice(at + 1);
-      if (tag === null && TAG.test(segment)) tag = segment;
+      if (TAG.test(segment)) tags.unshift(segment);
       candidate = candidate.slice(0, at);
     }
     return null;
+  }
+
+  private taggedOwner(tag: string, holders: ReadonlySet<LogicalId>): LogicalId | null {
+    for (const holder of holders) if (paragraphTag(holder) === tag) return holder;
+    // Text that follows a move shows the IDs of the paragraph it was typed in, tagged with the
+    // paragraph that shows it.
+    for (const holder of holders) {
+      for (const target of this.follow.targetsFor(holder)) {
+        if (paragraphTag(target) === tag) return target;
+      }
+    }
+    return this.paragraphTagged(tag);
   }
 
   /**

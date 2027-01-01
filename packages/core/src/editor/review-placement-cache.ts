@@ -4,8 +4,10 @@ import type { ReviewItemPlacement } from '../contracts/editor.ts';
 import {
   commentBodyText,
   commentInitials,
+  firstReviewRange,
   reviewItemKey,
   type ReviewItem,
+  type ReviewRevisionKind,
 } from '../layout/index.ts';
 import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
 import { withDisplayedHyphens } from '../store/package/hyphen-text.ts';
@@ -50,6 +52,31 @@ function sameInputs(a: ReviewPlacementInputs, b: ReviewPlacementInputs): boolean
     a.activatable === b.activatable &&
     a.isActive === b.isActive &&
     a.locked === b.locked
+  );
+}
+
+/** The kinds a host leaves out of card activation, and the formatting kinds that `format` means. */
+export interface ReviewActivationFilter {
+  readonly exclusions: readonly ReviewRevisionKind[] | null;
+  readonly formattingKinds: readonly string[] | undefined;
+}
+
+/**
+ * Whether a click can open the card of `item`: it has an addressable range and a card, and
+ * `filter` does not leave its kind out. The placement flag and activation both ask this.
+ */
+export function reviewItemActivatableUnder(
+  item: ReviewItem,
+  { exclusions, formattingKinds }: ReviewActivationFilter
+): boolean {
+  if (firstReviewRange(item) === null || (item.kind === 'custom' && !item.carded)) return false;
+  return !(
+    item.kind === 'revision' &&
+    exclusions !== null &&
+    exclusions.includes(item.revisionKind) &&
+    (item.revisionKind !== 'format' ||
+      formattingKinds === undefined ||
+      formattingKinds.includes(item.formattingKind ?? ''))
   );
 }
 

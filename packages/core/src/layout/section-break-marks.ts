@@ -42,9 +42,8 @@ function sameMarks(
  * Attach the body's section breaks. Returns `layout` itself when they did not move, so a
  * no-change pass keeps the identity incremental consumers compare.
  *
- * `blocks` is the WHOLE body, never an opening slice: a slice ends in a stand-in final section
- * that would name the last break in it by the body-level `w:sectPr` instead of the real next
- * section, and the label would change when the full pass arrives.
+ * `blocks` is the WHOLE body, never an opening slice: the section after a break names the kind of
+ * the break, and a slice can end before that section.
  */
 export function withSectionBreakMarks(
   layout: SemanticLayout,

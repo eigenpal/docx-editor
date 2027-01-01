@@ -163,7 +163,7 @@ test('each paste route on eight pages fails on extra reads under its own limit',
     inject = () => void pages()[7];
     place();
     expect(() => paste('placed target', limits.pasteAtPlacedCaret)).toThrow(
-      /page\[7\] = 17 \(limit 16\)/
+      /page\[7\] = 16 \(limit 15\)/
     );
   } finally {
     close();

@@ -23,9 +23,8 @@ import {
 // floats, drawings, RTL or nested tables) returns null and the caller runs the full table
 // layout instead.
 
-import { carryBodyReviewAnchors } from './body-review-anchors.ts';
-import { carryBlockMetadataIdentity } from './block-metadata-identity.ts';
-import { markTableWithoutListMarkers } from './list-marker-reuse.ts';
+import type { LayoutSteps } from './layout-steps.ts';
+import { placeTableWidthsSteps } from './table-width-fragments.ts';
 import { tableWidthReuseScope } from './table-width-reuse-scope.ts';
 import {
   createBodyWidthGroup,
@@ -33,8 +32,6 @@ import {
   type BodyWidthGroup,
 } from './table-body-width-group.ts';
 import type { CellWidthPlacement } from './table-cell-width-placement.ts';
-import { editableTableParagraph } from './table-ordinary-paragraph.ts';
-import { noteRowFactRead, rowFacts } from './table-row-facts.ts';
 import { firstRowContentDeps, lastRowContentDeps } from './table-fragment-content-insets.ts';
 import { bodyLineId } from './body-line-id.ts';
 import {
@@ -51,12 +48,11 @@ import { withoutAnchorSinks } from './table-probe-deps.ts';
 import { annotateTableFragmentGeometry } from './semantic-table-interaction.ts';
 import { registerTableCellBreakKeys } from './layout-cache.ts';
 import { isOutOfFlowFragment } from './fragment-flow.ts';
-import { finalizedWithHeadroom, withBudgetProof } from './table-budget-proof.ts';
+import { finalizedWithHeadroom } from './table-budget-proof.ts';
 import { moveRowToWidths } from './table-row-geometry-reuse.ts';
 import { headerOccurrence, repeatGroupOccurrence } from './table-header-occurrence.ts';
 import { createRepeatedHeaderPlacements } from './table-header-repeat-reuse.ts';
 import { shareTableFragmentFacts } from './table-fragment-facts.ts';
-import { markHorizontalTableFragment } from './table-cell-text-direction.ts';
 import { createSplitRowPlacements, markTableWithoutSplitRows } from './table-width-split-rows.ts';
 import {
   closeGrownRow,
@@ -68,6 +64,7 @@ import {
   sameRowMembership,
 } from './table-row-growth.ts';
 import { drawnParagraphCheck } from './table-drawn-paragraphs.ts';
+import { eligibleTableRow, eligibleTableRows, plainTableFrame } from './table-width-eligibility.ts';
 import type { CellContentInsets } from './table-cell-geometry.ts';
 import type { TableBorderStrokeRecord } from './table-borders.ts';
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
@@ -79,7 +76,6 @@ import type {
   TableFragmentRecord,
   TableRowFragmentRecord,
 } from './semantic-records.ts';
-import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 type TableFragment = Extract<BlockFragmentRecord, { kind: 'table' }>;
 
@@ -91,74 +87,6 @@ export interface TableWidthUpdate {
   readonly pages: readonly PageRecord[];
   readonly lineDelta: number;
   readonly replacements: ReadonlyMap<BlockFragmentRecord, BlockFragmentRecord>;
-}
-
-/**
- * Structural eligibility of one resolved table, memoized per immutable structure. A text
- * edit gives the table a new structure that shares every unchanged row object, so the row
- * answers are kept per row as well, in the record its side-rule copies share
- * (`table-row-facts.ts`).
- */
-const eligibleStructures = new WeakMap<SemanticTableStructure, boolean>();
-const listFreeStructures = new WeakMap<SemanticTableStructure, number>();
-const listIdentities = new WeakMap<NonNullable<TableFlowDeps['listItems']>, number>();
-let nextListIdentity = 1;
-
-function listIdentity(items: NonNullable<TableFlowDeps['listItems']>): number {
-  let identity = listIdentities.get(items);
-  if (identity === undefined) listIdentities.set(items, (identity = nextListIdentity++));
-  return identity;
-}
-
-function eligibleRow(row: SemanticTableRow): boolean {
-  const facts = rowFacts(row);
-  if (facts.eligible === undefined) {
-    noteRowFactRead('eligible');
-    facts.eligible = row.cells.every(
-      (cell) =>
-        cell.logicalGridColumn === undefined &&
-        cell.textDirection === 'horizontal' &&
-        // A merge is planned here only inside the leading header group.
-        (!cell.vMergeContinue || row.isHeader) &&
-        cell.blocks.every((block) => block.kind === 'paragraph' && editableTableParagraph(block))
-    );
-  }
-  return facts.eligible;
-}
-
-function listFreeRow(
-  row: SemanticTableRow,
-  listItems: NonNullable<TableFlowDeps['listItems']>,
-  identity: number
-) {
-  const facts = rowFacts(row);
-  if (facts.listFree === identity) return true;
-  noteRowFactRead('listFree');
-  const listFree = row.cells.every((cell) =>
-    cell.blocks.every((block) => !listItems.has(block.id))
-  );
-  if (listFree) facts.listFree = identity;
-  return listFree;
-}
-
-function eligibleStructure(structure: SemanticTableStructure, deps: TableFlowDeps): boolean {
-  let known = eligibleStructures.get(structure);
-  if (known === undefined) {
-    known =
-      !structure.float &&
-      !structure.bidiVisual &&
-      tableBordersCollapse(structure) &&
-      structure.rows.every(eligibleRow);
-    eligibleStructures.set(structure, known);
-  }
-  // List markers depend on the body counter stream, which this lane does not walk.
-  const listItems = deps.listItems;
-  if (!known || !listItems?.size) return known;
-  const identity = listIdentity(listItems);
-  if (listFreeStructures.get(structure) === identity) return true;
-  const listFree = structure.rows.every((row) => listFreeRow(row, listItems, identity));
-  if (listFree) listFreeStructures.set(structure, identity);
-  return listFree;
 }
 
 /** True when the two structures describe the same rows and cells. */
@@ -422,24 +350,32 @@ const movedOf = (placement: RowPlacement): TableRowFragmentRecord | undefined =>
  */
 export type TablePageBand = (pageIndex: number) => number;
 
+export interface TableWidthUpdateOptions {
+  readonly pageBand?: TablePageBand;
+  /** The document index of the first page (`table-width-fragments.ts`). */
+  readonly pageIndexStart?: number;
+  /** The edit changed text values only: no revision wrapper, field, or drawing moved. */
+  readonly textOnly?: boolean;
+}
+
 /**
  * Place every fragment of `after` again at its old row tops under the new column widths.
  * Returns null unless the whole table keeps its vertical geometry on every page, except a
  * last row that grows within `pageBand` (`table-row-growth.ts`).
  */
-export function updateTableWidths(
+export function* updateTableWidthsSteps(
   after: OoxmlElement,
   oldStructure: SemanticTableStructure,
   structure: SemanticTableStructure,
   pages: readonly PageRecord[],
   width: number,
   deps: TableFlowDeps,
-  pageBand?: TablePageBand
-): TableWidthUpdate | null {
+  { pageBand, pageIndexStart = 0, textOnly = false }: TableWidthUpdateOptions
+): LayoutSteps<TableWidthUpdate | null> {
   const widthScope = tableWidthReuseScope(deps);
   const metadataUnchanged = new Set<BlockFragmentRecord>();
   if (!sameGrid(oldStructure, structure)) return null;
-  if (!eligibleStructure(structure, deps) || !eligibleStructure(oldStructure, deps)) return null;
+  if (!plainTableFrame(structure) || !plainTableFrame(oldStructure)) return null;
   // Single-column sections only reach this lane, so the column starts at 0.
   const oldLeft = tableOriginX(oldStructure, width);
   const left = tableOriginX(structure, width);
@@ -479,6 +415,7 @@ export function updateTableWidths(
 
   const fragments: TableFragment[] = [];
   const pageIndexOf = new Map<TableFragment, number>();
+  const ownByPage = new Map<number, readonly TableFragment[]>();
   for (const [pageIndex, page] of pages.entries()) {
     const own = page.fragments.filter(
       (fragment): fragment is TableFragment =>
@@ -497,6 +434,7 @@ export function updateTableWidths(
     // Finalize below runs without the pass budgets; a fragment cut by a spent one would differ.
     if (!own.every(finalizedWithHeadroom)) return null;
     for (const fragment of own) pageIndexOf.set(fragment, pageIndex);
+    ownByPage.set(pageIndex, own);
     fragments.push(...own);
   }
   if (fragments.length === 0) return null;
@@ -946,48 +884,32 @@ export function updateTableWidths(
     return candidate;
   };
 
-  // The edited rows decide most refusals, so their fragments go first.
+  const rowsOf = (fragment: TableFragment): readonly { readonly id: string }[] =>
+    deferredWidthRecipe(fragment)?.sources ?? fragment.rows;
+  const rowsEligible = (fragment: TableFragment): boolean =>
+    rowsOf(fragment).every((row) => {
+      const source = sources.get(row.id);
+      return source !== undefined && eligibleTableRow(source, deps);
+    });
+  // The edited rows decide most refusals, so their pages go first.
   const edited = editedRows(oldStructure, structure);
-  const holdsEditedRow = (fragment: TableFragment) => {
-    const recipe = deferredWidthRecipe(fragment);
-    return (recipe?.sources ?? fragment.rows).some((row) => edited.has(row.id));
-  };
-  const order = [
-    ...fragments.filter(holdsEditedRow),
-    ...fragments.filter((fragment) => !holdsEditedRow(fragment)),
-  ];
-  const replacements = new Map<BlockFragmentRecord, BlockFragmentRecord>();
-  for (const fragment of order) {
-    const replacement = replaceFragment(fragment);
-    if (!replacement) return null;
-    // Both structures passed `eligibleStructure`: every cell, header rows included, is
-    // horizontal and holds paragraphs only, so no row of the replacement reads bottom to top.
-    markHorizontalTableFragment(replacement);
-    markTableWithoutListMarkers(replacement);
-    replacements.set(fragment, withBudgetProof(replacement, true));
-  }
+  const placed = yield* placeTableWidthsSteps({
+    pages,
+    fragments: ownByPage,
+    pageIndexStart,
+    edited: (fragment) => rowsOf(fragment).some((row) => edited.has(row.id)),
+    // The text of a row is read when its page is placed: most refusals come from the pages
+    // that go first, and the others then need no read.
+    place: (fragment) => (rowsEligible(fragment) ? replaceFragment(fragment) : null),
+    keepsMetadata: (fragment) => metadataUnchanged.has(fragment),
+    textOnly,
+  });
+  if (!placed) return null;
+  if (!eligibleTableRows(structure, deps) || !eligibleTableRows(oldStructure, deps)) return null;
   registerTableCellBreakKeys(after, keys);
-  return {
-    // sameRowHeights rejects changed block heights, line counts, and vertical positions,
-    // except in a grown last row, which keeps its paragraphs on its page. Each replacement
-    // keeps the original rows on their original page fragments. `drawn` compares the
-    // paragraphs that the lines of those rows draw.
-    paragraphPagesUnchanged: drawn.unchanged,
-    lineDelta,
-    pages: pages.map((page) => {
-      if (!page.fragments.some((fragment) => replacements.has(fragment))) return page;
-      const fragments = page.fragments.map((fragment) => replacements.get(fragment) ?? fragment);
-      const replacement = { ...page, fragments };
-      if (
-        page.fragments.every(
-          (fragment) => !replacements.has(fragment) || metadataUnchanged.has(fragment)
-        )
-      ) {
-        carryBlockMetadataIdentity(page.fragments, fragments);
-        carryBodyReviewAnchors(page, replacement);
-      }
-      return replacement;
-    }),
-    replacements,
-  };
+  // sameRowHeights rejects changed block heights, line counts, and vertical positions,
+  // except in a grown last row, which keeps its paragraphs on its page. Each replacement
+  // keeps the original rows on their original page fragments. `drawn` compares the
+  // paragraphs that the lines of those rows draw.
+  return { paragraphPagesUnchanged: drawn.unchanged, lineDelta, ...placed };
 }

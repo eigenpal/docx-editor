@@ -41,10 +41,10 @@ export function lifecycleProtectionRefusal(
 /**
  * The refusal an enforced `readOnly` or `comments` protection gives a write.
  *
- * Read-only admits no edit. Comments-only admits comment anchors; the package channel
+ * Read-only requires an explicit grant. Comments-only admits comment anchors. The package channel
  * admits only callbacks from the internal comment writers. Generic package edits stay locked.
  * Forms and tracked-changes protection have their own field and editing-mode checks.
- * Exception ranges are not supported.
+ * Only a concrete part edit can check a permission range. Package writes stay locked.
  */
 export function documentProtectionRefusal(
   settings: OoxmlPart | null | undefined,

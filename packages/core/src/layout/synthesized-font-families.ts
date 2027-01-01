@@ -1,5 +1,9 @@
 import { drainLayoutSteps } from './layout-steps.ts';
-import { FIELD, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
+import {
+  FIELD,
+  knownToOmit,
+  paragraphContentFlags,
+} from '../store/package/paragraph-content-flags.ts';
 import { createFontFamilyTreeCache } from './font-family-tree-cache.ts';
 // Font needs synthesized by layout, shared by editor and export resolution.
 import type { OoxmlElement } from '../store/package/ooxml-tree.ts';
@@ -37,6 +41,7 @@ function attributeValue(node: OoxmlElement, localName: string): string | undefin
 // w:fldSimple (CT_SimpleField, ECMA-376 Part 1, 17.16.19) names a font in
 // its instruction. Complex fields use w:fldChar (CT_FldChar, §17.16.18) within a paragraph.
 const scanSymbolFields = createFontFamilyTreeCache((node) => {
+  if (node.localName !== 'fldSimple' && knownToOmit(node, FIELD)) return { children: [] };
   if (node.namespaceUri !== WML_NAMESPACE_URI) return;
   if (node.localName === 'fldSimple') {
     const font = parseSymbolInstruction(attributeValue(node, 'instr') ?? '')?.font;
@@ -201,10 +206,16 @@ function numberingFontContext(
   scope: StyleBuildScope | undefined
 ): NumberingFontContext {
   const known = numberingFontContexts.get(numberingRoot);
-  if (known && known.stylesRoot === stylesRoot && known.theme === theme) return known;
+  if (
+    known &&
+    known.stylesRoot === stylesRoot &&
+    known.theme === theme &&
+    (!scope || known.styles === scope.styleCascade(stylesRoot, theme))
+  )
+    return known;
   // With the scope of a view or session, use the w:styles (CT_Styles, ECMA-376 Part 1
-  // §17.7.4.18) table of its font discovery and the w:numbering (CT_Numbering, §17.9.16)
-  // definitions of its layout, without building them again.
+  // §17.7.4.18) table and the w:numbering (CT_Numbering, §17.9.16) definitions of its
+  // layout, without building them again.
   const context = {
     stylesRoot,
     theme,

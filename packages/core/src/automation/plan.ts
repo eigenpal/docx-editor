@@ -22,6 +22,8 @@ import { planPackageOperation } from './plan-package-operations.ts';
 import { answered as query, refused as refuse } from './plan-results.ts';
 import { paragraphConflict } from './plan-paragraph-claims.ts';
 import { referencedNoteIds } from './note-references.ts';
+import { editingRange } from '../store/store/editing-ranges.ts';
+import { readTrackingSettings } from '../store/package/tracking-settings.ts';
 import { settingsPartOf } from '../store/package/note-properties.ts';
 import { revisionProtectionRefusal } from './revision-protection.ts';
 import { stylesPartOf } from '../store/package/ooxml-indexes.ts';
@@ -960,6 +962,17 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         properties.detail
       );
     const ops: TreeDocOp[] = [];
+    const pkg = host.reads.package;
+    const textOnly = pkg && readTrackingSettings(settingsPartOf(pkg)?.root).restrictedToReadOnly;
+    // Check the caller's span before splitting it into individual runs.
+    // Two adjacent permissions never authorize a single formatting write.
+    if (
+      textOnly &&
+      (part.name !== pkg.mainDocumentPart ||
+        range.start.paragraphId !== range.end.paragraphId ||
+        !editingRange(part, range.start.paragraphId, range.start.offset, range.end.offset))
+    )
+      return refuse('transaction-refused', 'this content is locked', 'edit.protected-content');
     for (const share of spanOffsets(range, reads)) {
       if (share.end <= share.start && !share.whole) continue;
       const conflict = claimFormatting(plan, share.paragraphId, 'runs');
@@ -984,7 +997,10 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
           ...(edit.targetRunIds ? { targetRunIds: edit.targetRunIds } : {}),
         });
       }
+      // A read-only exception covers the text, never the paragraph mark
+      // (w:pPr/w:rPr, CT_ParaRPr, ECMA-376 Part 1 §17.3.1.29).
       if (share.whole) {
+        if (textOnly && share.start !== share.end) continue;
         ops.push({
           op: 'setParagraphMarkProperties',
           paragraphId: share.paragraphId,

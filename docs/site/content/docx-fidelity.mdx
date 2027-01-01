@@ -545,6 +545,8 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 | Area | Behavior |
 | --- | --- |
+| Virtual pages | With `w:actualPg="0"`, `w:readModeInkLockDown` sets the screen page size and scales text from 10% to 500%. Each edge accepts up to 4,224 pixels. Printing uses the saved paper size and font sizes. |
+| Hidden page boundaries | In print layout, `w:doNotDisplayPageBoundaries` hides running headers, footers, and gaps without changing page breaks. Editing a header or footer restores the full pages until you return to the body. |
 | Caret after a page break | Clicking or right-clicking the caret keeps it after the break. |
 | Saved page positions | Saved page positions don’t affect layout. An empty paragraph moves to the next page when its line doesn’t fit, except at a section end. Saving preserves the positions. |
 | Page break at paragraph start | Moves the following text to the next page, with its space before, number, and top border. |
@@ -682,6 +684,12 @@ East Asian spacing and punctuation rules depend on `w:rPrDefault` in the styles 
 - Highlighted and shaded punctuation compresses to fit a line. Underlined and struck-through punctuation keeps its full advance. Underlined spaces don't stop nearby punctuation from compressing.
 - Vertical Japanese layout is not supported.
 
+## Screen annotations
+
+The editor shows saved spelling and grammar marks across paragraphs in the same story. Document settings can hide each kind independently.
+
+Empty inline and block XML elements show their prompt, or their name when `w:alwaysShowPlaceholderText` requests it. Use `w:showXMLTags` for boundary labels around runs, paragraphs, and tables. These cues stay out of copies, saved text, and exports.
+
 ## Round-trip contract
 
 A DOCX file is a ZIP package with XML parts and binary payloads. The editor preserves structure, not bytes.
@@ -698,6 +706,7 @@ A DOCX file is a ZIP package with XML parts and binary payloads. The editor pres
 
 - Rewritten XML parts have no byte-identity guarantee.
 - Unsupported content can survive save without displaying or staying editable.
+- Formatting text and splitting paragraphs keep inline `w:contentPart` references in their original order.
 - `w:br` and `w:cr` outside runs keep their position and start no line or page.
 - A `w:rPr` directly inside a paragraph stays in place. Its settings do not apply to adjacent text.
 - A `w:tab` or `w:t` outside a run makes its paragraph unknown content. The paragraph is saved but does not render and is not editable.

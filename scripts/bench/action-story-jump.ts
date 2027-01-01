@@ -1,4 +1,4 @@
-// Find reads a match in a header without a node index. The first jump to that match builds one.
+// Find reads a match in a header without a node index, and so does the jump to that match.
 // Measure the query, the first jump, a repeated jump, and the edit after it as separate actions,
 // so that work cannot move from one to another unseen.
 import { expect, spyOn } from 'bun:test';
@@ -10,7 +10,7 @@ import { partIndexes } from '../../packages/core/src/store/package/ooxml-index-s
 import type { OoxmlNode } from '../../packages/core/src/store/package/ooxml-tree.ts';
 import type { WorkGroup } from './action-attribution.ts';
 import { checked } from './action-evidence.ts';
-import { jumpDocument, jumpMatchStart, jumpWork } from './action-shapes.ts';
+import { jumpDocument, jumpMatchStart, jumpWalk } from './action-shapes.ts';
 import { fixture } from './read-scenarios.ts';
 
 type Counter =
@@ -62,8 +62,7 @@ export function verifyStoryJump(size: number, runs: number, observer: Observer) 
     // Each change of story lists its paragraphs again. That work is separate from the index.
     const enter = { orderBuilds: 1, paragraphIdsIn: size };
     const leave = { orderBuilds: 1, paragraphIds: 1 };
-    const { walk, ...work } = jumpWork(size, runs);
-    const jump = { ...enter, indexBuilds: 1, indexVisits: work.jump };
+    const walk = jumpWalk(size, runs);
     // Count the parsed nodes again, so that a fixture change cannot loosen the limit.
     const count = (node: OoxmlNode): number =>
       node.kind === 'textValue' ? 1 : node.children.reduce((sum, n) => sum + count(n), 1);
@@ -128,16 +127,9 @@ export function verifyStoryJump(size: number, runs: number, observer: Observer) 
     expect(surface.state().selection).toEqual(selection);
     expect(scroller.scrollTop).toBe(FAR);
 
-    const first = action('first header jump', jump, () => go(1));
+    action('first header jump', enter, () => go(1));
     shown();
-    expect(first.indexBuilds).toBe(1);
-    const found = groups().filter((g) => g.read === 'store.node');
-    expect(found).toHaveLength(1);
-    const group = found[0];
-    expect(group!.owner).toBe('store/package/ooxml-edit.ts#findNode');
-    expect(Object.keys(group!.callers).join()).toMatch(
-      /packages\/core\/src\/editor\/[\w-]+\.ts:\d+/
-    );
+    expect(groups().filter((g) => g.read === 'store.node')).toEqual([]);
 
     action('return to the body', leave, () => go(0));
     expect(editor.getActiveScope()).toEqual({ kind: 'body' });
@@ -152,32 +144,35 @@ export function verifyStoryJump(size: number, runs: number, observer: Observer) 
       };
       const { root } = header();
       const id = search.getState().matches[1]!.blockId;
+      // The parser gave no facts to a copy of the root, so its first lookup walks the story.
+      const copied = () => edit.findNode({ ...header(), root: { ...root } }, id);
       cold();
-      expect(action('uncached header jump', jump, () => go(1)).indexVisits).toBe(first.indexVisits);
+      action('uncached header jump', enter, () => go(1));
       shown();
       cold();
-      expect(() =>
-        negative('one more visit', { ...jump, indexVisits: first.indexVisits - 1 }, () => go(1))
-      ).toThrow(/store\.node\.indexVisits = \d+ \(limit \d+\) from packages\/core\/src\/editor\//);
+      let message = '';
+      try {
+        negative('planted index walk', enter, () => {
+          go(1);
+          copied();
+        });
+      } catch (error) {
+        message = String(error);
+      }
+      expect(message).toContain(`store.node.indexVisits = ${walk} (limit 0)`);
+      expect(message).toContain('store.node.indexBuilds = 1 (limit 0)');
       cold();
       expect(() =>
-        negative('extra index walk', jump, () => {
-          go(1);
-          edit.findNode({ ...header(), root: { ...root } }, id);
-        })
-      ).toThrow('store.node.indexVisits = ' + (first.indexVisits + walk));
-      cold();
-      expect(() =>
-        negative('duplicate index build', jump, () => {
-          go(1);
-          partIndexes.delete(root);
-          edit.findNode(header(), id);
-        })
+        negative(
+          'duplicate index build',
+          { ...enter, indexBuilds: 1, indexVisits: 2 * walk },
+          () => {
+            go(1);
+            copied();
+            copied();
+          }
+        )
       ).toThrow('store.node.indexBuilds = 2 (limit 1)');
-      cold();
-      expect(() => negative('jump during the query', enter, () => go(1))).toThrow(
-        'store.node.indexBuilds = 1 (limit 0)'
-      );
       go(0);
       expect(shown).toThrow();
       const select = spyOn(editor, 'selectMatch').mockReturnValue({ ok: true, changed: false });
@@ -197,7 +192,7 @@ export function verifyStoryJump(size: number, runs: number, observer: Observer) 
     // The first edit replaces every header paragraph. The block list carries at most eight changed
     // paragraphs, with two flow reads for each one. Above that, one read lays out the whole list.
     const flows = size <= 8 ? 2 * size : 1;
-    const next = { containerFlowBuilds: flows, indexVisits: work.edit };
+    const next = { containerFlowBuilds: flows };
     action('edit after header jump', next, () => {
       const result = editor.exec({ type: 'insertText', text: 'found' });
       expect(result).toEqual({ ok: true, changed: true });

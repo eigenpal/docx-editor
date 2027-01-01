@@ -1,4 +1,4 @@
-import { knownOpeningRow } from '../store/package/opening-row.ts';
+import { knownToOmit, MARK_CHANGE } from '../store/package/paragraph-content-flags.ts';
 // List numbers that tracked changes move, in All Markup.
 //
 // A tracked deletion of a paragraph mark (`w:del`, CT_TrackChange, ECMA-376 Part 1
@@ -103,7 +103,7 @@ function movesListNumbers(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return false;
   let known = movingNodes.get(node);
   if (known === undefined) {
-    if (node.kind === 'tableRow' && knownOpeningRow(node)?.mayMoveNumbers === false) return false;
+    if (knownToOmit(node, MARK_CHANGE)) return false;
     known =
       node.kind === 'paragraph'
         ? paragraphChangesItsPlace(node)

@@ -1,3 +1,4 @@
+import { mergedStoryCues, paragraphCues, plainStory, storyWithMarkup } from './story-markup.ts';
 import { isUnsupportedLayoutParagraph, unsupportedBlockParagraph } from './unsupported-content.ts';
 import { currentFieldResultsMode } from '../store/package/field-result-mode.ts';
 import { tocCodeRanges } from './field-code-toc.ts';
@@ -162,7 +163,10 @@ function mergedParagraph(
   const content = members.flatMap((member) =>
     member.children.filter((child) => !isParagraphProperties(child))
   );
-  const merged = { ...survivor, children: [...properties, ...content] } as OoxmlElement;
+  const merged = mergedStoryCues(
+    { ...survivor, children: [...properties, ...content] } as OoxmlElement,
+    members
+  );
   mergeGroups.set(merged, { merged, members });
   if (keeps) keptMerges.set(survivor, weakRefOf(merged));
   return merged;
@@ -205,7 +209,11 @@ function withMergedParagraphs(
     // without being siblings in the tree. The store rebuilds one children array at a time and
     // never merges out of `w:sdtContent`; matching that keeps the two answers the same.
     if (pendingMembers.length > 0 && parentKey !== pendingParent) endRun();
-    if (block.kind !== 'paragraph' || isUnsupportedLayoutParagraph(block)) {
+    if (
+      block.kind !== 'paragraph' ||
+      isUnsupportedLayoutParagraph(block) ||
+      paragraphCues(block)?.block
+    ) {
       // A table between two mark-removed paragraphs is a container boundary too.
       endRun();
       out.push(entry);
@@ -629,6 +637,17 @@ function markReachesNeighbours(properties: OoxmlNode | undefined): boolean {
 /** Changed children past this many lay the story's blocks out again. */
 const MAX_CARRIED_CHANGES = 8;
 
+function changedChildren(previous: readonly OoxmlNode[], children: readonly OoxmlNode[]) {
+  if (children.length !== previous.length) return undefined;
+  const changed: number[] = [];
+  for (let index = 0; index < children.length; index += 1) {
+    if (children[index] === previous[index]) continue;
+    if (changed.length >= MAX_CARRIED_CHANGES) return undefined;
+    changed.push(index);
+  }
+  return changed;
+}
+
 /**
  * An ordinary Enter replaces one top-level w:p (CT_P, ECMA-376 Part 1
  * §17.3.1.22) with two. Check the unchanged prefix and suffix by identity.
@@ -723,7 +742,8 @@ function carriedBlocks(
   reachesFields: (before: OoxmlElement, after: OoxmlElement) => boolean,
   unlisted: object | undefined,
   styles: StyleCascadeTable | undefined,
-  allowSplit: boolean
+  allowSplit: boolean,
+  knownChanges?: readonly number[]
 ): OoxmlElement[] | undefined {
   const last = lastBlocks.get(key);
   const previous = last?.children.deref();
@@ -736,12 +756,8 @@ function carriedBlocks(
     if (split) rememberBlocks(key, children, split, unlisted);
     return split;
   }
-  const changed: number[] = [];
-  for (let index = 0; index < children.length; index += 1) {
-    if (children[index] === previous[index]) continue;
-    if (changed.length >= MAX_CARRIED_CHANGES) return undefined;
-    changed.push(index);
-  }
+  const changed = knownChanges ?? changedChildren(previous, children);
+  if (!changed) return undefined;
   if (changed.length === 0) return lastList;
   let positions = last.positions;
   if (!positions) {
@@ -803,7 +819,14 @@ export function storyBlocks(
   const perMode = storyBlocksCache.get(part);
   const cached = perMode?.get(key);
   if (cached) return cached;
-  const root = storyRootOf(part);
+  const source = storyRootOf(part);
+  const lastKey = `${part.name}\u0000${key}`;
+  const previous = lastBlocks.get(lastKey)?.children.deref();
+  const changes =
+    source && previous && plainStory(previous)
+      ? changedChildren(previous, source.children)
+      : undefined;
+  const root = source && storyWithMarkup(source, styles, part.root, changes);
   let blocks: OoxmlElement[] = [];
   if (root) {
     const flow = (children: readonly OoxmlNode[]) =>
@@ -822,7 +845,6 @@ export function storyBlocks(
           ]),
         { survivorNamesFields: root.kind === 'body' }
       );
-    const lastKey = `${part.name}\u0000${key}`;
     const reachesFields = (before: OoxmlElement, after: OoxmlElement) =>
       holdsFieldBoundary(before) ||
       holdsFieldBoundary(after) ||
@@ -835,7 +857,8 @@ export function storyBlocks(
       reachesFields,
       unlisted,
       styles,
-      displayMode === 'all-markup' && !revisionFilterSelects(authorFilter)
+      displayMode === 'all-markup' && !revisionFilterSelects(authorFilter),
+      root === source ? changes : undefined
     );
     blocks = carried ?? flow(root.children);
     if (!carried) rememberBlocks(lastKey, root.children, blocks, unlisted);

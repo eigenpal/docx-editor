@@ -1,4 +1,4 @@
-import { normalizeCollaborationTextPackage } from '../collaboration/document-port.ts';
+import { stageTextNormalization } from '../collaboration/document-port.ts';
 import { isHeaderFooterLifecycleOp } from '../store/package/hf-lifecycle.ts';
 import { isNoteLifecycleOp } from '../store/package/note-lifecycle.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
@@ -140,7 +140,7 @@ export function commitSessionTreeOps(
         for (const op of group.ops) ctx.applyTo(group.partName, op);
       }
       if (partName) {
-        ctx.applyPackage((pkg) => normalizeCollaborationTextPackage(pkg, partName, ops));
+        stageTextNormalization(ctx, packageStore, ops, partName);
       }
     },
     { ...options, historyGroup: historyTokenOf(options) }

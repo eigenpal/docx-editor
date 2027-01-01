@@ -20,9 +20,20 @@ export interface ArgumentPieces<Geometry> {
   readonly counts: readonly number[];
 }
 
+// An explicit w:sz or w:szCs (CT_HpsMeasure, §17.3.2.38 and §17.3.2.39) on
+// m:r (CT_R, §22.1.2.87) or m:ctrlPr (CT_CtrlPr, §22.1.2.23) uses source points.
+// The surrounding style already includes the reading scale (§17.15.1.66).
+export function equationSizePt(
+  size: number | undefined,
+  style: ResolvedRunStyle,
+  fallback = style.fontSizePt
+): number {
+  return size === undefined ? fallback : size * (style.readingScale ?? 1);
+}
+
 /** The font size, in points, of a text expression. */
 export function textSizePt(expression: TextExpression, style: ResolvedRunStyle): number {
-  return expression.format?.fontSizePt ?? expression.fontSizePt ?? style.fontSizePt;
+  return equationSizePt(expression.format?.fontSizePt ?? expression.fontSizePt, style);
 }
 
 /** Add the leaves of nested rows to `leaves`, in order. */
