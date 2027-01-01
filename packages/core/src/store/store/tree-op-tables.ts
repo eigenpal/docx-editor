@@ -51,6 +51,7 @@ import { fromEdit, TEXT_DEPS } from './tree-op-nodes.ts';
 import { isWmlElement, wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
 import {
+  cellsFitGrid,
   rowHasVerticalMerge,
   rowHidesCellInWrapper,
   tableHidesRowBetween,
@@ -1106,6 +1107,7 @@ export function validateTableColumnOp(
     const columnIndex = resolveGridColumnIndex(topology, op.gridColumnId);
     if (columnIndex === null) return 'unknown-grid-column';
     if (topology.gridColumns.length === 1) return 'block-required';
+    if (!cellsFitGrid(topology)) return 'row-hides-cell';
     return null;
   }
 
