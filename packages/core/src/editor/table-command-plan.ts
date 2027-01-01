@@ -12,14 +12,13 @@ import type {
 } from '@docx-editor.dev/core/contracts/editor';
 import type { DocumentThemeColorEntry } from '../binding/document-theme.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
-import type { OoxmlTableCellNode } from '../store/package/ooxml-tree.ts';
 import { validateTreeOp } from '../store/store/tree-ops.ts';
 import {
   readEditableTableTopology,
   type EditableTableTopology,
 } from '../store/store/tree-op-table-topology.ts';
 import { rowsLeftToMark } from '../store/store/tree-op-table-tracked-deletion.ts';
-import { wmlAttributeValue, wmlChildNamed } from '../store/store/tree-op-table-shared.ts';
+import { cellsFitGrid, rowGrid, tableHidesRows } from '../store/store/tree-op-table-vmerge.ts';
 import { deletingColumnsEmptiesRow } from '../store/store/tree-op-table-tracked-columns.ts';
 import {
   asSuggested,
@@ -28,7 +27,6 @@ import {
   outerRowOfSelection,
 } from './table-cell-structure-plan.ts';
 import {
-  MAX_TABLE_COLUMNS,
   MAX_TABLE_BORDER_SIZE_EIGHTHS,
   MIN_TABLE_BORDER_SIZE_EIGHTHS,
 } from '../store/store/table-constraints.ts';
@@ -212,7 +210,7 @@ function rowIdsOfSelection(
   part: OoxmlPart,
   anchor: ResolvedAnchor,
   suggestingAuthor: string | undefined
-): { readonly rowIds: readonly string[]; readonly wholeTable: boolean } {
+): { readonly rowIds: readonly string[]; readonly wholeTable: boolean } | null {
   const topo = readEditableTableTopology(part.root, anchor.tableId);
   if (!topo.ok) return { rowIds: [anchor.rowId], wholeTable: false };
   const selected = new Set(anchor.cellIds);
@@ -224,6 +222,7 @@ function rowIdsOfSelection(
   // refusing the last one — a refusal that takes the whole transaction, so selecting every row
   // and pressing Delete Rows would delete NOTHING. Deleting every row must delete the table.
   const { rows } = topo.topology;
+  if (rowIds.length === rows.length && tableHidesRows(topo.topology.table)) return null;
   return {
     rowIds: suggestingAuthor ? rowsLeftToMark(rows, rowIds) : rowIds,
     wholeTable: rowIds.length === rows.length,
@@ -234,32 +233,29 @@ function rowIdsOfSelection(
 function gridColumnIdsOfSelection(
   part: OoxmlPart,
   anchor: ResolvedAnchor
-): { readonly gridColumnIds: readonly string[]; readonly wholeTable: boolean } {
+): { readonly gridColumnIds: readonly string[]; readonly wholeTable: boolean } | null {
   const topo = readEditableTableTopology(part.root, anchor.tableId);
-  if (!topo.ok || !topo.topology.grid) return { gridColumnIds: [], wholeTable: false };
+  if (!topo.ok || !topo.topology.grid) return null;
   const selected = new Set(anchor.cellIds);
   const columns = new Set<string>();
-  for (const entry of topo.topology.rows) {
-    // The grid position is the running sum of the spans before it — the same walk
-    // `anchorForGridColumn` does, because a merged cell occupies more than one column.
-    let cursor = 0;
-    for (const cell of entry.cells) {
-      const span = readCellGridSpan(cell);
-      if (selected.has(cell.id)) {
-        for (let step = 0; step < span; step += 1) {
-          const column = topo.topology.gridColumns[cursor + step];
-          if (column) columns.add(column.id);
-        }
+  // The same grid slots include omitted columns and spans in both lookup directions.
+  for (const { row, cells } of topo.topology.rows) {
+    const { slots } = rowGrid(row);
+    for (const [index, cell] of cells.entries()) {
+      if (!selected.has(cell.id)) continue;
+      const slot = slots[index];
+      if (!slot || slot.span <= 0) return null;
+      for (let step = 0; step < slot.span; step++) {
+        const column = topo.topology.gridColumns[slot.startCol + step];
+        if (column) columns.add(column.id);
       }
-      cursor += span;
     }
   }
   // The last column is refused for the reason the last row is, and would veto the whole
   // transaction with it. Deleting every column must delete the table.
-  return {
-    gridColumnIds: [...columns],
-    wholeTable: columns.size > 0 && columns.size === topo.topology.gridColumns.length,
-  };
+  const wholeTable = columns.size > 0 && columns.size === topo.topology.gridColumns.length;
+  if (wholeTable && !cellsFitGrid(topo.topology)) return null;
+  return { gridColumnIds: [...columns], wholeTable };
 }
 
 function gridColumnIdAt(part: OoxmlPart, tableId: string, columnIndex: number): string | null {
@@ -283,15 +279,6 @@ function resolveAnchor(input: TableCommandPlannerInput): ResolvedAnchor | null {
   };
 }
 
-function readCellGridSpan(cell: OoxmlTableCellNode): number {
-  const tcPr = wmlChildNamed(cell, 'tcPr');
-  const raw = tcPr && wmlChildNamed(tcPr, 'gridSpan');
-  const value = raw && wmlAttributeValue(raw, 'val');
-  if (!value || !/^\d{1,7}$/.test(value)) return 1;
-  const span = Number(value);
-  return Number.isInteger(span) && span > 1 ? Math.min(span, MAX_TABLE_COLUMNS) : 1;
-}
-
 function anchorForGridColumn(
   topology: EditableTableTopology,
   tableId: string,
@@ -300,10 +287,10 @@ function anchorForGridColumn(
   const colIndex = topology.gridColumns.findIndex((column) => column.id === gridColumnId);
   if (colIndex === -1) return null;
   for (const { row, cells } of topology.rows) {
-    let cursor = 0;
-    for (const cell of cells) {
-      const span = readCellGridSpan(cell);
-      if (colIndex >= cursor && colIndex < cursor + span) {
+    const { slots } = rowGrid(row);
+    for (const [index, cell] of cells.entries()) {
+      const slot = slots[index]!;
+      if (colIndex >= slot.startCol && colIndex < slot.startCol + slot.span) {
         return {
           tableId,
           rowId: row.id,
@@ -313,7 +300,6 @@ function anchorForGridColumn(
           isHeaderRepeat: false,
         };
       }
-      cursor += span;
     }
   }
   return null;
@@ -631,7 +617,9 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
       // EVERY row the selection covers. One op named the anchor's row alone, so a rectangle
       // spanning two rows lost one of them and the command still answered `ok: true`.
-      const { rowIds, wholeTable } = rowIdsOfSelection(part, anchor, input.suggestingAuthor);
+      const selectedRows = rowIdsOfSelection(part, anchor, input.suggestingAuthor);
+      if (!selectedRows) return mapStoreRejection('row-hides-cell');
+      const { rowIds, wholeTable } = selectedRows;
       if (wholeTable) return planTableDeletion(part, anchor.tableId, input.suggestingAuthor);
       const ops = rowIds.map((rowId): TreeDocOp => ({
         op: 'deleteTableRow',
@@ -691,6 +679,7 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
         columnTarget?.gridColumnId === undefined
           ? gridColumnIdsOfSelection(part, anchor)
           : { gridColumnIds: [gridColumnId], wholeTable: false };
+      if (!selectedColumns) return mapStoreRejection('row-hides-cell');
       if (selectedColumns.wholeTable)
         return planTableDeletion(part, tableId, input.suggestingAuthor);
       const ids =

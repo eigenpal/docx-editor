@@ -31,7 +31,7 @@ import { patchTcPrChild, removeTcPrChild } from './tree-op-table-properties.ts';
 import { withRecordedProperties } from './tree-op-table-recorded-properties.ts';
 import { isWmlElement, wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
-import { rowGrid, rowHidesCellInWrapper, subtreeHolds } from './tree-op-table-vmerge.ts';
+import { rowGrid, tableHidesStructure } from './tree-op-table-vmerge.ts';
 import { freshWmlElement, mapTopologyRejection } from './tree-op-tables.ts';
 import type { TreeOpRejection } from './tree-op-types.ts';
 
@@ -59,14 +59,6 @@ export interface MergeableTable {
 
 const REVISION_TCPR = ['cellIns', 'cellDel', 'cellMerge', 'tcPrChange'];
 const REVISION_TRPR = ['ins', 'del', 'trPrChange'];
-
-function hidesStructure(topology: EditableTableTopology): boolean {
-  for (const child of topology.table.children) {
-    if (child.kind === 'tableRow') continue;
-    if (subtreeHolds(child, 'row')) return true;
-  }
-  return topology.rows.some((entry) => rowHidesCellInWrapper(entry.row));
-}
 
 function readGridWidths(topology: EditableTableTopology, columnCount: number): number[] | null {
   if (!topology.grid || topology.gridColumns.length < columnCount) return null;
@@ -109,7 +101,7 @@ function readMergeableTopology(
   resolved: TableTopologyLimits
 ): MergeableTableResult {
   if (topology.rows.length === 0) return { ok: false, reason: 'tree-invariant' };
-  if (hidesStructure(topology)) return { ok: false, reason: 'row-hides-cell' };
+  if (tableHidesStructure(topology)) return { ok: false, reason: 'row-hides-cell' };
   if (topology.rows.some(({ row }) => rowGrid(row).hasLegacyHorizontalMerge))
     return { ok: false, reason: 'table-has-merge' };
   const built = buildPlacedCellIndex(topology, resolved);

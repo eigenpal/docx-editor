@@ -140,6 +140,20 @@ function identityIn(marks: MarkLookup, client: number, clock: number): Identity 
   return `${identityClient}:${identityClock}`;
 }
 
+/**
+ * The identity of a node, as a tab: the item it was first written as, through each move
+ * (`markMovedNode`), undo, and redo.
+ */
+export function nodeIdentity(marks: MarkLookup, client: number, clock: number): Identity {
+  for (let depth = 0; depth < MAX_MARK_CHAIN; depth += 1) {
+    const from = marks.origin('node', client, clock) ?? marks.origin('replace', client, clock);
+    if (!from) break;
+    clock = from.clock + clock - from.firstClock;
+    client = from.client;
+  }
+  return `${client}:${clock}`;
+}
+
 /** The identity of one character of an item of `text`, deleted or not. */
 export function itemIdentity(text: Y.Text, item: Y.Item, offset: number): Identity {
   return identityIn(marksOfText(text), item.id.client, item.id.clock + offset);
@@ -433,7 +447,7 @@ function endedAtEmbed(
  * collection turns it into an item that cannot be told from a deleted character. Offering
  * only characters made a replica that had not collected yet read the text differently.
  */
-function offeredIdentity(marks: MarkLookup, item: Y.Item, clock: number): Identity | null {
+export function offeredIdentity(marks: MarkLookup, item: Y.Item, clock: number): Identity | null {
   return item.deleted || item.content instanceof Y.ContentString
     ? identityIn(marks, item.id.client, clock)
     : null;

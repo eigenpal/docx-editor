@@ -96,6 +96,8 @@ const bodyJoin = {
       document + 'paragraph-text-moves.ts',
       document + 'moved-pictures.ts',
       document + 'paragraph-text-split-diff.ts',
+      document + 'paragraph-text-neighbors.ts',
+      document + 'paragraph-text-moved-nodes.ts',
       document + 'paragraph-text-placement.ts',
     ],
     invalidation: [

@@ -32,6 +32,7 @@ import {
 import { deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
 import { asLogicalId, isNextClock, type LogicalId } from './identity.ts';
 import { rejectDangerousKey } from './limits.ts';
+import { isRecord } from './paragraph-text-codec.ts';
 import { spliceStartIn } from './paragraph-text-splice.ts';
 import type { DocumentRegistry } from './registry.ts';
 import {
@@ -56,9 +57,12 @@ import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
 import {
   deletedIdentities,
   deleteHiddenCopies,
+  deleteUnheldNodes,
   goes,
   hiddenCopiesInPlan,
+  type HeldOriginals,
 } from './paragraph-text-hidden-copies.ts';
+import { markMovedNode, nodesTakenOut } from './paragraph-text-moved-nodes.ts';
 import {
   insertCopy,
   markMoves,
@@ -179,6 +183,8 @@ function insertEmbedMarked(
   position: number,
   embed: object,
   attributes: Readonly<Record<string, string>>,
+  /** The item an edit takes the node out of (`paragraph-text-moved-nodes.ts`). */
+  movedFrom: string | undefined,
   follow: string | null = null,
   typed: {
     readonly identities: TextIdentities;
@@ -187,6 +193,7 @@ function insertEmbedMarked(
 ): void {
   const item = insertAndFind(text, position, embed, attributes);
   if (!item) return;
+  if (movedFrom) markMovedNode(text.doc!, item, movedFrom);
   const anchor =
     follow ??
     (typed && typedAfterMoved(text, item, typed.hasShownCopy)
@@ -244,7 +251,9 @@ function writeParagraphText(
   /** `wanted` written over `have`: `rebaseRevisions` for this paragraph. */
   rebase: (have: InlineAttributes, wanted: InlineAttributes, inserted: boolean) => InlineAttributes,
   /** The hidden characters this edit deletes as well (`lostValues`). */
-  lost: ReadonlySet<string>
+  lost: ReadonlySet<string>,
+  /** The items this edit takes nodes out of (`nodesTakenOut`). */
+  takenOut: ReadonlyMap<string, string>
 ): void {
   const blocks = blocksOf(before, steps);
   // What an insert at a position takes from its left: the attributes of the item before it.
@@ -367,7 +376,8 @@ function writeParagraphText(
       left = first.attributes;
       if (typeof first.insert !== 'string') {
         const typed = identities && position === start ? { identities, hasShownCopy } : null;
-        insertEmbedMarked(text, position, first.insert, first.attributes, follow, typed);
+        const from = 'n' in first.insert ? takenOut.get(first.insert.n) : undefined;
+        insertEmbedMarked(text, position, first.insert, first.attributes, from, follow, typed);
         follow = null;
         position += 1;
         continue;
@@ -485,6 +495,20 @@ function adoptFollowingText(
     readonly positions: readonly number[];
     readonly landed: ReadonlyMap<number, number>;
   }
+  /** The nodes this paragraph's own text shows, as a tab that two participants' joins moved. */
+  let shownEmbeds: Set<unknown> | null = null;
+  const showsEmbed = (node: unknown): boolean => {
+    if (!shownEmbeds) {
+      shownEmbeds = new Set();
+      let at = 0;
+      for (const { insert } of sharedDelta(text)) {
+        if (typeof insert !== 'string' && isRecord(insert) && !shown.hidden.has(at))
+          shownEmbeds.add(insert.n);
+        at += typeof insert === 'string' ? insert.length : 1;
+      }
+    }
+    return node !== undefined && shownEmbeds.has(node);
+  };
   /** Write one piece at `start`. */
   const adoptPiece = (following: FollowingText, start: number): Written => {
     const landed = new Map<number, number>();
@@ -533,8 +557,12 @@ function adoptFollowingText(
             position: position + offset,
           });
         }
-      } else if (wanted.has(position) && op.insert !== null && typeof op.insert === 'object') {
-        const item = embedItemAt(source, position);
+      } else if (wanted.has(position) && isRecord(op.insert)) {
+        // Written here again, it stands twice, and two participants can each delete another one.
+        // Deleted with its paragraph, it shows nowhere, and an undo looks for it where it was.
+        const gone = registry.isTombstoned(asLogicalId(String(op.insert.n)));
+        const stays = gone || (source !== text && showsEmbed(op.insert.n));
+        const item = stays ? null : embedItemAt(source, position);
         if (item) {
           pieces.push({
             kind: 'embed',
@@ -586,6 +614,8 @@ function adoptFollowingText(
       if (first.kind === 'embed') {
         copiedAfter = nextAfter;
         // Deleted first: a moved embed in the same text must never stand twice.
+        const { client, clock } = first.item.id;
+        const movedFrom = `${client}:${clock}`;
         const from = source === text ? positionOfItem(text, first.item) : null;
         deleteItem(source, first.item);
         reads.delete(following.source);
@@ -594,7 +624,8 @@ function adoptFollowingText(
           movedOut.push(from); // Inserts go from the end back, so other places are the same.
           if (from < insertAt) insertAt -= 1;
         }
-        insertEmbedMarked(text, insertAt, first.embed, landing(insertAt, first.attributes));
+        const attributes = landing(insertAt, first.attributes);
+        insertEmbedMarked(text, insertAt, first.embed, attributes, movedFrom);
         landed.set(first.position, insertAt);
         insertAt += 1;
         continue;
@@ -795,38 +826,6 @@ export interface InlineWritten {
   readonly pastedCut?: ReadonlySet<string>;
 }
 
-/**
- * Characters in their first place that a deleted paragraph's copies hid, kept until the
- * writes of the same edit show whether those writes copy them again.
- */
-export type HeldOriginals = readonly {
-  readonly holder: LogicalId;
-  readonly text: Y.Text;
-  readonly items: readonly ItemId[];
-  readonly identities: readonly string[];
-}[];
-
-/**
- * Delete the held originals that the edit's writes did not copy. An original hides behind a
- * copy of it wherever the copy is, so one the writes copied again can stay. Deleting it
- * anyway showed nothing on a replica that receives this edit before the update its copy
- * depends on: Yjs applies the deletion at once and holds the copy back, so a participant's
- * own typing vanished there until the missing update arrived.
- */
-export function deleteHeldOriginals(
-  registry: DocumentRegistry,
-  held: HeldOriginals,
-  copied: ReadonlySet<string>
-): void {
-  for (const { holder, text, items, identities } of held) {
-    const doomed = items.filter((_, at) => goes(identities[at]!, copied));
-    if (doomed.length === 0) continue;
-    deleteItemIds(text, doomed);
-    registry.inline.follow.invalidate(holder);
-    registry.inline.noteDrift();
-  }
-}
-
 /** Write a plan's paragraphs. Runs inside the journal's Yjs transaction, after its records. */
 export function applyInlinePlan(
   registry: DocumentRegistry,
@@ -943,6 +942,7 @@ export function applyInlinePlan(
     : null;
   if (pastedCopies && pastedCopies.copied.size > 0) registry.inline.noteDrift();
   recordSplitPoints(writes);
+  const takenOut = nodesTakenOut(writes);
   const cut = cuts.length === 1 && !pastedCut ? cuts[0] : undefined;
   const joined =
     cut &&
@@ -966,9 +966,10 @@ export function applyInlinePlan(
       (identity) => registry.inline.follow.shownCopy(identity) !== null,
       (have, wanted, inserted) =>
         rebaseRevisions(have, wanted, inserted, registry.limits, write.id),
-      lost
+      lost,
+      takenOut
     );
-    endValues(registry, text, write);
+    endValues(registry, text, write, writes);
     registry.inline.follow.invalidate(write.id);
   }
   if (!moves && removedHere.size === 0) rememberMovedPictures(registry, writes);
@@ -981,13 +982,7 @@ export function applyInlinePlan(
   }
   deleteHiddenCopies(registry, writes, copied);
   if (pastedCopies) deletePastedOriginals(registry, pastedCopies);
-  // An embedded object that no paragraph outside this plan holds is deleted, as a removed child.
-  const rewritten = new Set<LogicalId>(plan.paragraphs.map((paragraph) => paragraph.id));
-  for (const id of plan.embedsBefore) {
-    if (embedsAfter.has(id) || !registry.hasNode(id) || registry.isTombstoned(id)) continue;
-    if ([...registry.inline.holdersOf(id)].some((holder) => !rewritten.has(holder))) continue;
-    if (registry.listingParents(id).length === 0) registry.tombstone(id);
-  }
+  deleteUnheldNodes(registry, plan, embedsAfter);
   const deleted = new Set<string>(lost);
   for (const write of writes)
     for (const identity of deletedIdentities(write)) deleted.add(identity);
