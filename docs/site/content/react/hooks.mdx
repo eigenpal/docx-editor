@@ -236,6 +236,8 @@ For font origins, see [Fonts](/docs/2.x/guides/fonts). For refused opens, see [O
 
 When `commitEdit()` refuses a draft, `state.error` is `true`. `state.errorReason` is `'missing'` for an empty target, `'bookmarkName'` for a `#` target without a valid bookmark name, and `'address'` for an address without an allowed scheme. It is `null` when something other than the target refused the link. `hyperlinkTargetProblem(target)` from `@docx-editor.dev/core/editor` gives the same answer before you apply.
 
+Use `useEditorEvent('hyperlinkNavigate', handler)` for explicit navigation from the link popup or a modifier click. See [Handle a link destination](/docs/2.x/core#handle-a-link-destination).
+
 ### Dialog draft contexts
 
 Call these hooks in a child of the matching dialog. Each returns `values`, `setValue(name, value)`, `errors`, `isEnabled`, `apply()`, and `cancel()`:

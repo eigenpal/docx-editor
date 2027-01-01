@@ -26,6 +26,18 @@ export interface EditorError extends Error {
  * against these rather than against the snapshot.
  */
 export interface EditorEvents {
+  /**
+   * An explicit request to open an external hyperlink, after URL checks.
+   * Call `preventDefault()` synchronously to handle navigation in the host or cancel it.
+   * With no intervention the editor opens `href` alone.
+   */
+  hyperlinkNavigate: (request: {
+    readonly href: string;
+    /** Untrusted text from w:docLocation. The host decides how to locate it in the target. */
+    readonly docLocation?: string;
+    readonly defaultPrevented: boolean;
+    preventDefault(): void;
+  }) => void;
   /** Accept a custom drag with synchronous `event.preventDefault()`. */
   dragOver: (event: EditorDropEvent) => void;
   /** Handle a custom drop with synchronous `event.preventDefault()` before asynchronous work. */

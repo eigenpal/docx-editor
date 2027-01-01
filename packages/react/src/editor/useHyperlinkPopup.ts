@@ -96,8 +96,8 @@ export interface UseHyperlinkPopupResult {
   /** Take the link off, keeping its text. */
   unlink: () => boolean;
   /**
-   * Open the target in a new tab, through the engine's single `window.open` gate. Answers
-   * false for an inert link — there is nothing to open, and this never invents a URL.
+   * Follow the link. Returns true when the host handles or cancels navigation too.
+   * Inert links and requests from a previous document return false.
    */
   openTarget: () => boolean;
 }
@@ -235,6 +235,8 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
   const [state, setState] = useState<HyperlinkPopupState>(CLOSED);
+  // Different documents can use the same link ID. Check the load before a deferred render too.
+  const openedIn = useRef<string | undefined>(undefined);
   const selectionPinRef = useRef<{ editor: Editor; pin: SelectionPin } | null>(null);
   // The words a create panel opened over; empty for a panel opened at a bare caret.
   const targetTextRef = useRef('');
@@ -284,6 +286,7 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
   const open = useCallback(
     (link?: SurfaceHyperlink | null, anchor?: HyperlinkPopupAnchor | null) => {
       releaseSelectionPin();
+      openedIn.current = editor?.getDocumentHandle().loadId;
       setState({
         // A link to read; nothing to read means the user is creating one.
         mode: link ? 'reading' : 'editing',
@@ -308,6 +311,12 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
     setState(CLOSED);
   }, [releaseSelectionPin]);
 
+  const dismissPreviousDocument = useCallback(() => {
+    if (openedIn.current === editor?.getDocumentHandle().loadId) return false;
+    close();
+    return true;
+  }, [editor, close]);
+
   useEffect(() => releaseSelectionPin, [releaseSelectionPin]);
 
   /**
@@ -318,6 +327,7 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
   const openAtCaret = useCallback(() => {
     const anchor = caretViewportAnchor(viewportRef.current);
     releaseSelectionPin();
+    openedIn.current = editor?.getDocumentHandle().loadId;
     const link =
       editor?.surface?.hyperlinks.linkAtCaret() ??
       editor?.surface?.hyperlinks.fieldLinkAtCaret() ??
@@ -395,6 +405,7 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
   // exempt: the user is mid-keystroke there, and the commit itself moves the caret.
   useEffect(() => {
     const current = stateRef.current;
+    if (current.mode === 'closed' || dismissPreviousDocument()) return;
     if (current.mode !== 'reading' || !current.link) return;
     // A FIELD link is a painted atom, not a tree node, so `linkAtCaret` (the typed tree walk)
     // never returns one. `fieldLinkAtCaret` resolves it from the layout at the caret, and it is
@@ -405,9 +416,15 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
     const atCaret = isFieldLink(current.link)
       ? (editor?.surface?.hyperlinks.fieldLinkAtCaret() ?? null)
       : (editor?.surface?.hyperlinks.linkAtCaret() ?? null);
-    if (atCaret && atCaret.id === current.link.id) return;
+    if (
+      atCaret &&
+      atCaret.id === current.link.id &&
+      atCaret.href === current.link.href &&
+      atCaret.docLocation === current.link.docLocation
+    )
+      return;
     setState(CLOSED);
-  }, [snapshot, editor]);
+  }, [snapshot, editor, dismissPreviousDocument]);
 
   // A CREATE panel closes when the caret leaves the range it is about to link.
   //
@@ -433,7 +450,7 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
 
   const copy = useCallback(async () => {
     const href = stateRef.current.link?.href;
-    if (!href) return false;
+    if (!href || dismissPreviousDocument()) return false;
     try {
       // The editor's window: an unfocused opener's clipboard refuses the write.
       await writeTextToClipboard(viewportRef.current, href);
@@ -444,7 +461,7 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
     }
     setState((previous) => ({ ...previous, copied: true }));
     return true;
-  }, []);
+  }, [dismissPreviousDocument]);
 
   const beginEdit = useCallback(() => {
     setState((previous) => ({
@@ -467,7 +484,7 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
   const commitEdit = useCallback(() => {
     const current = stateRef.current;
     const hyperlinks = editor?.surface?.hyperlinks;
-    if (!hyperlinks) return false;
+    if (!hyperlinks || dismissPreviousDocument()) return false;
     // The effect above closes the panel on the tick that removed its target; this covers an
     // Apply that lands before that tick renders.
     if (!current.link && targetGone()) {
@@ -498,21 +515,21 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
     // highlight, or the words stay lit over a link that already exists.
     close();
     return true;
-  }, [editor, close, targetGone]);
+  }, [editor, close, targetGone, dismissPreviousDocument]);
 
   const unlink = useCallback(() => {
     const hyperlinks = editor?.surface?.hyperlinks;
     const link = stateRef.current.link;
-    if (!hyperlinks) return false;
+    if (!hyperlinks || dismissPreviousDocument()) return false;
     const removed = hyperlinks.removeHyperlink(link?.id);
     if (removed) close();
     return removed;
-  }, [editor, close]);
+  }, [editor, close, dismissPreviousDocument]);
 
   const openTarget = useCallback(() => {
     const navigation = editor?.surface?.navigation;
     const link = stateRef.current.link;
-    if (!navigation || !link) return false;
+    if (!navigation || !link || dismissPreviousDocument()) return false;
     // Internal links are a scroll, not a tab.
     if (link.kind === 'internal') {
       const jumped = link.anchor ? navigation.goToBookmark(link.anchor) : false;
@@ -521,10 +538,10 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
     }
     // THE gate. `link.href` is the sanitized projection; an inert link carries null and is
     // refused inside `openExternal` regardless of what is asked here.
-    const opened = navigation.openExternal(link.href);
+    const opened = navigation.openExternal(link.href, link.docLocation);
     if (opened) setState(CLOSED);
     return opened;
-  }, [editor]);
+  }, [editor, dismissPreviousDocument]);
 
   return useMemo(
     () => ({

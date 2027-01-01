@@ -1581,6 +1581,7 @@ export function mountPaginatedSurface(
     },
     onScrolled: () => rematerialize(),
     ...(options.onHyperlinkPopover ? { onPopover: options.onHyperlinkPopover } : {}),
+    ...(options.onHyperlinkNavigate ? { onNavigate: options.onHyperlinkNavigate } : {}),
   });
   const equationInteraction = createEquationInteraction({
     pagesLayer,

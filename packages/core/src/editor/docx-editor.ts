@@ -863,6 +863,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // Host listeners hear a commit after it completes, never from inside the store.
       deferHostNotifications: (run) => events.defer(run, true),
       reviewDecisions: events.reviewDecisions,
+      onHyperlinkNavigate: events.requestHyperlinkNavigation,
       onDragEvent: (kind, event, position) => {
         if (surface && container)
           events.emitDragEvent(kind, {

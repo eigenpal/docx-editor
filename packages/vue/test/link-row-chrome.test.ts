@@ -3,6 +3,7 @@
 import './dom-setup.ts';
 import { afterEach, expect, test } from 'bun:test';
 import { createApp, defineComponent, h } from 'vue';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { DocxEditor } from '../src/components/DocxEditor';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot';
@@ -19,14 +20,14 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
-async function mount(hyperlinkPopup: boolean) {
+async function mount(hyperlinkPopup: boolean, source = SOURCE) {
   const container = document.createElement('div');
   document.body.append(container);
   let instance: DocxEditorInstance | null = null;
   const app = createApp({
     render: () =>
       h(DocxEditor, {
-        document: SOURCE,
+        document: source,
         hyperlinkPopup,
         onReady: (editor: unknown) => {
           instance = editor as DocxEditorInstance;
@@ -46,6 +47,89 @@ async function mount(hyperlinkPopup: boolean) {
   await flush();
   return { container, editor: () => instance! };
 }
+
+function located(location: string) {
+  const links = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const zip = unzipSync(
+    docx(
+      `<w:p xmlns:r="${links}"><w:hyperlink w:docLocation="${location}" r:id="rId9"><w:r><w:t>Example</w:t></w:r></w:hyperlink></w:p>`
+    )
+  );
+  zip['word/_rels/document.xml.rels'] = strToU8(
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="${links}/hyperlink" Target="https://example.com" TargetMode="External"/></Relationships>`
+  );
+  return zipSync(zip);
+}
+
+test('loading another location at the same link ID dismisses the old destination', async () => {
+  const { container, editor } = await mount(true, located('Totals'));
+  const point = { paragraphId: PID, offset: 3 };
+  editor().surface!.setSelection({ anchor: point, head: point });
+  await flush();
+  container.querySelector<HTMLElement>('a.docx-hyperlink')!.click();
+  await flush();
+  expect(popup(container)).not.toBeNull();
+  editor().load(located('Data'));
+  await flush();
+  expect(editor().query({ type: 'hyperlinkAt' })?.docLocation).toBe('Data');
+  expect(popup(container)).toBeNull();
+});
+
+test.each(['apply', 'unlink', 'url'])(
+  'the old %s action cannot use the next document before the popup rerenders',
+  async (action) => {
+    const { container, editor } = await mount(true, located('Totals'));
+    const requested: unknown[] = [];
+    editor().on('hyperlinkNavigate', (event) => {
+      event.preventDefault();
+      requested.push(event.docLocation);
+    });
+    const point = { paragraphId: PID, offset: 3 };
+    editor().surface!.setSelection({ anchor: point, head: point });
+    await flush();
+    container.querySelector<HTMLElement>('a.docx-hyperlink')!.click();
+    await flush();
+    const control = (name: string) =>
+      container.querySelector<HTMLElement>(`[data-testid="hyperlink-popup-${name}"]`)!;
+    if (action === 'apply') {
+      control('edit').click();
+      await flush();
+      const text = control('text') as HTMLInputElement;
+      text.value = 'Draft';
+      text.dispatchEvent(new Event('input', { bubbles: true }));
+      await flush();
+    }
+    const button = control(action);
+    editor().load(located('Data'));
+    button.click();
+    await flush();
+    expect(editor().surface!.session.bodyText()).toBe('Example');
+    expect(editor().query({ type: 'hyperlinkAt' })?.docLocation).toBe('Data');
+    expect(requested).toEqual([]);
+    expect(popup(container)).toBeNull();
+  }
+);
+
+test('follow link sends the document location through the same command as a modifier click', async () => {
+  const { container, editor } = await mount(true, located('Totals'));
+  const requests: unknown[] = [];
+  editor().on('hyperlinkNavigate', (event) => {
+    event.preventDefault();
+    requests.push([event.href, event.docLocation]);
+  });
+  const point = { paragraphId: PID, offset: 3 };
+  editor().surface!.setSelection({ anchor: point, head: point });
+  await flush();
+  container.querySelector<HTMLElement>('a.docx-hyperlink')!.click();
+  await flush();
+  expect(requests).toEqual([]);
+  const action = container.querySelector<HTMLElement>('[data-testid="hyperlink-popup-url"]')!;
+  expect(action.textContent).toBe('https://example.com');
+  action.click();
+  await flush();
+  expect(requests).toEqual([['https://example.com', 'Totals']]);
+  expect(container.querySelector('[data-testid="hyperlink-popup"]')).toBeNull();
+});
 
 async function openContextMenu(container: HTMLElement): Promise<HTMLElement> {
   container

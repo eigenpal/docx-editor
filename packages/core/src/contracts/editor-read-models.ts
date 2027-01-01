@@ -15,6 +15,8 @@ export interface HyperlinkInfo {
    * hyperlink dialog seeds its tooltip field with when editing an existing link.
    */
   readonly tooltip?: string;
+  /** Optional location in a linked document. Treat it as untrusted text, separate from the URL. */
+  readonly docLocation?: string;
 }
 
 /**

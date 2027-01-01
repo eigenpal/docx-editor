@@ -50,6 +50,7 @@ export function createEditorEvents(
   /** The host document `hostChange` last reported; `undefined` before the first report. */
   let reportedHost: Document | null | undefined = undefined;
   const handlers: { [E in keyof EditorEvents]: Set<EditorEvents[E]> } = {
+    hyperlinkNavigate: new Set(),
     dragOver: new Set(),
     drop: new Set(),
     change: new Set(),
@@ -209,6 +210,22 @@ export function createEditorEvents(
     onStateTick(handler: () => void): () => void {
       stateTicks.add(handler);
       return () => stateTicks.delete(handler);
+    },
+    requestHyperlinkNavigation(href: string, docLocation?: string): boolean {
+      if (!handlers.hyperlinkNavigate.size) return false;
+      let prevented = false;
+      const request = {
+        href,
+        ...(docLocation !== undefined ? { docLocation } : {}),
+        get defaultPrevented() {
+          return prevented;
+        },
+        preventDefault() {
+          prevented = true;
+        },
+      };
+      for (const handler of [...handlers.hyperlinkNavigate]) handler(request);
+      return prevented;
     },
     emitDragEvent(kind: 'dragOver' | 'drop', event: EditorDropEvent) {
       // Acceptance must finish before the browser returns from the native event.
