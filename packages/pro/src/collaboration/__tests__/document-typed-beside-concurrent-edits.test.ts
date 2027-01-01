@@ -93,14 +93,35 @@ for (const clients of [
           exchange(a, b);
           expect(await shown(a, b)).toBe(`${left}|[Click here to enter text.]|post`);
           select(a, left.length + 1);
-          a.editor.surface!.type('S');
+          for (const letter of 'XYZ') a.editor.surface!.type(letter);
           if (!together) exchange(a, b);
           b.editor.surface!.undo();
           exchange(a, b);
           const text = (await shown(a, b)).replace(/[|[\]]/g, '');
-          expect([...text].sort().join('')).toBe([...'preAdaSpost'].sort().join(''));
+          expect([...text].sort().join('')).toBe([...'preAdaXYZpost'].sort().join(''));
+          expect(text).toContain('XYZ');
           expect(text).toStartWith(left);
           expect(text).toEndWith('post');
+        });
+
+    for (const [name, from, to] of [
+      ['the first letter of the value', 3, 4],
+      ['the first letter of the value and the letter before it', 2, 4],
+    ] as const)
+      for (const together of [false, true])
+        test(`an undone deletion of ${name} leaves a typed word whole${together ? ', at the same time' : ''}`, async () => {
+          const [a, b] = await two(run('pre') + control + run('post'), clients);
+          select(b, from, to);
+          b.editor.surface!.deleteBackward();
+          exchange(a, b);
+          select(a, from);
+          for (const letter of 'Bob') a.editor.surface!.type(letter);
+          if (!together) exchange(a, b);
+          b.editor.surface!.undo();
+          exchange(a, b);
+          const text = (await shown(a, b)).replace(/[|[\]]/g, '');
+          expect(text).toContain('Bob');
+          expect([...text.replace('Bob', '')].sort()).toEqual([...'preAdapost'].sort());
         });
 
     for (const mode of ['suggesting', 'editing'] as const)

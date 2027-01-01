@@ -570,18 +570,30 @@ function startsAgain(marker: Y.Item, wanted: string): boolean {
 function insertInsideWrapper(
   doc: Y.Doc,
   text: Y.Text,
-  { marker, held }: { marker: Y.Item; held: ReadonlyMap<string, unknown> },
+  start: { marker: Y.Item; held: ReadonlyMap<string, unknown> },
   content: string | object,
   attributes: Readonly<Record<string, string>>
 ): Y.Item {
   const inserted = Y.transact(doc, (transaction) => {
+    const held = new Map(start.held);
+    let last = start.marker;
+    // Pass deleted text and equal markers, as Yjs does for the next typed letter. Otherwise text
+    // that an undo restores there would stand between the two letters.
+    for (let next = last.right; next; next = next.right) {
+      if (!next.deleted) {
+        if (!(next.content instanceof Y.ContentFormat)) break;
+        const { key, value } = next.content;
+        if ((attributes[key] ?? null) !== (value ?? null)) break;
+        held.set(key, value);
+      }
+      last = next;
+    }
     const changed: [key: string, value: unknown, before: unknown][] = [];
     for (const key of new Set([...held.keys(), ...Object.keys(attributes)])) {
       const value = attributes[key] ?? null;
       const before = held.get(key) ?? null;
       if (value !== before) changed.push([key, value, before]);
     }
-    let last = marker;
     for (const [key, value] of changed)
       last = insertMarker(transaction, text, last, last.right, key, value);
     const value =
