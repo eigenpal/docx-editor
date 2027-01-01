@@ -70,6 +70,7 @@ import {
   goes,
   hiddenCopiesInPlan,
   showsInAnother,
+  withoutRepeatedEmbeds,
   type HeldOriginals,
 } from './paragraph-text-hidden-copies.ts';
 import { markMovedNode, nodesTakenOut } from './paragraph-text-moved-nodes.ts';
@@ -875,13 +876,14 @@ export function applyInlinePlan(
     }
     const text = registry.inline.textOf(id);
     const shown = text ? registry.inline.viewOf(id).shown(text) : null;
-    const before = text
+    const held = text
       ? tokensOfText(text, shown?.hidden, { limits: registry.limits, paragraphId: id })
       : [];
     const at =
       'offset' in paragraph ? paragraph.offset : splice && spliceStartIn(paragraph.after, splice);
     const identities = shown?.identities.ids ?? [];
     const order = orders.get(id);
+    const before = withoutRepeatedEmbeds(held, tokens, shown?.identities ?? null, at);
     const kept =
       text && order && keepShownOrder(order, before, tokensOfText(text), identities, tokens);
     for (const index of kept?.left ?? []) reordered.push({ paragraph: writes.length, index });

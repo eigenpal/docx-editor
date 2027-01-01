@@ -12,7 +12,7 @@ import type * as Y from 'yjs';
 import { deleteItemIds, deletePositions, itemIdsAt, type ItemId } from './yjs-items.ts';
 import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
-import type { Step, Token } from './paragraph-text-diff.ts';
+import { diffTokens, type Step, type Token } from './paragraph-text-diff.ts';
 import type { ParagraphWrite } from './paragraph-text-moves.ts';
 import type { InlinePlan } from './paragraph-text-writer.ts';
 import { isCopyAt, textIdentities, type TextIdentities } from './paragraph-text-identity.ts';
@@ -135,6 +135,44 @@ export function showsInAnother(
   if (typeof insert === 'string' || !('n' in insert)) return false;
   const owner = registry.inline.owner(insert.n);
   return owner !== null && owner !== paragraph;
+}
+
+/**
+ * The tokens of a paragraph without the earlier places of an embed it holds more than once, as
+ * when two participants join the same paragraphs at once. Only the last place shows. An edit
+ * that leaves it there must leave the others too: each belongs to the join that wrote it, and
+ * the undo of one join would otherwise leave the embed nowhere. An edit that moves or deletes
+ * the last place takes them all, or an earlier one would show.
+ */
+export function withoutRepeatedEmbeds(
+  held: readonly Token[],
+  after: readonly Token[],
+  identities: TextIdentities | null,
+  offset?: number
+): readonly Token[] {
+  const nodeOf = ({ insert }: Token): string | null =>
+    typeof insert !== 'string' && 'n' in insert ? insert.n : null;
+  const last = new Map<string, number>();
+  const repeated = new Set<string>();
+  held.forEach((token, index) => {
+    const node = nodeOf(token);
+    if (node === null) return;
+    if (last.has(node)) repeated.add(node);
+    last.set(node, index);
+  });
+  if (repeated.size === 0 || !identities) return held;
+  // Joined letters carry the embeds beside them to their place after an undo.
+  if (identities.ids.some((id, position) => id !== null && isCopyAt(identities, position)))
+    return held;
+  const shown = held.filter((token, index) => {
+    const node = nodeOf(token);
+    return node === null || last.get(node) === index;
+  });
+  const taken = diffTokens(shown, after, true, offset).some((step) => {
+    const node = step.op === 'del' ? nodeOf(shown[step.before]!) : null;
+    return node !== null && repeated.has(node);
+  });
+  return taken ? held : shown;
 }
 
 /**
