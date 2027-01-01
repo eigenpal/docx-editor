@@ -238,16 +238,16 @@ export function valueOwnerOf(
 /**
  * In editing mode, the control whose value the range starts with, when a prompt ends there.
  * The offset alone names the prompt there, so the text that replaces the range names the control.
+ * The range is in document order, and it can end in a later paragraph.
  */
 export function valueAfterPromptOwner(
   { anchor, head }: SemanticSelection,
   session: Parameters<typeof partOfNodeId>[0]
 ): string | undefined {
-  const { paragraphId } = head;
-  const from = Math.min(anchor.offset, head.offset);
-  const to = Math.max(anchor.offset, head.offset);
+  const { paragraphId, offset: from } = anchor;
+  const to = head.paragraphId === paragraphId ? head.offset : Infinity;
   const part = partOfNodeId(session, paragraphId);
-  if (!part || anchor.paragraphId !== paragraphId || from === to) return undefined;
+  if (!part || from === to) return undefined;
   if (!promptRecordsAt(part, paragraphId).some(({ range }) => range?.end === from))
     return undefined;
   const controls = contentControlRecordsInPart(part, new Set([paragraphId]))
@@ -270,10 +270,19 @@ export function emptiedAfterPromptOwner(
   session: Parameters<typeof partOfNodeId>[0]
 ): string | undefined {
   const { anchor, head } = selection;
-  const part = partOfNodeId(session, head.paragraphId);
-  const paragraph = part && findNode(part, head.paragraphId);
-  if (paragraph?.kind !== 'paragraph' || anchor.paragraphId !== head.paragraphId) return undefined;
-  if (!leavesEmptiedControl(paragraph, ops, anchor.offset, head.offset)) return undefined;
+  const part = partOfNodeId(session, anchor.paragraphId);
+  const paragraph = part && findNode(part, anchor.paragraphId);
+  if (paragraph?.kind !== 'paragraph') return undefined;
+  const end = anchor.paragraphId === head.paragraphId ? head.offset : Infinity;
+  if (!leavesEmptiedControl(paragraph, ops, anchor.offset, end)) return undefined;
+  // The lines go after a prompt that the range goes past, and after a control that only held a
+  // temporary prompt: neither has a value.
+  const passes = promptRecordsAt(part!, anchor.paragraphId).some(
+    (record) =>
+      record.range?.start === anchor.offset &&
+      (record.range.end < end || goesAtFirstEdit(record, session))
+  );
+  if (passes) return undefined;
   return valueAfterPromptOwner(selection, session);
 }
 

@@ -1,4 +1,4 @@
-import { siteAheadOfControl } from './tree-op-before-control.ts';
+import { siteAskedBesideControl } from './tree-op-before-control.ts';
 import { siteLandingNodeId } from './tree-op-leading-prompt-site.ts';
 // UTF-16 paragraph segmentation for tree ops (tree-ops seam).
 //
@@ -587,7 +587,7 @@ export function insertionSite(
   owner: OoxmlNode | null,
   bias?: TextInsertionBias
 ): InsertionSite {
-  const before = owner === null ? siteAheadOfControl(paragraph, offset, bias) : null;
+  const before = owner === null ? siteAskedBesideControl(paragraph, offset, bias) : null;
   const resolved = before ?? rawInsertionSite(paragraph, offset, owner, bias);
   const raw = siteBeforeFieldBegin(paragraph, offset, owner, resolved); // tree-op-field-edge.ts
   if (owner !== null) return siteBesideOwnedDeletion(paragraph, offset, owner, raw) ?? raw;

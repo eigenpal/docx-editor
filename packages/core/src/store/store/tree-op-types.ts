@@ -5,7 +5,7 @@ import type { PasteTableRowsOp } from './tree-op-paste-table-rows.ts';
 import type { InsertComplexFieldOp, InsertPageFieldOp } from './tree-op-field-insert.ts';
 import type { SetFieldResultOp } from './tree-op-field-result-write.ts';
 import type { InsertEquationOp } from './tree-op-equation-insert.ts';
-import type { DeleteTextOp, InlineInsertionBias, InsertTextOp } from './text-edit-op-types.ts';
+import type { DeleteTextOp, InsertInlineUnitOp, InsertTextOp } from './text-edit-op-types.ts';
 import type { SetTextFormFieldDefaultOp, CommitTextFormFieldOp } from './text-form-fields.ts';
 import type { SetLegacyCheckboxOp } from './legacy-checkbox-fields.ts';
 import type { InsertBuildingBlockOp } from './building-block-insert.ts';
@@ -338,32 +338,9 @@ export type TreeDocOp =
       /** Internal shared-notes scope. When present, this must be the canonical id of a note root. */
       readonly scopeRootId?: string;
     }
-  | {
-      readonly op: 'insertTab';
-      readonly paragraphId: string;
-      readonly offset: number;
-      /** `'left'` keeps a leading prompt outside the insertion, `{ before }` the named control. */
-      readonly bias?: InlineInsertionBias;
-      /** Write this as a TRACKED insertion, on the same terms as `insertText`. */
-      readonly revision?: RevisionAttributionInput;
-    }
-  | {
-      readonly op: 'insertHardBreak';
-      readonly paragraphId: string;
-      readonly offset: number;
-      /** `'left'` keeps a leading prompt outside the insertion, `{ before }` the named control. */
-      readonly bias?: InlineInsertionBias;
-      /** Write this as a TRACKED insertion, on the same terms as `insertText`. */
-      readonly revision?: RevisionAttributionInput;
-    }
-  | {
-      readonly op: 'insertPageBreak';
-      readonly paragraphId: string;
-      readonly offset: number;
-      /** `'left'` keeps a leading prompt outside the insertion, `{ before }` the named control. */
-      readonly bias?: InlineInsertionBias;
-      /** Write this as a TRACKED insertion, on the same terms as `insertText`. */
-      readonly revision?: RevisionAttributionInput;
+  | InsertInlineUnitOp<'insertTab'>
+  | InsertInlineUnitOp<'insertHardBreak'>
+  | (InsertInlineUnitOp<'insertPageBreak'> & {
       /**
        * Put the break in a new paragraph of its own between the text before `offset` and the
        * text after it, as the page break command does (ECMA-376 Part 1 §17.3.3.1). Omit to
@@ -372,7 +349,7 @@ export type TreeDocOp =
       readonly ownParagraph?: boolean;
       /** The run formatting of the break run and of its paragraph mark, with `ownParagraph`. */
       readonly runProperties?: readonly OoxmlProperty[];
-    }
+    })
   | InsertPageFieldOp
   | InsertComplexFieldOp
   | SetFieldResultOp

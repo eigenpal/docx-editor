@@ -9,7 +9,11 @@ import type {
 } from '../package/ooxml-tree.ts';
 import { isCommentAnchorRun } from './retained-range-markers.ts';
 import { isInertMarker } from './revision-marker-content.ts';
-import type { BeforeControlBias, TextInsertionBias } from './text-edit-op-types.ts';
+import type {
+  AfterControlBias,
+  BeforeControlBias,
+  TextInsertionBias,
+} from './text-edit-op-types.ts';
 import { directParentOf } from './tree-op-field-end-site.ts';
 import { leadingControlSite } from './tree-op-leading-prompt-site.ts';
 import { isShowingPlaceholder } from './tree-op-nodes.ts';
@@ -28,6 +32,17 @@ export function isBeforeControlBias(bias: unknown): bias is BeforeControlBias {
     'before' in bias &&
     typeof bias.before === 'string' &&
     bias.before.length > 0
+  );
+}
+
+/** Whether a bias names the content control that the insertion goes after. */
+export function isAfterControlBias(bias: unknown): bias is AfterControlBias {
+  return (
+    typeof bias === 'object' &&
+    bias !== null &&
+    'after' in bias &&
+    typeof bias.after === 'string' &&
+    bias.after.length > 0
   );
 }
 
@@ -67,21 +82,52 @@ export function siteBeforeControl(
   return siblingSite(paragraph, offset, next, false, offsets);
 }
 
-/** The site ahead of a control that starts at `offset`, for a bias that asks for that side. */
-export function siteAheadOfControl(
+/**
+ * The site of an {@link AfterControlBias}: null for another bias, or when the control moved. The text
+ * also goes after each link or revision that ends with the control, as it does at their own end.
+ */
+function siteAfterControl(
+  paragraph: OoxmlParagraphNode,
+  offset: number,
+  bias: unknown
+): InsertionSite | null {
+  if (!isAfterControlBias(bias)) return null;
+  const offsets = paragraphOffsetIndex(paragraph);
+  const control = contentControlsIn(paragraph).find(({ node }) => node.id === bias.after)?.node;
+  if (!control || offsets.spanOf(control)?.end !== offset) return null;
+  let last: OoxmlNode = control;
+  let ancestor = directParentOf(paragraph, control.id);
+  while (ancestor && ancestor.id !== paragraph.id) {
+    if (isInlineRunContainer(ancestor) && offsets.spanOf(ancestor)?.end === offset) last = ancestor;
+    ancestor = directParentOf(paragraph, ancestor.id);
+  }
+  return siblingSite(paragraph, offset, last, true, offsets);
+}
+
+/** The site of a bias that names a control: {@link BeforeControlBias} or {@link AfterControlBias}. */
+export function siteBesideNamedControl(
+  paragraph: OoxmlParagraphNode,
+  offset: number,
+  bias: unknown
+): InsertionSite | null {
+  return siteBeforeControl(paragraph, offset, bias) ?? siteAfterControl(paragraph, offset, bias);
+}
+
+/** The site beside a control with an edge at `offset`, for a bias that asks for that side. */
+export function siteAskedBesideControl(
   paragraph: OoxmlParagraphNode,
   offset: number,
   bias: TextInsertionBias | undefined
 ): InsertionSite | null {
   return bias === 'left'
     ? leadingControlSite(paragraph, offset, paragraphOffsetIndex(paragraph))
-    : siteBeforeControl(paragraph, offset, bias);
+    : siteBesideNamedControl(paragraph, offset, bias);
 }
 
 /**
  * Why the `bias` of an insertion is refused, or null. Only text takes `'preceding'`. A
- * {@link BeforeControlBias} names a control that starts at the offset, and it is the only place
- * that the op names.
+ * {@link BeforeControlBias} names a control that starts at the offset, and an
+ * {@link AfterControlBias} one that ends there. It is the only place that the op names.
  */
 export function insertionBiasRefusal(
   part: OoxmlPart,
@@ -91,16 +137,23 @@ export function insertionBiasRefusal(
     readonly offset: number;
     readonly bias?: TextInsertionBias;
     readonly inside?: string;
+    readonly shown?: unknown;
   }
 ): TreeOpRejection | null {
   const { bias } = op;
+  if (op.shown !== undefined && !Array.isArray(op.shown)) return 'invalidArgs';
   if (bias === undefined || bias === 'left' || bias === 'right') return null;
   if (bias === 'preceding') return op.op === 'insertText' ? null : 'invalidArgs';
-  if (!isBeforeControlBias(bias) || op.inside !== undefined) return 'invalidArgs';
-  const control = findNode(part, bias.before);
+  const named = isBeforeControlBias(bias)
+    ? bias.before
+    : isAfterControlBias(bias)
+      ? bias.after
+      : undefined;
+  if (named === undefined || op.inside !== undefined) return 'invalidArgs';
+  const control = findNode(part, named);
   if (!control) return 'unknown-content-control';
   if (control.kind !== 'contentControl') return 'not-a-content-control';
-  return siteBeforeControl(paragraph, op.offset, bias) ? null : 'offset-out-of-range';
+  return siteBesideNamedControl(paragraph, op.offset, bias) ? null : 'offset-out-of-range';
 }
 
 /**

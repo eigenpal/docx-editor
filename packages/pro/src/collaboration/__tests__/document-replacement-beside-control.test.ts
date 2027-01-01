@@ -28,8 +28,8 @@ const BODY =
   `<w:p>${run('PName')}<w:sdt><w:sdtPr><w:richText/></w:sdtPr>` +
   `<w:sdtContent>${run('Ada')}</w:sdtContent></w:sdt></w:p><w:p>${run('end')}</w:p>`;
 
-async function peers(mode: 'edit' | 'suggest') {
-  const pair = await harness.pair(zipDocument(BODY));
+async function peers(mode: 'edit' | 'suggest', body = BODY) {
+  const pair = await harness.pair(zipDocument(body));
   const [alice, bob] = [pair.alice, pair.bob].map((peer, index) => {
     peer.detach();
     const editor = createDocxEditor({
@@ -63,16 +63,25 @@ function select(editor: Editor, anchor: number, head = anchor) {
   });
 }
 
-/** The first paragraph: a control in `[]`, a revision in `<>`, and a line break as `/`. */
-async function shape(editor: Editor): Promise<string> {
+/**
+ * The first paragraph, or with `body` all paragraphs and `¶` between them: a control in `[]`, a
+ * revision in `<>`, a line break as `/`, and `°` before hidden text.
+ */
+async function shape(editor: Editor, body = false): Promise<string> {
   const files = unzipSync(new Uint8Array(await editor.save()));
   const xml = strFromU8(files['word/document.xml']!);
-  return (xml.slice(xml.indexOf('<w:body>'), xml.indexOf('</w:p>')).match(/<[^>]*>|[^<]+/g) ?? [])
+  return (
+    xml
+      .slice(xml.indexOf('<w:body>'), body ? xml.lastIndexOf('</w:p>') : xml.indexOf('</w:p>'))
+      .match(/<[^>]*>|[^<]+/g) ?? []
+  )
     .map((part) => {
       if (!part.startsWith('<')) return part;
       if (/^<\/?w:sdt>$/.test(part)) return part.includes('/') ? ']' : '[';
       if (/^<w:(ins|del) /.test(part)) return part.startsWith('<w:ins') ? '<+' : '<-';
       if (/^<\/w:(ins|del)>$/.test(part)) return '>';
+      if (part === '<w:vanish/>') return '°';
+      if (part === '</w:p>') return '¶';
       return part === '<w:br/>' ? '/' : '';
     })
     .join('');
@@ -117,4 +126,49 @@ test('a peer that removes the control while text goes on before it', async () =>
   alice.surface!.type('X');
   converge();
   expect(await shape(alice)).toBe('PBoXAda');
+});
+
+test.each([
+  ['edit', 'PBoX¶[Ada]¶end'],
+  ['suggest', 'P<-Name><+BoX>¶[Ada]¶end'],
+] as const)('a peer that moves the control to a new paragraph, %s', async (mode, expected) => {
+  const { pair, alice, bob, converge } = await peers(mode);
+  pair.pause();
+  select(alice, 1, 5);
+  for (const letter of 'Bo') alice.surface!.type(letter);
+  pair.alice.room.session.flushPendingJournals();
+  select(bob, 5);
+  bob.surface!.splitParagraph();
+  pair.bob.room.session.flushPendingJournals();
+  alice.surface!.type('X');
+  pair.resume();
+  converge();
+  expect(await shape(alice, true)).toBe(expected);
+  while (alice.surface!.state().canUndo) alice.surface!.undo();
+  converge();
+  expect(await shape(bob, true)).toBe('PName¶[Ada]¶end');
+});
+
+test.each([
+  ['edit', 'a°dX!Y'],
+  ['suggest', 'a°d<+X>!<+Y>'],
+] as const)('peers that type after hidden text (§17.3.2.41), %s', async (mode, merged) => {
+  const body = `<w:p>${run('a')}<w:r><w:rPr><w:vanish/></w:rPr><w:t>d</w:t></w:r></w:p>`;
+  const { alice, bob, converge } = await peers(mode, body);
+  select(alice, 2);
+  alice.surface!.type('X');
+  converge();
+  select(bob, 3);
+  bob.surface!.type('!');
+  converge();
+  select(alice, 4);
+  alice.surface!.type('Y');
+  converge();
+  expect(await shape(bob)).toBe(merged);
+  alice.surface!.undo();
+  converge();
+  expect(await shape(bob)).toBe(merged.replace(/Y|<\+Y>/, ''));
+  alice.surface!.redo();
+  converge();
+  expect(await shape(bob)).toBe(merged);
 });

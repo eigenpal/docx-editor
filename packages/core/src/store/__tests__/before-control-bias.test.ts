@@ -1,6 +1,7 @@
 // An insertion with `bias: { before: controlId }` goes directly before that content control
 // (`w:sdt`, `CT_SdtRun`, ECMA-376 Part 1 §17.5.2.31), for every kind of control. The store refuses
 // the op when the control is not there, so an edit never goes to a place that the op did not name.
+// `{ after: controlId }` is the same for a control that ends at the offset.
 
 import { describe, expect, test } from 'bun:test';
 import {
@@ -133,5 +134,61 @@ describe('bias: { before: controlId }', () => {
     const loaded = load(outer);
     const bias = { before: loaded.controls[1]! };
     expect(validateTreeOp(loaded.part, op(loaded, 1, { bias }))).toBe('locked');
+  });
+});
+
+describe('bias: { after: controlId }', () => {
+  test.each([
+    '<w:richText/>',
+    '<w:text/>',
+    '<w:dropDownList/>',
+    '<w:lock w:val="sdtContentLocked"/>',
+    '<w:showingPlcHdr/><w:text/>',
+  ])('%s keeps its content', (properties) => {
+    const loaded = load(control(run('ab'), properties) + run('cd'));
+    const bias = { after: loaded.controls[0]! };
+    expect(insert(loaded, 2, { bias })).toBe('[ab]Xcd');
+    expect(insert(loaded, 2, { bias, op: 'insertTab', text: undefined })).toBe('[ab]→cd');
+    expect(insert(loaded, 2, { bias, op: 'insertHardBreak', text: undefined })).toBe('[ab]/cd');
+    expect(insert(loaded, 2, { bias, revision: REVISION })).toBe('[ab]{X}cd');
+  });
+
+  test('an outer and an inner control that end at one offset', () => {
+    const loaded = load(control(control(run('ab'))) + run('c'));
+    expect(insert(loaded, 2, { bias: { after: loaded.controls[0]! } })).toBe('[[ab]]Xc');
+    expect(insert(loaded, 2, { bias: { after: loaded.controls[1]! } })).toBe('[[ab]X]c');
+  });
+
+  test('the first of two adjacent controls', () => {
+    const loaded = load(control(run('ab')) + control(run('cd')));
+    expect(insert(loaded, 2, { bias: { after: loaded.controls[0]! } })).toBe('[ab]X[cd]');
+  });
+
+  test('a link that ends with the control does not take the text', () => {
+    const link = `<w:hyperlink w:anchor="x">${control(run('ab'))}</w:hyperlink>`;
+    const loaded = load(link + run('cd'));
+    expect(insert(loaded, 2, { bias: { after: loaded.controls[0]! } })).toBe('([ab])Xcd');
+  });
+
+  test('refuses a place that the control does not name', () => {
+    const loaded = load(run('ab') + control(run('cd')) + run('ef'));
+    const [controlId] = loaded.controls as [string];
+    const refusal = (offset: number, extra: object) =>
+      validateTreeOp(loaded.part, op(loaded, offset, extra));
+    expect(refusal(4, { bias: { after: controlId } })).toBeNull();
+    for (const offset of [0, 2, 3, 5])
+      expect(refusal(offset, { bias: { after: controlId } })).toBe('offset-out-of-range');
+    expect(refusal(4, { bias: { after: 'gone' } })).toBe('unknown-content-control');
+    expect(refusal(4, { bias: { after: loaded.runs[0]! } })).toBe('not-a-content-control');
+    expect(refusal(4, { bias: { after: controlId }, inside: controlId })).toBe('invalidArgs');
+    for (const bias of ['after', { after: '' }, { after: 1 }])
+      expect(refusal(4, { bias })).toBe('invalidArgs');
+  });
+
+  test('the lock of an outer control still refuses the text', () => {
+    const outer = control(control(run('ab')) + run('c'), '<w:lock w:val="contentLocked"/>');
+    const loaded = load(outer);
+    const bias = { after: loaded.controls[1]! };
+    expect(validateTreeOp(loaded.part, op(loaded, 2, { bias }))).toBe('locked');
   });
 });

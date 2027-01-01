@@ -23,6 +23,7 @@ import {
   type PendingFormat,
 } from './caret-format-state.ts';
 import { CaretFormatHistory } from './caret-format-history.ts';
+import { createShownTyping } from './surface-shown-typing.ts';
 import { createTypedDirectionOps } from './surface-typed-direction.ts';
 import {
   createSurfaceRevisionMarkup,
@@ -1070,6 +1071,7 @@ export function mountPaginatedSurface(
     revisionDisplayMode,
     revisionFilter
   );
+  const shownTyping = createShownTyping(session);
   const typedDirectionOps = createTypedDirectionOps(session, revisionDisplayMode, revisionFilter);
   const splitFace = createSplitFaceReader({
     partOf: (id) => partOfNodeId(session, id) ?? session.part(),
@@ -3171,8 +3173,9 @@ export function mountPaginatedSurface(
     if (refusal !== null) return { committed: false, rejected: true, opCount: 0, reason: refusal };
     // The scope resolves to `storyScope()` unless the caller named one, so an edit inside a
     // header, a footer or a note is applied to that story rather than to the body.
+    const shown = checkSelection ? shownTyping(ops) : ops;
     const attributed = trackedOps(
-      checkSelection && textFormInteraction ? textFormInteraction.annotate(ops) : ops
+      checkSelection && textFormInteraction ? textFormInteraction.annotate(shown) : shown
     );
     const calculate =
       checkSelection && scope.kind === 'body' && editingMode === 'edit' && !showFieldCodes
@@ -3663,8 +3666,8 @@ export function mountPaginatedSurface(
     domSelection: () =>
       cellSelection ? collapsedAt(cellSelection.text.anchor) : paintedSelection(),
     holdsCellSelection: () => cellSelection !== null,
-    // `surface` is assigned below; a composition can only end once a caller holds it.
-    replaceSelectionWith: (text) => surface.type(text),
+    replaceSelectionWith: (text) =>
+      void (text || cellSelection ? surface.type(text) : surface.deleteSelection()),
     discardPaint: (paragraphId) => {
       if (paragraphId === undefined) return discardRetainedPaint(pagesLayer);
       const fragments = paragraphElements(pagesLayer, paragraphId, '.layout-paragraph');
@@ -4470,15 +4473,15 @@ export function mountPaginatedSurface(
   }
 
   function typeOverSelection(text: string): void {
-    // Insert at the selection's START, not its head: the deletion removes the range from its
-    // start, so the head (maybe the far end) is where the removed characters used to be.
+    // Insert at the selection's START: the head can be where the removed characters were.
     const plan = typingSelectionPlan({ text: true });
     const { ops, target, inside } = typingDestination(plan, insertOwner);
     const insertion = typedInsertText(target, text, inside);
     // Text that replaces a range goes into the first replaced character's run.
     const continued = typingContinuation.continued(insertion, ops.length === 0);
     const placed = besideControl(session, continued, outsideControlOf(plan), controlBoundary());
-    const insertOps = orderReplacement(target.paragraphId, [...ops, placed], plan.edgeBias);
+    const edits = text ? [...ops, placed] : ops; // No text: a deletion, without an empty `w:ins`.
+    const insertOps = orderReplacement(target.paragraphId, edits, plan.edgeBias);
     // Consume the stored caret format (armed only at a collapsed caret, so it cannot
     // coexist with the delete ops below): the typed range gets the caret run's own
     // properties plus the armed ones, in the SAME transaction — one undo step. Over a

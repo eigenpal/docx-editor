@@ -55,16 +55,15 @@ import { enclosedBookmarkDeletionsByIndex } from '../store/store/tree-op-bookmar
 import { fieldCodeInsertLanding, type RevisionView } from './hidden-mark-joins.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
-import {
-  pendingValueOwner,
-  promptTextPlan,
-  valueAfterPromptOwner,
-} from './content-control-prompt-landing.ts';
+import { pendingValueOwner, promptTextPlan } from './content-control-prompt-landing.ts';
 import {
   createTypingPromptBoundary,
   rangeComposesAsTyping,
+  rangeOverWholePrompt,
+  valueOwnerAfterPrompt,
   withCutPrompt,
   withNextControl,
+  withPriorPrompt,
   type BesidePlan,
   type TypingPromptBoundary,
 } from './typing-prompt-boundary.ts';
@@ -527,17 +526,25 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
   const boundary = createTypingPromptBoundary(deps);
 
   function typingSelectionPlan(options?: TypingPlanOptions): TypingSelectionPlan {
+    const tracked = deps.editingMode() === 'suggest';
+    const whole = planCells() ? null : rangeOverWholePrompt(session, orderedRange(), tracked);
+    if (!whole) return rangeTypingPlan(options);
+    rangeOverride = whole;
+    try {
+      const plan = rangeTypingPlan(options);
+      return { ...plan, replaceAt: plan.replaceAt ?? plan.collapseTo, composesAsTyping: true };
+    } finally {
+      rangeOverride = null;
+    }
+  }
+
+  function rangeTypingPlan(options?: TypingPlanOptions): TypingSelectionPlan {
+    const { from, to } = orderedRange();
     const author = options?.text ? deps.trackedAuthorOrNone() : undefined;
     if (options?.text && !planCells() && !boundary.promptBoundary()) {
       const plan = promptTextPlan(planSelection(), session, author, deps.insertOwner);
       if (plan) return plan;
     }
-    const textOwnerId =
-      options?.text && !planCells()
-        ? author
-          ? pendingValueOwner(planSelection(), session, author)
-          : valueAfterPromptOwner(planSelection(), session)
-        : undefined;
     // Typing and paste replace a `contentLocked` control whose whole content the selection
     // holds (`locked-control-replacement.ts`); other insertions keep the lock's refusal.
     const outer = replacingText;
@@ -551,10 +558,18 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     const rectangle = options?.everyCell ? planCells() : null;
     // Read NOW, from the layout before the ops apply: the landings name pre-edit offsets.
     if (rectangle) Object.assign(plan, { cellLandings: cellLandingsOf(rectangle) });
+    const textOwnerId =
+      options?.text && !planCells()
+        ? author
+          ? pendingValueOwner(planSelection(), session, author)
+          : valueOwnerAfterPrompt(session, plan.ops, from, to)
+        : undefined;
     // Text before the next control lands in the control that holds both; a named owner fills a prompt.
     const nextId = plan.nextPromptId ?? (author ? undefined : plan.nextControlId);
     const owner = nextId ? undefined : textOwnerId;
     if (owner) Object.assign(plan, { textOwnerId: owner, composesAsTyping: true });
+    else if (!planCells() && !deps.trackedAuthorOrNone())
+      withPriorPrompt(session, plan, from, to, options?.text === true);
     const { anchor, head } = deps.selection();
     const collapsed = anchor.paragraphId === head.paragraphId && anchor.offset === head.offset;
     const landed = collapsed && !planCells() && insertLanding(head) !== null;
@@ -952,31 +967,14 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
           ? positionPastDeletion(deps.layout(), to)
           : { paragraphId: id, offset: textOf(id).length };
       if (index === hostIndex) offset += coveredFrom.offset;
-      offset +=
-        coveredTo.offset -
-        coveredFrom.offset -
-        retractedByInsertionAuthor(coveredFrom, coveredTo, author);
+      const covered = findNode(part, id);
+      const retracted =
+        covered?.kind === 'paragraph'
+          ? retractedLengthOf(covered, coveredFrom.offset, coveredTo.offset, author)
+          : 0;
+      offset += coveredTo.offset - coveredFrom.offset - retracted;
     }
     return { paragraphId: order[hostIndex]!, offset };
-  }
-
-  function retractedByInsertionAuthor(
-    from: SemanticPosition,
-    to: SemanticPosition,
-    authorValue?: string
-  ): number {
-    const author = authorValue?.trim();
-    if (!author) return 0;
-    if (from.paragraphId !== to.paragraphId) return 0;
-    // The paragraph's OWN part, by its id: a scripted replacement addresses the body while
-    // the reader has a header open, and the reader's story would answer no paragraph and no
-    // retraction, landing the copy past its own pending text. `partOfNodeId` is a pure
-    // ancestry read; `partFor` would retain a story store for what is only a lookup.
-    const part =
-      partOfNodeId(session, to.paragraphId) ?? session.partFor(deps.storyScope()) ?? session.part();
-    const paragraph = findNode(part, to.paragraphId);
-    if (!paragraph || paragraph.kind !== 'paragraph') return 0;
-    return retractedLengthOf(paragraph, from.offset, to.offset, author);
   }
 
   return {

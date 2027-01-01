@@ -11,6 +11,7 @@ import {
 } from './tree-op-field-edge.ts';
 import { withDisplayedHyphens } from '../package/hyphen-text.ts';
 import { withTailStyle } from './tree-op-paragraph-tail.ts';
+import { withShownInsertion } from './tree-op-shown-insert.ts';
 import { withTextEditHints } from './tree-op-text-splice-hints.ts';
 import { isStruckControl } from './struck-control-owner.ts';
 import { applySetFieldCode } from './tree-op-field-code.ts';
@@ -36,7 +37,7 @@ import { removeCoveredTextFormDefinitions } from './text-form-field-deletion.ts'
 /* eslint-disable max-lines -- pre-existing size; furniture lifecycle only adds union narrowing */
 
 import {
-  simpleElement,
+  RUN_ELEMENT_INSERTS,
   textElement,
   textWithHyphenBuilders,
   textWithHyphens,
@@ -254,15 +255,6 @@ import {
   restoreEmptiedPlaceholder,
 } from './content-control-prompt-restore.ts';
 
-/** The one run-level element each insert op places, shared by its tracked and untracked arms. */
-const RUN_ELEMENT_INSERTS: Readonly<
-  Record<'insertTab' | 'insertHardBreak' | 'insertPageBreak', (nextId: () => string) => OoxmlNode>
-> = {
-  insertTab: (nextId) => simpleElement(nextId, 'tab'),
-  insertHardBreak: (nextId) => simpleElement(nextId, 'br', 'line'),
-  insertPageBreak: (nextId) => simpleElement(nextId, 'br', 'page'),
-};
-
 /**
  * Apply one validated op to a part.
  *
@@ -293,7 +285,10 @@ export function applyTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOption
         ? { ok: false as const, reason: refusal }
         : applyNamedFormResult(part, op, options);
     }
-    return withBookmarkEditRules(part, op, options, () => applyValidatedTreeOp(part, op, options));
+    const edited = withBookmarkEditRules(part, op, options, () =>
+      applyValidatedTreeOp(part, op, options)
+    );
+    return withShownInsertion(part, op, edited, options);
   };
   const result = withTextEditHints(part, op, run);
   // A removed section break can hand its headers and footers on (tree-op-section-join-furniture).

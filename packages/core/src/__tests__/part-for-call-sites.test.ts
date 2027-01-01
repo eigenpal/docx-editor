@@ -41,7 +41,7 @@ const PINNED_CALL_SITES: Readonly<Record<string, number>> = {
   'core/src/editor/paginated-surface.ts': 5,
   // Insert › Table opens the caret's story to place the new table; the write follows at once.
   'core/src/editor/surface-insert-blocks.ts': 1,
-  'core/src/editor/surface-range-edit.ts': 3,
+  'core/src/editor/surface-range-edit.ts': 2,
   'core/src/editor/surface-review-order.ts': 1,
   'core/src/editor/surface-equations.ts': 1,
   'core/src/editor/surface-format.ts': 1,

@@ -252,10 +252,13 @@ export { materializeGlossaryPlaceholders } from './placeholder-materialize.ts';
 export { formsProtectionEnabled, sectionProtectsForms } from './tree-op-content-controls.ts';
 
 export type {
+  AfterControlBias,
   BeforeControlBias,
   DeleteTextOp,
   InlineInsertionBias,
+  InsertInlineUnitOp,
   InsertTextOp,
+  ShownInsertion,
   TextInsertionBias,
 } from './text-edit-op-types.ts';
 export type { InsertComplexFieldOp, InsertPageFieldOp } from './tree-op-field-insert.ts';

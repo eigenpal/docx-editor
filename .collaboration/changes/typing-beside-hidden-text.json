@@ -1,0 +1,17 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Text typed beside hidden text joined the hidden run. Text typed over part of a temporary placeholder kept some of its letters. A tab or line break did nothing when it replaced a locked or partly selected placeholder together with nested controls. Text, a tab, or a break that replaced the text directly after a placeholder replaced the placeholder too. A cancelled composition over a selection with more than one paragraph or control kept the selection.",
+  "after": "The local insertText, insertTab, insertHardBreak, and insertPageBreak operations accept a shown list. It removes the hidden property from the inserted run only. Their bias argument also accepts the control that ends at the offset, so a replacement goes after that control. Text replaces a partly selected placeholder whole, without the placeholder style. Tabs and line breaks replace that selection. A cancelled composition deletes the selection as the Delete key does.",
+  "reason": "The shown list and the new bias value are arguments of a local operation. The peer that types resolves them and sends the same kinds of node changes as before. Shared data, shared operation fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-replacement-beside-control.test.ts",
+    "packages/core/src/editor/__tests__/typing-beside-hidden-text.test.ts",
+    "packages/core/src/editor/__tests__/replacement-of-prompt.test.ts",
+    "packages/core/src/editor/__tests__/replacement-beside-control.test.ts",
+    "packages/core/src/store/__tests__/shown-insertion.test.ts",
+    "packages/core/src/store/__tests__/before-control-bias.test.ts"
+  ],
+  "changeset": "typing-beside-hidden-text",
+  "migration": null
+}

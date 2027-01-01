@@ -49,6 +49,15 @@ export function simpleElement(
   } as unknown as OoxmlNode;
 }
 
+/** The one run-level element each insert op places, shared by its tracked and untracked arms. */
+export const RUN_ELEMENT_INSERTS: Readonly<
+  Record<'insertTab' | 'insertHardBreak' | 'insertPageBreak', (nextId: () => string) => OoxmlNode>
+> = {
+  insertTab: (nextId) => simpleElement(nextId, 'tab'),
+  insertHardBreak: (nextId) => simpleElement(nextId, 'br', 'line'),
+  insertPageBreak: (nextId) => simpleElement(nextId, 'br', 'page'),
+};
+
 /**
  * The character inserted text uses for a manual line break (`w:br`). Model text reads the break
  * as `\n`; a write spells it `\v` because `\n` in written text is a paragraph mark.
