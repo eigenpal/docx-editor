@@ -9,6 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 import { controlTexts, type ControlText } from './control-texts.ts';
+import { rememberDecisions } from './control-decision-return.ts';
 import { rememberReplaced } from './control-value-attributes.ts';
 import { tokensOfText, type Step, type Token } from './paragraph-text-diff.ts';
 import { fieldReplacements, replaceWhole, type Write } from './paragraph-text-fields.ts';
@@ -51,8 +52,12 @@ export function setHere(text: Y.Text, clocks: readonly number[]): boolean {
   return clocks.every((clock) => spans.some(({ from, to }) => clock >= from && clock < to));
 }
 
+/** An edit of a paragraph with the shared items that it showed. */
+type ShownWrite = Write & { readonly shownIdentities: TextIdentities | null };
+
 /** Say that the edit of `text` is written: what this replica writes next is not its value. */
-export function endValues(registry: DocumentRegistry, text: Y.Text): void {
+export function endValues(registry: DocumentRegistry, text: Y.Text, write: ShownWrite): void {
+  rememberDecisions(registry, text, write);
   const span = wholeValues.get(text)?.spans.at(-1);
   if (span?.to === Infinity) span.to = Y.getState(registry.doc.store, registry.doc.clientID);
 }

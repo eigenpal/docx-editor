@@ -81,6 +81,7 @@ import { runAll } from './run-all.ts';
 import type { CollaborationHandle, CollaborationIdentityUpdate } from './types.ts';
 import type { DocumentCollaborationSession } from './document-session-contract.ts';
 import { UndoGroups, type CollaborationUndoGroup } from './document-undo-group.ts';
+import { returnKeptValues } from './document/control-decision-return.ts';
 import { returnShownValues } from './document/control-value-attributes.ts';
 import { collapseControlValues } from './document/control-value-copies.ts';
 import { collapseRepeatedResults } from './document/field-result-copies.ts';
@@ -699,6 +700,7 @@ class DocumentSession implements DocumentCollaborationSession {
       collapseRepeatedResults(transaction, this.registry, this.undoManager);
       collapseControlValues(transaction, this.registry, this.undoManager);
       returnShownValues(transaction, this.registry);
+      returnKeptValues(transaction, this.registry, this.undoManager);
     }
   };
 
