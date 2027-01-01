@@ -9,6 +9,7 @@ import {
   settingsOnOff,
 } from '../store/package/settings-onoff.ts';
 import type { StyleCascadeTable } from '../layout/style-cascade.ts';
+import { createScreenMarkup } from '../layout/screen-markup.ts';
 import { createCompactPages } from '../layout/compact-pages.ts';
 import { ZOOM_MAX, ZOOM_MIN } from './zoom-fit.ts';
 
@@ -16,7 +17,7 @@ import { ZOOM_MAX, ZOOM_MIN } from './zoom-fit.ts';
 export interface SurfacePageRead {
   /** Restore running stories without forcing a new layout, even on a published snapshot. */
   readonly fullPageLayout?: (shown: SemanticLayout) => SemanticLayout;
-  /** A virtual page has a different size and text scale from the printed page. */
+  /** Virtual pages and XML labels can move text away from its printed page. */
   readonly printedPages?: () => SemanticLayout;
 }
 
@@ -88,9 +89,14 @@ export function createSurfacePageView(
     }
     return reading;
   }
+  const markup = createScreenMarkup(settings, virtual ? readingStyles : styles);
   return {
     pages: compact ? createCompactPages() : undefined,
-    styleCascade: virtual ? readingStyles : styles,
+    styleCascade: markup.styles,
+    proofing: markup.visibility,
+    get needsPrintLayout() {
+      return !!virtual || markup.xml;
+    },
     virtual: !!virtual,
     textScale: virtual?.scale ?? 1,
     // w:revisionView (CT_TrackChangesView, §17.15.1.69). Each omitted ST_OnOff

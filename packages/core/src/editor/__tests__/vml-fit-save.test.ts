@@ -72,6 +72,26 @@ function savedHeights(bytes: Uint8Array, part = 'word/document.xml'): string[] {
 const pt = (value: number) => `${Number(value.toFixed(2))}pt`;
 
 describe('saving a VML text box that fits its text', () => {
+  test('an XML prompt never changes saved box heights in the body or a header', () => {
+    const story = (cue: string) =>
+      '<w:p><w:r><w:t>Start </w:t></w:r>' + cue + '<w:r><w:t> End</w:t></w:r></w:p>';
+    const prompt =
+      '<w:customXml w:element="Route"><w:customXmlPr><w:placeholder w:val="' +
+      'Long name '.repeat(7) +
+      '"/></w:customXmlPr></w:customXml>';
+    for (const header of [false, true]) {
+      const load = (cue: string) => {
+        const shape = box('110pt', 't', story(cue));
+        return mount(header ? docx(p('Body'), shape) : docx(shape));
+      };
+      const live = load(prompt),
+        plain = load('');
+      const part = header ? 'word/header1.xml' : 'word/document.xml';
+      expect(laidOutHeights(live)[0]!).toBeGreaterThan(laidOutHeights(plain)[0]!);
+      expect(savedHeights(live.save(), part)).toEqual(savedHeights(plain.save(), part));
+    }
+  });
+
   test('changing the reading scale does not resize a saved text box', () => {
     const bytes = docx(box('110pt', 't'));
     const reading = mount(

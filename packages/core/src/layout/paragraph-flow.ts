@@ -198,10 +198,7 @@ export { indentTwips, MAX_PARAGRAPH_INDENT_TWIPS, paragraphIndent } from './para
 
 const emptyExclusionZones: readonly ExclusionZone[] = Object.freeze([]);
 
-/**
- * Measure and break one paragraph into pending lines at `available` width.
- * Cache hits skip measurement. Span x offsets are paragraph-relative, never page-relative.
- */
+/** Break at the available width. Span offsets are relative to the paragraph. */
 export function breakParagraph(
   paragraph: OoxmlNode,
   paragraphId: string,
@@ -225,10 +222,8 @@ export function breakParagraph(
   const pageBreaksIgnored =
     flow?.cellAnchorScope?.inTableCell === true || flow?.pageBreaksIgnored === true;
 
-  // Collect deleted ranges during projection: removed content has no visible span.
+  // Collect removed ranges and change sites during projection. Neither leaves a visible span.
   const deletedRanges: { start: number; end: number }[] = [];
-  // Content a resolved view removed leaves no piece either; its site is collected the same
-  // way, for the Simple Markup change bar. Kept content carries its sites on the piece.
   const changeSites: MutableChangeSite[] = [];
   const displayPieces = piecesOfParagraphForDisplay({
     paragraph,
@@ -241,6 +236,10 @@ export function breakParagraph(
     deletedRanges,
     inlineDrawingLayout: flow?.inlineDrawingLayout,
     themeFonts: flow?.themeFonts,
+    markup: flow?.markup,
+    placedXml: flow?.placedXml,
+    markupWidth: available,
+    markupMeasurer: measurer,
     projectFieldLink: flow?.projectFieldLink,
     documentProperties: flow?.documentProperties,
     bodyPageFields: flow?.bodyPageFields ?? false,
@@ -1246,7 +1245,6 @@ export function breakParagraph(
           : (piece.noteAdvancePt ??
             measurer.measure(displayText(measureSource, faceStyle), faceStyle));
       exclusionProbe.setWidth(width);
-      // The anchor probe and placement use the same paragraph-wide break decision.
       const openDecision =
         piece.noteSeparator || line.spans.at(-1)?.noteSeparator
           ? 'opens'

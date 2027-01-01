@@ -4153,7 +4153,7 @@ export function mountPaginatedSurface(
   // §17.16.19) for DOCPROPERTY (§17.16.5.14), NUMPAGES (§17.16.5.42) and PAGEREF (§17.16.5.45).
   function fieldLayout() {
     flushPendingInputAndLayout();
-    if (pageView.virtual) return canonicalUnfilteredLayoutForSave();
+    if (pageView.needsPrintLayout) return canonicalUnfilteredLayoutForSave();
     deferredLayout.finish();
     return fullPages();
   }
@@ -4213,7 +4213,7 @@ export function mountPaginatedSurface(
       session,
       editingMode,
       collaboration: collaborationSession,
-      needsPrintLayout: pageView.virtual || revisionFilterSelects(revisionFilter()),
+      needsPrintLayout: pageView.needsPrintLayout || revisionFilterSelects(revisionFilter()),
       layout: fullLayoutOf(surface),
       canonicalUnfilteredLayout: canonicalUnfilteredLayoutForSave,
       styleCascade: styleCascade(),
@@ -4518,7 +4518,9 @@ export function mountPaginatedSurface(
   const surface: ScaleMutableSurface & RevisionFilterRead & SurfacePageRead = {
     session,
     fullPageLayout: pageView.pages?.full,
-    printedPages: pageView.virtual ? fieldLayout : undefined,
+    get printedPages() {
+      return pageView.needsPrintLayout ? fieldLayout : undefined;
+    },
     hidesContentChanges: () =>
       reviewView.hidesContentChanges() && !revisionAuthorVisibility.rejectsContent,
     // The internal gated write, as the control's own menu writes: suggesting mode proposes the
@@ -5717,6 +5719,7 @@ export function mountPaginatedSurface(
 
   const refusals = createRefusalFeedback(container, () => translate, surface, session, options);
   const proofing = bindProofingModule(runtimeOptions.proofing, {
+    visibility: pageView.proofing,
     pages: pagesLayer,
     sync: selectionSync,
     surface,

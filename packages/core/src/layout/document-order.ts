@@ -1,3 +1,4 @@
+import { isBlockLabel } from './paragraph-markup-metadata.ts';
 // Paragraph order across the laid-out document.
 //
 // Paragraphs follow source order, independent of physical bidi positions, taken from the LINES for
@@ -90,7 +91,8 @@ function pageParagraphs(page: PageRecord): PageParagraphs {
     // A single w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) needs only its id.
     // A synthetic unsupported block can have no line segments. Leave it and
     // merged paragraphs to the logical line walk.
-    if (!fragment.lines[0]?.spans[0]?.unsupported && fragmentParagraphs(fragment).length === 1) {
+    const first = fragment.lines[0]?.spans[0];
+    if (!first?.unsupported && !isBlockLabel(first) && fragmentParagraphs(fragment).length === 1) {
       if (!seen.has(fragment.paragraphId)) {
         seen.add(fragment.paragraphId);
         order.push(fragment.paragraphId);

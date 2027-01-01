@@ -1,3 +1,4 @@
+import { placedXmlCount } from './paragraph-markup-metadata.ts';
 import { sameBlockList, sectionPrepassInputsMatch } from './section-prepass-inputs.ts';
 import { tableTextFrame } from './framed-table-float.ts';
 import { createSharedFrameFlow } from './framed-table-flow.ts';
@@ -704,12 +705,8 @@ function* layoutBlocksPass(
             aggregateParagraphTokensForTableBlock(block, options.projectionTokenForParagraph))
           : ''
     }|${options.paragraphLineUnitPt ?? '-'}`;
-    // A TABLE'S LIST STATE IS ITS CELLS'. `listItems` is keyed by PARAGRAPH, and a numbered
-    // list that continues inside a table cell has its markers there — so reading the table's
-    // own id gave an empty token, and a renumbering that left the table's flow key untouched
-    // reused the cell markers verbatim. The drawing token aggregates for the same reason.
-    // The list state of any text-box story this block hosts, for the same reason: its markers
-    // come from `numbering.xml`, and a numbering edit moves nothing else in this block's key.
+    // A table's list state comes from its cells. Include hosted text boxes too.
+    // A numbering change can leave every other part of the block's key intact.
     const hostedListToken = styleSeparatorToken(block, hostedStory?.hostedListTokenForParagraph);
     // Length-framed pair: both sides embed file-influenced marker text (and the table
     // aggregate itself contains NULs), so no separator join stays injective.
@@ -1544,7 +1541,7 @@ function* layoutBlocksPass(
     const anchorParagraphStartY =
       paragraphStartY - paragraphDrawingWrap.displacement(pages.length, paragraphId);
     const cacheKey =
-      cache && !suppressChrome && !paragraphDrawingWrap.skipsBreakCache()
+      cache && !at.placedXml && !suppressChrome && !paragraphDrawingWrap.skipsBreakCache()
         ? bodyParagraphCacheKey(entry, options.inlineDrawingLayout, {
             exclusionToken,
             paragraphStartY,
@@ -1574,6 +1571,7 @@ function* layoutBlocksPass(
       flow: {
         ...firstLineSlotOf(entry),
         startOffset,
+        placedXml: at.placedXml,
         marginExtent: { left: 0, right: entry.indent.left + available + entry.indent.right },
         ...bodyParagraphOptionFlow(entry.paragraph, options),
         // Body flow: an empty-cache page field paints a placeholder finalize substitutes per page.
@@ -2186,6 +2184,7 @@ function* layoutBlocksPass(
       column: () => ({ x: columnLeft(), width: columnWidth() }),
       spaceAfter: () => plainSpaceAfter(prepared, index, styleCascade, edges),
     });
+    let placedXml = 0;
     let keepTailAt = -1; // Where a kept paragraph that splits early breaks; a rebreak clears it.
     const rebreakInCurrentColumn = (at: ParagraphBreakAt = {}): void => {
       const next = prepareBlock(paragraph, columnWidth());
@@ -2649,11 +2648,11 @@ function* layoutBlocksPass(
           priorPageHadExclusions ||
           pageExclusionZones().length > 0
         ) {
-          // The remaining model text sees the new page's bands even when its
-          // column width is unchanged. Old wrap advances and vertical skips are
-          // placement-specific and cannot travel with a pre-broken line.
+          // Rebreak only unplaced text and labels against the new column's bands.
+          if (breakAt > 0) placedXml = placedXmlCount(lines[breakAt - 1]!, nextOffset);
           rebreakInCurrentColumn({
             startOffset: nextOffset,
+            placedXml,
             placedParagraphStartY: cursorY,
             placedSpaceBefore: fragmentBefore,
           });

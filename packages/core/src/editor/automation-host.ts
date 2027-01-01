@@ -288,7 +288,7 @@ function sessionPort(
       // Page fields read the whole pagination, which a large open may still be laying out.
       completeProgressiveOpen(surface);
       // PAGE (ECMA-376 Part 1 §17.16.5.44), NUMPAGES (§17.16.5.42) and TOC
-      // (§17.16.5.68) use printed pages even on a virtual reading page.
+      // (§17.16.5.68) use printed pages even with XML labels or virtual pages.
       fieldPagination = paginationSnapshotOf(printedLayoutOf(surface));
       fieldPaginationPackage = sync()?.currentPackage() ?? null;
     },

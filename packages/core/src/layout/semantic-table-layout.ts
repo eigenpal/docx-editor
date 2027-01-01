@@ -1,3 +1,4 @@
+import { placedXmlCount } from './paragraph-markup-metadata.ts';
 import {
   DRAWING,
   paragraphContentFlags,
@@ -240,6 +241,7 @@ function placeCellParagraph(
   readonly spaceAfter: number;
   readonly nextLineIndex: number;
   readonly nextStartOffset: number;
+  readonly placedXml?: number;
   /** The break the page that continues this paragraph indexes; see `cellParagraphLines`. */
   readonly heldBreak?: HeldCellBreak;
   readonly complete: boolean;
@@ -356,19 +358,9 @@ function placeCellParagraph(
     startOffset === 0
       ? directionalListFirstLineShift(listItem, indent, deps.measurer, tabStops, available, rtl)
       : 0;
-  // ONE question, asked once, so the next kind of furniture is caught by construction rather
-  // than arriving as the third late special case. The caller settles POSITION — last block of
-  // a cell, behind a table that actually emitted, structurally empty. What decides whether
-  // the collapse is SAFE is resolved here, and the line runs between two kinds of thing:
-  //
-  //   sized OFF the line box   borders, shading — a zero box paints a zero band, which is
-  //                            what "occupies no space" should look like. These collapse.
-  //   own intrinsic size       a list marker glyph, and the pilcrow and change bar a tracked
-  //                            `w:ins`/`w:del` on the paragraph MARK publishes. A zero box
-  //                            does not hide these, it MISPLACES them — paint centres the
-  //                            marker half a line above its row and drops the change bar
-  //                            entirely. These block the collapse.
-  //
+  // The caller knows the terminator follows a visible table. A zero-height
+  // box can hide borders and shading, but it would misplace list markers or
+  // tracked paragraph marks. Keep those lines at their measured height.
   // The mark revisions are read only in All Markup — that is the only view where the pilcrow
   // and the change bar exist. In the resolved or original view a terminator whose mark is
   // tracked-INSERTED publishes neither, so blocking there would keep a line that the accept-all
@@ -469,7 +461,7 @@ function placeCellParagraph(
   const breakRemainder = (): readonly PendingLine[] => {
     // A probe without a cache only needs a key if the w:tc (CT_Tc,
     // ECMA-376 Part 1, 17.4.65) actually continues. carry() asks for it then.
-    const key = deps.cache ? (reportedKey = keyFrom(startOffset)) : null;
+    const key = deps.cache && !options?.placedXml ? (reportedKey = keyFrom(startOffset)) : null;
     if (key !== null) deps.onCellBreakKey?.(key);
     return breakPreparedParagraphLazily(
       deps.cache,
@@ -490,6 +482,7 @@ function placeCellParagraph(
           firstLineOffset,
           ...(startOffset === 0 ? listMarkerFirstLineMetrics(listItem, deps.measurer) : {}),
           startOffset,
+          placedXml: options?.placedXml,
           marginExtent: { left: 0, right: cellBoxWidth },
           ...(deps.projectLink ? { projectLink: deps.projectLink } : {}),
           ...(deps.projectFieldLink ? { projectFieldLink: deps.projectFieldLink } : {}),
@@ -994,7 +987,12 @@ function placeCellParagraph(
     spaceAfter: collapsingSpaceAfter(appliedAfter || droppedAfter, deps.styleCascade),
     nextLineIndex: priorLineCount + nextLineIndex,
     nextStartOffset: lines[nextLineIndex]?.start ?? lines.at(-1)!.end,
-    ...(complete ? {} : { heldBreak: placement.carry() }),
+    ...(complete
+      ? {}
+      : {
+          heldBreak: placement.carry(),
+          placedXml: placedXmlCount(lines[nextLineIndex - 1]!, lines[nextLineIndex]!.start),
+        }),
     complete,
     fitted: true,
   };
@@ -1105,6 +1103,7 @@ function flowBlocksInBoxBounded(
         fixedSquares,
         lineStart,
         startOffset: offset,
+        placedXml: index === cursor.blockIndex ? cursor.placedXml : undefined,
         // Only the cursor's own paragraph continues; every later block starts fresh.
         heldBreak: index === cursor.blockIndex ? heldBreak : undefined,
         applyWidowControl,

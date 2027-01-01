@@ -182,7 +182,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      "Browsers and proofing extensions read no-proofing settings, but language support varies by browser. You can undo corrections and share them with collaborators. Text edits mark completed spelling and grammar checks as pending.",
+      'The editor displays saved spelling and grammar marks unless the document hides them. Text edits mark completed checks as pending. Browser checking requires a proofing module and depends on language support.',
     docsLink: '/docs/2.x/pro/spellcheck',
   },
   {
@@ -1236,7 +1236,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Bound controls show their custom XML values, and edits to text, date, list, and checkbox controls update those values. Bound rich text controls stay read-only. XPath supports child and descendant steps with positions, not predicates or functions.',
+      'Custom XML around runs and blocks supports prompts and boundary labels. Text, date, list, and checkbox controls update their bound values. Bound rich text controls stay read-only, and XPath supports only child and descendant steps with positions.',
     docsLink: '/docs/2.x/guides/content-controls#data-bound-controls',
   },
   {

@@ -1,3 +1,4 @@
+import { paragraphMarkup } from './paragraph-markup.ts';
 import { unsupportedContentOf } from './unsupported-content.ts';
 import {
   projectRevisionMarkup,
@@ -134,6 +135,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
   let runFormatSite: RevisionAttribution | null = null;
 
   const pieces: FieldAwarePiece[] = [];
+  const markup = paragraphMarkup(input, paragraph, pieces);
   let offset = 0;
   /** A `w:fldSimple` unit's offset while its result projects, after `offset` has moved past it. */
   let simpleUnitStart: number | null = null;
@@ -157,13 +159,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
   let openAtomicBeginId: string | null = null;
   // Live-evaluated allowlisted field nested inside the open atomic result (fldSimple parity).
   const nestedPage = createNestedPageTracker();
-  /**
-   * The revision wrappers enclosing the run being processed, outermost first.
-   *
-   * Held here rather than threaded through every emitter because the walk is synchronous and
-   * depth-first: it is set on the way into a wrapper and restored on the way out, so every
-   * piece emitted in between sees exactly its own enclosing stack.
-   */
+  // The synchronous depth-first walk restores the enclosing revision stack after each wrapper.
   let revisions: readonly RevisionAttribution[] = NO_REVISIONS;
   const directives = createBidiDirectiveStack(); // `w:dir` and `w:bdo`, held like `revisions`.
 
@@ -807,9 +803,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
     }
   };
 
-  // Inline containers share one field machine across runs, hyperlinks, revisions, and SDTs.
-  // Descending must not reset the instruction/result phase or the model offset.
-  // Container depth matches paragraph offsets; field-scan depth has its own bound.
+  // Inline containers share the same field machine and model offset.
   const finishOptions = {
     showFieldCodes,
     inheritedRunProperties,
@@ -855,6 +849,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
 
     simpleUnitStart = start;
     const projected = projectSimpleFieldResult({
+      resultMarker: markup?.field(start),
       simple,
       inheritedLock: field.lockedAt > 0,
       depth,
@@ -977,18 +972,22 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
       revisions = enclosing;
       return;
     }
-    if (!isInlineRunContainer(child)) return;
+    if (!isInlineRunContainer(child)) return markup?.anchor(child, offset);
+    const close =
+      markup && revisionsVisible(revisions, displayMode, authorFilter)
+        ? markup.enter(child, offset)
+        : undefined;
     const leave = directives.enter(child as OoxmlElement); // Only w:dir and w:bdo add a level.
     for (const inner of (child as OoxmlElement).children)
       processInline(inner, depth + 1, childScope, containerDepth + 1);
+    close?.(offset);
     leave();
   };
   // Paragraph root counts as depth 0; run children sit at depth 1.
   for (const child of paragraph.children) processInline(child, 1, paragraphScope, 0);
   // Malformed field missing end: demote — surface cached/buffered text, no live projection.
   abandonPending();
-
-  return finishParagraphPieces(paragraph, pieces, finishOptions);
+  return finishParagraphPieces(paragraph, markup?.finish(offset) ?? pieces, finishOptions);
 }
 
 export { piecesOfParagraphForDisplay } from './field-projection-display.ts';
