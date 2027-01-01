@@ -299,7 +299,7 @@ function checkColumnGrant(body: string, permitted: boolean) {
 }
 
 test('column permissions use the same decimal grid values as the displayed cells', () => {
-  for (const one of ['1', '+1', ' 1 ', '00000001']) {
+  for (const one of ['1', '+1', ' 1 ', '0000001', ' +0000001 ']) {
     const skip = `<w:trPr><w:gridBefore w:val="${one}"/></w:trPr>`;
     for (const n of ['0', '1']) {
       checkColumnGrant(table(row(cell('a', columns(n, n), end), skip)), n === '1');
@@ -313,11 +313,16 @@ test('column permissions use the same decimal grid values as the displayed cells
 
 test('column permissions refuse unclear or oversized grid properties', () => {
   const grant = columns('0', '0');
-  for (const value of ['x', '', '1.2', '-1', '1025', '99999999999999999999999']) {
+  for (const value of ['x', '', '1.2', '-1', '1025', '00000001', '99999999999999999999999']) {
     const skip = `<w:trPr><w:gridBefore w:val="${value}"/></w:trPr>`;
     checkColumnGrant(table(row(cell('a', grant, end), skip)), false);
     checkColumnGrant(table(row(cell('a', grant, end, `<w:gridSpan w:val="${value}"/>`))), false);
   }
+  // A span beyond the table reader's digit limit cannot authorize even a full-width selection.
+  checkColumnGrant(
+    table(row(cell('a', columns('0', '1'), end, '<w:gridSpan w:val="00000002"/>'))),
+    false
+  );
   for (const props of [
     '<w:gridBefore/>',
     '<w:gridBefore w:val="0"/><w:gridBefore w:val="1"/>',
@@ -355,12 +360,23 @@ test('a vertical merge must stay inside the permitted rows', () => {
   expect(editor.exec(write).ok).toBe(true);
 });
 
+test('padded permission indices still select only the middle column', () => {
+  const grant = columns('00000001', ' +000000001 ');
+  const { editor, select } = open(table(row(cell('a', grant) + cell('b') + cell('c', '', end))));
+  for (const column of [0, 1, 2]) {
+    select(0, 1, column);
+    expect(editor.can(write).ok).toBe(column === 1);
+    expect(editor.exec(write).ok).toBe(column === 1);
+  }
+});
+
 test('invalid table limits never widen the grant', () => {
   for (const [first, last] of [
     ['-1', '1'],
     ['1', '0'],
     ['1', '3'],
     ['1.5', '2'],
+    ['1\u00a0', '2'],
     ['0', '9007199254740993'],
   ] as const) {
     const { editor, select } = open(

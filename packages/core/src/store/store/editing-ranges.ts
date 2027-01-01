@@ -18,7 +18,7 @@ import { MAX_XML_DEPTH } from '../package/xml-reader.ts';
 import { carriedFieldDepth } from './cross-paragraph-field.ts';
 import { validPermissionGrid } from './editing-range-grid.ts';
 import { columnGrantHasText, includedCell, type ColumnGrant } from './editing-range-columns.ts';
-import { gridCountValue, MAX_TABLE_COLUMNS } from './table-constraints.ts';
+import { MAX_TABLE_COLUMNS } from './table-constraints.ts';
 import { createRecentRootCache } from './recent-root-cache.ts';
 import { carriesRevisionId } from './tree-op-revision-ids.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
@@ -67,6 +67,14 @@ const MAX_MARKERS = 20_000;
 
 function customXml(node: OoxmlElement) {
   return node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'customXml';
+}
+
+// w:permStart/@w:colFirst and @w:colLast (CT_PermStart, §17.13.7.2)
+// are zero-based indices. Only spans and skips use the grid reader's digit limit.
+function permissionColumn(raw: string | undefined) {
+  if (!raw || !/^[ \t\r\n]*[+-]?\d+[ \t\r\n]*$/.test(raw)) return null;
+  const index = Number(raw);
+  return index >= 0 && index < MAX_TABLE_COLUMNS ? index : null;
 }
 
 // w:permStart (CT_PermStart) and w:permEnd (CT_Perm), ECMA-376 Part 1
@@ -188,9 +196,9 @@ function scan(part: OoxmlPart): RangeIndex {
     }
     // Both inclusive grid limits are ST_DecimalNumber (§17.18.10).
     // An unresolved or incomplete column grant must never become linear.
-    const left = gridCountValue(attr(node, 'colFirst'));
-    const right = gridCountValue(attr(node, 'colLast'));
-    if (left === null || right === null || left > right || right >= MAX_TABLE_COLUMNS) continue;
+    const left = permissionColumn(attr(node, 'colFirst'));
+    const right = permissionColumn(attr(node, 'colLast'));
+    if (left === null || right === null || left > right) continue;
     const columns = columnRange(
       part,
       {

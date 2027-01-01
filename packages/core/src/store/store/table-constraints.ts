@@ -5,12 +5,12 @@ export const MAX_TABLE_COLUMNS = 1024;
 
 // w:gridBefore, w:gridAfter and w:gridSpan (CT_DecimalNumber, ECMA-376
 // Part 1 §§17.4.15, 17.4.14, 17.4.17). ST_DecimalNumber (§17.18.10)
-// permits a sign and leading zeroes. Keep the existing seven-digit
-// magnitude limit. Callers must also apply the table's column limit.
+// permits a sign and leading zeroes. Count those zeroes toward the
+// seven-digit limit used by table commands and merge history.
 export function gridCountValue(raw: string | undefined): number | null {
-  if (!raw || !/^[ \t\r\n]*[+-]?\d+[ \t\r\n]*$/.test(raw)) return null;
+  if (!raw || !/^[ \t\r\n]*[+-]?\d{1,7}[ \t\r\n]*$/.test(raw)) return null;
   const count = Number(raw);
-  return count >= 0 && count <= 9_999_999 ? count : null;
+  return count >= 0 ? count : null;
 }
 
 /** Usual minimum cell width in twips (~0.21") for column resize operations. */
