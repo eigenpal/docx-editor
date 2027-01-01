@@ -10,7 +10,10 @@ import { strFromU8, unzipSync } from 'fflate';
 import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, type Peer } from './document-peer-support.ts';
-import { directions } from '../../../../core/src/layout/__tests__/document-import-fixtures.ts';
+import {
+  directions,
+  directionsOrder,
+} from '../../../../core/src/layout/__tests__/document-import-fixtures.ts';
 
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 const harness = createPeerHarness('document-imports', { offlineEditing: true });
@@ -116,9 +119,7 @@ test('formatting before an inline XML reference keeps its position for both edit
     const saved = await alice.verify('Uphill');
     expect(await bob.verify('Uphill')).toBe(saved);
     expect(saved.includes('<w:b/>')).toBe(bold);
-    expect(saved.replace(/<w:contentPart [^>]+\/>/g, '*').replace(/<[^>]+>/g, '')).toContain(
-      'Up*hill'
-    );
+    expect(directionsOrder(saved)).toBe('Begin|Up*hill|');
     return saved;
   };
   alice.select(0, 1);

@@ -7,6 +7,7 @@ import { createDocxEditor } from '../docx-editor.ts';
 import {
   chunk,
   directions,
+  directionsOrder,
   importPackage,
   start,
   withMarker,
@@ -99,10 +100,7 @@ for (const [action, expected] of [
       const order = (data: ArrayBuffer) => {
         const parts = unzipSync(new Uint8Array(data));
         expect(strFromU8(parts['word/sign.xml']!)).toContain('Map');
-        return strFromU8(parts['word/document.xml']!)
-          .replace(/<w:contentPart r:id="sign"\/>/g, '*')
-          .replace(/<\/w:p>/g, '|')
-          .replace(/<[^>]+>/g, '');
+        return directionsOrder(strFromU8(parts['word/document.xml']!));
       };
       const edited = 'Begin|' + expected + '|';
       expect(order(await editor.save())).toBe(edited);
