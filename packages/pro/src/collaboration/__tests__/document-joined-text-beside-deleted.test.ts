@@ -26,6 +26,7 @@ import {
   zipDocument,
   type Peer,
 } from './document-peer-support.ts';
+import { RELEASE_2_47_0_JOINED_TEXT_GZIP_BASE64 } from './fixtures/release-2.47.0-joined-text.ts';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -908,4 +909,38 @@ describe('two participants type after everyone got the joins and deletions', () 
       room.expectLines(lines(alice), carol, await harness.join(bob, 'dave'));
     });
   }
+});
+
+describe('a room that participants on release 2.47.0 wrote', () => {
+  test('every letter shows, and a letter typed first stays first', async () => {
+    const harness = createPeerHarness('released-joined-text', { offlineEditing: true });
+    cleanups.push(harness.cleanup);
+    const saved = new Y.Doc();
+    const bytes = Buffer.from(RELEASE_2_47_0_JOINED_TEXT_GZIP_BASE64, 'base64');
+    Y.applyUpdate(saved, Bun.gunzipSync(new Uint8Array(bytes)));
+    const host = { ydoc: saved } as Peer;
+    const readers = [
+      await harness.joinDetached(host, 'dave'),
+      await harness.joinDetached(host, 'erin'),
+    ];
+    const lines = () => readers.map((peer) => linesOf(harness.packageOf(peer)));
+    expect(lines()).toEqual([
+      ['QHelloWorld', 'Three'],
+      ['QHelloWorld', 'Three'],
+    ]);
+
+    // An edit here keeps the letters that the released participants wrote.
+    const first: OoxmlElement[] = [];
+    walk(harness.packageOf(readers[0]!).parts.get('/word/document.xml')!.root, (node) => {
+      if (node.kind !== 'textValue' && node.localName === 'p') first.push(node);
+    });
+    const insert = { op: 'insertText', paragraphId: first[0]!.id, offset: 6, text: ' ' } as const;
+    harness.apply(readers[0]!, [insert], BODY);
+    Y.applyUpdate(readers[1]!.ydoc, Y.encodeStateAsUpdate(readers[0]!.ydoc), 'relay');
+    expect(lines()).toEqual([
+      ['QHello World', 'Three'],
+      ['QHello World', 'Three'],
+    ]);
+    saved.destroy();
+  });
 });
