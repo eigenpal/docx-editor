@@ -8,42 +8,39 @@ import type { LogicalId } from './identity.ts';
 import { originOfClock, type Identity, type TextIdentities } from './paragraph-text-identity.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
 import { parseClientClock } from './identity.ts';
-import { structAt } from './yjs-items.ts';
+import { structAt, type ItemId } from './yjs-items.ts';
 
-/** How many formatting markers in front of typed text are passed to find what it was typed after. */
-const MAX_MARKERS = 64;
+/** How many markers and deleted characters are passed to find what text was typed after. */
+const MAX_PASSED = 1024;
+
+const isSame = (a: ItemId, b: ItemId): boolean => a.client === b.client && a.clock === b.clock;
 
 /**
- * The first position of `text` behind the character that the item at `position` was typed after.
- * When other text stands there, it arrived at the same time and Yjs put it in front: a participant
- * who saw it would have typed behind it. Typing at the start of copied text goes in after the
- * formatting markers the copy wrote, so they are passed. An undo or redo writes typing again after
- * whatever stands in front of it then, so the first write counts. Item order and origins are alike
- * on every replica.
+ * Whether the item at `position` was typed right behind the character that stands in front of it.
+ * Otherwise that character arrived at the same time and Yjs put it in front.
+ *
+ * Typing at the start of copied text goes in after the formatting markers the copy wrote, and the
+ * character it was typed after can be deleted since, so both are passed. A character written right
+ * in front of a passed item also stands in front of the typing. An undo or redo writes typing again
+ * after whatever stands in front of it then, so the first write counts. Deleted text is read one
+ * clock at a time, because garbage collection merges it differently on each replica.
  */
-function typedAt(text: Y.Text, identities: TextIdentities, position: number): number {
+function typedBehindFront(text: Y.Text, identities: TextIdentities, position: number): boolean {
   const doc = text.doc;
-  const at = parseClientClock(identities.items[position]!);
-  const first = identities.restored[position] ? parseClientClock(identities.ids[position]!) : at;
-  const typed = doc && at ? structAt(doc, at) : null;
-  const written = doc && first ? structAt(doc, first) : null;
-  if (!doc || !typed || !written || !first) return position;
-  let origin = originOfClock(written, first.clock);
-  for (let steps = 0; origin && steps < MAX_MARKERS; steps += 1) {
-    const marker = structAt(doc, origin);
-    if (!marker || marker.deleted || !(marker.content instanceof Y.ContentFormat)) break;
-    origin = marker.origin;
+  const front = parseClientClock(identities.items[position - 1]!);
+  const next = doc && front ? structAt(doc, front)?.rightOrigin : null;
+  const first = identities.restored[position] ? identities.ids[position] : null;
+  let at = parseClientClock(first ?? identities.items[position]!);
+  for (let steps = 0; doc && front && at && steps < MAX_PASSED; steps += 1) {
+    const item = structAt(doc, at);
+    const origin: ItemId | null = item ? originOfClock(item, at.clock) : null;
+    const before = origin ? structAt(doc, origin) : null;
+    if (!origin || !before) return false;
+    if (!before.deleted && before.countable) return isSame(front, origin);
+    if (next && isSame(next, origin)) return true;
+    at = origin;
   }
-  let start = position;
-  for (let item = typed.left; item; item = item.left) {
-    const { client, clock } = item.id;
-    const isLive = !item.deleted && item.countable;
-    if (origin?.client === client && clock <= origin.clock && origin.clock < clock + item.length) {
-      return isLive ? start - (clock + item.length - 1 - origin.clock) : start;
-    }
-    if (isLive) start -= item.length;
-  }
-  return origin ? position : start;
+  return false;
 }
 
 /**
@@ -96,7 +93,7 @@ export function besideDuplicates(
     // Text typed behind a shown character stays there. A tab or picture has no identity, and
     // one of its two copies hides only later, so it does not count.
     const inFront = start > 0 && !hidden.has(start - 1) && ids[start - 1] !== null;
-    if (inFront && typedAt(text, identities, start) === start) continue;
+    if (inFront && typedBehindFront(text, identities, start)) continue;
     let end = start + 1;
     while (end < ids.length && !identities.starts[end] && !hidden.has(end)) end += 1;
     if (end >= ids.length || !duplicates.has(end) || ids[end] !== anchor.identity) continue;

@@ -303,6 +303,28 @@ const AT_JOIN: readonly (Omit<(typeof CASES)[number], 'edits'> & {
     },
     expected: ['Xcd'],
   },
+  ...[
+    { name: 'an empty line', lines: ['', 'cd'], offset: 0, expected: ['Xcd'] },
+    { name: 'a line that ends with a tab', lines: ['ab>', 'cd'], offset: 3, expected: ['ab>Xcd'] },
+  ].map((one) => ({
+    ...one,
+    name: `${one.name}, an undo and a redo of the typing and the join`,
+    edits: ({ bob, step }: Room) => {
+      step(bob, 'undo');
+      step(bob, 'undo');
+      step(bob, 'redo');
+      step(bob, 'redo');
+    },
+  })),
+  ...[
+    { name: 'a tab', lines: ['ab', '>cd'], offset: 3, expected: ['abXcd'] },
+    { name: 'a picture', lines: ['ab', '*cd'], offset: 3, expected: ['abXcd'] },
+    { name: 'a tab in an empty line', lines: ['', '>cd'], offset: 1, expected: ['Xcd'] },
+  ].map((one) => ({
+    ...one,
+    name: `${one.name} that its author deletes then`,
+    edits: ({ bob, remove }: Room) => remove(bob, 0, one.offset - 1, one.offset),
+  })),
   {
     name: 'an empty line, then typing at the start',
     lines: ['', 'cd'],
