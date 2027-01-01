@@ -872,7 +872,10 @@
     },
     "pendingResource": "Загрузка изображения",
     "resourceLimit": "Изображение превышает ограничения по размеру",
-    "unsupportedFormat": "Неподдерживаемый формат изображения ({format})"
+    "unsupportedFormat": "Неподдерживаемый формат изображения ({format})",
+    "inkAnnotation": "Рукописная заметка",
+    "omittedContent": "Встроенное содержимое не показано",
+    "omittedXml": "Содержимое XML не показано"
   },
   "imageOverlay": {
     "handle": {

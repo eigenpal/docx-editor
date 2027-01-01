@@ -80,6 +80,19 @@ export function lineSegments(line: LineRecord): readonly LineSegment[] {
 }
 
 /**
+ * Include read-only document imports in the painted text an exporter visits.
+ * Use lineSegments for caret placement and selection. Imported blocks own no positions.
+ * @public
+ */
+export function lineSegmentsForExport(line: LineRecord): readonly LineSegment[] {
+  const segments = lineSegments(line);
+  return segments.length === 0 &&
+    line.spans.some((span) => span.unsupported?.preview || span.unsupported?.notice)
+    ? [wholeLineSegment(line)]
+    : segments;
+}
+
+/**
  * A line that belongs to one paragraph, as one segment covering what the line draws.
  *
  * A field cut across lines publishes its whole range on every fragment, while the line range

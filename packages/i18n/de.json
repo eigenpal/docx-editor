@@ -768,7 +768,10 @@
     },
     "pendingResource": "Bild wird geladen",
     "resourceLimit": "Bild überschreitet die Größenbeschränkung",
-    "unsupportedFormat": "Nicht unterstütztes Bildformat ({format})"
+    "unsupportedFormat": "Nicht unterstütztes Bildformat ({format})",
+    "inkAnnotation": "Freihandanmerkung",
+    "omittedContent": "Eingebetteter Inhalt wird nicht angezeigt",
+    "omittedXml": "XML-Inhalt wird nicht angezeigt"
   },
   "ruler": {
     "horizontal": "Horizontales Lineal",

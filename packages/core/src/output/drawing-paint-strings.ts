@@ -6,6 +6,10 @@ import type { DrawingPlaceholderKind } from '../layout/drawing-paint-fields.ts';
 
 /** Localized refusal labels; adapters supply i18n-backed implementations. */
 export interface DrawingPaintStrings {
+  /** Accessible name of a read-only ink trace. */
+  readonly inkAnnotation?: string;
+  /** Accessible name of an omitted document import or XML part. */
+  readonly omittedContent?: (format: 'XML' | 'altChunk') => string;
   readonly unsupportedFormat: (format: string) => string;
   /**
    * The whole label of a placeholder for a graphic that is not a picture. `kind` is a
@@ -61,12 +65,18 @@ export function drawingPaintStringsCacheToken(strings: DrawingPaintStrings): str
     strings.decodeFailed,
     strings.resourceLimit,
     strings.pendingResource,
+    strings.inkAnnotation,
+    strings.omittedContent?.('XML'),
+    strings.omittedContent?.('altChunk'),
     strings.unsupportedFormat('probe'),
     ...PLACEHOLDER_KINDS.map((kind) => strings.nonPictureGraphic(kind)),
   ].join('\0');
 }
 
 export const DEFAULT_DRAWING_PAINT_STRINGS: DrawingPaintStrings = Object.freeze({
+  inkAnnotation: 'Ink annotation',
+  omittedContent: (format: string) =>
+    format === 'XML' ? 'XML content not shown' : 'Embedded content not shown',
   unsupportedFormat: (format: string) => `Unsupported image format (${format})`,
   nonPictureGraphic: (kind: string) => DEFAULT_PLACEHOLDER_LABELS.get(placeholderKindOf(kind))!,
   missingResource: 'Image missing',
@@ -83,6 +93,9 @@ export function drawingPaintStringsFromTranslate(
   t: (key: string, params?: Record<string, string | number>) => string
 ): DrawingPaintStrings {
   return Object.freeze({
+    inkAnnotation: t('image.inkAnnotation'),
+    omittedContent: (format: string) =>
+      format === 'XML' ? t('image.omittedXml') : t('image.omittedContent'),
     unsupportedFormat: (format: string) => t('image.unsupportedFormat', { format }),
     nonPictureGraphic: (kind: string) => t(`image.placeholder.${placeholderKindOf(kind)}`),
     missingResource: t('image.missingResource'),
