@@ -101,7 +101,7 @@ export class DeletedCopies {
     const at = parseClientClock(item);
     if (!doc || !at) return undefined;
     const marks = textMarksOf(doc);
-    const author = firstWriteOf(marks, at).client;
+    const author = firstWriteOf(doc, marks, at).client;
     if (this.without.get(source)?.has(author)) return undefined;
     this.copies = marks.copies;
     const search: Search = {
@@ -209,7 +209,7 @@ export class DeletedCopies {
     for (const { item, clock, before } of beside(doc, at, search)) {
       if (item.deleted) continue;
       // What the same participant wrote later, where the deleted character stood, goes behind it.
-      const written = firstWriteOf(search.marks, { client: item.id.client, clock });
+      const written = firstWriteOf(doc, search.marks, { client: item.id.client, clock });
       if (!before && written.client === at.client && written.clock > at.clock) continue;
       if (item.content instanceof Y.ContentEmbed) nodes.add(before);
       const identity = offeredIdentity(search.marks, item, clock);
@@ -228,15 +228,33 @@ export class DeletedCopies {
   }
 }
 
+/** How often one text can be undone and restored before the search for its first write stops. */
+const MAX_RESTORES = 64;
+
 /**
- * The item whose text an item holds: an undo writes the text of its original again, and says
- * nothing new of who typed it, or when.
+ * The first write of what an item holds: an undo writes its original again, and says nothing new
+ * of who wrote it, or when. Typed text names its first write. A copy that a join wrote names the
+ * character it copies, so its first write is the item that the undo put it back in front of.
  */
-function firstWriteOf(marks: TextMarks, item: ItemId): ItemId {
-  const isPutBack =
-    marks.origin('restore', item.client, item.clock) !== null ||
-    marks.origin('replace', item.client, item.clock) !== null;
-  return isPutBack ? parseClientClock(deletedIdentity(marks, item.client, item.clock))! : item;
+export function firstWriteOf(doc: Y.Doc, marks: TextMarks, item: ItemId): ItemId {
+  let at = item;
+  for (let step = 0; step < MAX_RESTORES; step += 1) {
+    const { client, clock } = at;
+    const isPutBack =
+      marks.origin('restore', client, clock) !== null ||
+      marks.origin('replace', client, clock) !== null;
+    if (!isPutBack) return at;
+    const identity = deletedIdentity(marks, client, clock);
+    const original = parseClientClock(identity)!;
+    const back = structAt(doc, at);
+    const earlier = back?.rightOrigin;
+    if (!back || !earlier || marks.origin('move', client, clock) === null) return original;
+    const offset = Math.max(0, clock - back.id.clock);
+    const first = { client: earlier.client, clock: earlier.clock + offset };
+    if (deletedIdentity(marks, first.client, first.clock) !== identity) return original;
+    at = first;
+  }
+  return at;
 }
 
 /** The clocks beside one, nearest first: all those in front of it, and then those behind it. */

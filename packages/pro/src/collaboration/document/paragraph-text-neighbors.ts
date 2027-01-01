@@ -26,8 +26,9 @@ import {
   type Identity,
   type TextIdentities,
 } from './paragraph-text-identity.ts';
+import { firstWriteOf } from './paragraph-text-deleted-copies.ts';
 import { textDeletionsOf } from './paragraph-text-deletions.ts';
-import { marksOfText } from './paragraph-text-marks.ts';
+import { marksOfText, textMarksOf } from './paragraph-text-marks.ts';
 import type { FollowAnchor } from './paragraph-text-moves.ts';
 import { firstItem, structAt, type ItemId } from './yjs-items.ts';
 
@@ -494,12 +495,14 @@ export class ShownNeighbors {
 
 /**
  * Whether a move by another participant than the one who made the paragraph wrote a copy. A
- * split writes the paragraph and its copies together, so such a copy joined. An undo can write
- * copies in a paragraph of anyone.
+ * split writes the paragraph and its copies together, so such a copy joined. An undo writes a
+ * deleted copy again, and then who wrote it first counts.
  */
-function joinedByOther(text: Y.Text, { client, clock }: ItemId): boolean {
+function joinedByOther(text: Y.Text, copy: ItemId): boolean {
   const maker = text._item?.id.client;
-  return (
-    maker !== undefined && maker !== client && !!marksOfText(text).origin('move', client, clock)
-  );
+  const { doc } = text;
+  if (maker === undefined || !doc) return false;
+  const marks = textMarksOf(doc);
+  if (!marks.origin('move', copy.client, copy.clock)) return false;
+  return firstWriteOf(doc, marks, copy).client !== maker;
 }

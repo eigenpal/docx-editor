@@ -6,6 +6,7 @@
   "reason": "The view reads the marks a join already writes for its copies (`dx:tm`) and the records of deleted text (`dx:td`). An edit that moves shown text writes the same origin marks as a join, which released versions read too. There is no new field or kind of mark. In a room with mixed versions, an older version still hides the text until it is updated, and shared state keeps it. After an edit in such a paragraph, an older version can also show joined words in another order than an updated version, with no character lost: release 2.47.0 shows a letter that a person types first behind the first word. A test reads a room that release 2.47.0 wrote. All participants show the same text after they update.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-joined-text-beside-deleted.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-beside-deleted-text.test.ts",
     "packages/pro/src/collaboration/__tests__/document-paste-undo-cycle-fuzz.test.ts",
     "packages/pro/src/collaboration/__tests__/paragraph-text-marks.test.ts",
     "packages/pro/src/collaboration/__tests__/paragraph-text-follow-chain.test.ts",
