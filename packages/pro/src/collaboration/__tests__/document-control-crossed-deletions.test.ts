@@ -8,7 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * participants each delete a different part of its text at the same time. It shows its
  * placeholder text (`w:showingPlcHdr`, §17.5.2.39), as when one person empties it.
  */
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import * as Y from 'yjs';
 import { reviewModule } from '../../review/review-module.ts';
 import { zipDocument } from './document-peer-support.ts';
@@ -23,7 +23,10 @@ import {
   sync,
   type Peer,
 } from './document-field-peers.ts';
-afterEach(closePeers);
+afterEach(() => {
+  setSystemTime();
+  return closePeers();
+});
 
 const ITEMS = ['Ann', 'Bea', 'Cat']
   .map((name) => `<w:listItem w:displayText="${name}" w:value="${name}"/>`)
@@ -149,6 +152,69 @@ for (const clients of [
       remove(b, 4, 9);
       exchange(a, b);
       expect(await shown(a, b)).toEqual([TYPED, 1, 1]);
+    });
+
+    for (const [alices, bobs, rest] of [
+      [[2, 6], [4, 9], 'Re'],
+      [[2, 4], [3, 9], 'R'],
+      [[2, 8], [7, 9], 'Redwo'],
+    ] as const)
+      test(`the undo of ${alices}, which overlaps ${bobs}, shows only the text it returns`, async () => {
+        const { a, b } = await two(control('<w:text/>', run('Redwood')));
+        remove(a, alices[0], alices[1]);
+        remove(b, bobs[0], bobs[1]);
+        exchange(a, b);
+        expect(await shown(a, b)).toEqual([TYPED, 1, 1]);
+        for (let round = 0; round < 2; round += 1) {
+          step(a, 'undo');
+          exchange(a, b);
+          expect(await shown(a, b)).toEqual([rest, 1, 0]);
+          step(b, 'undo');
+          exchange(a, b);
+          expect(await shown(a, b)).toEqual(['Redwood', 1, 0]);
+          step(b, 'redo');
+          exchange(a, b);
+          expect(await shown(a, b)).toEqual([rest, 1, 0]);
+          step(a, 'redo');
+          exchange(a, b);
+          expect(await shown(a, b)).toEqual([TYPED, 1, 1]);
+        }
+      });
+
+    /** Deletions in `abcdef`, as the person, the start, and the end. */
+    const crossed = async (...edits: readonly (readonly ['a' | 'b', number, number])[]) => {
+      const person = await two(control('<w:text/>', run('abcdef')));
+      for (const [who, from, to] of edits) {
+        setSystemTime(new Date(Date.now() + 2000));
+        remove(person[who], 2 + from, 2 + to);
+      }
+      exchange(person.a, person.b);
+      expect(await shown(person.a, person.b)).toEqual([TYPED, 1, 1]);
+      return async (who: 'a' | 'b', history: 'undo' | 'redo') => {
+        setSystemTime(new Date(Date.now() + 2000));
+        step(person[who], history);
+        exchange(person.a, person.b);
+        return shown(person.a, person.b);
+      };
+    };
+
+    test('returned text that starts with a letter which stays deleted replaces the placeholder', async () => {
+      const edit = await crossed(['a', 3, 6], ['b', 0, 4]);
+      expect(await edit('a', 'undo')).toEqual(['ef', 1, 0]);
+    });
+
+    test('the undo of the second of two deletions replaces the placeholder text', async () => {
+      const edit = await crossed(['a', 0, 1], ['b', 1, 5], ['a', 4, 5]);
+      expect(await edit('a', 'undo')).toEqual(['f', 1, 0]);
+      expect(await edit('a', 'redo')).toEqual([TYPED, 1, 1]);
+    });
+
+    test('a redo brings no placeholder text back beside text of the other person', async () => {
+      const edit = await crossed(['b', 3, 6], ['a', 0, 4]);
+      await edit('a', 'undo');
+      expect(await edit('b', 'undo')).toEqual(['abcdef', 1, 0]);
+      expect(await edit('b', 'redo')).toEqual(['abc', 1, 0]);
+      expect(await edit('a', 'redo')).toEqual([TYPED, 1, 1]);
     });
 
     test('three people each delete a part', async () => {

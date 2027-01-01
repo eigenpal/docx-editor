@@ -162,17 +162,24 @@ function isCrossed(registry: DocumentRegistry, { deleted, rest }: PartialDeletio
   );
 }
 
-/** The undo step that holds this session's deletion, also after an undo and a redo of it. */
+/**
+ * The newest undo step that holds a part of this session's deletion, also after an undo and a
+ * redo of it: its undo is the first one to show text in the control again.
+ */
 function stepOf(doc: Y.Doc, history: Y.UndoManager, entry: PartialDeletion): Step | undefined {
   const map = doc.getMap(TEXT_DELETIONS_KEY);
   const deletions = textDeletionsOf(doc);
+  const written = new Map<string, Y.ID>();
   for (const { client, clock } of entry.deleted)
     for (const key of deletions.recordsOf(client, clock)) {
-      const written = mapEntry(map, key);
-      if (written?.id.client !== doc.clientID) continue;
-      const step = history.undoStack.find(({ insertions }) => Y.isDeleted(insertions, written.id));
-      if (step) return step;
+      const id = written.has(key) ? undefined : mapEntry(map, key)?.id;
+      if (id?.client === doc.clientID) written.set(key, id);
     }
+  const ids = [...written.values()];
+  for (let at = history.undoStack.length - 1; at >= 0 && ids.length > 0; at -= 1) {
+    const step = history.undoStack[at]!;
+    if (ids.some((id) => Y.isDeleted(step.insertions, id))) return step;
+  }
   return undefined;
 }
 

@@ -173,13 +173,19 @@ function withItems(
   const marks = text.doc ? textMarksOf(text.doc) : null;
   let position = 0;
   let item = firstItem(text);
+  /** Whether a part of the item at `position` shows from `start` to `end`. */
+  const shows = (length: number, start: number, end: number): boolean => {
+    const last = Math.min(position + length, end);
+    for (let at = Math.max(position, start); at < last; at += 1) if (!hidden.has(at)) return true;
+    return false;
+  };
   for (const found of texts) {
     const items: Y.Item[] = [];
     const start = tokens[found.start]!.position!;
     const end = tokens[found.end - 1]!.position! + 1;
     for (; item && position < end; item = item.right) {
       if (item.deleted || !item.countable) continue;
-      if (position + item.length > start && !hidden.has(position)) items.push(item);
+      if (shows(item.length, start, end)) items.push(item);
       position += item.length;
     }
     const clients = new Set(items.map((part) => part.id.client));
@@ -333,9 +339,8 @@ function sawText(text: Y.Text, doc: Y.Doc, cleared: Copy, old: Copy): boolean {
   const known = cleared.client === doc.clientID && isReturned(text, old);
   return old.items.every((item) => {
     const [client, clock] = identityOf(text, item);
-    if (isBaselineClient(client)) return true;
     const had = known ? hadHere(text, cleared.text, client, clock) : undefined;
-    return had ?? sawValue(doc, cleared, clock, client) === true;
+    return had ?? (isBaselineClient(client) || sawValue(doc, cleared, clock, client) === true);
   });
 }
 
@@ -536,7 +541,10 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
                 isSplit(registry, paragraph, tokens, mine.control)
               );
         // Text that several people typed is no choice. It only removes placeholder text.
-        if (!outcome || ((mine.partial || !transaction) && outcome !== 'value')) continue;
+        if (!outcome || (mine.partial && outcome !== 'value')) continue;
+        // A step of this replica decides only about placeholder text, its own one too.
+        if (!transaction && outcome !== 'value' && !(outcome === 'theirs' && isBlank(type, mine)))
+          continue;
         if (outcome === 'repeat') {
           repeats.push({ step, text: type, theirs });
           continue;
