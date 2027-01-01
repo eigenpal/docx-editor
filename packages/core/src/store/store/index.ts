@@ -251,7 +251,13 @@ export { materializeGlossaryPlaceholders } from './placeholder-materialize.ts';
 
 export { formsProtectionEnabled, sectionProtectsForms } from './tree-op-content-controls.ts';
 
-export type { InsertTextOp, DeleteTextOp, TextInsertionBias } from './text-edit-op-types.ts';
+export type {
+  BeforeControlBias,
+  DeleteTextOp,
+  InlineInsertionBias,
+  InsertTextOp,
+  TextInsertionBias,
+} from './text-edit-op-types.ts';
 export type { InsertComplexFieldOp, InsertPageFieldOp } from './tree-op-field-insert.ts';
 export type { SetFieldResultOp } from './tree-op-field-result-write.ts';
 export type { DeleteDrawingMemberOp } from './tree-op-group-member.ts';

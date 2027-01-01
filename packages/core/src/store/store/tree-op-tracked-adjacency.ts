@@ -42,6 +42,22 @@ export function deletionId(node: OoxmlNode): string | null {
   );
 }
 
+/** How many deletion wrappers with this `@w:id` live under the node, itself included. */
+export function deletionWrappersWithId(node: OoxmlNode, id: string): number {
+  if (node.kind === 'textValue') return 0;
+  let count = deletionId(node) === id ? 1 : 0;
+  for (const child of node.children) count += deletionWrappersWithId(child, id);
+  return count;
+}
+
+/** A wrapper's `@w:date`, or undefined. */
+export function revisionDateOf(node: OoxmlNode): string | undefined {
+  if (node.kind === 'textValue') return undefined;
+  return node.attributes.find(
+    (attribute) => attribute.namespaceUri === WML_NAMESPACE_URI && attribute.localName === 'date'
+  )?.value;
+}
+
 /** A deletion an edit joins or follows, by its `CT_TrackChange` identity. */
 export interface AdjacentDeletion {
   readonly id: string;

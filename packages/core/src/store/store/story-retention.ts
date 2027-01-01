@@ -136,16 +136,23 @@ export function evictUnreachableStoryStores(state: {
   };
 }
 
-/** The change a package-level commit publishes: no dirty paragraphs, its own impact. */
-export function syntheticPackageChange(
-  commitCounter: number,
-  packageRevision: number,
+/** What a package-level commit publishes about itself. */
+export type PackageChangeDetails = [
   origin: string,
   impact: ImpactClass,
   story: TreeStoryRef,
   created: readonly string[],
-  /** A story change whose scope the package change keeps: its dirty set, deletions and caret. */
-  local?: TreeModelChange
+  /** A story change whose scope the package change keeps: its impact, dirty set and caret. */
+  local?: TreeModelChange,
+  /** The paragraphs the story change split or joined: the caret after Enter follows its split. */
+  splitJoin?: TreeModelChange['splitJoin'],
+];
+
+/** The change a package-level commit publishes: no dirty paragraphs, its own impact. */
+export function syntheticPackageChange(
+  commitCounter: number,
+  packageRevision: number,
+  [origin, impact, story, created, local, splitJoin = []]: PackageChangeDetails
 ): TreeModelChange {
   return {
     change: 'model-change',
@@ -156,9 +163,9 @@ export function syntheticPackageChange(
     dirty: local ? local.dirty : [],
     created: [...created],
     deleted: local ? local.deleted : [],
-    splitJoin: local ? local.splitJoin : [],
+    splitJoin: local ? local.splitJoin : splitJoin,
     dependencyKeys: local ? local.dependencyKeys : [],
-    impact,
+    impact: local?.impact ?? impact,
     story,
     ...(local?.caret ? { caret: local.caret } : {}),
   };

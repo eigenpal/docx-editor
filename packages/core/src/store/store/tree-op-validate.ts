@@ -1,4 +1,5 @@
 import { pageNumberingValid, writesPageNumbering } from './tree-op-section-page-numbering.ts';
+import { insertionBiasRefusal } from './tree-op-before-control.ts';
 import { joinIntoTableRefusal } from './tree-op-join-into-table.ts';
 import { validatePasteTableRows } from './tree-op-paste-table-rows.ts';
 import { validOwnParagraphFields } from './tree-op-page-break-paragraph.ts';
@@ -108,7 +109,6 @@ import {
   segmentsOf,
   splitsSurrogate,
 } from './tree-op-segments.ts';
-import { isTextInsertionBias } from './tree-op-trailing-edge-site.ts';
 import {
   validateInsertToc,
   validateReplaceTocResult,
@@ -680,7 +680,8 @@ export function validateTreeOp(
       // U+001E and U+001F insert hyphen elements, which is how a text read reports them.
       if (typeof op.text !== 'string' || !isInsertableText(op.text)) return 'invalid-text';
       if (splitsSurrogate(paragraph, op.offset)) return 'splits-surrogate-pair';
-      if (op.bias !== undefined && !isTextInsertionBias(op.bias)) return 'invalidArgs';
+      const biasRefusal = insertionBiasRefusal(part, paragraph, op);
+      if (biasRefusal) return biasRefusal;
       // A named automation insertion was already resolved against that owner's exact landing
       // site above. Re-resolving the raw caret with editor boundary bias can select a sibling.
       if (op.inside !== undefined) return null;
@@ -752,7 +753,8 @@ export function validateTreeOp(
         return 'invalid-property-value';
       }
       if (splitsSurrogate(paragraph, op.offset)) return 'splits-surrogate-pair';
-      if (op.bias !== undefined && op.bias !== 'left' && op.bias !== 'right') return 'invalidArgs';
+      const biasRefusal = insertionBiasRefusal(part, paragraph, op);
+      if (biasRefusal) return biasRefusal;
       if (op.op === 'insertPageBreak' && !validOwnParagraphFields(op)) return 'invalidArgs';
       return rejectContentEdit(part, paragraph, op.offset, op.offset, { bias: op.bias });
     }

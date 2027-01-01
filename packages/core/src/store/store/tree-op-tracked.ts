@@ -53,12 +53,15 @@ import {
   paragraphOffsetIndex,
   type ParagraphOffsetIndex,
 } from './tree-op-segments.ts';
-import type { TextInsertionBias } from './text-edit-op-types.ts';
+import { hasOwnSiteBeforeControl } from './tree-op-tracked-before-control.ts';
+import type { InlineInsertionBias, TextInsertionBias } from './text-edit-op-types.ts';
 import { trailingInsertionDestination } from './tree-op-trailing-edge-site.ts';
 import { insertionAuthor } from './tree-op-retraction.ts';
 import {
   adjacentDeletion,
   deletionId,
+  deletionWrappersWithId,
+  revisionDateOf,
   replacedEnd,
   revisionKey,
   sameEditingMoment,
@@ -124,22 +127,6 @@ export function copy(mint: () => string, node: OoxmlNode): OoxmlNode {
     id: mint(),
     children: node.children.map((child) => copy(mint, child)),
   } as OoxmlNode;
-}
-
-/** How many deletion wrappers with this `@w:id` live under the node, itself included. */
-function deletionWrappersWithId(node: OoxmlNode, id: string): number {
-  if (node.kind === 'textValue') return 0;
-  let count = deletionId(node) === id ? 1 : 0;
-  for (const child of node.children) count += deletionWrappersWithId(child, id);
-  return count;
-}
-
-/** A wrapper's `@w:date`, or undefined. */
-function revisionDateOf(node: OoxmlNode): string | undefined {
-  if (node.kind === 'textValue') return undefined;
-  return node.attributes.find(
-    (attribute) => attribute.namespaceUri === WML_NAMESPACE_URI && attribute.localName === 'date'
-  )?.value;
 }
 
 export interface Cursor {
@@ -261,7 +248,7 @@ export function applyInsertTrackedElement(
   element: (mint: () => string) => OoxmlNode,
   revision: RevisionAttributionInput,
   options?: EditOptions,
-  bias?: 'left' | 'right'
+  bias?: InlineInsertionBias
 ): TreeOpResult {
   return applyTrackedInsertion(
     part,
@@ -410,8 +397,11 @@ function applyTrackedInsertion(
   const afterNote = bias === 'left' && noteReferenceEndingAt(paragraph, offset);
   const rightBiasedDestination =
     bias === 'right' ? insertionDestination(paragraph, offset, null, bias) : null;
-  const fieldDestination =
-    (fieldInsertionEndAt(paragraph, offset) || afterNote) && !trailingDestination?.continues
+  // A named control (`before`) has one exact place too, resolved by the same structural rule.
+  const struck = replacesThisEdit ? replaced : null;
+  const fieldDestination = hasOwnSiteBeforeControl(paragraph, offset, bias, revision, struck)
+    ? insertionDestination(paragraph, offset, null, bias)
+    : (fieldInsertionEndAt(paragraph, offset) || afterNote) && !trailingDestination?.continues
       ? (rightBiasedDestination ?? insertionDestination(paragraph, offset, null))
       : null;
   const fieldSite = fieldDestination?.site;

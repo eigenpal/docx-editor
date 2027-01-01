@@ -184,6 +184,11 @@ export interface AuthorizationPort {
 }
 
 // @public
+export type BeforeControlBias = {
+    readonly before: string;
+};
+
+// @public
 export function beginOperation(init: OperationInit): OperationContext;
 
 // @public
@@ -2555,6 +2560,9 @@ export interface InlineControlSpan {
 
 // @public
 export function inlineControlStartingAt(paragraph: OoxmlParagraphNode, offset: number): InlineControlSpan | null;
+
+// @public
+export type InlineInsertionBias = 'left' | 'right' | BeforeControlBias;
 
 // @public
 export interface InsertBookmarkOp {
@@ -5680,7 +5688,7 @@ export function textFormFieldsOf(paragraph: OoxmlParagraphNode): readonly TextFo
 export type TextFormFieldType = 'regular' | 'number' | 'date';
 
 // @public
-export type TextInsertionBias = 'left' | 'right' | 'preceding';
+export type TextInsertionBias = 'left' | 'right' | 'preceding' | BeforeControlBias;
 
 // @public
 export interface TextMatchOptions {
@@ -5856,19 +5864,19 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly scopeRootId?: string;
     readonly siteNodeIds?: readonly string[];
 } | {
-    readonly bias?: 'left' | 'right';
+    readonly bias?: InlineInsertionBias;
     readonly offset: number;
     readonly op: 'insertTab';
     readonly paragraphId: string;
     readonly revision?: RevisionAttributionInput;
 } | {
-    readonly bias?: 'left' | 'right';
+    readonly bias?: InlineInsertionBias;
     readonly offset: number;
     readonly op: 'insertHardBreak';
     readonly paragraphId: string;
     readonly revision?: RevisionAttributionInput;
 } | {
-    readonly bias?: 'left' | 'right';
+    readonly bias?: InlineInsertionBias;
     readonly offset: number;
     readonly op: 'insertPageBreak';
     readonly ownParagraph?: boolean;

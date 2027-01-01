@@ -2,6 +2,7 @@ import { withFreshIds } from '../package/hf-lifecycle-shell.ts';
 import { findNode } from '../package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { withoutPlaceholderStyle } from './content-control-checkbox.ts';
+import { isBeforeControlBias } from './tree-op-before-control.ts';
 import { inlineContainersOf, isShowingPlaceholder } from './tree-op-nodes.ts';
 import { leadingControlSite } from './tree-op-leading-prompt-site.ts';
 import { insertionDestination, paragraphOffsetIndex, segmentsOf } from './tree-op-segments.ts';
@@ -12,7 +13,8 @@ import type { TextInsertionBias } from './text-edit-op-types.ts';
  * Whether an explicit bias puts the text beside a control, not in it: `'left'` at the control's
  * start, or `'right'` at its end, where the text joins the run after the control. `'left'` at its
  * end is beside it when another control starts there: the text goes between the two.
- * `'preceding'` at its start is beside it when a run that ends there takes the text.
+ * `'preceding'` at its start is beside it when a run that ends there takes the text. A bias that
+ * names a control (`before`) is beside each control at that edge that does not hold the named one.
  */
 export function insertsBesideControl(
   paragraph: OoxmlParagraphNode,
@@ -26,9 +28,9 @@ export function insertsBesideControl(
   const atEdge =
     bias !== 'right'
       ? span?.start === offset ||
-        (bias === 'left' &&
-          span?.end === offset &&
-          leadingControlSite(paragraph, offset, offsets) !== null)
+        (span?.end === offset &&
+          (isBeforeControlBias(bias) ||
+            (bias === 'left' && leadingControlSite(paragraph, offset, offsets) !== null)))
       : span?.end === offset &&
         span.start < offset &&
         segmentsOf(paragraph).some((segment) => segment.start === offset);

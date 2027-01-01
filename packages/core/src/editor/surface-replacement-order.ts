@@ -31,9 +31,11 @@ import {
   segmentAncestryNodeId,
 } from '../store/store/tree-op-segments.ts';
 import { inlineContainersOf, isShowingPlaceholder } from '../store/store/tree-op-nodes.ts';
+import { leavesEmptiedControl } from '../store/store/covered-control-delete.ts';
 import { leadingControlSite } from '../store/store/tree-op-leading-prompt-site.ts';
 import { inComplexField } from '../store/store/cross-paragraph-field.ts';
 import { bookmarkMarkerWithin } from '../store/store/tree-op-bookmark-edits.ts';
+import { isBeforeControlBias } from '../store/store/tree-op-before-control.ts';
 import { promptsIn } from './surface-prompt-deletion.ts';
 import { isStruckControl } from '../store/store/struck-control-owner.ts';
 import { strikesWholeControl } from '../store/store/tree-op-control-strike.ts';
@@ -44,6 +46,7 @@ import {
 } from '../store/package/content-control-nodes.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
+import type { InlineInsertionBias } from '../store/store/text-edit-op-types.ts';
 
 /** Whether the layout paints the character at `offset` of the paragraph: the `painted` test. */
 export function paintsOffset(layout: SemanticLayout, paragraphId: string, offset: number): boolean {
@@ -73,33 +76,29 @@ export function insertBeforeReplacedText(
   part: OoxmlPart,
   ops: readonly TreeDocOp[],
   keepOrder: boolean,
-  painted: (paragraphId: string, offset: number) => boolean = () => true
+  painted: (paragraphId: string, offset: number) => boolean = () => true,
+  edgeBias?: InlineInsertionBias
 ): readonly TreeDocOp[] {
   if (keepOrder || ops.length < 2) return ops;
-  const remove = ops[0]!;
   const insert = ops[ops.length - 1]!;
-  const between = ops.slice(1, -1);
   if (
-    remove.op !== 'deleteText' ||
     insert.op !== 'insertText' ||
-    remove.revision ||
-    remove.textFormFieldId !== undefined ||
-    remove.continuesBefore ||
-    remove.continuesAfter ||
     insert.revision ||
     insert.textFormFieldId !== undefined ||
     insert.inside !== undefined ||
     insert.bias !== undefined ||
-    insert.paragraphId !== remove.paragraphId ||
-    insert.offset !== remove.start ||
-    remove.end <= remove.start ||
-    insert.text.length === 0 ||
-    // Only ops that do not address text in the paragraph by offset may come between.
-    between.some((op) => 'paragraphId' in op && op.paragraphId === remove.paragraphId)
+    insert.text.length === 0
   )
     return ops;
-  if (!painted(remove.paragraphId, remove.start)) return ops;
-  const site = replacementSite(part, remove.paragraphId, remove.start, remove.end);
+  const { paragraphId, offset: start } = insert;
+  const removal = leadingRemoval(part, ops.slice(0, -1), paragraphId);
+  if (!removal || removal.start !== start) return ops;
+  const { removes, end } = removal;
+  const between = ops.slice(removes.length, -1);
+  // Only ops that do not address text in the paragraph by offset may come between.
+  if (between.some((op) => 'paragraphId' in op && op.paragraphId === paragraphId)) return ops;
+  if (!painted(paragraphId, start)) return ops;
+  const site = replacementSite(part, paragraphId, start, end);
   // A deletion that joins paragraphs can extend beyond the wrapper in the first paragraph.
   if (!site || (site === 'wrapperStart' && between.length)) return ops;
   // A bookmark edge (`w:bookmarkStart`/`w:bookmarkEnd`, §17.13.6.2, §17.13.6.1) inside the
@@ -109,27 +108,77 @@ export function insertBeforeReplacedText(
   // and in the container that holds the text before the range when the range ends it. When
   // another container starts with the range and holds that control too, no side of the control
   // is in that container, so the insertion comes first.
-  if (bookmarkMarkerWithin(part, remove.paragraphId, remove.start, remove.end)) {
+  if (bookmarkMarkerWithin(part, paragraphId, start, end)) {
     if (site === 'wrapperStart') return ops;
-    const bias = biasBeforeControlAt(part, remove.paragraphId, remove.end);
+    const bias = biasBeforeControlAt(part, paragraphId, end, edgeBias);
     if (!bias) return ops;
-    if (rangeStartsContainer(part, remove.paragraphId, remove.start, remove.end))
-      return [...insertFirst(remove, insert), ...between];
-    const endsContainer = rangeEndsContainer(part, remove.paragraphId, remove.start, remove.end);
+    if (rangeStartsContainer(part, paragraphId, start, end))
+      return [...insertFirst(removes, insert), ...between];
+    const endsContainer = rangeEndsContainer(part, paragraphId, start, end);
     return withInsert(ops, { ...insert, bias: endsContainer ? 'preceding' : bias });
   }
-  return [...insertFirst(remove, insert), ...between];
+  return [...insertFirst(removes, insert), ...between];
 }
 
-/** The insertion in the run of the first replaced character, and then the shifted deletion. */
+/** An untracked deletion of text, or of a content control with its content. */
+type RemoveOp = Extract<TreeDocOp, { op: 'deleteText' | 'removeContentControl' }>;
+
+function isRemoveOp(op: TreeDocOp | undefined): op is RemoveOp {
+  if (op?.op === 'removeContentControl') return op.keepContent === false;
+  return (
+    op?.op === 'deleteText' &&
+    !op.revision &&
+    op.textFormFieldId === undefined &&
+    !op.continuesBefore &&
+    !op.continuesAfter
+  );
+}
+
+/**
+ * The deletions at the start of `ops` that take one range of the paragraph, from its end back.
+ * A control that the range covers goes as a node, so one range can need more than one op
+ * (`covered-control-delete.ts`). Null when the ops do not start with such a deletion, or when a
+ * control that the range empties stays: the new text goes in it.
+ */
+function leadingRemoval(
+  part: OoxmlPart,
+  ops: readonly TreeDocOp[],
+  paragraphId: string
+): { readonly removes: readonly RemoveOp[]; readonly start: number; readonly end: number } | null {
+  const paragraph = findNode(part, paragraphId);
+  if (!isParagraph(paragraph)) return null;
+  const spanOf = (op: RemoveOp) => {
+    if (op.op === 'deleteText') return op.paragraphId === paragraphId ? op : null;
+    const control = contentControlsIn(paragraph).find(({ node }) => node.id === op.controlId);
+    return control ? paragraphOffsetIndex(paragraph).spanOf(control.node) : null;
+  };
+  const removes: RemoveOp[] = [];
+  let start = -1;
+  let end = -1;
+  for (const op of ops) {
+    if (!isRemoveOp(op)) break;
+    const span = spanOf(op);
+    if (!span || span.end <= span.start || (removes.length > 0 && span.end !== start)) break;
+    if (removes.length === 0) end = span.end;
+    start = span.start;
+    removes.push(op);
+  }
+  if (removes.length === 0 || leavesEmptiedControl(paragraph, removes, start, end)) return null;
+  return { removes, start, end };
+}
+
+/** The insertion in the run of the first replaced character, and then the shifted deletions. */
 function insertFirst(
-  remove: Extract<TreeDocOp, { op: 'deleteText' }>,
-  insert: Extract<TreeDocOp, { op: 'insertText' }>
+  removes: readonly RemoveOp[],
+  insert: Extract<TreeDocOp, { op: 'insertText' }>,
+  bias: 'left' | 'right' = 'right'
 ): readonly TreeDocOp[] {
   const shift = insert.text.length;
   return [
-    { ...insert, bias: 'right' },
-    { ...remove, start: remove.start + shift, end: remove.end + shift },
+    { ...insert, bias },
+    ...removes.map((op) =>
+      op.op === 'deleteText' ? { ...op, start: op.start + shift, end: op.end + shift } : op
+    ),
   ];
 }
 
@@ -150,19 +199,14 @@ function insertBetweenControls(
     return null;
   if (insert.inside !== undefined || insert.bias !== undefined) return null;
   const { paragraphId, offset } = insert;
-  const shifted: TreeDocOp[] = [];
-  for (const op of ops.slice(0, -1)) {
-    if (op.op !== 'deleteText' || op.paragraphId !== paragraphId || op.start < offset) return null;
-    if (op.revision || op.textFormFieldId !== undefined) return null;
-    const shift = insert.text.length;
-    shifted.push({ ...op, start: op.start + shift, end: op.end + shift });
-  }
+  const removal = leadingRemoval(part, ops.slice(0, -1), paragraphId);
+  if (!removal || removal.removes.length < ops.length - 1 || removal.start < offset) return null;
   const paragraph = findNode(part, paragraphId);
   const between =
     isParagraph(paragraph) &&
     promptsIn(part, paragraphId).some((prompt) => prompt.end === offset && !prompt.struck) &&
     leadingControlSite(paragraph, offset, paragraphOffsetIndex(paragraph)) !== null;
-  return between ? [{ ...insert, bias: 'left' }, ...shifted] : null;
+  return between ? insertFirst(removal.removes, insert, 'left') : null;
 }
 
 /**
@@ -269,13 +313,15 @@ function holderSpans(
 /**
  * The side that keeps an insertion before a content control (`w:sdt`, §17.5.2.31) that starts at
  * `offset`, or undefined when none starts there. A rich text control takes text with
- * `bias: 'left'`, so that text joins the run before it.
+ * `bias: 'left'`, so that text joins the run before it. An `edgeBias` that names the control goes
+ * first, because it is also before a control that holds the one at `offset`.
  */
 function biasBeforeControlAt(
   part: OoxmlPart,
   paragraphId: string,
-  offset: number
-): 'left' | 'preceding' | undefined {
+  offset: number,
+  edgeBias?: InlineInsertionBias
+): InlineInsertionBias | 'preceding' | undefined {
   const paragraph = findNode(part, paragraphId);
   if (!isParagraph(paragraph)) return undefined;
   const offsets = paragraphOffsetIndex(paragraph);
@@ -283,6 +329,7 @@ function biasBeforeControlAt(
     ({ node }) => offsets.spanOf(node)?.start === offset
   );
   if (starting.length === 0) return undefined;
+  if (isBeforeControlBias(edgeBias)) return edgeBias;
   return leadingControlSite(paragraph, offset, offsets) ? 'left' : 'preceding';
 }
 
@@ -313,7 +360,8 @@ export function anchorReplacementInContainer(
   part: OoxmlPart,
   ops: readonly TreeDocOp[],
   author: string,
-  painted: (paragraphId: string, offset: number) => boolean = () => true
+  painted: (paragraphId: string, offset: number) => boolean = () => true,
+  edgeBias?: InlineInsertionBias
 ): readonly TreeDocOp[] {
   const remove = ops[0];
   const insert = ops[ops.length - 1];
@@ -347,7 +395,7 @@ export function anchorReplacementInContainer(
     if (!span || span.end < remove.end) continue;
     if (remove.start > span.start) return withInsert(ops, { ...insert, bias: 'preceding' });
     if (remove.end < span.end) {
-      const beside = biasBeforeControlAt(part, remove.paragraphId, remove.end);
+      const beside = biasBeforeControlAt(part, remove.paragraphId, remove.end, edgeBias);
       // With no struck text left in the container, both sides of the control can be outside it.
       // So the new text goes in first, in the insertion that the deletion takes back. An insert
       // offset past the range start means that struck text stays, such as another author's
@@ -359,7 +407,7 @@ export function anchorReplacementInContainer(
         ownInsertionOnly(paragraph, remove.start, remove.end, author)
       )
         return painted(remove.paragraphId, remove.start)
-          ? insertFirst(remove, insert)
+          ? insertFirst([remove], insert)
           : withInsert(ops, { ...insert, bias: 'right' });
       return withInsert(ops, { ...insert, bias: beside ?? 'right' });
     }
@@ -419,21 +467,22 @@ export function replacementOps(
   ops: readonly TreeDocOp[],
   author: string | undefined,
   inTextForm: boolean,
-  painted: (paragraphId: string, offset: number) => boolean
+  painted: (paragraphId: string, offset: number) => boolean,
+  edgeBias?: InlineInsertionBias
 ): readonly TreeDocOp[] {
   // Whole blocks between the endpoints do not change the first
   // replaced w:r (CT_R, §17.3.2.25). Preserve its formatting exactly.
   const count = interiorOpCount(ops);
-  if (count && !author && ops[count]?.op === 'deleteText') {
-    const edges = insertBeforeReplacedText(part, ops.slice(count), inTextForm, painted);
+  if (count && !author && isRemoveOp(ops[count])) {
+    const edges = insertBeforeReplacedText(part, ops.slice(count), inTextForm, painted, edgeBias);
     return [...ops.slice(0, count), ...edges];
   }
-  if (ops.length < 2 || ops[0]?.op !== 'deleteText') return ops;
+  if (ops.length < 2 || (ops[0]?.op !== 'deleteText' && !isRemoveOp(ops[0]))) return ops;
   if (author !== undefined && !inTextForm)
-    return anchorReplacementInContainer(part, ops, author, painted);
+    return anchorReplacementInContainer(part, ops, author, painted, edgeBias);
   return (
     (inTextForm ? null : insertBetweenControls(part, ops)) ??
-    insertBeforeReplacedText(part, ops, inTextForm, painted)
+    insertBeforeReplacedText(part, ops, inTextForm, painted, edgeBias)
   );
 }
 
@@ -448,13 +497,13 @@ export function createReplacementOrder(host: {
   const { session, trackedAuthorOrNone } = host;
   /**
    * A replacement's ops, ordered or anchored in its container (`surface-replacement-order.ts`).
-   * `beforePrompt`: the range ends where a prompt starts (`w:showingPlcHdr`, §17.5.2.39). When
-   * the deletion stays first, the insertion is at that prompt, so it names its side.
+   * `edgeBias`: the side of the control that starts where the range ends (`w:sdt`, §17.5.2.31).
+   * When the deletion stays first, the insertion is at that control, so it names its side.
    */
   function orderReplacement(
     paragraphId: string,
     ops: readonly TreeDocOp[],
-    beforePrompt = false
+    edgeBias?: InlineInsertionBias
   ): readonly TreeDocOp[] {
     const part = partOfNodeId(session, paragraphId) ?? session.part();
     const painted = (id: string, at: number) => {
@@ -466,11 +515,18 @@ export function createReplacementOrder(host: {
         ? paintsOffset(host.editingLayout(), id, at)
         : at >= 0 && at < text.length;
     };
-    const ordered = replacementOps(part, ops, trackedAuthorOrNone(), host.inTextForm(), painted);
+    const ordered = replacementOps(
+      part,
+      ops,
+      trackedAuthorOrNone(),
+      host.inTextForm(),
+      painted,
+      edgeBias
+    );
     const last = ordered[ordered.length - 1];
-    return beforePrompt && last?.op === 'insertText' && !last.bias && last.inside === undefined
-      ? withInsert(ordered, { ...last, bias: 'left' })
-      : ordered;
+    if (!edgeBias || last?.op !== 'insertText' || last.bias || last.inside !== undefined)
+      return ordered;
+    return withInsert(ordered, { ...last, bias: edgeBias });
   }
 
   /**
@@ -484,7 +540,7 @@ export function createReplacementOrder(host: {
     inside?: string,
     ops: readonly TreeDocOp[] = []
   ) {
-    if (ops.some((op) => op.op === 'insertText' && (op.bias === 'left' || op.bias === 'right')))
+    if (ops.some((op) => op.op === 'insertText' && op.bias && op.bias !== 'preceding'))
       return offset + length;
     const part = partOfNodeId(session, paragraphId) ?? session.part();
     const tracked = !!trackedAuthorOrNone();
