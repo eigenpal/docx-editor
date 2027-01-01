@@ -1,6 +1,7 @@
 // The style and layout inputs of one paragraph-level equation atom.
 
 import type { OmmlEquationProjection } from '@docx-editor.dev/core/store';
+import { equationSizePt } from './equation-argument-atoms.ts';
 import { equationRunStyle, type EquationLayoutInput } from './equation-layout.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 
@@ -27,14 +28,14 @@ export function equationAtom(
   text: ResolvedRunStyle,
   display: boolean
 ): EquationAtom {
-  const { fontSizePt } = equation;
+  const fontSizePt = equationSizePt(equation.fontSizePt, text);
   const equationLayout: EquationLayoutInput = Object.freeze({
     display,
     surroundingSizePt: text.fontSizePt,
     textFontFamily: text.fontFamily,
   });
   return {
-    style: equationRunStyle(fontSizePt === undefined ? text : { ...text, fontSizePt }),
+    style: equationRunStyle(fontSizePt === text.fontSizePt ? text : { ...text, fontSizePt }),
     extras: { equation, equationLayout },
   };
 }

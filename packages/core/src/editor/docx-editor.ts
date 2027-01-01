@@ -94,7 +94,8 @@ import type {
   ReviewItemQuery,
   ReviewRevisionKind,
 } from '../contracts/editor.ts';
-import { resolveEditorModules, type ReviewDisplayMode } from '../contracts/modules.ts';
+import { resolveEditorModules } from '../contracts/modules.ts';
+import { initialReviewMode } from './surface-review-view.ts';
 import { createReviewPaneState } from './review-pane-state.ts';
 import {
   NO_TRACKING_SETTINGS,
@@ -630,12 +631,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   let cachedVersion = -1;
   /** Closed until a mounted review model confirms that the document has review content. */
   let reviewPaneOpen = false;
-  let reviewDisplayMode: ReviewDisplayMode =
-    config.reviewDisplayMode ?? (reviewEnabled ? 'all-markup' : 'proposed');
-  if (!['all-markup', 'simple-markup', 'proposed', 'original'].includes(reviewDisplayMode))
-    throw new TypeError('Invalid reviewDisplayMode');
-  if (config.reviewDisplayMode && config.reviewDisplayMode !== 'proposed' && !reviewEnabled)
-    throw new TypeError('reviewDisplayMode requires a review module');
+  let reviewOverride = config.reviewDisplayMode;
+  let reviewDisplayMode = initialReviewMode(reviewOverride, reviewEnabled);
   const fieldScope = editorFieldScope(config, modules.collaboration ?? undefined);
   // Closures only: every dependency is read when a command runs, not at construction.
   const protection = createDocumentProtectionCommands({
@@ -799,6 +796,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         : {}),
       ...(embeddedFaces || localFonts.bareAlias() ? { fontAlias: paintFontAlias() } : {}),
       ...configSurfaceOptions(config),
+      // A live view and its preview both inherit the file unless the reader chooses a mode.
+      revisionDisplayMode: reviewEnabled ? reviewOverride : 'proposed',
       ...(fieldScope.mode === 'editable' ? { fieldResults: fieldScope.mode } : {}),
     };
   }
@@ -826,6 +825,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     diagnostics.openMounting();
     teardownSurface();
     let publishedReviewFilterState = reviewAuthorVisibility.stateKey;
+    let directModeChoice = false;
     const result = mountPaginatedSurface(container, bytes, {
       ...displaySurfaceOptions(),
       ...views.surfaceOptions(),
@@ -833,17 +833,17 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       initialTextFormInput,
       editingMode:
         editingMode === 'suggesting' ? 'suggest' : editingMode === 'viewing' ? 'view' : 'edit',
-      // The free engine renders the FINAL-STATE projection ("No Markup"):
-      // insertions applied, deletions hidden, lossless on save. Markup rendering is a
-      // review-module display mode; with one registered the surface keeps the layout
-      // default (`all-markup`), which is what the review rail annotates.
-      revisionDisplayMode: reviewEnabled ? reviewDisplayMode : 'proposed',
       ...diagnostics.surfaceHooks(suggesting, () => surface),
       onInputRefusal: (reason) => notices.report(reason),
       tocRefresh: tocTab.options,
       ...preparedSessions.takePreparedOpen(bytes, config, openingFonts),
       ...moduleOptions(modules),
       onHostMoved: followHost,
+      onReviewModeChoice: (mode) => {
+        if (!reviewEnabled || reviewOverride === mode) return;
+        reviewOverride = reviewDisplayMode = mode;
+        directModeChoice = true;
+      },
       // Host listeners hear a commit after it completes, never from inside the store.
       deferHostNotifications: (run) => events.defer(run, true),
       reviewDecisions: events.reviewDecisions,
@@ -891,11 +891,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
               anchorIndexOf(published.publishedLayout());
           });
         }
-        const displayModeMoved =
-          reviewEnabled && reviewDisplayMode !== surface.revisionDisplayMode();
-        if (displayModeMoved) reviewDisplayMode = surface.revisionDisplayMode();
         const reviewVisibilityMoved =
-          publishedReviewFilterState !== reviewAuthorVisibility.stateKey || displayModeMoved;
+          publishedReviewFilterState !== reviewAuthorVisibility.stateKey || directModeChoice;
+        directModeChoice = false;
         publishedReviewFilterState = reviewAuthorVisibility.stateKey;
         // The caret is not the only observable thing that moves: an armed typing format, an
         // open furniture story, how a drawing came to be selected and the format painter's
@@ -921,6 +919,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     }
     openFailure.clear();
     surface = result.surface;
+    if (reviewEnabled) reviewDisplayMode = surface.revisionDisplayMode();
     registerFinalLayout(surface, () => !!shapedMeasurer && !fontsResolving && !stillOpening());
     embeddedFaces?.showIn(container.ownerDocument);
     mountedSeq = loadSeq;
@@ -1808,7 +1807,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       }
     },
     setDisplayMode: (mode) => {
-      reviewDisplayMode = mode;
+      reviewOverride = reviewDisplayMode = mode;
       surface?.setRevisionDisplayMode(mode);
       bump();
       emitSelectionChange();

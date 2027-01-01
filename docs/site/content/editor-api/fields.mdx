@@ -158,7 +158,7 @@ Build the measurer from real font resources with `sha256FontBytes`, `createLayou
 
 - Font substitution can change page counts. Provide bullet fonts, such as Symbol, too.
 - Dispose the runtime, and release shaping with `disposeLayoutShaping(shaping)`.
-- A browser runtime uses its editor's layout instead.
+- A browser runtime uses the editor's print layout. Virtual page sizes and reading text scales leave page numbers unchanged.
 
 ## Update page fields
 

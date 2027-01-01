@@ -202,7 +202,11 @@ function readDocument(bytes: Uint8Array): ReadPreview | null {
         ? {
             ...table,
             docDefaultsRun: bindFonts(destination.docDefaultsRun, destination),
-            themeFonts: destination.themeFonts,
+            // Check the preview limit against the authored size. Component rows apply
+            // the reading scale after either source or destination styles have won.
+            themeFonts: destination.themeFonts.readingScale
+              ? { ...destination.themeFonts, readingScale: undefined }
+              : destination.themeFonts,
           }
         : undefined;
     for (const { text, properties, direct, chain } of inputs) {

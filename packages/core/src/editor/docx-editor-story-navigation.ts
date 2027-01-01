@@ -1,5 +1,7 @@
 // Shared scoped-story navigation for facade search and review activation.
 
+import type { RevisionFilterRead } from './surface-review-view.ts';
+import { fullLayoutOf } from './surface-page-view.ts';
 import type { DocumentEditingMode, ExecResult, TextMatch, ViewScope } from '../contracts/editor.ts';
 import type { SemanticPosition } from '../layout/semantic-interaction.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
@@ -136,7 +138,7 @@ export function selectDocumentSearchMatch(
       code: 'unsupported',
       reason: 'the text box drawing could not be selected',
     };
-    if (!drawingSelectionPosition(surface.layout(), drawingNodeId, hostParagraphId)) {
+    if (!drawingSelectionPosition(fullLayoutOf(surface), drawingNodeId, hostParagraphId)) {
       return unselectable;
     }
     const owner = scope.owner;
@@ -236,7 +238,8 @@ export function documentMatchReads(
             options,
             most
           )
-        )
+        ),
+        () => (surface() as Partial<RevisionFilterRead> | null)?.hidesContentChanges?.() ?? false
       );
     },
   };

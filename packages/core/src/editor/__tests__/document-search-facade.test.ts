@@ -2,6 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
+import { addingSettings } from './saved-page-view-fixture.ts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { findDrawingOverlayFrameInLayout } from '../../layout/semantic-hit-test.ts';
 import { createDocxEditor } from '../docx-editor.ts';
@@ -164,6 +165,23 @@ describe('document search facade', () => {
     expect(editor.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
     expect(editor.findMatches('boxed needle')[0]?.blockId).toBe(match.blockId);
     editor.destroy();
+  });
+
+  test('a search can open a header text box on a compact page', () => {
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: addingSettings(textboxDocx(true), '<w:doNotDisplayPageBoundaries/>'),
+    });
+    try {
+      expect(editor.surface!.layout().pages[0]!.header).toBeUndefined();
+      const match = editor.findMatches('needle')[0];
+      expect(match?.scope?.kind).toBe('frame');
+      expect(editor.selectMatch(match!).ok).toBe(true);
+      expect(editor.getActiveScope()).toEqual({ kind: 'headerFooter', rId: 'rHeader' });
+      expect(editor.surface!.layout().pages[0]!.header).toBeDefined();
+    } finally {
+      editor.destroy();
+    }
   });
 
   test('opens a header before selecting its text-box drawing', () => {
