@@ -1211,7 +1211,9 @@
     "rowsAtBottom": "Pod tabelą nie ma niczego, za co można przenieść wiersze",
     "columnsAtLeft": "Kolumny są już przy lewej krawędzi tabeli",
     "columnsAtRight": "Kolumny są już przy prawej krawędzi tabeli",
-    "rowsWrapped": "Ta tabela ma wiersze wewnątrz kontrolki zawartości, więc jej wierszy nie można przenieść",
+    "rowsWrapped": "Nie możesz przenosić wierszy w tej tabeli. Co najmniej jeden wiersz znajduje się w kontrolce zawartości lub niestandardowym elemencie XML.",
+    "tablePartWrapped": "Nie możesz wprowadzić tej zmiany. Wiersz lub komórka znajduje się w kontrolce zawartości lub niestandardowym elemencie XML.",
+    "rowsPasteUnavailable": "Nie możesz wkleić wierszy w zaznaczonym obszarze.",
     "columnsIrregular": "Ta tabela ma wiersze, które nie wypełniają jej siatki kolumn, więc jej kolumn nie można przenieść",
     "columnMoveSuggesting": "Wyłącz tryb sugestii, aby przenieść kolumnę. Przeniesienia kolumny nie można zasugerować.",
     "rowMoveSuggesting": "Wyłącz tryb sugestii, aby przenieść te wiersze. Wierszy z zakładkami, komentarzami, przypisami, polami, obrazami, kontrolkami zawartości, tabelami zagnieżdżonymi lub śledzonymi zmianami nie można przenieść jako sugestii.",
@@ -1390,8 +1392,9 @@
     "untrackablePaste": "Nie można wkleić zaznaczenia jako śledzonej zmiany. Wklej je w trybie Edytowanie.",
     "drawingPasteFailed": "Nie można tu wkleić tego rysunku. Wybierz inne miejsce i wklej go ponownie.",
     "mergedColumnSuggesting": "Wyłącz tryb sugestii, aby wstawić lub usunąć kolumnę wewnątrz scalonej komórki. Tej zmiany nie można zasugerować.",
-    "tableDeleteWrapped": "Wyłącz tryb sugestii, aby usunąć tę tabelę. Usunięcia wierszy wewnątrz kontrolki zawartości nie można zasugerować.",
-    "trackedSimpleField": "Sugerowana zmiana nie może usunąć tego pola, ponieważ jego wynik zawiera więcej niż zwykły tekst. Przełącz na edytowanie, aby je zmienić."
+    "tableDeleteWrapped": "Nie możesz zaproponować usunięcia tej tabeli. Co najmniej jeden wiersz znajduje się w kontrolce zawartości lub niestandardowym elemencie XML.",
+    "trackedSimpleField": "Sugerowana zmiana nie może usunąć tego pola, ponieważ jego wynik zawiera więcej niż zwykły tekst. Przełącz na edytowanie, aby je zmienić.",
+    "rowsPasteWrapped": "Nie możesz tu wkleić wierszy. Co najmniej jeden wiersz znajduje się w kontrolce zawartości lub niestandardowym elemencie XML."
   },
   "equationPopup": {
     "apply": "Zastosuj",

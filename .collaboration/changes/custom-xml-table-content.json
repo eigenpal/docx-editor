@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Editors could skip a table row or cell inside custom XML.",
+  "after": "Both editors display the wrapped text and keep selections with edits in the same cell.",
+  "reason": "The editor reads the existing rows, cells, and paragraph IDs. The shared document and operations stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/screen-markup.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-row-cut-paste.test.ts",
+    "packages/core/src/editor/__tests__/screen-markup.test.ts",
+    "packages/core/src/editor/__tests__/table-row-cut-paste.test.ts",
+    "packages/editor-api/src/runtime/__tests__/runtime-rich-table.test.ts"
+  ],
+  "changeset": "custom-xml-table-content",
+  "migration": null
+}

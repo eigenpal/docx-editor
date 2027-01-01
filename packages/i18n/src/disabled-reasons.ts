@@ -178,9 +178,18 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'the table is already at the top': 'disabledReason.tableAtTop',
   'the table is already at the bottom; a paragraph must stay after it':
     'disabledReason.tableAtBottom',
+  'a row or cell inside a content control or custom XML prevents this table change':
+    'disabledReason.tablePartWrapped',
+  'a row inside a content control or custom XML prevents moving rows in this table':
+    'disabledReason.rowsWrapped',
+  'rows cannot be pasted at this selection': 'disabledReason.rowsPasteUnavailable',
+  'rows cannot be pasted into a table whose rows are inside a content control or custom XML':
+    'disabledReason.rowsPasteWrapped',
   'this table has rows inside a content control, so its rows cannot move':
     'disabledReason.rowsWrapped',
   // Keyed on `SUGGESTING_WRAPPED_ROWS_DELETION` in the engine's `table-command-refusal.ts`.
+  'a row inside a content control or custom XML prevents tracked table deletion':
+    'disabledReason.tableDeleteWrapped',
   'this table has rows inside a content control, so suggesting cannot delete it':
     'disabledReason.tableDeleteWrapped',
   'this table has rows that do not fill its column grid, so its columns cannot move':

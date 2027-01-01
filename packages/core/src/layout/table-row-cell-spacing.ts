@@ -1,8 +1,5 @@
-import {
-  flattenContentControls,
-  WML_NAMESPACE_URI,
-  type OoxmlElement,
-} from '@docx-editor.dev/core/store';
+import { WML_NAMESPACE_URI, type OoxmlElement } from '@docx-editor.dev/core/store';
+import { tableContentChildren } from '../store/package/content-control-nodes.ts';
 import { wmlRevisionChild } from './revision-cell-shading.ts';
 import type { TableCellSpacing } from './table-cell-spacing.ts';
 import { MAX_CELL_MARGIN_PT } from './table-cell-margins.ts';
@@ -41,7 +38,7 @@ function rowCellSpacing(
   let zero = true;
   let uniformPt: number | undefined;
   let rows = 0;
-  for (const rowNode of flattenContentControls(table.children)) {
+  for (const rowNode of tableContentChildren(table.children)) {
     if (rowNode.kind !== 'tableRow') continue;
     const properties = wmlRevisionChild(rowNode, 'trPr');
     const node = properties && childNamed(properties, 'tblCellSpacing');

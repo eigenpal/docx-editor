@@ -9,11 +9,16 @@ import {
   type OoxmlNode,
   type OoxmlPart,
   type OoxmlParagraphNode,
+  type OoxmlTableRowNode,
 } from '../package/ooxml-tree.ts';
 import { validateOoxmlPart } from '../package/ooxml-validate.ts';
 import { safeRowInsertion } from './table-authoring-row-insertion.ts';
-import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
-import { cellsFitGrid, tableHidesRows } from './tree-op-table-vmerge.ts';
+import { cellsFitGrid, rowGrid, tableHidesRows } from './tree-op-table-vmerge.ts';
+import {
+  readEditableTableTopology,
+  readTableContentTopology,
+  type EditableTableTopology,
+} from './tree-op-table-topology.ts';
 import { readMergeableTable } from './tree-op-table-cell-shape.ts';
 import { buildPlacedCellIndex } from './tree-op-table-cell-properties.ts';
 import { DEFAULT_TABLE_TOPOLOGY_LIMITS } from './table-constraints.ts';
@@ -131,7 +136,7 @@ export function tableRead(
   reads: AutomationStoryReads,
   tableId: string
 ): AutomationTableRead | null {
-  const result = readEditableTableTopology(reads.root as OoxmlElement, tableId);
+  const result = readTableContentTopology(reads.root as OoxmlElement, tableId);
   if (!result.ok) return null;
   const { table, rows, gridColumns } = result.topology;
   let headers = 0;
@@ -152,17 +157,18 @@ export function tableRead(
     columnCount: gridColumns.length || rows[0]?.cells.length || 0,
   };
 }
+// A missing w:tcW (CT_TblWidth, §17.4.71) takes the width of the covered
+// w:gridCol elements (CT_TblGridCol, §17.4.16). w:gridBefore and w:gridSpan
+// (CT_DecimalNumber, §§17.4.15, 17.4.17) both affect those columns.
 function gridWidthUnder(
-  reads: AutomationStoryReads,
   topology: EditableTableTopology,
-  tableId: string,
-  cellId: string,
+  row: OoxmlTableRowNode,
   index: number
 ): number | null {
-  const placed = topology.hasMerge ? readMergeableTable(reads.part, tableId) : null;
-  const entry = placed?.ok ? placed.table.index.byId.get(cellId) : undefined;
+  const slot = rowGrid(row).slots[index];
+  if (!slot || slot.span <= 0) return null;
   let sum = 0;
-  for (let column = entry?.startCol ?? index; column <= (entry?.endCol ?? index); column++) {
+  for (let column = slot.startCol; column < slot.startCol + slot.span; column++) {
     const grid = topology.gridColumns[column];
     const width = grid ? readTwipsMeasure(wmlAttributeValue(grid, 'w')) : null;
     if (width === null) return null;
@@ -176,15 +182,15 @@ export function tableCellRead(
   tableId: string,
   cellId: string
 ): AutomationTableCellRead | null {
-  const result = readEditableTableTopology(reads.root as OoxmlElement, tableId);
+  const result = readTableContentTopology(reads.root as OoxmlElement, tableId);
   if (!result.ok) return null;
-  for (const { cells } of result.topology.rows) {
+  for (const { row, cells } of result.topology.rows) {
     const index = cells.findIndex((c) => c.id === cellId);
     if (index < 0) continue;
     const cell = cells[index]!;
     // Without its own width, a cell is as wide as the grid columns it spans.
     const own = readTwipsMeasure(prop(cell, 'tcPr', 'tcW', 'w'));
-    const width = own ?? gridWidthUnder(reads, result.topology, tableId, cellId, index);
+    const width = own ?? gridWidthUnder(result.topology, row, index);
     const align = prop(cell, 'tcPr', 'vAlign');
     return {
       nodeId: cellId,
@@ -280,7 +286,7 @@ export function planTableMutation(
   revision?: RevisionAttributionInput
 ): TableMutationPlan {
   if (!validMutation(mutation)) return { ok: false, reason: 'invalid-table-mutation' };
-  const topology = readEditableTableTopology(reads.root as OoxmlElement, tableId);
+  const topology = readTableContentTopology(reads.root as OoxmlElement, tableId);
   // Properties and structure belong to an author's complete pending table insertion.
   // Rejecting that insertion removes them with the table; existing tables still refuse.
   // Cell merge and split keep the attribution: the cells, rows, and paragraph marks they add
@@ -304,9 +310,25 @@ export function planTableMutation(
     return { ok: false, reason: 'unsupported-tracked-table-operation' };
   const initial = topology;
   if (!initial.ok) return { ok: false, reason: initial.reason };
+  // A text write addresses the original w:p (CT_P, §17.3.1.22) by id.
+  // Never splice a row by its position in a flattened table. Headers
+  // are safe when only cells are wrapped. The store checks the rows.
+  if (initial.wrapped) {
+    const rowEdit = ['addRows', 'insertRows', 'deleteRows'].includes(mutation.kind);
+    const cellEdit =
+      mutation.kind === 'cell' &&
+      mutation.columnWidth === undefined &&
+      (!initial.topology.hasMerge ||
+        (mutation.shadingColor === undefined && mutation.verticalAlignment === undefined));
+    if (
+      !(rowEdit && initial.wrapped === 'cells') &&
+      !cellEdit &&
+      !['values', 'delete', 'properties'].includes(mutation.kind)
+    )
+      return { ok: false, reason: 'row-hides-cell' };
+  }
   // Row deletion hands a vertical merge that starts in a removed row to the row below.
-  // Columns are placed on the grid, so merged cells widen or narrow. Values and a cell's column
-  // width are read by cell index, which merged cells do not keep.
+  // A merged row can have fewer cells than grid columns.
   const merged = initial.topology.hasMerge;
   if (
     merged &&

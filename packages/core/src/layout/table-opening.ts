@@ -4,7 +4,8 @@
 // view omits and a paragraph that the view merges away do not count, so both sides read the
 // table that the page shows.
 
-import { flattenContentControls, type OoxmlElement } from '@docx-editor.dev/core/store';
+import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import { tableContentChildren } from '../store/package/content-control-nodes.ts';
 import {
   DEFAULT_REVISION_DISPLAY_MODE,
   type RevisionAuthorFilter,
@@ -49,9 +50,9 @@ function readOpening(
   authorFilter: RevisionAuthorFilter | undefined,
   depth: number
 ): TableOpening {
-  for (const row of flattenContentControls(table.children)) {
+  for (const row of tableContentChildren(table.children)) {
     if (row.kind !== 'tableRow' || !planTableRow(row, displayMode, authorFilter)) continue;
-    const cell = flattenContentControls(row.children).find((node) => node.kind === 'tableCell');
+    const cell = tableContentChildren(row.children).find((node) => node.kind === 'tableCell');
     const first =
       cell?.kind === 'tableCell'
         ? mergedFlowBlocks(cell.children, displayMode, authorFilter)[0]

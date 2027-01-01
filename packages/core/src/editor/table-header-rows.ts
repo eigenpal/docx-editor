@@ -8,7 +8,7 @@
 // style, or a merge from a header row. The command writes only the rows whose state changes.
 
 import type { OoxmlElement, OoxmlPart } from '../store/package/ooxml-tree.ts';
-import { readEditableTableTopology } from '../store/store/tree-op-table-topology.ts';
+import { readTableContentTopology } from '../store/store/tree-op-table-topology.ts';
 import { wmlChildNamed } from '../store/store/tree-op-table-shared.ts';
 import { tableAnchorAt, type CellSelection } from '../layout/semantic-cell-selection.ts';
 import { tableHeaderRowIds } from '../layout/table-caret-context.ts';
@@ -57,7 +57,7 @@ function headerRowSpan(
   layout: SemanticLayout,
   anchor: HeaderRowAnchor
 ): SpanResult {
-  const topo = readEditableTableTopology(part.root, anchor.tableId);
+  const topo = readTableContentTopology(part.root, anchor.tableId);
   if (!topo.ok) {
     const rejection = topo.reason === 'duplicate-node-id' ? 'unknown-table' : topo.reason;
     return { ok: false, rejection };

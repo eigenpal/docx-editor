@@ -1211,7 +1211,9 @@
     "rowsAtBottom": "Rien au-dessous du tableau ne permet aux lignes de passer",
     "columnsAtLeft": "Les colonnes sont déjà au bord gauche du tableau",
     "columnsAtRight": "Les colonnes sont déjà au bord droit du tableau",
-    "rowsWrapped": "Ce tableau contient des lignes dans un contrôle de contenu, ses lignes ne peuvent donc pas être déplacées",
+    "rowsWrapped": "Vous ne pouvez pas déplacer de lignes dans ce tableau. Un contrôle de contenu ou un élément XML personnalisé contient une ligne.",
+    "tablePartWrapped": "Vous ne pouvez pas effectuer cette modification. Un contrôle de contenu ou un élément XML personnalisé contient une ligne ou une cellule.",
+    "rowsPasteUnavailable": "Vous ne pouvez pas coller de lignes dans cette sélection.",
     "columnsIrregular": "Ce tableau contient des lignes qui ne remplissent pas sa grille de colonnes, ses colonnes ne peuvent donc pas être déplacées",
     "columnMoveSuggesting": "Désactivez le mode suggestion pour déplacer une colonne. Le déplacement d’une colonne ne peut pas être suggéré.",
     "rowMoveSuggesting": "Désactivez le mode suggestion pour déplacer ces lignes. Les lignes contenant des signets, des commentaires, des notes, des champs, des images, des contrôles de contenu, des tableaux imbriqués ou des modifications suivies ne peuvent pas être déplacées en tant que suggestion.",
@@ -1390,8 +1392,9 @@
     "untrackablePaste": "Impossible de coller cette sélection en tant que modification suivie. Collez-la en mode Édition.",
     "drawingPasteFailed": "Impossible de coller ce dessin ici. Choisissez un autre emplacement et collez-le à nouveau.",
     "mergedColumnSuggesting": "Désactivez le mode suggestion pour insérer ou supprimer une colonne à l’intérieur d’une cellule fusionnée. Cette modification ne peut pas être suggérée.",
-    "tableDeleteWrapped": "Désactivez le mode suggestion pour supprimer ce tableau. La suppression de lignes dans un contrôle de contenu ne peut pas être suggérée.",
-    "trackedSimpleField": "Une modification suggérée ne peut pas retirer ce champ, car son résultat contient plus que du texte brut. Passez en mode Édition pour le modifier."
+    "tableDeleteWrapped": "Vous ne pouvez pas suggérer la suppression de ce tableau. Un contrôle de contenu ou un élément XML personnalisé contient une ligne.",
+    "trackedSimpleField": "Une modification suggérée ne peut pas retirer ce champ, car son résultat contient plus que du texte brut. Passez en mode Édition pour le modifier.",
+    "rowsPasteWrapped": "Vous ne pouvez pas coller de lignes ici. Un contrôle de contenu ou un élément XML personnalisé contient une ligne."
   },
   "equationPopup": {
     "apply": "Appliquer",

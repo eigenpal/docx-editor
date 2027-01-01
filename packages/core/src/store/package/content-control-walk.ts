@@ -147,34 +147,7 @@ export function walkStoryBlocks(
   }
 }
 
-/**
- * Every story paragraph in reading order — body, table cells, and flattened block controls.
- */
-export function walkAllStoryParagraphs(
-  children: readonly OoxmlNode[],
-  sdtDepth: number,
-  visit: (paragraph: OoxmlElement) => void
-): void {
-  for (const child of children) {
-    if (child.kind === 'textValue') continue;
-    if (child.kind === 'paragraph') {
-      visit(child);
-    } else if (child.kind === 'table') {
-      for (const row of child.children) {
-        if (row.kind !== 'tableRow') continue;
-        for (const cell of row.children) {
-          if (cell.kind !== 'tableCell') continue;
-          walkAllStoryParagraphs(cell.children, sdtDepth, visit);
-        }
-      }
-    } else {
-      const nested = blockStoryContainerChildren(child);
-      if (nested !== null && sdtDepth < MAX_CONTENT_CONTROL_NESTING) {
-        walkAllStoryParagraphs(nested, sdtDepth + 1, visit);
-      }
-    }
-  }
-}
+export { walkAllStoryParagraphs } from './story-blocks.ts';
 
 /**
  * Paragraph-level inline sequence — runs and their bounded containers in document order.

@@ -465,12 +465,7 @@ describe('insertTableRow across vertical merges', () => {
     expect(result.reason).toBe('row-hides-cell');
   });
 
-  test('inserts at the table edges even when the row shape is unreadable', () => {
-    // Above the first row and below the last there is no boundary, so no marker is written
-    // and the guard has nothing to protect. Refusing there would be pure loss. The inserted
-    // row is still short by the wrapped cell, which is the older gap this change leaves as
-    // it found it: a wrapped cell is never copied into a new row on any path.
-
+  test('inserts both cell shapes at the table edges without copying the control', () => {
     const wrapped = `<w:sdt><w:sdtPr/><w:sdtContent>${CELL('held')}</w:sdtContent></w:sdt>`;
     const part = load(
       TABLE(
@@ -481,22 +476,40 @@ describe('insertTableRow across vertical merges', () => {
     const table = firstTable(part);
     const [first, second] = rowIds(part, table.id);
 
-    expect(
-      applyTreeOp(part, {
-        op: 'insertTableRow',
-        tableId: table.id,
-        rowId: first!,
-        where: 'above',
-      }).ok
-    ).toBe(true);
-    expect(
-      applyTreeOp(part, {
-        op: 'insertTableRow',
-        tableId: table.id,
-        rowId: second!,
-        where: 'below',
-      }).ok
-    ).toBe(true);
+    for (const [rowId, where] of [
+      [first!, 'above'],
+      [second!, 'below'],
+    ] as const) {
+      const result = applyTreeOp(part, { op: 'insertTableRow', tableId: table.id, rowId, where });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(result.reason);
+      const inserted = insertedRow(result);
+      expect(vMergeKinds(inserted)).toEqual([null, null]);
+      expect(inserted.children.map((child) => child.kind)).toEqual(['tableCell', 'tableCell']);
+    }
+  });
+
+  test('insertion preserves the width and pending insertion of a wrapped column', () => {
+    const marked = (text: string) =>
+      CELL(text).replace('</w:tcPr>', '<w:cellIns w:id="7" w:author="Writer"/></w:tcPr>');
+    const wrapped = `<w:customXml w:element="Gate">${marked('North')}</w:customXml>`;
+    const part = load(TABLE(ROW(wrapped, CELL('Noon')), ROW(marked('West'), CELL('Dusk'))));
+    const table = firstTable(part);
+    const op = {
+      op: 'insertTableRow',
+      tableId: table.id,
+      rowId: rowIds(part, table.id)[0]!,
+      where: 'above',
+    } as const;
+    const result = applyTreeOp(part, op);
+    if (!result.ok) throw new Error(result.reason);
+    const row = insertedRow(result);
+    expect(vMergeKinds(row)).toEqual([null, null]);
+    expect(row.children.map((child) => child.kind)).toEqual(['tableCell', 'tableCell']);
+    const cells = row.children.filter((child) => child.kind === 'tableCell');
+    const props = cells.map((cell) => wmlChildNamed(cell, 'tcPr')!);
+    expect(props.map((pr) => !!wmlChildNamed(pr, 'cellIns'))).toEqual([true, false]);
+    expect(props.map((pr) => !!wmlChildNamed(pr, 'tcW'))).toEqual([true, true]);
   });
 
   test('reads a wide merge-free row without calling it merged', () => {

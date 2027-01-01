@@ -1,5 +1,6 @@
-import { flattenContentControls } from '../package/content-control-nodes.ts';
+import { tableContentChildren } from '../package/content-control-nodes.ts';
 import type { OoxmlElement, OoxmlTableCellNode } from '../package/ooxml-tree.ts';
+import { tableHidesRows } from './tree-op-table-vmerge.ts';
 import { readTwipsMeasure } from '../units.ts';
 import { MIN_TABLE_COLUMN_WIDTH_TWIPS, NARROW_CELL_MIN_WIDTH_TWIPS } from './table-constraints.ts';
 import type { EditableTableTopology } from './tree-op-table-topology.ts';
@@ -15,12 +16,13 @@ function spanOf(cell: OoxmlTableCellNode): number {
 }
 
 // A width edit can address the original w:tc (CT_Tc, ECMA-376 Part 1 §17.4.65)
-// inside w:sdt / w:sdtContent (CT_SdtCell / CT_SdtContentCell, §§17.5.2.32 and 17.5.2.33)
+// inside w:customXml (CT_CustomXmlCell, §17.5.1.4) or
+// w:sdt / w:sdtContent (CT_SdtCell / CT_SdtContentCell, §§17.5.2.32 and 17.5.2.33)
 // by id. Match layout's cell order without removing the wrapper or changing the
 // direct-child topology used for structural edits.
 export function pointerResizeTopology(topology: EditableTableTopology): EditableTableTopology {
   const rows = topology.rows.map((entry) => {
-    const children = flattenContentControls(entry.row.children);
+    const children = tableContentChildren(entry.row.children);
     if (children === entry.row.children) return entry;
     return {
       row: entry.row,
@@ -42,6 +44,7 @@ export function validateTableResizeGrid(
   topology: EditableTableTopology,
   allowTrailingGap = false
 ): TreeOpRejection | null {
+  if (tableHidesRows(topology.table)) return 'row-hides-cell';
   if (!topology.grid || topology.gridColumns.length === 0) return 'unknown-grid-column';
   if (topology.rows.length === 0) return 'tree-invariant';
   for (const { row, cells } of topology.rows) {

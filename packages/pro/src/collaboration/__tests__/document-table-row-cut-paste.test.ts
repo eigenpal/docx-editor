@@ -59,8 +59,8 @@ const fills = async (editor: Editor) =>
     ),
   ].map((match) => match[1]);
 
-async function peers() {
-  const pair = await harness.pair(zipDocument(BODY));
+async function peers(body = BODY) {
+  const pair = await harness.pair(zipDocument(body));
   const [alice, bob] = [pair.alice, pair.bob].map((peer) => {
     peer.detach();
     return mount({
@@ -104,6 +104,63 @@ function copyRow(editor: Editor, index: number) {
 }
 
 const ORIGINAL = 'Before\nA1\nA2\nB1\nB2\nC1\nC2\nAfter';
+
+const wrapped = (value: string, fill: string) =>
+  `<w:customXml w:element="Gate">${cell(value, fill)}</w:customXml>`;
+const WRAPPED = BODY.replace(cell('A1', 'FF0000'), wrapped('A1', 'FF0000')).replace(
+  cell('B2', '00FF00'),
+  wrapped('B2', '00FF00')
+);
+
+test('cutting and pasting one column preserves concurrent typing in the other XML cell', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(WRAPPED);
+  const column = () =>
+    selectCellRectangle(alice.surface!, { row: 0, column: 1 }, { row: 1, column: 1 });
+  pair.pause();
+  column();
+  const copied = alice.surface!.copyFlavours();
+  expect(copied.text).toBe('A2\nB2');
+  expect(alice.exec({ type: 'cut' }).ok).toBe(true);
+  caretIn(bob, 'A1', 2);
+  bob.surface!.type('!');
+  flush();
+  pair.resume();
+  converge();
+  expect(text(bob)).toBe('Before\nA1!\n\nB1\n\nC1\nC2\nAfter');
+  column();
+  expect(alice.surface!.pasteRich(copied.text, copied.html)).toBe(true);
+  converge();
+  expect(text(bob)).toBe(ORIGINAL.replace('A1', 'A1!'));
+  await reopenMatches(alice);
+  await reopenMatches(bob);
+});
+
+test('pasting a complete row between XML cells keeps both columns after reconnect', async () => {
+  const { pair, alice, bob, converge } = await peers(WRAPPED);
+  pair.pause();
+  selectCellRectangle(
+    alice.surface!,
+    { row: 0, column: 0 },
+    { row: 0, column: 1 },
+    { asRows: true }
+  );
+  const copied = alice.surface!.copyFlavours();
+  expect(alice.exec({ type: 'cut' }).ok).toBe(true);
+  caretIn(alice, 'B2');
+  expect(alice.surface!.pasteRich(copied.text, copied.html)).toBe(true);
+  pair.resume();
+  converge();
+  expect(text(bob)).toBe(ORIGINAL);
+  expect(await fills(bob)).toEqual(['FF0000', 'FF0000', '00FF00', '00FF00', '0000FF', '0000FF']);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(text(bob)).toBe('Before\nB1\nB2\nC1\nC2\nAfter');
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(text(alice)).toBe(ORIGINAL);
+  await reopenMatches(alice);
+  await reopenMatches(bob);
+});
 
 test('a cut of a whole row reaches the other peer, and undo and redo replay', async () => {
   const { alice, bob, converge } = await peers();

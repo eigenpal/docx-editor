@@ -5,26 +5,16 @@
 // §17.13.5.12), and the table goes when the last of those deletions is accepted. A table that is
 // only the author's own proposal goes at once, because deleting it takes the suggestion back.
 
-import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import type { OoxmlPart } from '../package/ooxml-tree.ts';
 import { isRowPendingDeletion } from './tree-op-table-column-marks.ts';
 import { isOwnPendingTableInsertion } from './tree-op-table-pending-insertion.ts';
 import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
+import { tableHidesRows } from './tree-op-table-vmerge.ts';
 import type { TreeDocOp, TreeOpRejection } from './tree-op-types.ts';
 
 export type TrackedTableDeletion =
   | { readonly ok: true; readonly ops: readonly TreeDocOp[] }
   | { readonly ok: false; readonly reason: TreeOpRejection };
-
-function holdsRow(node: OoxmlNode): boolean {
-  const stack = [node];
-  while (stack.length) {
-    const next = stack.pop()!;
-    if (next.kind === 'textValue') continue;
-    if (next.kind === 'tableRow') return true;
-    for (const child of next.children) stack.push(child);
-  }
-  return false;
-}
 
 /**
  * The ops that suggest the deletion of `tableId`. Each row deletion still needs the attribution of
@@ -45,8 +35,7 @@ export function planTrackedTableDeletion(
     return { ok: true, ops: [{ op: 'deleteBlock', blockId: tableId }] };
   const { table, rows } = read.topology;
   // A row inside a row-level wrapper cannot be named, and a table that keeps it is not deleted.
-  if (table.children.some((child) => child.kind !== 'tableRow' && holdsRow(child)))
-    return { ok: false, reason: 'row-hides-cell' };
+  if (tableHidesRows(table)) return { ok: false, reason: 'row-hides-cell' };
   const ops = rows.flatMap(({ row }): TreeDocOp[] =>
     isRowPendingDeletion(row) ? [] : [{ op: 'deleteTableRow', tableId, rowId: row.id }]
   );

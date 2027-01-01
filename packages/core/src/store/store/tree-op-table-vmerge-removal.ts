@@ -26,7 +26,9 @@ import {
   type OoxmlTableRowNode,
 } from '../package/ooxml-tree.ts';
 import { wmlFreshNamespaceContextAt } from '../package/wml-namespace.ts';
-import { flattenContentControls } from '../package/content-control-nodes.ts';
+import { flattenContentControls, tableContentChildren } from '../package/content-control-nodes.ts';
+import { readOmitsElements } from '../package/ooxml-read-metadata.ts';
+import { effectiveContentLockAt, isBoundAt } from './tree-op-nodes.ts';
 import { withRecordedProperties } from './tree-op-table-recorded-properties.ts';
 import { tableAncestorOf, wmlChildNamed } from './tree-op-table-shared.ts';
 import {
@@ -54,14 +56,16 @@ export type VerticalMergeHeadRepairPlan =
 const NO_REPAIRS: VerticalMergeHeadRepairPlan = { ok: true, repairs: [] };
 
 /**
- * Typed rows or cells of `root` in document order. Content controls unwrap as they do for
- * layout, so both read the same grid. Any other element holding a row or cell, such as
- * `w:customXml`, stands in the sequence as `null`: a place the walk cannot read.
+ * Count cells inside w:customXml (CT_CustomXmlCell, §17.5.1.4) in grid order.
+ * A row-level w:customXml (CT_CustomXmlRow, §17.5.1.5) still blocks structural
+ * changes across its boundary. Mark each unknown row or cell with null.
  */
 function flatten<T extends OoxmlNode>(root: OoxmlElement, want: 'row' | 'cell'): (T | null)[] {
   const kind = want === 'row' ? 'tableRow' : 'tableCell';
   const items: (T | null)[] = [];
-  for (const node of flattenContentControls(root.children)) {
+  const children =
+    want === 'cell' ? tableContentChildren(root.children) : flattenContentControls(root.children);
+  for (const node of children) {
     if (node.kind === kind) items.push(node as T);
     else if (node.kind !== 'textValue' && subtreeHolds(node, want)) items.push(null);
   }
@@ -133,6 +137,7 @@ export function planVerticalMergeHeadRepairs(
   let next: ReadRow | 'none' | 'unreadable' | undefined;
 
   const repairs: VerticalMergeHeadRepair[] = [];
+  const hasControls = !readOmitsElements(part.root, ['sdt']);
   for (const { slot, cell } of candidates) {
     // A merged cell above on the same grid interval takes the continuation over. The exact
     // interval is what the store's merge chains match on, so the result stays a valid chain.
@@ -145,6 +150,13 @@ export function planVerticalMergeHeadRepairs(
     const continues =
       next !== 'none' &&
       next.slots.some((other) => other.vMergeKind === 'continue' && sameInterval(slot, other));
+    // The operation names the removed row, but this w:vMerge change (§17.4.84,
+    // CT_VMerge) affects a different cell. Respect w:lock (CT_Lock, §17.5.2.23)
+    // and w:dataBinding (CT_DataBinding, §17.5.2.6) around that cell.
+    if (hasControls) {
+      if (effectiveContentLockAt(part, cell.id).content) return { ok: false, reason: 'locked' };
+      if (isBoundAt(part, cell.id)) return { ok: false, reason: 'bound' };
+    }
     repairs.push({
       rowId: below.row.id,
       cellId: cell.id,

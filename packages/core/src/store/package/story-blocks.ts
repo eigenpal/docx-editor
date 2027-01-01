@@ -18,10 +18,10 @@
 
 import {
   contentControlContentChildren,
-  flattenContentControls,
+  tableContentChildren,
   isContentControlWrapper,
 } from './content-control-nodes.ts';
-import type { OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 import { isInlineRunContainer, WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import { isNormalNote } from './note-nodes.ts';
 
@@ -146,26 +146,34 @@ export function collectStoryParagraphs(
   out: OoxmlNode[],
   sdtDepth: number
 ): void {
+  walkAllStoryParagraphs(children, sdtDepth, (paragraph) => out.push(paragraph));
+}
+
+/** The index and the editor use the same paragraph order inside tables and block controls. */
+export function walkAllStoryParagraphs(
+  children: readonly OoxmlNode[],
+  sdtDepth: number,
+  visit: (paragraph: OoxmlElement) => void
+): void {
   for (const child of children) {
     if (child.kind === 'paragraph') {
-      out.push(child);
+      visit(child);
       continue;
     }
     if (child.kind === 'table') {
-      // A controlled row or cell is still a row or a cell: `CT_SdtRow`/`CT_SdtCell` put the
-      // wrapper where the filter looks, so unwrap before filtering or the story loses it.
-      for (const row of flattenContentControls(child.children)) {
+      // Read through the same row and cell wrappers as the layout grid.
+      for (const row of tableContentChildren(child.children)) {
         if (row.kind !== 'tableRow') continue;
-        for (const cell of flattenContentControls(row.children)) {
+        for (const cell of tableContentChildren(row.children)) {
           if (cell.kind !== 'tableCell') continue;
-          collectStoryParagraphs(cell.children, out, sdtDepth);
+          walkAllStoryParagraphs(cell.children, sdtDepth, visit);
         }
       }
       continue;
     }
     const nested = blockStoryContainerChildren(child);
     if (nested !== null && sdtDepth < MAX_STORY_SDT_NESTING) {
-      collectStoryParagraphs(nested, out, sdtDepth + 1);
+      walkAllStoryParagraphs(nested, sdtDepth + 1, visit);
     }
   }
 }

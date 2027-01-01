@@ -184,8 +184,17 @@ test('the content-lock formatting refusal is translatable', () => {
 test.each([
   ['suggesting cannot move a table; stop suggesting to move it', 'tableMoveSuggesting'],
   [
-    'this table has rows inside a content control, so suggesting cannot delete it',
+    'a row inside a content control or custom XML prevents tracked table deletion',
     'tableDeleteWrapped',
+  ],
+  [
+    'a row or cell inside a content control or custom XML prevents this table change',
+    'tablePartWrapped',
+  ],
+  ['rows cannot be pasted at this selection', 'rowsPasteUnavailable'],
+  [
+    'rows cannot be pasted into a table whose rows are inside a content control or custom XML',
+    'rowsPasteWrapped',
   ],
   ['selecting a table row is not supported yet', 'selectTableRowUnsupported'],
   ['selecting a table column is not supported yet', 'selectTableColumnUnsupported'],
@@ -210,7 +219,10 @@ test.each([
     'a merged cell joins these columns to the table edge, so they cannot move this way',
     'columnsMergedToEdge',
   ],
-  ['this table has rows inside a content control, so its rows cannot move', 'rowsWrapped'],
+  [
+    'a row inside a content control or custom XML prevents moving rows in this table',
+    'rowsWrapped',
+  ],
   [
     'this table has rows that do not fill its column grid, so its columns cannot move',
     'columnsIrregular',

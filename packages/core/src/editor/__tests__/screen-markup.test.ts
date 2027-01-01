@@ -2,6 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, expect, test } from 'bun:test';
+import { selectCellRectangle } from './paginated-surface-fixtures.ts';
 import { strFromU8, unzipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { linesOf } from '../../layout/semantic-records.ts';
@@ -10,6 +11,12 @@ import { openDocumentForExport } from '../../export/export-session.ts';
 import { docx, textbox } from './replace-all-matches-fixture.ts';
 import { phoneticGuide } from '../../layout/__tests__/ruby-fixture.ts';
 import { paragraphMarkOf } from '../../layout/paragraph-markup-metadata.ts';
+import {
+  tableRowOccurrenceTargetFrom,
+  visitTableOccurrences,
+} from '../../layout/table-interaction-targets.ts';
+import { MOVE_ROWS_WRAPPED, planRowDrop, planColumnDrop } from '../table-move-plan.ts';
+import { planTableRowHeightResize } from '../table-command-plan.ts';
 
 const editors: DocxEditorInstance[] = [];
 const containers: HTMLElement[] = [];
@@ -578,7 +585,7 @@ test('proofing endpoints in a simple field stop at the result and preserve its X
 
 test('an enclosing XML block finds runs beyond 32 physical XML levels', () => {
   let inner = custom('Path', p(run('Visible')));
-  for (let i = 0; i < 15; i++)
+  for (let i = 0; i < 30; i++)
     inner = '<w:sdt><w:sdtPr/><w:sdtContent>' + inner + '</w:sdtContent></w:sdt>';
   const { surface, labels } = open(docx(custom('Trip', inner, 'Choose'), tags + names));
   expect(labels()).toEqual(['<Trip>', '<Path>', '</Path>', '</Trip>']);
@@ -671,5 +678,290 @@ test('labels before a table or merged paragraph add no text positions or copied 
       expect(surface.selectedText()).toBe('Plan\n' + expected + '\nEnd');
       expect(surface.copyFlavours().text).toBe('Plan\n' + expected + '\nEnd');
     }
+  }
+});
+
+const tableGrid =
+  '<w:tblPr><w:tblW w:type="dxa" w:w="8000"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+  '<w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>';
+const tableCell = (content: string) => '<w:tc><w:tcPr/>' + content + '</w:tc>';
+
+test('a vertical merge at either row edge keeps both XML tags beside visible text', () => {
+  const merge = (start: boolean) =>
+    '<w:tc><w:tcPr>' +
+    (start ? '<w:vMerge w:val="restart"/>' : '<w:vMerge/>') +
+    '</w:tcPr>' +
+    p(start ? run('Route') : '') +
+    '</w:tc>';
+  for (const left of [false, true]) {
+    const row = (start: boolean) => {
+      const other = tableCell(p(run(start ? 'Opens' : 'Noon')));
+      return '<w:tr>' + (left ? merge(start) + other : other + merge(start)) + '</w:tr>';
+    };
+    const body =
+      '<w:tbl>' + tableGrid + row(true) + custom('Hours', row(false)) + '</w:tbl>' + p(run('End'));
+    const { surface, labels } = open(docx(body, tags));
+    expect(labels()).toEqual(['<Hours>', '</Hours>']);
+    const point = { paragraphId: surface.session.paragraphIds()[left ? 3 : 2]!, offset: 1 };
+    surface.setSelection({ anchor: point, head: point });
+    surface.type('x');
+    expect(labels()).toEqual(['<Hours>', '</Hours>']);
+  }
+});
+
+test('XML rows and cells keep text, labels, and selection in reading order', async () => {
+  const cells = custom('Gate', tableCell(p(run('North'))), 'Choose') + tableCell(p(run('Noon')));
+  const body =
+    '<w:tbl>' +
+    tableGrid +
+    custom('Hours', '<w:tr>' + cells + '</w:tr>') +
+    '<w:tr>' +
+    tableCell(p(run('West'))) +
+    tableCell(p(run('Dusk'))) +
+    '</w:tr>' +
+    '</w:tbl>' +
+    p(run('End'));
+  const { surface, editor, labels, all } = open(docx(body, tags + names));
+  const order = ['North', 'Noon', 'West', 'Dusk', 'End'];
+  expect(labels()).toEqual(['<Hours>', '<Gate>', '</Gate>', '</Hours>']);
+  expect(
+    all('[data-start]')
+      .map((node) => node.textContent)
+      .join('')
+  ).toBe(order.join(''));
+  expect(editor.findMatches('North')).toHaveLength(1);
+  expect(editor.findMatches('Hours')).toHaveLength(0);
+  surface.selectAll();
+  expect(surface.selectedText()).toBe(order.join('\n'));
+  expect(surface.copyFlavours().text).toBe(order.join('\n'));
+  const point = { paragraphId: surface.session.paragraphIds()[0]!, offset: 2 };
+  surface.setSelection({ anchor: point, head: point });
+  expect(editor.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
+  expect(surface.session.bodyText()).toBe('NoXrth\nNoon\nWest\nDusk\nEnd');
+  expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(surface.session.bodyText()).toBe(order.join('\n'));
+  expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+  const bytes = new Uint8Array(await editor.save());
+  const reopened = open(bytes);
+  expect(reopened.surface.session.bodyText()).toBe('NoXrth\nNoon\nWest\nDusk\nEnd');
+  expect(reopened.labels()).toEqual(['<Hours>', '<Gate>', '</Gate>', '</Hours>']);
+  const printed = openDocumentForExport(bytes);
+  if (!printed.ok) throw new Error(printed.reason);
+  try {
+    const lines = linesOf(await printed.session.layout());
+    expect(lines.flatMap((line) => line.spans.map((span) => span.text)).join('')).toBe(
+      'NoXrthNoonWestDuskEnd'
+    );
+  } finally {
+    printed.session.dispose();
+  }
+});
+
+test('typing inside an empty XML cell removes only its prompt', () => {
+  const cell = custom('Gate', tableCell('<w:p/>'));
+  const body =
+    '<w:tbl>' +
+    tableGrid +
+    '<w:tr>' +
+    cell +
+    tableCell(p(run('Noon'))) +
+    '</w:tr></w:tbl>' +
+    p(run('End'));
+  const { surface, labels } = open(docx(body, names + tags));
+  expect(labels()).toEqual(['<Gate>', 'Gate', '</Gate>']);
+  expect(surface.session.bodyText()).toBe('\nNoon\nEnd');
+  const point = { paragraphId: surface.session.paragraphIds()[0]!, offset: 0 };
+  surface.setSelection({ anchor: point, head: point });
+  surface.type('West');
+  surface.flushPendingInput();
+  expect(labels()).toEqual(['<Gate>', '</Gate>']);
+  expect(surface.session.bodyText()).toBe('West\nNoon\nEnd');
+});
+
+test('wrapped rows remain editable without XML tags and respect a control lock', () => {
+  for (const locked of [false, true]) {
+    const lock = locked ? '<w:lock w:val="contentLocked"/>' : '';
+    const cells = tableCell(p(run('North'))) + tableCell(p(run('Noon')));
+    const row =
+      '<w:sdt><w:sdtPr>' +
+      lock +
+      '</w:sdtPr><w:sdtContent>' +
+      custom('Gate', '<w:tr>' + cells + '</w:tr>') +
+      '</w:sdtContent></w:sdt>';
+    const { surface, editor, labels } = open(
+      docx('<w:tbl>' + tableGrid + custom('Hours', row) + '</w:tbl>' + p(run('End')))
+    );
+    expect(labels()).toEqual([]);
+    expect(surface.session.bodyText()).toBe('North\nNoon\nEnd');
+    const point = { paragraphId: surface.session.paragraphIds()[1]!, offset: 1 };
+    surface.setSelection({ anchor: point, head: point });
+    const insert = { type: 'insertText', text: 'X' } as const;
+    expect(editor.can(insert).ok).toBe(!locked);
+    expect(editor.exec(insert).ok).toBe(!locked);
+    expect(surface.session.bodyText()).toBe(locked ? 'North\nNoon\nEnd' : 'North\nNXoon\nEnd');
+  }
+});
+
+test('row and column commands cannot drop a row inside custom XML', () => {
+  const row = (a: string, b: string) =>
+    '<w:tr>' + tableCell(p(run(a))) + tableCell(p(run(b))) + '</w:tr>';
+  const body =
+    '<w:tbl>' +
+    tableGrid +
+    row('West', 'Dusk') +
+    custom('Hours', row('North', 'Noon')) +
+    '</w:tbl>' +
+    p(run('End'));
+  const { surface, editor } = open(docx(body));
+  const point = { paragraphId: surface.session.paragraphIds()[0]!, offset: 1 };
+  surface.setSelection({ anchor: point, head: point });
+  const original = surface.session.part();
+  for (const command of [
+    { type: 'deleteRow' },
+    { type: 'deleteColumn' },
+    { type: 'insertColumn', where: 'right' },
+    { type: 'moveColumn', direction: 'right' },
+    { type: 'toggleHeaderRow' },
+  ] as const) {
+    expect(editor.can(command).ok).toBe(false);
+    expect(editor.exec(command).ok).toBe(false);
+    expect(surface.session.part()).toBe(original);
+  }
+  expect(editor.exec({ type: 'selectTableRegion', region: 'column' }).ok).toBe(true);
+  expect(surface.selectedText()).toBe('West\nNorth');
+  expect(editor.exec({ type: 'deleteColumn' }).ok).toBe(false);
+  expect(surface.session.part()).toBe(original);
+  expect(editor.exec({ type: 'deleteRow' }).ok).toBe(false);
+  expect(surface.session.part()).toBe(original);
+  expect(editor.exec({ type: 'deleteTable' }).ok).toBe(true);
+  expect(surface.session.bodyText()).toBe('End');
+  expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(surface.session.bodyText()).toBe('West\nDusk\nNorth\nNoon\nEnd');
+});
+
+test('row moves identify the wrapper for the caret, the row handle, and a drop', () => {
+  const row = (a: string) =>
+    '<w:tr>' + tableCell(p(run(a))) + tableCell(p(run('Noon'))) + '</w:tr>';
+  const wrapped = custom('Hours', row('North'));
+  const { surface, editor } = open(
+    docx('<w:tbl>' + tableGrid + row('West') + row('East') + wrapped + '</w:tbl>' + p(run('End')))
+  );
+  const part = surface.session.part();
+  const reason = { ok: false, code: 'unsupported', reason: MOVE_ROWS_WRAPPED };
+  const command = { type: 'moveRow', direction: 'down' } as const;
+  const point = { paragraphId: surface.session.paragraphIds()[0]!, offset: 1 };
+  surface.setSelection({ anchor: point, head: point });
+  expect(editor.can(command)).toMatchObject(reason);
+  expect(editor.exec(command)).toMatchObject(reason);
+  const column = { type: 'moveColumn', direction: 'right' } as const;
+  const wrappedReason = {
+    ok: false,
+    code: 'unsupported',
+    reason: expect.stringContaining('custom XML'),
+  };
+  expect(editor.can(column)).toMatchObject(wrappedReason);
+  expect(editor.exec(column)).toMatchObject(wrappedReason);
+  const layout = surface.layout();
+  let checked = 0;
+  visitTableOccurrences(layout, (ref) => {
+    const target = tableRowOccurrenceTargetFrom(layout.revision, ref);
+    expect(editor.can({ ...command, target })).toMatchObject(reason);
+    expect(planRowDrop({ part, visualRtl: false }, target.tableId, target.rowId, 0)).toMatchObject(
+      reason
+    );
+    if (ref.rowIndex === 2) {
+      expect(editor.can({ type: 'insertRow', where: 'above', target })).toMatchObject(
+        wrappedReason
+      );
+      const gridId = ref.row.cells[0]!.gridColumnId!;
+      expect(planColumnDrop({ part, visualRtl: false }, target.tableId, gridId, 2)).toMatchObject(
+        wrappedReason
+      );
+      expect(
+        planTableRowHeightResize(
+          {
+            part,
+            layout,
+            selection: surface.state().selection,
+            storeRevision: layout.revision,
+            cellSelection: null,
+            themeColors: [],
+            editable: true,
+            viewing: false,
+          },
+          target,
+          720
+        )
+      ).toMatchObject(wrappedReason);
+    }
+    checked += 1;
+  });
+  expect(checked).toBe(3);
+  expect(surface.session.part()).toBe(part);
+});
+
+test('row insertion uses the selected edge when the second row is inside custom XML', () => {
+  const row = (a: string, b: string) =>
+    '<w:tr>' + tableCell(p(run(a))) + tableCell(p(run(b))) + '</w:tr>';
+  const body =
+    '<w:tbl>' +
+    tableGrid +
+    row('West', 'Dusk') +
+    custom('Hours', row('North', 'Noon')) +
+    '</w:tbl>' +
+    p(run('End'));
+  for (const [first, last] of [
+    [0, 1],
+    [1, 0],
+  ] as const) {
+    const { surface, editor } = open(docx(body));
+    selectCellRectangle(surface, { row: first, column: 0 }, { row: last, column: 0 });
+    expect(surface.selectedText()).toBe('West\nNorth');
+    const before = surface.session.part();
+    const below = { type: 'insertRow', where: 'below' } as const;
+    const reason = {
+      ok: false,
+      code: 'unsupported',
+      reason: expect.stringContaining('custom XML'),
+    };
+    expect(editor.can(below)).toMatchObject(reason);
+    expect(editor.exec(below)).toMatchObject(reason);
+    expect(surface.session.part()).toBe(before);
+    expect(editor.exec({ type: 'insertRow', where: 'above' }).ok).toBe(true);
+    expect(surface.session.bodyText()).toBe('\n\nWest\nDusk\nNorth\nNoon\nEnd');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(surface.session.bodyText()).toBe('West\nDusk\nNorth\nNoon\nEnd');
+  }
+});
+
+test('moving rows includes a row selected through its custom XML cell', async () => {
+  const row = (name: string, wrapped = false) => {
+    const cell = tableCell(p(run(name)));
+    return (
+      '<w:tr>' +
+      (wrapped ? custom('Gate', cell) : cell) +
+      tableCell(p(run(name.toLowerCase()))) +
+      '</w:tr>'
+    );
+  };
+  const body =
+    '<w:tbl>' + tableGrid + row('A') + row('B', true) + row('C') + '</w:tbl>' + p(run('End'));
+  for (const [a, b, direction, expected] of [
+    [0, 1, 'down', 'C\nc\nA\na\nB\nb\nEnd'],
+    [2, 1, 'up', 'B\nb\nC\nc\nA\na\nEnd'],
+  ] as const) {
+    const { surface, editor } = open(docx(body, tags));
+    selectCellRectangle(surface, { row: a, column: 0 }, { row: b, column: 0 });
+    const command = { type: 'moveRow', direction } as const;
+    expect(editor.can(command).ok).toBe(true);
+    expect(editor.exec(command).ok).toBe(true);
+    expect(surface.session.bodyText()).toBe(expected);
+    const reopened = open(new Uint8Array(await editor.save()));
+    expect(reopened.surface.session.bodyText()).toBe(expected);
+    expect(reopened.labels()).toEqual(['<Gate>', '</Gate>']);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(surface.session.bodyText()).toBe('A\na\nB\nb\nC\nc\nEnd');
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(surface.session.bodyText()).toBe(expected);
   }
 });

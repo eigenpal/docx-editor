@@ -16,6 +16,7 @@ import {
 } from './tree-op-table-properties.ts';
 import { withRecordedProperties } from './tree-op-table-recorded-properties.ts';
 import { isWmlElement, wmlChildNamed } from './tree-op-table-shared.ts';
+import { tableHidesRows, tableHidesStructure } from './tree-op-table-vmerge.ts';
 import { readEditableTableTopology } from './tree-op-table-topology.ts';
 import { MIN_TABLE_COLUMN_WIDTH_TWIPS } from './table-constraints.ts';
 import { resizedGridCells, validateTableResizeGrid } from './table-resize-grid.ts';
@@ -41,6 +42,14 @@ export function validateTableProperties(part: OoxmlPart, op: Op): TreeOpRejectio
   const result = readEditableTableTopology(part.root, op.tableId);
   if (!result.ok) return result.reason === 'duplicate-node-id' ? 'unknown-table' : result.reason;
   const { rows, gridColumns, hasMerge } = result.topology;
+  // A w:tblHeader count (CT_OnOff, §17.4.49) covers consecutive rows from the top.
+  if (
+    (op.headerRowCount !== undefined || op.headerRowFlags !== undefined) &&
+    tableHidesRows(result.topology.table)
+  )
+    return 'row-hides-cell';
+  if (op.columnWidthsTwips !== undefined && tableHidesStructure(result.topology))
+    return 'row-hides-cell';
   if (op.styleId !== undefined && (typeof op.styleId !== 'string' || op.styleId.length > 253))
     return 'invalidArgs';
   if (

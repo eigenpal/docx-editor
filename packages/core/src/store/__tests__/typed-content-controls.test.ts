@@ -13,11 +13,13 @@ import {
   contentControlPropertiesOf,
   contentControlTextOf,
   contentControlsIn,
+  flattenContentControls,
   readOoxmlPart,
   serializeOoxmlPart,
   type OoxmlElement,
   type OoxmlPart,
 } from '../index.ts';
+import { tableContentChildren } from '../package/content-control-nodes.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
@@ -131,6 +133,45 @@ describe('content controls are typed canonical nodes at every level', () => {
     expect(table.kind).toBe('table');
     const controls = controlsOf(part);
     expect(controls.map((control) => contentControlLevelOf(control))).toEqual(['row', 'cell']);
+  });
+
+  test('mixed custom XML and controls preserve the row and cell levels', () => {
+    const control = (inner: string) => `<w:sdt><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+    const wrapped = (inner: string) =>
+      '<w:customXml w:element="item"><w:customXmlPr/>' + inner + '</w:customXml>';
+    const cell = control(wrapped('<w:tc><w:p/></w:tc>'));
+    const row = wrapped(control(wrapped(`<w:tr>${cell}</w:tr>`)));
+    const part = parseDoc(`<w:tbl>${row}</w:tbl>`);
+    for (const sample of [part, reparse(part)]) {
+      expect(controlsOf(sample).map(contentControlLevelOf)).toEqual(['row', 'cell']);
+      const table = bodyOf(sample).children[0]!;
+      if (table.kind !== 'table') throw new Error('expected table');
+      expect(flattenContentControls(table.children)).toBe(table.children);
+      const rows = tableContentChildren(table.children);
+      expect(rows.map((node) => node.kind)).toEqual(['tableRow']);
+      if (rows[0]?.kind !== 'tableRow') throw new Error('expected row');
+      expect(tableContentChildren(rows[0].children).map((node) => node.kind)).toEqual([
+        'tableCell',
+      ]);
+    }
+  });
+
+  test('the table walk preserves plain children, foreign markup, and the wrapper limit', () => {
+    const row = '<w:tr><w:tc><w:p/></w:tc></w:tr>';
+    const children = (xml: string) => {
+      const table = bodyOf(parseDoc(`<w:tbl>${xml}</w:tbl>`)).children[0]!;
+      if (table.kind !== 'table') throw new Error('expected table');
+      return table.children;
+    };
+    for (const content of [row, `<x:customXml xmlns:x="urn:other">${row}</x:customXml>`]) {
+      const plain = children(content);
+      expect(tableContentChildren(plain)).toBe(plain);
+    }
+    const wrap = (inner: string) => `<w:customXml w:element="item">${inner}</w:customXml>`;
+    let deep = row;
+    for (let i = 0; i < MAX_CONTENT_CONTROL_NESTING; i++) deep = wrap(deep);
+    expect(tableContentChildren(children(deep))[0]?.kind).toBe('tableRow');
+    expect(tableContentChildren(children(wrap(deep)))[0]?.kind).toBe('generic');
   });
 
   test('a misplaced `w:sdtContent` outside a control stays generic rather than demoting its parent', () => {

@@ -147,6 +147,23 @@ describe('block, inline, and nested boundaries', () => {
     expect(inner.effectiveLock).toBe('sdtContentLocked');
   });
 
+  test('custom XML preserves row and cell boundaries and inherited locks', () => {
+    const custom = (inner: string) => `<w:customXml w:element="item">${inner}</w:customXml>`;
+    const cell = sdt('<w:lock w:val="contentLocked"/>', custom(`<w:tc>${p('West')}</w:tc>`));
+    const row = sdt('<w:lock w:val="sdtLocked"/>', custom(`<w:tr>${custom(cell)}</w:tr>`));
+    const layout = lay(
+      '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' + custom(row) + '</w:tbl>'
+    );
+    expect(layout.contentControls).toHaveLength(2);
+    const outer = layout.contentControls!.find((item) => item.level === 'row')!;
+    const inner = layout.contentControls!.find((item) => item.level === 'cell')!;
+    expect(outer.fragments).toHaveLength(1);
+    expect(inner.fragments).toHaveLength(1);
+    expect(outer.nestingDepth).toBe(0);
+    expect(inner.nestingDepth).toBe(1);
+    expect(inner.effectiveLock).toBe('sdtContentLocked');
+  });
+
   test('nested hit resolution prefers the innermost control', () => {
     const layout = lay(
       sdt(`<w:alias w:val="outer"/>`, sdt(`<w:alias w:val="inner"/>`, p('hitme')))

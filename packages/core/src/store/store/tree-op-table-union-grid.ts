@@ -20,6 +20,7 @@
 // the second table leaves a property to its style that a row exception cannot restate.
 
 import type { OoxmlAttribute, OoxmlElement, OoxmlNode } from '../package/ooxml-tree.ts';
+import { tableContentChildren } from '../package/content-control-nodes.ts';
 import { ooxmlTreesEqual } from '../package/ooxml-serialize.ts';
 import { WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
 import type { WmlFreshNamespaceContext } from '../package/wml-namespace.ts';
@@ -70,6 +71,7 @@ interface RowShape {
 }
 
 interface TableShape {
+  readonly hasWrappedCells: boolean;
   readonly properties: OoxmlElement | undefined;
   readonly rows: readonly RowShape[];
 }
@@ -101,7 +103,8 @@ function indentOf(properties: OoxmlElement | undefined): number | null {
 const CELL_WRAPPERS = new Set(['sdt', 'customXml']);
 
 /** The rows and grid positions of a table, or null when its grid cannot place them. */
-function readShape(table: OoxmlElement): TableShape | null {
+function readShape(table: OoxmlElement, pasteRows: boolean): TableShape | null {
+  let hasWrappedCells = false;
   const properties = wmlChildNamed(table, 'tblPr');
   const grid = wmlChildNamed(table, 'tblGrid');
   if (!grid) return null;
@@ -132,7 +135,9 @@ function readShape(table: OoxmlElement): TableShape | null {
     if (before === null || after === null) return null;
     let column = before;
     const cellEdges: (number | undefined)[] = [positions[before]];
-    for (const child of row.children) {
+    const children = pasteRows ? tableContentChildren(row.children) : row.children;
+    hasWrappedCells ||= children !== row.children;
+    for (const child of children) {
       if (!isElement(child)) continue;
       if (child.namespaceUri !== WML_NAMESPACE_URI || CELL_WRAPPERS.has(child.localName))
         return null;
@@ -146,7 +151,7 @@ function readShape(table: OoxmlElement): TableShape | null {
     if (cellEdges.length < 2 || end === undefined || cellEdges.includes(undefined)) return null;
     rows.push({ row, start: left, cellEdges: cellEdges as number[], end });
   }
-  return rows.length === 0 ? null : { properties, rows };
+  return rows.length === 0 ? null : { properties, rows, hasWrappedCells };
 }
 
 /** WML children of a property container by local name; a repeated name keeps its last. */
@@ -467,11 +472,28 @@ export function mergeOnUnionGrid(
   first: OoxmlElement,
   second: OoxmlElement,
   nextId: () => string,
-  wml: WmlFreshNamespaceContext
+  wml: WmlFreshNamespaceContext,
+  mode: 'join' | 'pasteRows' = 'join'
 ): UnionGridMerge | null {
-  const a = readShape(first);
-  const b = readShape(second);
+  const a = readShape(first, mode === 'pasteRows');
+  const b = readShape(second, mode === 'pasteRows');
   if (!a || !b || tableOnlyPropertiesDiffer(a, b)) return null;
+  if (a.hasWrappedCells || b.hasWrappedCells) {
+    // Paste complete rows unchanged only when w:tblGrid (CT_TblGrid, §17.4.48)
+    // and w:tblPr (CT_TblPr, §17.4.59) agree. Rebuilding direct cells would
+    // skip the ones inside w:customXml or w:sdt and shift later columns.
+    const shell = (table: OoxmlElement) =>
+      ({
+        ...table,
+        children: table.children.filter((child) => !isWmlElement(child, 'tr')),
+      }) as OoxmlElement;
+    if (!ooxmlTreesEqual(shell(first), shell(second))) return null;
+    const table = Object.freeze({
+      ...first,
+      children: [...first.children, ...b.rows.map(({ row }) => row)],
+    }) as OoxmlElement;
+    return { table, dirty: [], created: [] };
+  }
   const positions = new Set<number>();
   for (const shape of [...a.rows, ...b.rows]) {
     positions.add(shape.start);

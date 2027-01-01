@@ -8,11 +8,8 @@ import { TABLE_CELLS_PER_STEP, type LayoutSteps } from './layout-steps.ts';
 // whose place changed: a new header block, a new last row, a row band that moved, or a merge
 // that now reaches them. Later passes can compare rows by identity (`table-row-range.ts`).
 
-import {
-  flattenContentControls,
-  type OoxmlElement,
-  type OoxmlNode,
-} from '@docx-editor.dev/core/store';
+import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
+import { tableContentChildren } from '../store/package/content-control-nodes.ts';
 import { hiddenRowCollapses } from './table-hidden-row.ts';
 import { rowMarginFields } from './table-row-record-fields.ts';
 import { readConditionalCellBorders, resolveCellBorders } from './conditional-cell-borders.ts';
@@ -229,7 +226,7 @@ export function placeRowCells(rowNode: OoxmlElement): Pick<
 > & {
   readonly gridBefore: number;
 } {
-  const cells = flattenContentControls(rowNode.children);
+  const cells = tableContentChildren(rowNode.children);
   const starts: number[] = [];
   const spans: number[] = [];
   const properties = wmlRevisionChild(rowNode, 'trPr');

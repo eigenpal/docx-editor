@@ -15,10 +15,16 @@ import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { validateTreeOp } from '../store/store/tree-ops.ts';
 import {
   readEditableTableTopology,
+  readTableContentTopology,
   type EditableTableTopology,
 } from '../store/store/tree-op-table-topology.ts';
 import { rowsLeftToMark } from '../store/store/tree-op-table-tracked-deletion.ts';
-import { cellsFitGrid, rowGrid, tableHidesRows } from '../store/store/tree-op-table-vmerge.ts';
+import {
+  caretCellAfterRowDeletion,
+  cellsFitGrid,
+  rowGrid,
+  tableHidesRows,
+} from '../store/store/tree-op-table-vmerge.ts';
 import { deletingColumnsEmptiesRow } from '../store/store/tree-op-table-tracked-columns.ts';
 import {
   asSuggested,
@@ -32,7 +38,6 @@ import {
 } from '../store/store/table-constraints.ts';
 import { rowCellAtGridColumn, tableAnchorAt } from '../layout/semantic-cell-selection.ts';
 import { tableHeaderRowIds } from '../layout/table-caret-context.ts';
-import { findNode } from '../store/index.ts';
 import { paragraphIdsWithin } from '../store/store/tree-op-blocks.ts';
 import type { CellSelection } from '../layout/semantic-cell-selection.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
@@ -56,7 +61,7 @@ import {
   validateColumnOccurrenceTarget,
   validateRowOccurrenceTarget,
 } from './table-command-shape.ts';
-import { mapStoreRejection, refusal } from './table-command-refusal.ts';
+import { mapStoreRejection, refusal, WRAPPED_TABLE_REASON } from './table-command-refusal.ts';
 import { isVisualRtlTable, visualBorderTarget } from './table-visual-rtl.ts';
 import { planDeleteCells } from './table-delete-cells-plan.ts';
 import { planTableDeletion } from './table-delete-plan.ts';
@@ -176,7 +181,7 @@ function columnOccurrenceTargetOf(command: EditorCommand): TableColumnOccurrence
 /**
  * Where the caret goes after Delete rows (`w:tr`, 17.4.78): the row that takes the deleted
  * rows' place, in the grid column of the anchor cell, so the reader can keep deleting or
- * typing there. Undefined when the deleted rows end the table; the row above then takes it.
+ * typing there. When the deleted rows end the table, use the row above them.
  */
 function caretAfterDeletedRows(
   part: OoxmlPart,
@@ -184,19 +189,26 @@ function caretAfterDeletedRows(
   anchor: ResolvedAnchor,
   rowIds: readonly string[]
 ): string | undefined {
-  const topo = readEditableTableTopology(part.root, anchor.tableId);
+  const topo = readTableContentTopology(part.root, anchor.tableId);
   if (!topo.ok) return undefined;
   const { rows } = topo.topology;
   const deleted = new Set(rowIds);
+  let first = -1;
   let last = -1;
   rows.forEach((entry, index) => {
-    if (deleted.has(entry.row.id)) last = index;
+    if (!deleted.has(entry.row.id)) return;
+    if (first === -1) first = index;
+    last = index;
   });
-  const next = rows[last + 1];
-  if (last === -1 || !next) return undefined;
+  if (first === -1) return undefined;
+  const index = last + 1 < rows.length ? last + 1 : first - 1;
+  const next = rows[index];
+  if (!next) return undefined;
   const cell = rowCellAtGridColumn(layout, anchor.tableId, next.row.id, anchor.gridColumnIndex);
-  const node = cell ? findNode(part, cell.id) : undefined;
-  return node && node.kind !== 'textValue' ? paragraphIdsWithin(node)[0] : undefined;
+  if (!cell) return undefined;
+  const at = next.cells.findIndex((node) => node.id === cell.id);
+  const target = caretCellAfterRowDeletion(rows, index, at, deleted);
+  return target ? paragraphIdsWithin(target)[0] : undefined;
 }
 
 /**
@@ -210,9 +222,10 @@ function rowIdsOfSelection(
   part: OoxmlPart,
   anchor: ResolvedAnchor,
   suggestingAuthor: string | undefined
-): { readonly rowIds: readonly string[]; readonly wholeTable: boolean } | null {
-  const topo = readEditableTableTopology(part.root, anchor.tableId);
-  if (!topo.ok) return { rowIds: [anchor.rowId], wholeTable: false };
+): { readonly rowIds: readonly string[]; readonly wholeTable: boolean } | 'wrapped' | null {
+  const topo = readTableContentTopology(part.root, anchor.tableId);
+  if (!topo.ok) return null;
+  if (topo.wrapped === 'rows') return 'wrapped';
   const selected = new Set(anchor.cellIds);
   const rowIds = topo.topology.rows
     .filter((entry) => entry.cells.some((cell) => selected.has(cell.id)))
@@ -233,9 +246,10 @@ function rowIdsOfSelection(
 function gridColumnIdsOfSelection(
   part: OoxmlPart,
   anchor: ResolvedAnchor
-): { readonly gridColumnIds: readonly string[]; readonly wholeTable: boolean } | null {
-  const topo = readEditableTableTopology(part.root, anchor.tableId);
+): { readonly gridColumnIds: readonly string[]; readonly wholeTable: boolean } | 'wrapped' | null {
+  const topo = readTableContentTopology(part.root, anchor.tableId);
   if (!topo.ok || !topo.topology.grid) return null;
+  if (topo.wrapped) return 'wrapped';
   const selected = new Set(anchor.cellIds);
   const columns = new Set<string>();
   // The same grid slots include omitted columns and spans in both lookup directions.
@@ -311,7 +325,7 @@ function resolveExplicitRowAnchor(
 ): ResolvedAnchor | null {
   if (target.sourceRevision !== input.storeRevision) return null;
   if (target.isHeaderRepeat) return null;
-  const topo = readEditableTableTopology(input.part.root, target.tableId);
+  const topo = readTableContentTopology(input.part.root, target.tableId);
   if (!topo.ok) return null;
   const rowIndex = topo.topology.rows.findIndex((entry) => entry.row.id === target.rowId);
   if (rowIndex === -1) return null;
@@ -334,7 +348,7 @@ function resolveExplicitColumnAnchor(
 ): ResolvedAnchor | null {
   if (target.sourceRevision !== input.storeRevision) return null;
   if (target.isHeaderRepeat) return null;
-  const topo = readEditableTableTopology(input.part.root, target.tableId);
+  const topo = readTableContentTopology(input.part.root, target.tableId);
   if (!topo.ok) return null;
   return anchorForGridColumn(topo.topology, target.tableId, target.gridColumnId);
 }
@@ -342,6 +356,28 @@ function resolveExplicitColumnAnchor(
 function validateOps(part: OoxmlPart, ops: readonly TreeDocOp[]): TableCommandPlan | null {
   for (const op of ops) {
     const rejection = validateTreeOp(part, op);
+    if (
+      rejection === 'unknown-row' &&
+      (op.op === 'insertTableRow' || op.op === 'setTableRowHeight')
+    ) {
+      // A visible row inside w:customXml or w:sdt is not a direct insertion
+      // point. Keep the stale-target reason for a row that really did disappear.
+      const read = readTableContentTopology(part.root, op.tableId);
+      if (
+        read.ok &&
+        read.wrapped === 'rows' &&
+        read.topology.rows.some(({ row }) => row.id === op.rowId)
+      ) {
+        return refusal('unsupported', WRAPPED_TABLE_REASON);
+      }
+    }
+    if (
+      rejection === 'row-hides-cell' &&
+      (op.op === 'insertTableColumn' || op.op === 'deleteTableColumn')
+    ) {
+      const read = readTableContentTopology(part.root, op.tableId);
+      if (read.ok && read.wrapped) return refusal('unsupported', WRAPPED_TABLE_REASON);
+    }
     if (rejection) return mapStoreRejection(rejection);
   }
   return null;
@@ -603,8 +639,9 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
       // Beside the selection's outer row: below a cell merged down several rows is below its
       // last row, not inside the merge. An explicit occurrence target keeps its row.
-      const rowId =
-        (rowTarget ? null : outerRowOfSelection(part, anchor, command.where)) ?? anchor.rowId;
+      const outer = rowTarget ? anchor.rowId : outerRowOfSelection(part, anchor, command.where);
+      if (!outer && anchor.cellIds.length > 1) return mapStoreRejection('row-hides-cell');
+      const rowId = outer ?? anchor.rowId;
       const op: TreeDocOp = {
         op: 'insertTableRow',
         tableId: anchor.tableId,
@@ -618,6 +655,7 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
       // EVERY row the selection covers. One op named the anchor's row alone, so a rectangle
       // spanning two rows lost one of them and the command still answered `ok: true`.
       const selectedRows = rowIdsOfSelection(part, anchor, input.suggestingAuthor);
+      if (selectedRows === 'wrapped') return refusal('unsupported', WRAPPED_TABLE_REASON);
       if (!selectedRows) return mapStoreRejection('row-hides-cell');
       const { rowIds, wholeTable } = selectedRows;
       if (wholeTable) return planTableDeletion(part, anchor.tableId, input.suggestingAuthor);
@@ -679,6 +717,7 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
         columnTarget?.gridColumnId === undefined
           ? gridColumnIdsOfSelection(part, anchor)
           : { gridColumnIds: [gridColumnId], wholeTable: false };
+      if (selectedColumns === 'wrapped') return refusal('unsupported', WRAPPED_TABLE_REASON);
       if (!selectedColumns) return mapStoreRejection('row-hides-cell');
       if (selectedColumns.wholeTable)
         return planTableDeletion(part, tableId, input.suggestingAuthor);

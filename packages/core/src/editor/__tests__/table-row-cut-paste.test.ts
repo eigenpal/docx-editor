@@ -466,3 +466,157 @@ describe('a cut of whole rows (#2540)', () => {
     expect(surface.state().lastRejection).toBeNull();
   });
 });
+
+describe('row boundaries with wrapped cells', () => {
+  const xml = (content: string) => `<w:customXml w:element="Gate">${content}</w:customXml>`;
+  const control = (content: string) =>
+    `<w:sdt><w:sdtPr/><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
+  const schedule = (wrap: (s: string) => string) =>
+    '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+    `<w:tr>${wrap(cell('A'))}${cell('B')}</w:tr><w:tr>${cell('C')}${wrap(cell('D'))}</w:tr>` +
+    '</w:tbl><w:p><w:r><w:t>End</w:t></w:r></w:p>';
+
+  for (const [label, wrap] of [
+    ['custom XML', xml],
+    ['a control', control],
+    ['both wrappers', (s: string) => xml(control(s))],
+  ] as const) {
+    test(`cutting one column preserves the other column inside ${label}`, async () => {
+      const { surface, editor, saved } = mount(schedule(wrap));
+      selectCellRectangle(surface, { row: 0, column: 1 }, { row: 1, column: 1 });
+      const copied = surface.copyFlavours();
+      expect(copied.text).toBe('B\nD');
+      expect(editor.exec({ type: 'cut' }).ok).toBe(true);
+      expect(outline(await saved())).toEqual(['T[A| / C|]', 'End']);
+      expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+      expect(outline(await saved())).toEqual(['T[A|B / C|D]', 'End']);
+      expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+      expect(outline(await saved())).toEqual(['T[A| / C|]', 'End']);
+      selectCellRectangle(surface, { row: 0, column: 1 }, { row: 1, column: 1 });
+      expect(surface.pasteRich(copied.text, copied.html)).toBe(true);
+      expect(outline(await saved())).toEqual(['T[A|B / C|D]', 'End']);
+    });
+  }
+
+  for (const [label, wrap] of [
+    ['custom XML', xml],
+    ['a control', control],
+  ] as const) {
+    test(`copying one column when both cells share ${label} includes only selected cells`, async () => {
+      const table = schedule((s) => s)
+        .replace(cell('A') + cell('B'), wrap(cell('A') + cell('B')))
+        .replace(cell('C') + cell('D'), wrap(cell('C') + cell('D')));
+      const { surface, editor, saved } = mount(table);
+      selectCellRectangle(surface, { row: 0, column: 1 }, { row: 1, column: 1 });
+      const copied = surface.copyFlavours();
+      expect(copied.text).toBe('B\nD');
+      expect(copied.html).not.toContain('>A<');
+      expect(copied.html).not.toContain('>C<');
+      expect(editor.exec({ type: 'cut' }).ok).toBe(true);
+      expect(outline(await saved())).toEqual(['T[A| / C|]', 'End']);
+      selectCellRectangle(surface, { row: 0, column: 1 }, { row: 1, column: 1 });
+      expect(surface.pasteRich(copied.text, copied.html)).toBe(true);
+      expect(outline(await saved())).toEqual(['T[A|B / C|D]', 'End']);
+    });
+
+    test(`a whole row with ${label} pastes above the caret without losing a cell`, async () => {
+      const { surface, editor, saved, caretIn } = mount(schedule(wrap));
+      selectCellRectangle(surface, { row: 0, column: 0 }, { row: 0, column: 1 }, { asRows: true });
+      const copied = surface.copyFlavours();
+      expect(copied.text).toBe('A\tB');
+      expect(editor.exec({ type: 'cut' }).ok).toBe(true);
+      expect(outline(await saved())).toEqual(['T[C|D]', 'End']);
+      caretIn('D');
+      expect(surface.pasteRich(copied.text, copied.html)).toBe(true);
+      const pasted = await saved();
+      expect(outline(pasted)).toEqual(['T[A|B / C|D]', 'End']);
+      expect(pasted.split(wrap === xml ? '<w:customXml ' : '<w:sdtContent>')).toHaveLength(3);
+      expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+      expect(outline(await saved())).toEqual(['T[C|D]', 'End']);
+      expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+      expect(outline(await saved())).toEqual(['T[A|B / C|D]', 'End']);
+    });
+  }
+
+  test('different grids keep the pasted table intact above the selected row', async () => {
+    const source = mount(schedule(xml));
+    selectCellRectangle(
+      source.surface,
+      { row: 0, column: 0 },
+      { row: 0, column: 1 },
+      { asRows: true }
+    );
+    const copied = source.surface.copyFlavours();
+    const { surface, saved, caretIn } = mount(schedule(xml).replace('w:w="2000"', 'w:w="3000"'));
+    caretIn('B');
+    expect(surface.pasteRich(copied.text, copied.html)).toBe(true);
+    expect(outline(await saved())).toEqual(['T[A|B]', 'T[A|B / C|D]', 'End']);
+  });
+
+  test('a merge marker in an unselected cell cannot turn a cut into row deletion', async () => {
+    const marker = (s: string) => xml(cell(s).replace('<w:tcPr>', '<w:tcPr><w:vMerge/>'));
+    const table = schedule((s) => s)
+      .replace(cell('A'), marker('A'))
+      .replace(cell('C'), marker('C'));
+    const { surface, editor, saved } = mount(table);
+    selectCellRectangle(surface, { row: 0, column: 1 }, { row: 1, column: 1 });
+    expect(surface.copyFlavours().text).toBe('B\nD');
+    expect(editor.exec({ type: 'cut' }).ok).toBe(true);
+    expect(outline(await saved())).toEqual(['T[A| / C|]', 'End']);
+  });
+
+  test('a foreign wrapper beside an XML cell keeps the hidden cell during a cut', async () => {
+    const hidden = `<x:extra xmlns:x="urn:extra">${cell('Hidden')}</x:extra>`;
+    const { surface, editor, saved } = mount(schedule(xml).replace(cell('B'), cell('B') + hidden));
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 0, column: 1 }, { asRows: true });
+    const copied = surface.copyFlavours();
+    expect(copied.text).toBe('A\tB');
+    expect(copied.html).not.toContain('>Hidden<');
+    expect(editor.exec({ type: 'cut' }).ok).toBe(true);
+    expect(outline(await saved())).toEqual(['T[||Hidden / C|D]', 'End']);
+  });
+
+  test('pasting above a vertical merge uses the row with the XML merge start', async () => {
+    const source = mount(schedule(xml));
+    selectCellRectangle(
+      source.surface,
+      { row: 0, column: 0 },
+      { row: 0, column: 1 },
+      { asRows: true }
+    );
+    const copied = source.surface.copyFlavours();
+    const merged = schedule(xml)
+      .replace(cell('A'), cell('Start').replace('<w:tcPr>', '<w:tcPr><w:vMerge w:val="restart"/>'))
+      .replace(cell('C'), cell('').replace('<w:tcPr>', '<w:tcPr><w:vMerge/>'));
+    const { surface, saved, caretIn } = mount(merged);
+    caretIn('D');
+    expect(surface.pasteRich(copied.text, copied.html)).toBe(true);
+    const pasted = await saved();
+    expect(outline(pasted)).toEqual(['T[A|B / Start|B / |D]', 'End']);
+    expect(pasted.split('<w:vMerge')).toHaveLength(3);
+  });
+
+  test('typing after deleting the final row starts in the same column', async () => {
+    const { editor, saved, caretIn } = mount(schedule(xml));
+    caretIn('D');
+    expect(editor.exec({ type: 'deleteRow' }).ok).toBe(true);
+    expect(editor.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
+    expect(outline(await saved())).toEqual(['T[A|XB]', 'End']);
+  });
+
+  test('a row with one wrapped cell still has a destination for the caret', async () => {
+    const single = (s: string) => `<w:tr>${xml(cell(s))}</w:tr>`;
+    const { editor, saved, caretIn } = mount(
+      '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
+        single('North') +
+        single('South') +
+        '</w:tbl><w:p/>'
+    );
+    caretIn('South');
+    const remove = { type: 'deleteRow' } as const;
+    expect(editor.can(remove).ok).toBe(true);
+    expect(editor.exec(remove).ok).toBe(true);
+    expect(editor.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
+    expect(outline(await saved())[0]).toBe('T[XNorth]');
+  });
+});

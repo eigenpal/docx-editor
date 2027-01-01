@@ -193,7 +193,8 @@ export function applyPasteTableRows(
         withDirectionOf(pasted as OoxmlElement, target as OoxmlElement, nextId),
         target as OoxmlElement,
         nextId,
-        wmlFreshNamespaceContextAt(part, target)
+        wmlFreshNamespaceContextAt(part, target),
+        'pasteRows'
       )
     : null;
   if (merge) {

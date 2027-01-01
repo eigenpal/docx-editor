@@ -9,8 +9,8 @@ import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import {
   MAX_CONTENT_CONTROL_NESTING as MAX_SDT_NESTING,
   contentControlContentChildren,
-  isContentControl,
 } from '../store/package/content-control-walk.ts';
+import { blockStoryContainerChildren } from '../store/package/story-blocks.ts';
 import type {
   ContentControlLevel,
   ContentControlLock,
@@ -102,8 +102,9 @@ export function controlLevelOf(control: OoxmlElement): ContentControlLevel {
       if (child.kind === 'tableRow') return 'row';
       if (child.kind === 'tableCell') return 'cell';
       if (child.kind === 'paragraph' || child.kind === 'table') return 'block';
-      if (isContentControl(child) && depth < MAX_SDT_NESTING) {
-        const nested = classify(contentControlContentChildren(child), depth + 1);
+      const content = blockStoryContainerChildren(child);
+      if (content && depth < MAX_SDT_NESTING) {
+        const nested = classify(content, depth + 1);
         if (nested) return nested;
       }
     }

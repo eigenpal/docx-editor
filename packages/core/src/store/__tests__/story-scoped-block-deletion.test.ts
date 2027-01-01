@@ -97,6 +97,17 @@ describe('deleteBlock in a footnote or endnote', () => {
     expect(result.effect.caret).toEqual({ paragraphId: idOf(part, 'two'), offset: 0 });
   });
 
+  test('a wrapped row supplies the next caret inside the same note', () => {
+    const table =
+      '<w:tbl><w:customXml w:element="gate"><w:tr><w:sdt><w:sdtContent>' +
+      `<w:customXml w:element="hours"><w:tc>${P('Noon')}</w:tc></w:customXml>` +
+      '</w:sdtContent></w:sdt></w:tr></w:customXml></w:tbl>';
+    const part = footnotes(REF_P('Start') + P('Remove') + table + P('End'), P('Elsewhere'));
+    const result = remove(part, 'Remove');
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.effect.caret).toEqual({ paragraphId: idOf(part, 'Noon'), offset: 0 });
+  });
+
   test('the caret never leaves the note for a neighboring note', () => {
     // The previous paragraph in the part is the end of the first note. The caret must stay
     // in the second note and take its next paragraph.

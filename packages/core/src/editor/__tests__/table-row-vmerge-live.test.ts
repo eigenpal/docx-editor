@@ -131,3 +131,39 @@ describe('insertRow inside a vertical merge', () => {
     expect(after.rows[3]!.cells[0]!.vMergeContinue).toBe(false);
   });
 });
+
+test('deleting the last row puts the caret in the visible head of a wrapped merge', async () => {
+  const cell = (text: string) => `<w:tc>${p(text)}</w:tc>`;
+  const editor = mount(
+    '<w:tbl><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="3600"/></w:tblGrid>' +
+      '<w:tr>' +
+      cell('A') +
+      '<w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>' +
+      p('B') +
+      '</w:tc></w:tr>' +
+      '<w:tr>' +
+      cell('C') +
+      '<w:customXml w:element="Route"><w:tc><w:tcPr><w:vMerge/></w:tcPr>' +
+      '<w:p/></w:tc></w:customXml></w:tr><w:tr>' +
+      cell('E') +
+      cell('F') +
+      '</w:tr></w:tbl>'
+  );
+  const target = paragraphByText(editor, 'B');
+  caret(editor, paragraphByText(editor, 'F'));
+  expect(editor.exec({ type: 'deleteRow' }).ok).toBe(true);
+  expect(editor.surface!.state().selection.head).toEqual({ paragraphId: target, offset: 0 });
+  expect(editor.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
+  expect(paragraphTextOf(editor.surface!.session.part(), target)).toBe('XB');
+  const reopened = createDocxEditor({
+    container: document.createElement('div'),
+    document: await editor.save(),
+  });
+  liveEditors.push(reopened);
+  expect(reopened.surface!.session.bodyText().split('\n').slice(0, 4)).toEqual([
+    'A',
+    'XB',
+    'C',
+    '',
+  ]);
+});

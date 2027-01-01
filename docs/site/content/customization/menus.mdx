@@ -73,6 +73,10 @@ Choose the selection before running a clipboard command. For example, run `edito
 | Caret in a cell | Whole rows copied in the editor go above the caret row. A table from another application goes inside the cell. |
 | Multiple cells | Paste plain text into every cell. Tabs separate columns, and line breaks separate rows. |
 
+If custom XML or a content control encloses a cell, Cut still preserves unselected cells. When you paste whole rows with these cells, matching table properties and grids let the rows share one table. If the properties or grids differ, the pasted rows keep their own table.
+
+If custom XML or a content control encloses a row, you can still edit the text inside its cells. Cut clears the selected cell contents and leaves the row in place. You cannot paste whole rows into that table. Rows copied from it can still form a separate table.
+
 ## Add an application action
 
 `ContextMenu.Item` runs your handler. To disable it, pass `disabled` and `disabledReason`.
