@@ -5,6 +5,7 @@
 // keeps its own text, and an edit inside the box saves to both its DrawingML and VML copies.
 
 import { describe, expect, test } from 'bun:test';
+import { MAX_CONTENT_CONTROL_NESTING } from '../../store/index.ts';
 import {
   docx,
   errorAt,
@@ -444,15 +445,53 @@ describe('shapes and text-box stories', () => {
     }
   });
 
+  const trackedText = (text: string, id: number) =>
+    `Boxed</w:t></w:r><w:ins w:id="${id}" w:author="A" w:date="2024-01-01T00:00:00Z">` +
+    `<w:r><w:t>${text}</w:t></w:r></w:ins><w:r><w:t>`;
+
+  // w:customXml wraps a row (CT_CustomXmlRow, §17.5.1.5) or cell (CT_CustomXmlCell, §17.5.1.4).
+  function tableBox(id: number, level: 'row' | 'cell', depth = 1): string {
+    const wrap = (xml: string) =>
+      `<w:customXml w:element="${level}">`.repeat(depth) + xml + '</w:customXml>'.repeat(depth);
+    const cell = `<w:tc><w:p>${textbox(id, trackedText('Table', 8))}</w:p></w:tc>`;
+    const row = `<w:tr>${level === 'cell' ? wrap(cell) : cell}</w:tr>`;
+    return (
+      '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
+      (level === 'row' ? wrap(row) : row) +
+      '</w:tbl>'
+    );
+  }
+
+  test.each(['row', 'cell'] as const)('a text box in a custom XML %s owns its changes', (level) => {
+    const target = open(
+      docx(`<w:p>${textbox(1, trackedText('Shown', 9))}</w:p>${tableBox(2, level)}`)
+    );
+    const { body } = roots(target);
+    const shapes = shapesOf(target, { body });
+    expect(shapes.map((shape) => shapeRead(target, shape).id)).toEqual([1, 2]);
+    const boxBody = handleAt(
+      target.execute({ operations: [{ op: 'getShapeBody', shape: shapes[1]! }] }),
+      0
+    );
+    expect(
+      handlesAt(target.execute({ operations: [{ op: 'getRevisions', body: boxBody }] }), 0)
+    ).toHaveLength(1);
+    expect(
+      target.execute({ operations: [decide('acceptAllRevisions', body)] }).results[0]?.status
+    ).toBe('ok');
+    expect(savedMainXml(target)).toContain('Table</w:t></w:r></w:ins>');
+    expect(
+      target.execute({ operations: [decide('rejectAllRevisions', boxBody)] }).results[0]?.status
+    ).toBe('ok');
+    const xml = savedMainXml(target);
+    expect(xml).not.toContain('>Table</w:t>');
+    expect(xml).toContain('Shown</w:t></w:r></w:ins>');
+  });
+
   test('a box outside the story paragraphs stays with the owner story', () => {
-    const tracked = (text: string, id: number) =>
-      `Boxed</w:t></w:r><w:ins w:id="${id}" w:author="A" w:date="2024-01-01T00:00:00Z">` +
-      `<w:r><w:t>${text}</w:t></w:r></w:ins><w:r><w:t>`;
-    // A row inside block custom XML is not one of the body's paragraphs, so its box is unlisted.
-    const unlisted =
-      '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:customXml w:element="row">' +
-      `<w:tr><w:tc><w:p>${textbox(1, tracked('Hidden', 8))}</w:p></w:tc></w:tr></w:customXml></w:tbl>`;
-    const target = open(docx(`<w:p>${textbox(1, tracked('Shown', 9))}</w:p>${unlisted}`));
+    // Deeper rows stay outside the bounded paragraph walk. Their shape ids do not conflict.
+    const unlisted = tableBox(1, 'row', MAX_CONTENT_CONTROL_NESTING + 1);
+    const target = open(docx(`<w:p>${textbox(1, trackedText('Shown', 9))}</w:p>${unlisted}`));
     const { body } = roots(target);
     const [box] = shapesOf(target, { body });
     const boxBody = handleAt(
@@ -467,7 +506,8 @@ describe('shapes and text-box stories', () => {
     ).toBe('ok');
     const xml = savedMainXml(target);
     expect(xml).toContain('Shown</w:t></w:r></w:ins>');
-    expect(xml).not.toContain('Hidden</w:t></w:r></w:ins>');
+    expect(xml).not.toContain('Table</w:t></w:r></w:ins>');
+    expect(xml).toContain('>Table</w:t>');
   });
 
   test('inline shapes are listed with floating ones, in reading order', () => {
@@ -525,10 +565,12 @@ describe('shapes and text-box stories', () => {
   });
 
   test('duplicate shape ids make the story’s shapes unaddressable', () => {
-    const target = open(docx(`<w:p>${textbox(5, 'one')}</w:p><w:p>${textbox(5, 'two')}</w:p>`));
-    const { body } = roots(target);
-    expect(refusal(target.execute({ operations: [{ op: 'getShapes', span: { body } }] }))).toBe(
-      'ambiguous-document'
-    );
+    for (const second of [`<w:p>${textbox(5, 'two')}</w:p>`, tableBox(5, 'row')]) {
+      const target = open(docx(`<w:p>${textbox(5, 'one')}</w:p>${second}`));
+      const { body } = roots(target);
+      expect(refusal(target.execute({ operations: [{ op: 'getShapes', span: { body } }] }))).toBe(
+        'ambiguous-document'
+      );
+    }
   });
 });
