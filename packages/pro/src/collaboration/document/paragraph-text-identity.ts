@@ -313,17 +313,22 @@ function typedBefore(doc: Y.Doc, identity: Identity, marks: MarkLookup): Identit
 }
 
 /**
- * The deleted characters in front of the text where it stands that `behind` does not name. The
+ * The deleted characters in front of the deleted `anchor` that `behind` does not name. The
  * anchor of text typed in a joined paragraph names a character of the paragraph that was joined,
  * and the characters behind it end where that paragraph started. These go on from there.
+ * Yjs can put characters between the text and its anchor, as the ones a split moved away. Those
+ * stood after the text, so they do not count.
  */
 function textBefore(
   behind: readonly FollowAnchor[],
   anchor: Identity,
-  walk: LeftWalk
+  { deleted }: LeftWalk
 ): FollowAnchor[] {
+  const from = deleted.indexOf(anchor);
+  if (from < 0) return [];
   const known = new Set(behind.map(({ identity }) => identity).concat(anchor));
-  return walk.deleted
+  return deleted
+    .slice(from + 1)
     .filter((identity) => !known.has(identity))
     .slice(0, MAX_BEHIND)
     .map((identity) => ({ identity, before: false }));

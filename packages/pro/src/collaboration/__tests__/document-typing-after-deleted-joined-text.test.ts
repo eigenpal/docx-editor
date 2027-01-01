@@ -110,6 +110,62 @@ const HISTORIES: readonly {
   },
 ];
 
+/** What one participant does alone in `Hello big `, `red car`, and `end`. */
+const ALONE: readonly {
+  name: string;
+  edit: (room: Room) => void;
+  lines: readonly string[];
+}[] = [
+  {
+    name: 'splits a paragraph, types at its end, and deletes the letter in front',
+    edit: ({ alice, split, type, remove }) => {
+      split(alice, 1, 3);
+      type(alice, 1, 3, 'X');
+      remove(alice, 1, 2, 3);
+    },
+    lines: ['Hello big ', 'reX', ' car', 'end'],
+  },
+  {
+    name: 'splits a paragraph, types at its end, and deletes all in front',
+    edit: ({ alice, split, type, remove }) => {
+      split(alice, 1, 3);
+      type(alice, 1, 3, 'X');
+      remove(alice, 1, 0, 3);
+    },
+    lines: ['Hello big ', 'X', ' car', 'end'],
+  },
+  {
+    name: 'joins, splits in the joined text, types there, and deletes some of it',
+    edit: ({ alice, join, split, type, remove }) => {
+      join(alice, 0);
+      split(alice, 0, 13);
+      type(alice, 0, 13, 'XYZ');
+      remove(alice, 0, 11, 13);
+    },
+    lines: ['Hello big rXYZ', ' car', 'end'],
+  },
+  {
+    name: 'joins, splits in the joined text, types there, and deletes the joined text',
+    edit: ({ alice, join, split, type, remove }) => {
+      join(alice, 0);
+      split(alice, 0, 13);
+      type(alice, 0, 13, 'XYZ');
+      remove(alice, 0, 10, 13);
+    },
+    lines: ['Hello big XYZ', ' car', 'end'],
+  },
+  {
+    name: 'joins, splits in the joined text, types there, and deletes all in front',
+    edit: ({ alice, join, split, type, remove }) => {
+      join(alice, 0);
+      split(alice, 0, 13);
+      type(alice, 0, 13, 'X');
+      remove(alice, 0, 0, 13);
+    },
+    lines: ['X', ' car', 'end'],
+  },
+];
+
 for (const ids of CLIENT_ORDERS) {
   describe(`client IDs ${Object.values(ids).join(', ')}`, () => {
     for (const { name, rounds, lines } of HISTORIES) {
@@ -127,6 +183,19 @@ for (const ids of CLIENT_ORDERS) {
           round(room);
           exchange(peers);
         }
+        room.expectLines(lines, await room.harness.joinDetached(room.alice, 'late'));
+      });
+    }
+    for (const { name, edit, lines } of ALONE) {
+      test(`one participant ${name}`, async () => {
+        const room = await openTextRoom('typing-after-deleted-text-alone', ids, [
+          'Hello big ',
+          'red car',
+          'end',
+        ]);
+        room.pause();
+        edit(room);
+        exchange([room.alice, room.bob, room.carol]);
         room.expectLines(lines, await room.harness.joinDetached(room.alice, 'late'));
       });
     }
