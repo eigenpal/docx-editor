@@ -14,13 +14,14 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * So each replica remembers, of its own edits, the paragraphs its moves took a picture from,
  * and the paragraphs its deletions took with a picture in them. After an update from
  * elsewhere it writes as not deleted each picture that a paragraph in the document holds and
- * whose record the same participant deleted after one of those paragraphs. Either the
+ * whose record one edit deleted together with one of those paragraphs. Either the
  * participant who moved the picture or the one who deleted the paragraph writes that,
  * whichever receives the other's edit. Another replica remembers neither edit, writes
  * nothing, and receives the record from them.
  *
- * A deletion of the picture alone stands. Enter and a join move a picture with the content
- * around it, and the picture then goes with that content.
+ * A deletion of the picture alone stands, also after a deletion of the paragraph it left.
+ * Enter and a join move a picture with the content around it, and the picture then goes with
+ * that content.
  *
  * The memory is not in shared state. A move mark on the picture (`paragraph-text-marks.ts`)
  * would be, but every release takes the first move mark in a text for the place where a split
@@ -53,6 +54,8 @@ interface Left {
   readonly moved: Set<LogicalId>;
   /** Those a deletion took with it, and what this replica had seen then. */
   readonly removed: Map<LogicalId, Seen>;
+  /** The last deletion of the picture that came with one of those paragraphs, or null. */
+  taken: { readonly deletion: Y.ID; readonly paragraphs: ReadonlySet<LogicalId> } | null;
 }
 const memory = new WeakMap<Y.Doc, Map<LogicalId, Left>>();
 
@@ -67,7 +70,7 @@ interface EmbedWrite {
 function leftOf(doc: Y.Doc, picture: LogicalId): Left {
   let pictures = memory.get(doc);
   if (!pictures) memory.set(doc, (pictures = new Map()));
-  const known = pictures.get(picture) ?? { moved: new Set(), removed: new Map() };
+  const known = pictures.get(picture) ?? { moved: new Set(), removed: new Map(), taken: null };
   pictures.delete(picture);
   pictures.set(picture, known);
   if (pictures.size > MAX_PICTURES) pictures.delete(pictures.keys().next().value!);
@@ -100,23 +103,50 @@ export function rememberMovedPictures(
     for (const step of steps) {
       const node = step.op === 'ins' ? nodeOf(after[step.after]!.insert) : null;
       const source = node === null ? undefined : from.get(node);
-      if (source && source !== id) leftOf(registry.doc, node!).moved.add(source);
+      if (!source || source === id) continue;
+      const { moved } = leftOf(registry.doc, node!);
+      moved.add(source);
+      moved.delete(id);
     }
   }
 }
 
-/** Remember the paragraphs that a deletion took with `picture` in them. */
+/** What this replica has seen of shared state now. */
+export function seenNow({ doc: { store } }: DocumentRegistry): Seen {
+  return new Map(
+    Array.from(store.clients.keys(), (client) => [client, Y.getState(store, client)] as const)
+  );
+}
+
+/** Remember the paragraphs that a deletion took with `picture` in them, and what it had seen. */
 export function rememberRemovedPicture(
   registry: DocumentRegistry,
   picture: LogicalId,
-  holders: Iterable<LogicalId>
+  holders: Iterable<LogicalId>,
+  seen: Seen
 ): void {
-  const { store } = registry.doc;
-  const seen: Seen = new Map(
-    Array.from(store.clients.keys(), (client) => [client, Y.getState(store, client)])
-  );
-  for (const holder of holders) leftOf(registry.doc, picture).removed.set(holder, seen);
+  const { removed } = leftOf(registry.doc, picture);
+  for (const holder of holders) removed.set(holder, seen);
 }
+
+/**
+ * After each transaction: note the remembered pictures it deleted, and the paragraphs they left
+ * that the same edit deleted. An edit is one transaction here and arrives as one update, so a
+ * deletion of the picture alone, before or after one of its paragraph, names no paragraph.
+ */
+export function noteTakenPictures(transaction: Y.Transaction, registry: DocumentRegistry): void {
+  for (const [id, left] of memory.get(transaction.doc) ?? []) {
+    const deletion = deletionOf(registry, id);
+    if (!deletion || !writtenIn(transaction, deletion)) continue;
+    const paragraphs = new Set<LogicalId>();
+    for (const paragraph of [...left.moved, ...left.removed.keys()])
+      if (wentInOneEdit(transaction, registry, paragraph, deletion)) paragraphs.add(paragraph);
+    left.taken = paragraphs.size > 0 ? { deletion, paragraphs } : null;
+  }
+}
+
+const writtenIn = (transaction: Y.Transaction, { client, clock }: Y.ID): boolean =>
+  clock >= (transaction.beforeState.get(client) ?? 0);
 
 /**
  * After an update from elsewhere: keep each picture that one participant moved and another
@@ -137,14 +167,20 @@ export function keepMovedPictures(transaction: Y.Transaction, registry: Document
 
 /** Whether a paragraph in the document holds a moved picture whose old paragraph took it along. */
 function wentWithItsParagraph(registry: DocumentRegistry, id: LogicalId, left: Left): boolean {
-  if (!registry.hasNode(id) || !registry.isTombstoned(id)) return false;
+  const { taken } = left;
+  if (!taken || !registry.hasNode(id) || !registry.isTombstoned(id)) return false;
+  const deletion = deletionOf(registry, id);
+  if (!deletion || !Y.compareIDs(deletion, taken.deletion)) return false;
   const holders = [...registry.inline.holdersOf(id)].filter(
     (holder) => !isOutOfDocument(registry, holder) && holdsPicture(registry, holder, id)
   );
   if (holders.length === 0) return false;
-  for (const paragraph of left.moved) if (deletedBefore(registry, paragraph, id)) return true;
+  const { client } = taken.deletion;
+  const own = client === registry.doc.clientID;
+  // What this replica deleted itself, it had already moved.
+  for (const paragraph of own ? [] : left.moved) if (taken.paragraphs.has(paragraph)) return true;
   for (const [paragraph, seen] of left.removed) {
-    if (!deletedBefore(registry, paragraph, id)) continue;
+    if (!taken.paragraphs.has(paragraph)) continue;
     if (holders.some((holder) => !cameWith(registry, holder, paragraph, seen))) return true;
     // The text of the paragraph can be collected after this update, so this answer stays.
     left.removed.delete(paragraph);
@@ -206,18 +242,26 @@ function identitiesOf(text: Y.Text): Set<string> {
   return identities;
 }
 
-/** Whether the deletion of a picture's record follows one of `paragraph`, or what holds it. */
-function deletedBefore(registry: DocumentRegistry, paragraph: LogicalId, id: LogicalId): boolean {
-  const deletion = deletionOf(registry, id);
+/**
+ * Whether the edit that wrote `deletion` also deleted `paragraph`, or what holds it. An edit
+ * deletes the paragraph first. One update can hold several edits of a participant who was
+ * offline: a picture they deleted before its paragraph was deleted alone.
+ */
+function wentInOneEdit(
+  transaction: Y.Transaction,
+  registry: DocumentRegistry,
+  paragraph: LogicalId,
+  deletion: Y.ID
+): boolean {
   let at: LogicalId | null = paragraph;
-  for (
-    let depth = 0;
-    deletion && at !== null && depth <= registry.limits.maxTreeDepth;
-    depth += 1
-  ) {
-    const earlier = deletionOf(registry, at);
-    if (earlier && registry.isTombstoned(at))
-      return earlier.client === deletion.client && earlier.clock < deletion.clock;
+  for (let depth = 0; at !== null && depth <= registry.limits.maxTreeDepth; depth += 1) {
+    const other = deletionOf(registry, at);
+    if (other && registry.isTombstoned(at))
+      return (
+        other.client === deletion.client &&
+        other.clock < deletion.clock &&
+        writtenIn(transaction, other)
+      );
     at = registry.parentOf(at);
   }
   return false;

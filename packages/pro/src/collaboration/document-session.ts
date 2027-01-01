@@ -84,7 +84,7 @@ import { UndoGroups, type CollaborationUndoGroup } from './document-undo-group.t
 import { returnShownValues } from './document/control-value-attributes.ts';
 import { collapseControlValues } from './document/control-value-copies.ts';
 import { collapseRepeatedResults } from './document/field-result-copies.ts';
-import { keepMovedPictures } from './document/moved-pictures.ts';
+import { keepMovedPictures, noteTakenPictures } from './document/moved-pictures.ts';
 import type { CreateDocumentCollaborationOptions } from './document-session-options.ts';
 import { createDocumentReplica, type DocumentSessionParts } from './document-replica.ts';
 
@@ -690,6 +690,7 @@ class DocumentSession implements DocumentCollaborationSession {
     // positions before writing shared state, so no local materialization is necessary.
     if (transaction.origin !== this.localOrigin) this.viewStale = true;
     if (this.schemaFailure() || this.dueFailures.length > 0) return;
+    noteTakenPictures(transaction, this.registry);
     if (admitsEdit(this.statusState.snapshot(), this.offlineEditing)) {
       reconcileTombstones(
         transaction,

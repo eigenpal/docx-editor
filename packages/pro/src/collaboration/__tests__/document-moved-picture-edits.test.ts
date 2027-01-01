@@ -599,8 +599,8 @@ const editsOf = ({ apply, paragraph, move, join }: Room) => ({
     apply(peer, { op: 'deleteBlock', blockId: paragraph(peer, text) }),
   enter: (peer: Peer, text: string, offset: number) =>
     apply(peer, { op: 'splitParagraph', paragraphId: paragraph(peer, text), offset }),
-  removePicture: (peer: Peer) =>
-    apply(peer, { op: 'deleteText', paragraphId: paragraph(peer, 'One'), start: 3, end: 4 }),
+  removePicture: (peer: Peer, text = 'One', start = 3) =>
+    apply(peer, { op: 'deleteText', paragraphId: paragraph(peer, text), start, end: start + 1 }),
   join,
 });
 type Edits = ReturnType<typeof editsOf>;
@@ -714,6 +714,78 @@ const DELETIONS: readonly {
   },
 ];
 
+/** A picture that someone deletes on its own, after the paragraph it left went, goes. */
+const ALONE: readonly {
+  readonly name: string;
+  readonly before: (edits: Edits, mover: Peer, other: Peer, room: Room) => void;
+  readonly offline: (edits: Edits, mover: Peer, other: Peer) => void;
+  readonly lines: readonly string[];
+}[] = [
+  {
+    name: 'a picture deleted after its old paragraph goes beside Enter',
+    before: ({ move, remove }, mover, other) => {
+      move(mover, 'Two');
+      remove(other, 'One');
+    },
+    offline: ({ enter, removePicture }, mover, other) => {
+      removePicture(other, 'Two', 1);
+      enter(mover, 'Two', 1);
+    },
+    lines: ['T', 'wo', 'Three'],
+  },
+  {
+    name: 'a picture deleted by the participant who moved it goes beside Enter',
+    before: ({ move, remove }, mover) => {
+      move(mover, 'Two');
+      remove(mover, 'One');
+    },
+    offline: ({ enter, removePicture }, mover, other) => {
+      removePicture(mover, 'Two', 1);
+      enter(other, 'Two', 1);
+    },
+    lines: ['T', 'wo', 'Three'],
+  },
+  {
+    name: 'a picture deleted with its new paragraph goes beside Enter',
+    before: ({ move, remove }, mover, other) => {
+      move(mover, 'Two');
+      remove(other, 'One');
+    },
+    offline: ({ enter, remove }, mover, other) => {
+      remove(other, 'Two');
+      enter(mover, 'Two', 1);
+    },
+    lines: ['', 'Three'],
+  },
+  {
+    name: 'a picture deleted after its old paragraph goes beside another move',
+    before: ({ move, remove }, mover, other) => {
+      move(mover, 'Two');
+      remove(other, 'One');
+    },
+    offline: ({ move, removePicture }, mover, other) => {
+      removePicture(other, 'Two', 1);
+      move(mover, 'Three');
+    },
+    lines: ['Two', 'Three'],
+  },
+  {
+    name: 'a picture that stayed once goes when someone deletes it',
+    before: ({ move, remove }, mover, other, room) => {
+      room.pause();
+      move(mover, 'Two');
+      remove(other, 'One');
+      room.resume();
+      room.expectLines(['T*wo', 'Three']);
+    },
+    offline: ({ enter, removePicture }, mover, other) => {
+      removePicture(other, 'Two', 1);
+      enter(mover, 'Two', 1);
+    },
+    lines: ['T', 'wo', 'Three'],
+  },
+];
+
 for (const { label, ids } of ORDERS) {
   describe(`a deletion of the paragraph a picture leaves: ${label}`, () => {
     for (const { name, mover, deleter, lines } of DELETIONS) {
@@ -791,6 +863,77 @@ for (const { label, ids } of ORDERS) {
       send(alice, stays);
       send(stays, alice);
       room.expectLines(['T*wo', 'Three'], stays, await harness.join(alice, 'erin'));
+    });
+
+    // The move is already in the room. Later one deletes the old paragraph and then the picture.
+    for (const { name, before, offline, lines } of ALONE) {
+      test.each(['alice', 'bob'] as const)(`${name}, moved by %s`, async (by) => {
+        const room = await openRoom(ids);
+        const { alice, bob, expectLines } = room;
+        const edits = { ...editsOf(room), edit: room.edit };
+        const [mover, other] = by === 'alice' ? [alice, bob] : [bob, alice];
+        before(edits, mover, other, room);
+        room.pause();
+        offline(edits, mover, other);
+        room.resume();
+        expectLines(lines, await room.harness.join(bob, 'carol'));
+      });
+    }
+
+    // One update can arrive while an earlier one of its author is still missing.
+    test.each(['mover', 'deleter'] as const)(
+      'a move stays while an earlier update of the %s is missing',
+      async (late) => {
+        const room = await openRoom({ ...ids, alice: 1, carol: ids.alice, dave: ids.bob });
+        const { alice, harness, apply, paragraph } = room;
+        const carol = await harness.joinDetached(alice, 'carol');
+        const dave = await harness.joinDetached(alice, 'dave');
+        const author = late === 'mover' ? carol : dave;
+        const edits = editsOf(room);
+        const since = (peer: Peer, from: Uint8Array) => Y.encodeStateAsUpdate(peer.ydoc, from);
+        const start = Y.encodeStateVector(author.ydoc);
+        const text = paragraph(author, 'Three');
+        apply(author, { op: 'insertText', paragraphId: text, offset: 5, text: '!' });
+        const missing = since(author, start);
+        const typed = Y.encodeStateVector(author.ydoc);
+        edits.move(carol, 'Two');
+        edits.remove(dave, 'One');
+        const other = author === carol ? dave : carol;
+        // Each of them sends what it writes at once, as a live room does.
+        let writes = 0;
+        const relay = (from: Peer, to: Peer) => {
+          const send = (update: Uint8Array, origin: unknown) => {
+            if (origin === 'wire') return;
+            writes += 1;
+            if (writes > 50) throw new Error('the participants answer each other without end');
+            Y.applyUpdate(to.ydoc, update, 'wire');
+          };
+          from.ydoc.on('update', send);
+        };
+        const first = since(author, typed);
+        const second = since(other, start);
+        relay(carol, dave);
+        relay(dave, carol);
+        Y.applyUpdate(author.ydoc, second, 'wire');
+        Y.applyUpdate(other.ydoc, first, 'wire');
+        Y.applyUpdate(other.ydoc, missing, 'wire');
+        expect(writes).toBeLessThan(4);
+        Y.applyUpdate(alice.ydoc, Y.encodeStateAsUpdate(carol.ydoc));
+        room.expectLines(['T*wo', 'Three!'], carol, dave, await harness.join(alice, 'erin'));
+      }
+    );
+
+    test('a deletion that arrives before the move writes little', async () => {
+      const room = await openRoom(ids);
+      const edits = editsOf(room);
+      room.pause();
+      edits.remove(room.bob, 'One');
+      edits.move(room.alice, 'Two');
+      let writes = 0;
+      for (const peer of [room.alice, room.bob]) peer.ydoc.on('update', () => (writes += 1));
+      room.resume();
+      expect(writes).toBeLessThan(10);
+      room.expectLines(['T*wo', 'Three'], await room.harness.join(room.bob, 'carol'));
     });
 
     test('two moves beside two splits show each letter once', async () => {

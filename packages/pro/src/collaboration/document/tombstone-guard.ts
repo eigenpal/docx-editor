@@ -19,6 +19,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * that step, so the replica's own undo of the delete still takes the node back out. A replica
  * that reloaded has no undo stack and leaves the key as it is.
  *
+ * An update can also take the value out before the value that replaces it is there: Yjs holds a
+ * write back while an earlier update of its author is missing, but applies the deletion of the
+ * old value at once. So while a write of the same key is held back, this replica waits, and
+ * looks again when the write is in. A deletion written meanwhile would go round without end with a participant who
+ * writes the other value each time (`moved-pictures.ts`).
+ *
  * A removal that names a survivor, as a cell merge does, writes the survivor that shows the
  * removed node's remaining children in a second key, in the same step. That key is lost the same
  * way, with the deletion or alone, and it is written again the same way, with the survivor this
@@ -36,7 +42,7 @@ import {
   NODE_REPLACED_BY_FIELD,
   readNodeShell,
 } from './schema.ts';
-import { itemsIn } from './yjs-items.ts';
+import { itemsIn, pendingItems, writesOf } from './yjs-items.ts';
 
 /** The transaction origin of the writes; no undo stack tracks it, the step it joins does. */
 export const TOMBSTONE_ORIGIN = Symbol('docx-tombstone-again');
@@ -70,10 +76,11 @@ export function restoreLostTombstones(
     noteOwnSurvivors(transaction, nodes, history.undoStack.at(-1), noteMove);
     return;
   }
-  if (history.undoStack.length === 0) return;
   const doc = transaction.doc;
+  const emptied = heldBack.get(doc) ?? new Map<Y.Map<unknown>, { deletion: boolean }>();
+  if (history.undoStack.length === 0 && emptied.size === 0) return;
+  heldBack.delete(doc);
   // The two keys resolve apart in Yjs, so an update can empty either one of them.
-  const emptied = new Map<Y.Map<unknown>, { deletion: boolean }>();
   Y.iterateDeletedStructs(transaction, transaction.deleteSet, (struct) => {
     if (!(struct instanceof Y.Item)) return;
     const deletion = struct.parentSub === NODE_DELETED_FIELD;
@@ -83,6 +90,10 @@ export function restoreLostTombstones(
     const seen = emptied.get(record as Y.Map<unknown>);
     emptied.set(record as Y.Map<unknown>, { deletion: deletion || seen?.deletion === true });
   });
+  if (emptied.size === 0) return;
+  const replaced = new Set<string>();
+  for (const { origin } of pendingItems(doc)) if (origin) replaced.add(writeKey(origin));
+  const held = new Map<Y.Map<unknown>, { deletion: boolean }>();
   const lost: {
     record: Y.Map<unknown>;
     step: StackItemShape;
@@ -90,6 +101,10 @@ export function restoreLostTombstones(
     survivor: Survivor | null;
   }[] = [];
   for (const [record, { deletion }] of emptied) {
+    if (replaced.size > 0 && awaitsWrite(record, replaced)) {
+      held.set(record, { deletion });
+      continue;
+    }
     const deleted = record.get(NODE_DELETED_FIELD);
     if (deletion && deleted === undefined) {
       const step = ownLostWrite(record, doc.clientID, history, NODE_DELETED_FIELD);
@@ -105,6 +120,7 @@ export function restoreLostTombstones(
     const survivor = step ? ownLostSurvivor(record, doc.clientID, step.insertions) : null;
     if (step && survivor !== null) lost.push({ record, step, deletion: false, survivor });
   }
+  if (held.size > 0) heldBack.set(doc, held);
   if (lost.length === 0) return;
   doc.transact(() => {
     for (const { record, deletion, survivor } of lost) writeDeletion(record, deletion, survivor);
@@ -112,6 +128,16 @@ export function restoreLostTombstones(
   for (const { record, step, deletion, survivor } of lost) {
     joinWrites(step, record, deletion, survivor);
   }
+}
+
+/** The records an update emptied while a write of another participant was held back. */
+const heldBack = new WeakMap<Y.Doc, Map<Y.Map<unknown>, { deletion: boolean }>>();
+
+/** Whether a write that is held back replaces one of `record`'s writes of the two keys. */
+function awaitsWrite(record: Y.Map<unknown>, replaced: ReadonlySet<string>): boolean {
+  for (const field of [NODE_DELETED_FIELD, NODE_REPLACED_BY_FIELD])
+    for (const { id } of writesOf(record, field)) if (replaced.has(writeKey(id))) return true;
+  return false;
 }
 
 /** Only the author needs this exact destination when stepping local history. */

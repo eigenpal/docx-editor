@@ -49,7 +49,7 @@ import {
   type InlineAttributes,
 } from './paragraph-text.ts';
 import { deleteLeftovers, leftoverValues } from './control-value-leftovers.ts';
-import { rememberMovedPictures, rememberRemovedPicture } from './moved-pictures.ts';
+import { rememberMovedPictures, rememberRemovedPicture, seenNow } from './moved-pictures.ts';
 import { endValues, lostValues, replaceValues } from './control-value-writes.ts';
 import { recordSplitPoints } from './split-points.ts';
 import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
@@ -749,9 +749,8 @@ export function deleteCopiesOfRemoved(
 }
 
 /**
- * Delete the records removed paragraphs embedded, as a drawing with a text box, unless the edit
- * embedded them again elsewhere, as a join does, or another paragraph holds them. An undo puts
- * them back with the paragraph. One that a peer moved meanwhile stays (`moved-pictures.ts`).
+ * Delete the records removed paragraphs embedded, unless the edit embedded them again elsewhere
+ * or another paragraph holds them. A picture a peer moved stays (`moved-pictures.ts`).
  */
 export function deleteEmbedsOfRemoved(
   registry: DocumentRegistry,
@@ -760,13 +759,14 @@ export function deleteEmbedsOfRemoved(
   written: InlineWritten
 ): void {
   const removedSet = new Set<string>(removed);
+  const seen = embeds.size > 0 ? seenNow(registry) : new Map<number, number>();
   for (const node of embeds) {
     if (written.embedded.has(node) || rejectDangerousKey(node)) continue;
     const id = asLogicalId(node);
     const holders = [...registry.inline.holdersOf(id)];
     if (holders.some((holder) => !removedSet.has(holder)) || !registry.hasNode(id)) continue;
     if (registry.isTombstoned(id) || registry.listingParents(id).length > 0) continue;
-    rememberRemovedPicture(registry, id, holders);
+    rememberRemovedPicture(registry, id, holders, seen);
     registry.tombstone(id);
   }
 }
