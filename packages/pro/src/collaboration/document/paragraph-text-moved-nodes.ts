@@ -84,6 +84,13 @@ export class MovedNodes {
     return id ? this.index.holdersOf('move', id.client, id.clock) : [];
   }
 
+  /** The nodes in `runs` that moves wrote again and a live paragraph holds. */
+  *within(runs: readonly IdentityRun[]): Iterable<Identity> {
+    for (const { client, start, end } of runs)
+      for (const { run } of this.index.overlapping('move', client, start, end))
+        yield `${client}:${run.start}`;
+  }
+
   /**
    * What a piece shows, without the nodes that a live paragraph holds too: text that waits
    * beside such a node goes to that paragraph.

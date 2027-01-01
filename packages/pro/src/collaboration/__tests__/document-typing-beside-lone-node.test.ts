@@ -9,7 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // participant types in it while another joins it to the paragraph before it. No character
 // stands beside the typed text, so it shows beside the node the join moved.
 
-import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import * as Y from 'yjs';
 import {
   readOoxmlPackage,
@@ -26,6 +26,7 @@ import {
   zipDocument,
   type Peer,
 } from './document-peer-support.ts';
+import { TextMarks } from '../document/paragraph-text-marks.ts';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -518,3 +519,32 @@ for (const { label, ids } of ORDERS) {
     });
   });
 }
+
+test('many emptied paragraphs read the deleted letters beside the tab once', async () => {
+  const letters = 4000;
+  /** How many marks Bob reads while `count` emptied paragraphs are joined behind the tab. */
+  const marksRead = async (count: number): Promise<number> => {
+    const tabs = Array.from({ length: count + 1 }, () => TAB);
+    const room = await openRoom(ORDERS[0].ids, text('One'), ...tabs, text('end'));
+    const { alice, bob, type, remove, join, expectLines } = room;
+    type(alice, 1, 1, 'x'.repeat(letters));
+    remove(alice, 1, 1, 1 + letters);
+    room.pause();
+    for (let at = 0; at < count; at += 1) remove(alice, 2 + at, 0, 1);
+    for (let at = 0; at < count; at += 1) join(alice, 1);
+    for (let at = 0; at < count; at += 1) type(bob, 2 + at, 1, 'Q');
+    join(bob, 0);
+    const reads = spyOn(TextMarks.prototype, 'origin');
+    try {
+      room.resume();
+      expectLines([`One>${'Q'.repeat(count)}`, 'end']);
+      return reads.mock.calls.length;
+    } finally {
+      reads.mockRestore();
+    }
+  };
+  const few = await marksRead(2);
+  expect(few).toBeGreaterThan(letters);
+  // Each paragraph read all the letters again: seconds for a long paragraph.
+  expect(await marksRead(22)).toBeLessThan(few * 1.5);
+});

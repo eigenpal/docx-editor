@@ -146,6 +146,7 @@ export class TextFollow {
     textOf: (id) => this.textOf(id),
     shownCopy: (identity) => this.shownCopy(identity),
     shownNode: (identity) => this.shownNode(identity),
+    movedNodesIn: (runs) => this.nodes.within(runs),
     identitiesOf: (id, text) => this.identitiesOf(id, text),
     holdsCopyIn: (client, start, end) => this.holdsCopyIn(client, start, end),
   });
@@ -506,6 +507,7 @@ export class TextFollow {
   /** Place the following text of `sources` again. Returns the targets whose view changed. */
   private relocate(placements: ReadonlyMap<LogicalId, TextJoinTarget | null>): Set<LogicalId> {
     this.followingIdsOf.clear();
+    this.neighbors.startPlacing();
     const touched = new Set<LogicalId>();
     for (const source of placements.keys())
       for (const target of this.targetsOf.get(source) ?? []) touched.add(target);
