@@ -32,9 +32,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
 import { itemIdentity, type Identity } from './paragraph-text-identity.ts';
-import { marksOfText } from './paragraph-text-marks.ts';
+import { marksOfText, type MarkLookup } from './paragraph-text-marks.ts';
 import { splitEntryOf, splitPointsOf } from './split-points.ts';
-import { firstItem } from './yjs-items.ts';
+import { firstItem, structAt } from './yjs-items.ts';
 
 export interface EmbedHolderReads {
   recordOf(paragraph: LogicalId): Y.Map<unknown> | undefined;
@@ -43,9 +43,14 @@ export interface EmbedHolderReads {
   order(a: LogicalId, b: LogicalId): number;
 }
 
-/** What a paragraph's split points say: the paragraphs it was split off, and who split it. */
+/** What a paragraph's split points say. */
 interface SplitLine {
-  readonly sources: ReadonlySet<LogicalId>;
+  /**
+   * The paragraphs it was split off, farthest first. Each names the paragraph that the split of
+   * it created: the next one here, or this paragraph itself for the last.
+   */
+  readonly sources: ReadonlyMap<LogicalId, LogicalId>;
+  /** Who split it off. */
   readonly client: number | null;
 }
 
@@ -60,7 +65,9 @@ class WalkEnds {
 
   constructor(
     private readonly client: number,
-    private readonly isMoved: (item: Y.Item) => boolean
+    private readonly isCopy: (item: Y.Item) => boolean,
+    /** Nodes the text embeds more than once, as concurrent joins leave them: all but one are copies. */
+    private readonly repeated: ReadonlySet<string>
   ) {}
 
   /**
@@ -79,10 +86,11 @@ class WalkEnds {
     } else if (!item.countable) {
       return;
     } else if (item.content instanceof Y.ContentEmbed) {
+      if (this.repeated.has(embeddedNode(item) ?? '')) return;
       if (this.author !== item.id.client) this.otherEmbed = this.embed;
       this.author = item.id.client;
       this.embed = this.at;
-    } else if (!this.isMoved(item)) {
+    } else if (!this.isCopy(item)) {
       this.text = this.at;
     }
   }
@@ -91,7 +99,7 @@ class WalkEnds {
 /** What a split took out of a text. */
 interface TakenOut {
   readonly nodes: ReadonlySet<string>;
-  /** Nodes an undo put back, each with the next character it put back behind it, if any. */
+  /** Nodes an undo put back, each with the next character that `firstCharactersOf` gives. */
   readonly putBack: ReadonlyMap<string, Identity | null>;
 }
 
@@ -102,13 +110,20 @@ interface TakenOut {
  */
 function nodesTakenOut(text: Y.Text, client: number): TakenOut {
   const marks = marksOfText(text);
-  const isMoved = (item: Y.Item): boolean =>
-    marks.origin('move', item.id.client, item.id.clock) !== null;
+  const isCopy = (item: Y.Item): boolean => {
+    const { client, clock } = item.id;
+    if (marks.origin('move', client, clock) !== null) return true;
+    // An undo writes a copy again without its copy mark, but with the character it restores. A
+    // text that is there keeps its removed items, so each replica finds that character here or not.
+    const restored = marks.origin('restore', client, clock);
+    return restored !== null && !!text.doc && structAt(text.doc, restored)?.parent !== text;
+  };
   const taken = new Set<string>();
   const putBack = new Map<string, Identity | null>();
   const embeds = new Map<Y.Item, string>();
   const seen = new Set<string>();
-  const forward = new WalkEnds(client, isMoved);
+  const repeated = nodesRepeatedIn(text);
+  const forward = new WalkEnds(client, isCopy, repeated);
   let last: Y.Item | null = null;
   for (let item = firstItem(text); item; item = item.right) {
     last = item;
@@ -122,24 +137,57 @@ function nodesTakenOut(text: Y.Text, client: number): TakenOut {
     }
     forward.pass(item);
   }
-  const backward = new WalkEnds(client, isMoved);
-  /** The nearest character behind that each participant's undo put back. */
-  const restored = new Map<number, Identity | null>();
+  const backward = new WalkEnds(client, isCopy, repeated);
+  const firsts = putBack.size > 0 ? firstCharactersOf(text, isCopy, marks) : null;
+  let behind: Identity | null = null;
   for (let item = last; item; item = item.left) {
     const node = embeds.get(item);
     if (node !== undefined) {
-      if (putBack.has(node)) putBack.set(node, restored.get(item.id.client) ?? null);
+      if (putBack.has(node)) putBack.set(node, behind);
       else if (backward.meetsTaken(item.id.client)) taken.add(node);
-    } else if (
-      !item.deleted &&
-      item.content instanceof Y.ContentString &&
-      marks.origin('restore', item.id.client, item.id.clock) !== null
-    ) {
-      restored.set(item.id.client, itemIdentity(text, item, 0));
+    } else {
+      behind = firsts?.get(item) ?? behind;
     }
     backward.pass(item);
   }
   return { nodes: taken, putBack };
+}
+
+/**
+ * For each item of copied or restored characters, the first of them that the text does not hold
+ * before. Concurrent joins each copy the joined text, one behind the other: what stands behind
+ * an embed in one copy is then the next character of that copy, not the start of the next copy.
+ */
+function firstCharactersOf(
+  text: Y.Text,
+  isCopy: (item: Y.Item) => boolean,
+  marks: MarkLookup
+): ReadonlyMap<Y.Item, Identity> {
+  const met = new Set<Identity>();
+  const firsts = new Map<Y.Item, Identity>();
+  for (let item = firstItem(text); item; item = item.right) {
+    if (item.deleted || !(item.content instanceof Y.ContentString)) continue;
+    const counts = isCopy(item) || marks.origin('restore', item.id.client, item.id.clock) !== null;
+    for (let offset = 0; offset < item.length; offset += 1) {
+      const identity = itemIdentity(text, item, offset);
+      if (counts && !met.has(identity) && !firsts.has(item)) firsts.set(item, identity);
+      met.add(identity);
+    }
+  }
+  return firsts;
+}
+
+/** The nodes a text embeds more than once. */
+function nodesRepeatedIn(text: Y.Text): ReadonlySet<string> {
+  const met = new Set<string>();
+  const repeated = new Set<string>();
+  for (let item = firstItem(text); item; item = item.right) {
+    const node = item.deleted ? null : embeddedNode(item);
+    if (node === null) continue;
+    if (met.has(node)) repeated.add(node);
+    met.add(node);
+  }
+  return repeated;
 }
 
 /** The characters a text holds. */
@@ -189,17 +237,18 @@ export class EmbedHolderChoice {
    * the first of them by ID, which shows it when no split relates it to another.
    */
   choose(node: string, holders: ReadonlySet<LogicalId>, first: LogicalId): LogicalId {
-    const line = new Set([first, ...this.lineOf(first).sources]);
+    const line = new Set([first, ...this.lineOf(first).sources.keys()]);
     const related = [...holders].filter(
       (holder) =>
-        line.has(holder) || [...this.lineOf(holder).sources].some((source) => line.has(source))
+        line.has(holder) ||
+        [...this.lineOf(holder).sources.keys()].some((source) => line.has(source))
     );
     // A paragraph and one split off it: the split shows the embed only where it took it out.
     const hidden = new Set<LogicalId>();
     for (const holder of related) {
-      for (const source of this.lineOf(holder).sources) {
+      for (const [source, part] of this.lineOf(holder).sources) {
         if (source === holder || !holders.has(source)) continue;
-        hidden.add(this.tookOut(node, holder, source) ? source : holder);
+        hidden.add(this.tookOut(node, holder, source, part) ? source : holder);
       }
     }
     const showing = related.filter((holder) => !hidden.has(holder));
@@ -212,15 +261,21 @@ export class EmbedHolderChoice {
     let line = this.lines.get(paragraph);
     if (!line) {
       const record = this.reads.recordOf(paragraph);
-      const sources = new Set(splitPointsOf(record).map((point) => point.source));
+      const points = splitPointsOf(record);
+      const sources = new Map(
+        points.map(({ source }, at) => [source, points[at + 1]?.source ?? paragraph])
+      );
       line = { sources, client: splitEntryOf(record)?.client ?? null };
       this.lines.set(paragraph, line);
     }
     return line;
   }
 
-  /** Whether the split that created `part` took the embed of `node` out of `whole`. */
-  private tookOut(node: string, part: LogicalId, whole: LogicalId): boolean {
+  /**
+   * Whether the split of `whole` that created `part` took the embed of `node` out of it.
+   * `holder` holds the embed now: `part`, or a paragraph split off it later.
+   */
+  private tookOut(node: string, holder: LogicalId, whole: LogicalId, part: LogicalId): boolean {
     const { client } = this.lineOf(part);
     const text = this.reads.textOf(whole);
     if (client === null || !text) return false;
@@ -231,7 +286,7 @@ export class EmbedHolderChoice {
     const behind = out.putBack.get(node);
     // The split paragraph keeps the node while it also holds the text behind it. Otherwise that
     // text shows out of the paragraph where the undo put it back, and the node with it.
-    if (behind !== undefined) return behind === null || this.charactersIn(part).has(behind);
+    if (behind !== undefined) return behind === null || this.charactersIn(holder).has(behind);
     return out.nodes.has(node);
   }
 

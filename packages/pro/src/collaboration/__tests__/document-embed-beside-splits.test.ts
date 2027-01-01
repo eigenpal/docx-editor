@@ -201,6 +201,75 @@ const HISTORIES: readonly {
     ],
     lines,
   })),
+  {
+    name: 'a split while two other participants join the same paragraphs',
+    paragraphs: ['ab', 'c>d'],
+    rounds: [
+      ({ alice, bob, carol, join, split }) => {
+        join(alice, 0);
+        join(bob, 0);
+        split(bob, 0, 3);
+        join(carol, 0);
+      },
+    ],
+    lines: ['abc', '>d'],
+  },
+  ...[
+    {
+      then: 'a break in front of it',
+      rounds: [({ carol, split }: Room) => split(carol, 1, 0)],
+      lines: ['ab', '', '>f'],
+    },
+    {
+      then: 'a break in the line before, and its undo',
+      rounds: [
+        ({ alice, split }: Room) => split(alice, 0, 0),
+        ({ alice, step }: Room) => step(alice, 'undo'),
+      ],
+      lines: ['ab', '>f'],
+    },
+  ].map(({ then, rounds, lines }) => ({
+    name: `a split while another participant joins the same paragraphs, and then ${then}`,
+    paragraphs: ['ab', '>f'],
+    rounds: [
+      ({ alice, bob, join, split }: Room) => {
+        join(alice, 0);
+        join(bob, 0);
+        split(bob, 0, 2);
+      },
+      ...rounds,
+    ],
+    lines,
+  })),
+  ...[
+    { then: 'nothing else', rounds: [] },
+    {
+      then: 'a break in front of it, and its undo',
+      rounds: [
+        ({ carol, split }: Room) => split(carol, 2, 0),
+        ({ carol, step }: Room) => step(carol, 'undo'),
+      ],
+    },
+  ].map(({ then, rounds }) => ({
+    name: `two splits while another participant joins the same paragraphs, then ${then}, and then a break in the first line and its undo`,
+    paragraphs: ['a', 'bcde', '>f'],
+    rounds: [
+      ({ alice, bob, carol, join, remove, split }: Room) => {
+        join(alice, 1);
+        join(alice, 0);
+        join(bob, 0);
+        remove(bob, 0, 2, 5);
+        join(bob, 0);
+        split(bob, 0, 2);
+        join(carol, 0);
+        split(carol, 0, 5);
+      },
+      ...rounds,
+      ({ alice, split }: Room) => split(alice, 0, 0),
+      ({ alice, step }: Room) => step(alice, 'undo'),
+    ],
+    lines: ['ab', '', '>f'],
+  })),
 ];
 
 for (const { mark, name: embed } of [
