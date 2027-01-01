@@ -75,11 +75,19 @@ export function distinctIncoming(
   identities.ids.forEach((id, position) => {
     if (id !== null && !hidden.has(position)) seen.add(id);
   });
+  // A character hides behind a copy that somebody moved, wherever the two follow to. The copy
+  // stands beside the text it was moved with, and the original only behind the join.
+  const copied = new Set<Identity>();
+  for (const { identities: ids, items } of incoming)
+    ids.forEach((id, at) => {
+      if (id !== null && id !== items[at]) copied.add(id);
+    });
   const distinct: FollowingText[] = [];
   for (const following of incoming) {
     const kept = following.positions.flatMap((_, at) => {
       const id = following.identities[at] ?? null;
-      if (id !== null && seen.has(id)) return [];
+      if (id !== null && (seen.has(id) || (id === following.items[at] && copied.has(id))))
+        return [];
       if (id !== null) seen.add(id);
       return [at];
     });
