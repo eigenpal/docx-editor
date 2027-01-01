@@ -3,6 +3,7 @@
 import type {
   AnchoredDrawingRecord,
   EquationSpanRecord,
+  RubySpanRecord,
   HeaderFooterStoryRecord,
   InlineDrawingRecord,
   LineRecord,
@@ -71,6 +72,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     // Component geometry for opaque content; Markdown has no component to place.
     unsupported: 'layout-only',
     equation: 'represented',
+    ruby: 'represented',
     noteNav: 'represented',
     noteSeparator: 'layout-only',
     fontSlot: 'layout-only',
@@ -129,6 +131,12 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     anchor: 'explicitly-omitted',
     tooltip: 'explicitly-omitted',
   } satisfies Record<keyof SpanLinkRecord, MarkdownFieldPolicy>,
+  ruby: {
+    geometry: 'layout-only',
+    guideText: 'represented',
+    // Markdown keeps the pronunciation and base but has no two-level formatting.
+    runs: 'explicitly-omitted',
+  } satisfies Record<keyof RubySpanRecord, MarkdownFieldPolicy>,
   equation: {
     sourceNodeId: 'layout-only',
     geometry: 'explicitly-omitted',

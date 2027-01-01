@@ -62,6 +62,7 @@ const INVISIBLE_WML = new Set([
   'delInstrText',
   'lastRenderedPageBreak',
   'sym',
+  'ruby',
   'ptab',
   'sdtPr',
   'sdtEndPr',

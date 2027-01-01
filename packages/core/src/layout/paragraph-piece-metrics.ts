@@ -12,6 +12,7 @@ import type { FieldAwarePiece, PositionalTab } from './field-projection.ts';
 import type { TabLeader } from './paragraph-tabs.ts';
 import { measureInlineDrawing } from './drawing-layout.ts';
 import { honorsEastAsiaHint, labelMarkMeetsLabel } from './east-asia-symbol-hint.ts';
+import { layoutRuby } from './ruby-layout.ts';
 import type { EquationSpanRecord } from './equation-layout.ts';
 import { canChopPiece } from './layout-owned-piece.ts';
 import { displayText, runStylesEqual, type ResolvedRunStyle } from './run-style.ts';
@@ -51,6 +52,7 @@ export interface Piece {
   readonly inlineDrawing?: import('./drawing-layout.ts').InlineDrawingLayoutInput;
   /** Bounded OMML equation occupying one UTF-16 model unit. */
   readonly equation?: FieldAwarePiece['equation'];
+  readonly ruby?: FieldAwarePiece['ruby'];
   /** With {@link equation}: the layout inputs that do not live on the shared projection. */
   readonly equationLayout?: FieldAwarePiece['equationLayout'];
   readonly unsupported?: FieldAwarePiece['unsupported'];
@@ -77,6 +79,7 @@ export function isAnchorPlaceholder(
     | 'text'
     | 'inlineDrawing'
     | 'equation'
+    | 'ruby'
     | 'unsupported'
     | 'noteSeparator'
     | 'advance'
@@ -87,6 +90,7 @@ export function isAnchorPlaceholder(
     piece.text === '\uFFFC' &&
     !piece.inlineDrawing &&
     !piece.equation &&
+    !piece.ruby &&
     !piece.unsupported &&
     !piece.noteSeparator &&
     !piece.advance
@@ -148,7 +152,13 @@ function scanForPlaceableContent(
   let cursor = boundary;
   for (let index = pieceIndex; index < pieces.length; index += 1) {
     const piece = pieces[index]!;
-    if (piece.inlineDrawing || piece.equation || piece.unsupported || isFormFieldPlaceholder(piece))
+    if (
+      piece.inlineDrawing ||
+      piece.equation ||
+      piece.ruby ||
+      piece.unsupported ||
+      isFormFieldPlaceholder(piece)
+    )
       return true;
     if (!isAnchorPlaceholder(piece)) {
       const text = piece.text;
@@ -180,6 +190,7 @@ function buildSuffixes(
     if (
       piece.inlineDrawing ||
       piece.equation ||
+      piece.ruby ||
       piece.unsupported ||
       isFormFieldPlaceholder(piece)
     ) {
@@ -262,7 +273,7 @@ export function measureWordAfterTab(
   const result = (): WordAfterTab => ({ width, choppable, parts });
   for (let index = pieceIndex; index < pieces.length; index += 1) {
     const piece = pieces[index]!;
-    if (piece.unsupported || piece.inlineDrawing || piece.equation) return result();
+    if (piece.unsupported || piece.inlineDrawing || piece.equation || piece.ruby) return result();
     if (isAnchorPlaceholder(piece)) continue;
     const style = styleForFontSlot(piece.style, piece.fontSlot);
     if (isOptionalHyphenPiece(piece)) {
@@ -351,7 +362,7 @@ export function measureTabSegmentOnLine(
   let lastPiece: Piece | undefined;
   for (let index = pieceIndex; index < pieces.length; index += 1) {
     const piece = pieces[index]!;
-    if (piece.unsupported || piece.inlineDrawing || piece.equation) return null;
+    if (piece.unsupported || piece.inlineDrawing || piece.equation || piece.ruby) return null;
     if (isAnchorPlaceholder(piece)) continue;
     if (isOptionalHyphenPiece(piece)) return null;
     if (piece.text === PAGE_BREAK_CHAR && pageBreaksIgnored) continue;
@@ -595,9 +606,11 @@ export function measureFollowingTabSegment(
         ? measureInlineDrawing(piece.inlineDrawing.projection).totalWidth
         : piece.equation
           ? equationLayoutOf(piece)!.geometry.box.width
-          : piece.fieldAtom?.formControl?.kind === 'checkbox'
-            ? legacyCheckboxAdvancePt(measurer, piece.style)
-            : undefined;
+          : piece.ruby
+            ? layoutRuby(piece.ruby, measurer).geometry.box.width
+            : piece.fieldAtom?.formControl?.kind === 'checkbox'
+              ? legacyCheckboxAdvancePt(measurer, piece.style)
+              : undefined;
     if (atomWidth !== undefined) {
       if (inNumber && numberEnd === undefined && !sawDecimal) numberEnd = width;
       width += atomWidth;

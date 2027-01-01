@@ -5,6 +5,7 @@ import {
   type OoxmlNode,
   type OoxmlParagraphNode,
   type OoxmlPart,
+  type OoxmlRunNode,
 } from '../package/ooxml-tree.ts';
 import {
   createNodeIdAllocator,
@@ -19,8 +20,29 @@ import {
   parentOf,
   runPropertiesNodeOf,
 } from './tree-op-nodes.ts';
-import { segmentsOf, type Segment } from './tree-op-segments.ts';
+import { segmentsOf, type Segment, type ParagraphOffsetIndex } from './tree-op-segments.ts';
 import type { TreeOpRejection } from './tree-op-types.ts';
+
+// A fragment of an existing w:r (CT_R, ECMA-376 Part 1 §17.3.2.25)
+// keeps the original namespace bindings and session identifiers rsidR,
+// rsidRPr and rsidDel (ST_LongHexNumber, §17.18.50). A newly authored
+// run has no source. Keep extension attributes such as xml:id on the first
+// fragment only: duplicating an unknown identity can invalidate the file.
+export function runFragment(
+  nextId: () => string,
+  source: OoxmlRunNode,
+  children: readonly OoxmlNode[],
+  first: boolean
+): OoxmlNode {
+  const attributes = first
+    ? source.attributes
+    : source.attributes.filter(
+        (a) =>
+          a.namespaceUri === WML_NAMESPACE_URI &&
+          (a.localName === 'rsidR' || a.localName === 'rsidRPr' || a.localName === 'rsidDel')
+      );
+  return { ...source, id: nextId(), attributes, children } as OoxmlRunNode;
+}
 
 export function runElement(nextId: () => string, children: readonly OoxmlNode[]): OoxmlNode {
   return {
@@ -139,6 +161,60 @@ function straddlingRun(segments: readonly Segment[], offset: number): RunSpan | 
   return span && span.end > offset ? span : undefined;
 }
 
+/** Paragraph breaks and inline formatting divide the same run content. */
+function divideRunContent(
+  run: OoxmlRunNode,
+  offset: number,
+  ownSegments: readonly Segment[],
+  nextId: () => string
+) {
+  const headContent: OoxmlNode[] = [];
+  const tailContent: OoxmlNode[] = [];
+  for (const child of run.children) {
+    if (isRunPropertiesNode(child)) continue;
+    const segment = ownSegments.find((candidate) => contains(child, candidate.node.id));
+    if (!segment) {
+      headContent.push(child);
+      continue;
+    }
+    if (segment.end <= offset) headContent.push(child);
+    else if (segment.start >= offset) tailContent.push(child);
+    else if (segment.node.kind === 'textValue') {
+      const local = offset - segment.start;
+      const splitKind = textKindOfValue(child, segment.node.id);
+      headContent.push(textElement(nextId, segment.node.value.slice(0, local), splitKind));
+      tailContent.push(textElement(nextId, segment.node.value.slice(local), splitKind));
+    } else headContent.push(child);
+  }
+  return { headContent, tailContent };
+}
+
+export function divideParagraphRun(
+  child: OoxmlRunNode,
+  offset: number,
+  runSegments: readonly Segment[],
+  nextId: () => string
+) {
+  const rPr = runPropertiesNodeOf(child);
+  const { headContent, tailContent } = divideRunContent(child, offset, runSegments, nextId);
+  const clonedRpr = rPr ? cloneWithNewIds(rPr, nextId) : null;
+  return {
+    head:
+      headContent.length > 0
+        ? runFragment(nextId, child, rPr ? [rPr, ...headContent] : headContent, true)
+        : null,
+    tail:
+      tailContent.length > 0
+        ? runFragment(
+            nextId,
+            child,
+            clonedRpr ? [clonedRpr, ...tailContent] : tailContent,
+            !headContent.length
+          )
+        : null,
+  };
+}
+
 /** Divide any run straddling `offset` so the offset falls on a run boundary. */
 export function splitRunsAt(
   part: OoxmlPart,
@@ -159,32 +235,17 @@ export function splitRunsAt(
   if (!run || run.kind !== 'run') return { ok: false, reason: 'tree-invariant' };
   const nextId = createNodeIdAllocator(part);
   const rPr = runPropertiesNodeOf(run);
-  const headContent: OoxmlNode[] = [];
-  const tailContent: OoxmlNode[] = [];
   // Only the run's own index range: a split must not scan the whole paragraph.
   const ownSegments = segments
     .slice(straddling.first, straddling.last + 1)
     .filter((segment) => segment.runId === run.id);
-  for (const child of run.children) {
-    if (isRunPropertiesNode(child)) continue;
-    const segment = ownSegments.find((candidate) => contains(child, candidate.node.id));
-    if (!segment) {
-      headContent.push(child);
-      continue;
-    }
-    if (segment.end <= offset) headContent.push(child);
-    else if (segment.start >= offset) tailContent.push(child);
-    else if (segment.node.kind === 'textValue') {
-      const local = offset - segment.start;
-      const splitKind = textKindOfValue(child, segment.node.id);
-      headContent.push(textElement(nextId, segment.node.value.slice(0, local), splitKind));
-      tailContent.push(textElement(nextId, segment.node.value.slice(local), splitKind));
-    } else headContent.push(child);
-  }
-  const head = runElement(nextId, rPr ? [rPr, ...headContent] : headContent);
-  const tail = runElement(
+  const { headContent, tailContent } = divideRunContent(run, offset, ownSegments, nextId);
+  const head = runFragment(nextId, run, rPr ? [rPr, ...headContent] : headContent, true);
+  const tail = runFragment(
     nextId,
-    rPr ? [cloneWithNewIds(rPr, nextId), ...tailContent] : tailContent
+    run,
+    rPr ? [cloneWithNewIds(rPr, nextId), ...tailContent] : tailContent,
+    false
   );
   const parent = parentOf(part, run.id);
   if (!parent) return { ok: false, reason: 'tree-invariant' };
@@ -195,4 +256,45 @@ export function splitRunsAt(
   if (!replaced.ok)
     return { ok: false, reason: 'tree-invariant', detail: JSON.stringify(replaced.issues) };
   return { ok: true, part: replaced.part };
+}
+
+/** Split a run at a local offset, keeping its `w:rPr` on both halves. */
+export function splitRun(
+  mint: () => string,
+  offsets: ParagraphOffsetIndex,
+  run: OoxmlRunNode,
+  local: number
+): [OoxmlNode, OoxmlNode] {
+  const properties = run.children.filter((child) => child.kind === 'runProperties');
+  const head: OoxmlNode[] = [];
+  const tail: OoxmlNode[] = [];
+  let seen = 0;
+  for (const child of run.children) {
+    if (child.kind === 'runProperties') continue;
+    const length = offsets.lengthOf(child);
+    if (seen + length <= local) head.push(child);
+    else if (seen >= local) tail.push(child);
+    else if (child.kind === 'text' || child.kind === 'deletedText') {
+      const value = child.children.find((grand) => grand.kind === 'textValue');
+      const raw = value && value.kind === 'textValue' ? value.value : '';
+      const at = local - seen;
+      head.push(textElement(mint, raw.slice(0, at), child.kind));
+      tail.push(textElement(mint, raw.slice(at), child.kind));
+    } else tail.push(child);
+    seen += length;
+  }
+  return [
+    runFragment(
+      mint,
+      run,
+      [...properties.map((child) => cloneWithNewIds(child, mint)), ...head],
+      true
+    ),
+    runFragment(
+      mint,
+      run,
+      [...properties.map((child) => cloneWithNewIds(child, mint)), ...tail],
+      head.length === 0
+    ),
+  ];
 }

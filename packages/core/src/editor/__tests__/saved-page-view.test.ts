@@ -4,6 +4,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { decodePort, PNG_1X1 } from './image-decode-harness.ts';
+import { guideParagraph, phoneticGuide } from '../../layout/__tests__/ruby-fixture.ts';
 import { addingSettings } from './saved-page-view-fixture.ts';
 import { openDocumentForExport } from '../../export/export-session.ts';
 import { linesOf, type SemanticLayout } from '../../layout/semantic-records.ts';
@@ -66,6 +67,45 @@ function size(layout: SemanticLayout, text: string) {
     .flatMap((line) => line.spans)
     .find((span) => span.text === text)!.style.fontSizePt;
 }
+
+test('reading pages scale both levels of phonetic guides and keep their printed distance', async () => {
+  const explicit = guideParagraph(
+    phoneticGuide({
+      base: '<w:r><w:t>wil</w:t></w:r><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>low</w:t></w:r>',
+      guide: '<w:r><w:rPr><w:sz w:val="40"/></w:rPr><w:t>WIL-oh</w:t></w:r>',
+    })
+  );
+  const fallback = guideParagraph(
+    phoneticGuide().replace(/<w:(?:hps|hpsRaise|hpsBaseText) [^>]+\/>/g, '')
+  );
+  const direct = guideParagraph(
+    phoneticGuide({
+      guide: '<w:r><w:rPr><w:sz w:val="14"/></w:rPr><w:t>WIL-oh</w:t></w:r>',
+    }).replace('<w:hps w:val="12"/>', '')
+  );
+  function check(layout: SemanticLayout, scale: number) {
+    const groups = linesOf(layout)
+      .flatMap((line) => line.spans)
+      .filter((span) => span.ruby);
+    expect(groups).toHaveLength(3);
+    for (const [index, span] of groups.entries()) {
+      const { runs, geometry } = span.ruby!;
+      const base = runs.filter((r) => r.level === 'base');
+      const guide = runs.find((r) => r.level === 'guide')!;
+      expect(base.map((r) => r.style.fontSizePt)).toEqual(
+        index ? [12 * scale] : [12 * scale, 10 * scale]
+      );
+      expect(guide.style.fontSizePt).toBe((index === 2 ? 7 : 6) * scale);
+      expect(geometry.baseline - guide.box.y - guide.baseline).toBeCloseTo(12 * scale);
+    }
+  }
+  for (const scale of [2, 0.75]) {
+    const input = docx(explicit + fallback + direct, virtual(String(100 * scale) + '%'));
+    const { editor, layout } = open(input);
+    check(layout(), scale);
+    check(await printed(new Uint8Array(await editor.save())), 1);
+  }
+});
 
 test('the reading page changes both script sizes without changing the toolbar or the printed section', async () => {
   const body =

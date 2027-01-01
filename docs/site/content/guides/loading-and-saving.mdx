@@ -91,6 +91,14 @@ async function download() {
 | Core `Editor.save()` | `Promise<ArrayBuffer>`. Rejects when saving fails. |
 | **File > Save** | Calls `onSave` in React or emits `save` in Vue. |
 
+## Editing information in saved files
+
+When you format part of a run or split a paragraph, each fragment keeps the original editing session identifiers. The editor does not assign session identifiers to new runs.
+
+A text edit marks completed spelling and grammar checks as pending in `w:proofState`. Formatting alone leaves these flags unchanged. If you undo a shared edit, another participant's changes can remain. The check stays pending after a shared undo.
+
+Saving clears `w:tentative` on list levels that paragraphs use directly or through styles. A level override applies only to its list. An override that changes only the starting number still uses the original level.
+
 ## Load the editor and document in parallel
 
 If the editor opens on your first screen, import it directly. Render it while the document downloads. In React and Vue, pass `undefined` until the bytes arrive to show the editor's loading screen.

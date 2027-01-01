@@ -4,6 +4,13 @@
 import { remapPage } from './hf-layout.ts';
 import type { PageRecord, SemanticLayout } from './semantic-records.ts';
 
+// A format preview copies the displayed layout, sometimes with a single
+// sheet. Keep its page spacing through those copies without retaining the source.
+const compactDisplay = Symbol('compact-display');
+export function hasCompactPages(layout: SemanticLayout): boolean {
+  return compactDisplay in layout;
+}
+
 function compactPage(page: PageRecord, y: number): PageRecord {
   const origin = page.contentBox.y;
   let top = 0;
@@ -65,7 +72,7 @@ export function createCompactPages() {
         y += next.box.height;
         return next;
       });
-      const result = { ...source, pages: compact };
+      const result = { ...source, pages: compact, [compactDisplay]: true };
       sources.set(result, source);
       shown.set(source, result);
       return result;

@@ -1263,7 +1263,7 @@ export function mountPaginatedSurface(
     notifyAfter: hostNotifications,
     measurer: () => measurer,
     now,
-    styleCascade,
+    styleCascade: pageView.styleCascade,
     surface: () => container,
     eligible: () =>
       !collaborationSession &&

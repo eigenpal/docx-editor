@@ -23,12 +23,9 @@ import type {
   MoveTableRowsOp,
   MoveTableRowsOutOp,
 } from './table-placement-op-types.ts';
-// The op vocabulary and effect/rejection contracts (tree-ops seam).
-//
-// This module owns what an op IS — the declarative, JSON-safe `TreeDocOp` shapes, the
-// accepted property boundaries, and the effect contract. Rejection codes live in
-// tree-op-rejection.ts. Validation lives in
-// tree-op-validate.ts; application lives in tree-op-apply.ts; both re-export via tree-ops.ts.
+// Declarative, JSON-safe `TreeDocOp` shapes, property limits and effects.
+// See tree-op-rejection.ts for refusal codes. The tree-ops.ts entry point
+// re-exports validation and application from tree-op-validate.ts and tree-op-apply.ts.
 
 import type { ParagraphTabStop } from '../../contracts/types.ts';
 import type { ContentControlLock } from '../package/content-control-nodes.ts';
@@ -824,6 +821,8 @@ export type TreeDocOp =
             readonly offset: number;
             readonly rowCount: number;
             readonly columnCount: number;
+            /** Apply the same defaults as a direct table insertion. */
+            readonly defaults?: InsertTableOp['defaults'];
             readonly values?: readonly (readonly string[])[];
           };
     }

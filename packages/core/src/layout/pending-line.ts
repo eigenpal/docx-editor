@@ -426,6 +426,7 @@ const SPAN_DECORATIONS: Record<Exclude<keyof StyleSpanRecord, 'range' | 'text' |
   fieldAtom: true,
   projected: true,
   equation: true,
+  ruby: true,
   unsupported: true,
   noteNav: true,
   noteSeparator: true,
