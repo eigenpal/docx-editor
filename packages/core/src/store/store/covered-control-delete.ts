@@ -17,7 +17,8 @@
 // A control that already shows its prompt follows the prompt rule: the editor applies it before
 // this plan (`surface-prompt-deletion.ts`), so it passes `prompts: 'skip'`; the automation API
 // passes `prompts: 'remove'`, and the prompt goes with the control when the deletion holds all of
-// it and more.
+// it and more. Text that replaces the deletion passes `prompts: 'replace'`: a prompt that the
+// deletion starts at takes that text, so only a prompt past the start goes with its control.
 //
 // Locks (`w:lock`, CT_Lock, §17.5.2.23):
 // - `contentLocked` and `sdtContentLocked`: the content cannot be edited. A deletion past both
@@ -38,7 +39,7 @@ import {
   resolveContentControlLock,
 } from '../package/content-control-nodes.ts';
 import { findNode } from '../package/ooxml-edit.ts';
-import type { OoxmlPart } from '../package/ooxml-tree.ts';
+import type { OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { enclosingContentControls } from './tree-op-content-controls.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import type { TreeDocOp } from './tree-op-types.ts';
@@ -73,7 +74,7 @@ export function coveredControlDeleteOps(
   part: OoxmlPart,
   piece: DeletionPiece,
   options: {
-    readonly prompts?: 'skip' | 'remove';
+    readonly prompts?: 'skip' | 'remove' | 'replace';
     /**
      * The piece is the editor's selection. A locked control whose whole content it holds goes
      * as a node, also when the piece stops at one of its boundaries: the editor shows such a
@@ -110,7 +111,7 @@ export function coveredControlDeleteOps(
     const prompt = properties.showingPlaceholder && !lockForbidsEdit(lock);
     if (prompt && (options.prompts ?? 'skip') === 'skip') continue;
     let action: Action | null;
-    if (prompt) action = before || after ? 'remove' : null;
+    if (prompt) action = before || (after && options.prompts === 'remove') ? 'remove' : null;
     // Locked content goes only with the control: inside a boundary, the text deletion over
     // it refuses.
     else if (lockForbidsEdit(lock)) {
@@ -136,4 +137,44 @@ export function coveredControlDeleteOps(
   }
   if (start < at) ops.push({ op: 'deleteText', paragraphId, start, end: at });
   return ops;
+}
+
+/**
+ * Whether `ops`, which delete `[start, end)` of `paragraph`, leave a control there without its
+ * content. That control stays and shows its placeholder (`w:showingPlcHdr`, §17.5.2.39). A
+ * temporary control (`w:temporary`, §17.5.2.43) goes with its content, and a control that holds
+ * nothing else then shows no placeholder. With `takesText`, the control must also take the text
+ * that replaces the deletion: one that a temporary control holds after other content does not,
+ * because the text goes where the temporary control started.
+ */
+export function leavesEmptiedControl(
+  paragraph: OoxmlParagraphNode,
+  ops: readonly TreeDocOp[],
+  start: number,
+  end: number,
+  takesText = false
+): boolean {
+  const offsets = paragraphOffsetIndex(paragraph);
+  const entries = contentControlsIn(paragraph);
+  const temporary = entries.filter(({ node }) => contentControlPropertiesOf(node).temporary);
+  return entries.some(({ node, ancestors }) => {
+    const span = offsets.spanOf(node);
+    if (!span || span.start === span.end || span.start < start || end < span.end) return false;
+    const goes = temporary.some((entry) => {
+      if (entry.node === node) return true;
+      const holder =
+        takesText && ancestors.includes(entry.node) ? offsets.spanOf(entry.node) : null;
+      if (holder && start <= holder.start && holder.start < span.start && holder.end <= end)
+        return true;
+      const held = entry.ancestors.includes(node) ? offsets.spanOf(entry.node) : null;
+      return held?.start === span.start && held.end === span.end;
+    });
+    if (goes) return false;
+    return !ops.some(
+      (op) =>
+        op.op === 'removeContentControl' &&
+        (op.controlId === node.id ||
+          (op.keepContent === false && ancestors.some(({ id }) => id === op.controlId)))
+    );
+  });
 }

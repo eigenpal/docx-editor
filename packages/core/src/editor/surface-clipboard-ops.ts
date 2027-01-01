@@ -16,7 +16,14 @@ import {
   TEXT_BOX_PASTE_REASON,
   TEXT_BOX_PICTURE_PASTE_REASON,
 } from './surface-drawing-clipboard.ts';
-import { besideControl, controlBeside } from './typing-prompt-boundary.ts';
+import { emptiedAfterPromptOwner } from './content-control-prompt-landing.ts';
+import {
+  besideControl,
+  controlBeside,
+  outsideControlOf,
+  type BesidePlan,
+} from './typing-prompt-boundary.ts';
+import type { InlineInsertionBias } from '../store/store/text-edit-op-types.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { FIELD_CODE_PASTE_NOTICE, fieldCodePasteRefusal } from './hidden-mark-joins.ts';
 import type { DrawingPasteTarget } from './drawing-paste-target.ts';
@@ -106,13 +113,12 @@ export interface SurfaceClipboardDeps {
   typingSelectionPlan?(options?: {
     readonly everyCell?: boolean;
     readonly text?: boolean;
-  }): RangeDeletionPlan & {
-    readonly outsidePromptId?: string;
-    readonly nextPromptId?: string;
-    readonly textOwnerId?: string;
-    readonly landsAt?: number;
-    readonly cellLandings?: readonly CellLanding[];
-  };
+  }): RangeDeletionPlan &
+    BesidePlan & {
+      readonly textOwnerId?: string;
+      readonly landsAt?: number;
+      readonly cellLandings?: readonly CellLanding[];
+    };
   retainPromptBoundary?(controlId?: string): void;
   controlBoundary?(): string | undefined;
   inTextBox?(): boolean;
@@ -152,7 +158,7 @@ export interface SurfaceClipboardDeps {
   orderReplacement?(
     paragraphId: string,
     ops: readonly TreeDocOp[],
-    beforePrompt?: boolean
+    edgeBias?: InlineInsertionBias
   ): readonly TreeDocOp[];
   /** The armed caret format, as ops over the pre-split offsets, consumed by this insert. */
   consumePendingFormatOps(
@@ -371,7 +377,9 @@ export function createSurfaceClipboardOps(
     const atCaret = !plan.outsidePromptId && plan.ops.length === 0;
     const inside = oneLine
       ? (plan.textOwnerId ?? (atCaret ? deps.insertOwner?.() : undefined))
-      : undefined;
+      : deps.cellSelection() || deps.editingMode() === 'suggest'
+        ? undefined
+        : emptiedAfterPromptOwner({ anchor: range.from, head: range.to }, plan.ops, session);
     // Pasted text stays before a control that the caret is before and outside, as typed text does.
     const outside = deps.controlBoundary?.();
     const insertion = besideControl(
@@ -383,17 +391,14 @@ export function createSurfaceClipboardOps(
         text: joined,
         ...(inside === undefined ? {} : { inside }),
       },
-      plan.outsidePromptId,
+      outsideControlOf(plan),
       outside
     );
     // Pasted text that replaces a range goes into the first replaced character's run.
     const replacement =
       plan.ops.length > 0 && joined.length > 0
-        ? (deps.orderReplacement?.(
-            target.paragraphId,
-            [...plan.ops, insertion],
-            !!plan.nextPromptId
-          ) ?? null)
+        ? (deps.orderReplacement?.(target.paragraphId, [...plan.ops, insertion], plan.edgeBias) ??
+          null)
         : null;
     if (replacement) ops.splice(0, ops.length, ...replacement);
     // Plain text pasted at a caret takes the armed typing format, like typed text — a plain
@@ -667,11 +672,10 @@ export function createSurfaceClipboardOps(
     ) {
       return false;
     }
-    const plan: RangeDeletionPlan & {
-      readonly outsidePromptId?: string;
-      readonly nextPromptId?: string;
-      readonly cellLandings?: readonly CellLanding[];
-    } = rectangle
+    const plan: RangeDeletionPlan &
+      BesidePlan & {
+        readonly cellLandings?: readonly CellLanding[];
+      } = rectangle
       ? (deps.typingSelectionPlan?.({ everyCell: true }) ?? deps.deleteSelectionPlan())
       : (deps.typingSelectionPlan?.() ?? deps.deleteSelectionPlan());
     const cells = rectangle

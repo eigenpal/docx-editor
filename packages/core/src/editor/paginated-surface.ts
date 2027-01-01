@@ -328,7 +328,7 @@ import { followedCellSelectionIn } from './surface-cell-selection-follow.ts';
 import { createTableKeyRefusalFeedback } from './surface-table-key-refusal.ts';
 import { createRefusalFeedback } from './surface-refusal-feedback.ts';
 import { createSurfaceRangeEditOps } from './surface-range-edit.ts';
-import { besideControl, controlBeside } from './typing-prompt-boundary.ts';
+import { besideControl, controlBeside, outsideControlOf } from './typing-prompt-boundary.ts';
 import { createSurfaceWordDeletion } from './surface-word-deletion.ts';
 import {
   carriedSelectionOf,
@@ -1411,8 +1411,9 @@ export function mountPaginatedSurface(
     selectionMark: () => selectionMark(),
     collapsedAt: (position) => collapsedAt(position),
     deleteSelectionPlan: () => deleteSelectionPlan(),
-    typingSelectionPlan: () => typingSelectionPlan(),
+    typingSelectionPlan: (options) => typingSelectionPlan(options),
     retainPromptBoundary: (id) => retainPromptBoundary(id),
+    controlBoundary: () => controlBoundary(),
     splitTailNow,
     splitFace,
     activeScopeKind: () => surface.activeScope().kind,
@@ -4476,8 +4477,8 @@ export function mountPaginatedSurface(
     const insertion = typedInsertText(target, text, inside);
     // Text that replaces a range goes into the first replaced character's run.
     const continued = typingContinuation.continued(insertion, ops.length === 0);
-    const placed = besideControl(session, continued, plan.outsidePromptId, controlBoundary());
-    const insertOps = orderReplacement(target.paragraphId, [...ops, placed], !!plan.nextPromptId);
+    const placed = besideControl(session, continued, outsideControlOf(plan), controlBoundary());
+    const insertOps = orderReplacement(target.paragraphId, [...ops, placed], plan.edgeBias);
     // Consume the stored caret format (armed only at a collapsed caret, so it cannot
     // coexist with the delete ops below): the typed range gets the caret run's own
     // properties plus the armed ones, in the SAME transaction — one undo step. Over a
@@ -4707,9 +4708,12 @@ export function mountPaginatedSurface(
       // to drag to. `replaceAt` puts the break AFTER the words a suggestion strikes, so the
       // strike and the proposed break read as one decision instead of two. Over a cell
       // rectangle it replaces only the first cell, as typing does.
-      const plan = cellSelection ? typingSelectionPlan() : deleteSelectionPlan();
+      const plan = typingSelectionPlan({ keepLocks: true });
       const position = plan.replaceAt ?? plan.collapseTo;
       const { armed, markProperties, markOps, tailStyleId } = splitFace(position);
+      // Text after the break stays outside the control that the break is directly before.
+      const besideId =
+        outsideControlOf(plan) ?? controlBoundary() ?? plan.nextPromptId ?? plan.nextControlId;
       const splitOp: TreeDocOp = {
         op: 'splitParagraph',
         paragraphId: position.paragraphId,
@@ -4773,6 +4777,7 @@ export function mountPaginatedSurface(
                   : undefined
               ),
             () => {
+              if (besideId) retainPromptBoundary(besideId);
               if (!before) return splitSelection();
               const created = editingParagraphIds().filter((id) => !before.has(id));
               const tail = separator ? created.at(-1) : created[0];

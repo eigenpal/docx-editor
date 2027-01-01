@@ -171,6 +171,15 @@ describe.each(['header', 'footnote'] as const)(
       expect(answers(story, name)).toEqual(answers('body', name));
     });
 
+    test('text and a break that replace a range before a control stay beside it', () => {
+      const { editor, surface, select, text } = openIn(story, paragraph('value'));
+      select(1, 2);
+      for (const letter of 'XY') editor.exec({ type: 'insertText', text: letter });
+      surface.insertLineBreak();
+      editor.exec({ type: 'insertText', text: 'Z' });
+      expect(text()).toBe('aXYZ[cd]ef');
+    });
+
     test('text typed before and after a control stays beside it', () => {
       const { editor, select, text } = openIn(story, paragraph('value'));
       select(0, 0);

@@ -124,7 +124,6 @@ describe('text that replaces a range that ends at a placeholder', () => {
       0,
       4,
       '{Bob}[prompt:~Hint]',
-      '{Bo}b[prompt:~Hint]',
     ],
     'a bookmarked label': [
       `<w:bookmarkStart w:id="5" w:name="b"/>${LABEL}<w:bookmarkEnd w:id="5"/>${HINT}`,

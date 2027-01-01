@@ -54,7 +54,7 @@ import {
   rememberShellHyperlinks,
 } from '../package/package-shell-persistence.ts';
 import { ORIGIN_IDS } from '../registry/frozen-ids.ts';
-import type { ImpactClass, TreeDocOp, TreeOpRejection } from './tree-op-types.ts';
+import type { TreeDocOp, TreeOpRejection } from './tree-op-types.ts';
 import type { RevisionAttributionInput } from './tree-op-types.ts';
 import {
   RESOLUTION_OPS,
@@ -114,6 +114,7 @@ import {
 import {
   evictUnreachableStoryStores,
   syntheticPackageChange,
+  type PackageChangeDetails,
   type HistoryPointer,
 } from './story-retention.ts';
 
@@ -610,8 +611,9 @@ export class TreePackageStore {
         }
       }
       const local = localSideEffects && !cascaded ? result.change : undefined;
+      const { origin, created, splitJoin } = result.change;
       const change = promoted
-        ? this.publishSynthetic(result.change.origin, 'global', story, result.change.created, local)
+        ? this.publishSynthetic(origin, 'global', story, created, local, splitJoin)
         : result.change;
       if (!promoted) this.publish(change);
       return { ok: true, change };
@@ -1287,23 +1289,9 @@ export class TreePackageStore {
     for (const listener of this.subscribers) listener(change);
   }
 
-  private publishSynthetic(
-    origin: string,
-    impact: ImpactClass,
-    story: TreeStoryRef,
-    created: readonly string[],
-    local?: TreeModelChange
-  ): TreeModelChange {
+  private publishSynthetic(...details: PackageChangeDetails): TreeModelChange {
     this.commitCounter += 1;
-    const change = syntheticPackageChange(
-      this.commitCounter,
-      this.packageRev,
-      origin,
-      local?.impact ?? impact,
-      story,
-      created,
-      local
-    );
+    const change = syntheticPackageChange(this.commitCounter, this.packageRev, details);
     this.publish(change);
     return change;
   }

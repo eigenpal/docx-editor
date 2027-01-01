@@ -914,12 +914,15 @@ function applyInsertContent(
       );
       return finishContentEdit(inserted, control, options);
     }
-    const properties = propertiesAfterPlaceholder(part, paragraph, offset, nextId);
+    const look = site.formattingRunId ? findNode(part, site.formattingRunId) : null;
+    const properties = look
+      ? typingPropertiesAfter(paragraph, look, nextId)
+      : propertiesAfterPlaceholder(part, paragraph, offset, nextId);
     inserted = fromEdit(
       insertChildren(
         part,
         site.holder.id,
-        site.holder.children.length,
+        site.index ?? site.holder.children.length,
         [runElement(nextId, [...properties, ...nodes])],
         deferOptions(options, control)
       ),

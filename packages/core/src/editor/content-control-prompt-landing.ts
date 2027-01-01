@@ -7,11 +7,17 @@
 // made stale — which had left it past the paragraph's new end, with every later keystroke
 // landing in the wrong place.
 
-import { findNode, type OoxmlPart, type TreeDocOp } from '@docx-editor.dev/core/store';
+import {
+  findNode,
+  type OoxmlParagraphNode,
+  type OoxmlPart,
+  type TreeDocOp,
+} from '@docx-editor.dev/core/store';
 import type { ContentControlBoundaryRecord } from '../layout/semantic-records.ts';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
 import { placeholderControlForInsertion } from '../store/store/tree-op-content-controls.ts';
 import { namedPlaceholderControl } from '../store/store/named-placeholder-control.ts';
+import { leavesEmptiedControl } from '../store/store/covered-control-delete.ts';
 import { isStruckControl } from '../store/store/struck-control-owner.ts';
 import { isTemporaryControl } from '../store/store/tree-op-nodes.ts';
 import { trackedPromptSpan } from '../store/store/tracked-content-control-value.ts';
@@ -254,6 +260,24 @@ export function valueAfterPromptOwner(
 }
 
 /**
+ * {@link valueAfterPromptOwner} for several lines of text, when `ops`, the untracked deletion of the
+ * range, leave that control empty. The lines fill it, as one line does, and a paragraph break cannot
+ * divide it. Unnamed, they would replace the prompt before it.
+ */
+export function emptiedAfterPromptOwner(
+  selection: SemanticSelection,
+  ops: readonly TreeDocOp[],
+  session: Parameters<typeof partOfNodeId>[0]
+): string | undefined {
+  const { anchor, head } = selection;
+  const part = partOfNodeId(session, head.paragraphId);
+  const paragraph = part && findNode(part, head.paragraphId);
+  if (paragraph?.kind !== 'paragraph' || anchor.paragraphId !== head.paragraphId) return undefined;
+  if (!leavesEmptiedControl(paragraph, ops, anchor.offset, head.offset)) return undefined;
+  return valueAfterPromptOwner(selection, session);
+}
+
+/**
  * {@link valueOwnerOf} when the deletion strikes nothing new: the selected text is the author's
  * own pending text, which goes, or it is struck already. No new struck text then holds the
  * insertion in the control, so the insertion must name the control.
@@ -269,12 +293,21 @@ export function pendingValueOwner(
   if (anchor.paragraphId !== head.paragraphId || paragraph?.kind !== 'paragraph') return undefined;
   const from = Math.min(anchor.offset, head.offset);
   const to = Math.max(anchor.offset, head.offset);
-  const kept =
-    to -
-    from -
-    retractedLengthOf(paragraph, from, to, author) -
-    struckLengthOf(paragraph, from, to);
-  return kept === 0 ? valueOwnerOf(selection, session) : undefined;
+  return strikesNothing(paragraph, from, to, author) ? valueOwnerOf(selection, session) : undefined;
+}
+
+/**
+ * Whether a tracked deletion of `[from, to)` strikes nothing new: the text is `author`'s own
+ * pending insertion (`w:ins`, ECMA-376 Part 1, 17.13.5.18), which goes, or it is struck already.
+ */
+export function strikesNothing(
+  paragraph: OoxmlParagraphNode,
+  from: number,
+  to: number,
+  author: string
+): boolean {
+  const gone = retractedLengthOf(paragraph, from, to, author);
+  return gone + struckLengthOf(paragraph, from, to) === to - from;
 }
 
 /**
