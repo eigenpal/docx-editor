@@ -906,7 +906,7 @@ export function applyInlinePlan(
       text,
       before,
       // Preserve the inline w:sdt (CT_SdtRun, ECMA-376 Part 1 §17.5.2.31) across the splice.
-      after: keepStoredWrappers(before, tokens, steps, registry.limits, id),
+      after: keepStoredWrappers(before, tokens, steps, registry, id),
       steps,
       identities: shown?.identities.ids ?? [],
       shownIdentities: shown?.identities ?? null,
@@ -968,7 +968,7 @@ export function applyInlinePlan(
         rebaseRevisions(have, wanted, inserted, registry.limits, write.id),
       lost
     );
-    endValues(registry, text);
+    endValues(registry, text, write);
     registry.inline.follow.invalidate(write.id);
   }
   if (!moves && removedHere.size === 0) rememberMovedPictures(registry, writes);

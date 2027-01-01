@@ -216,7 +216,6 @@ export function beginEditorPreview(
         const options: PaginatedSurfaceRuntimeOptions = {
           ...paint,
           editingMode: 'view',
-          revisionDisplayMode: surface.revisionDisplayMode(),
           openedSession: opened,
           // Laid out in slices after the first screen, so a long document shows at once.
           progressiveOpen: true,

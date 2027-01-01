@@ -1,7 +1,7 @@
 import { resolutionOptions } from './revision-resolution-effects.ts';
 import { stylesPartOf } from '../package/ooxml-indexes.ts';
 import { applySplitTrackedOp, forgetChangedParts } from './split-cut-tracker.ts';
-import { boundWriteBack, noteBoundStoreWrite } from './bound-value-write-back.ts';
+import { applyStorySideEffects } from './transaction-side-effects.ts';
 import { commitInvariantRefusal } from './transaction-commit-invariants.ts';
 import { createFormsTextReplacementContext } from './forms-text-replacement.ts';
 import { restoreHistoryPackage } from './history-package-index.ts';
@@ -30,6 +30,7 @@ import {
 } from '../package/ooxml-package.ts';
 import { settingsPartOf } from '../package/note-properties.ts';
 import { placeholderTextOf } from '../package/building-blocks.ts';
+import { createProtectedRangeEdit } from './protected-range-edit.ts';
 import { documentProtectionRefusal, lifecycleProtectionRefusal } from './forms-protection.ts';
 import { isCommentPackageEdit } from './comment-package-edit.ts';
 import { isPackageEditRefusal } from './package-edit-refusal.ts';
@@ -557,6 +558,7 @@ export class TreeDocumentStore {
     // One copy of the parts map for the whole transaction, not one per op.
     const stagePart = createStagedPackageWriter();
     const retainFormControl = createFormsTextReplacementContext();
+    const protectedRangeEdit = createProtectedRangeEdit();
     let fillingField: { partName: string; paragraphId: string; fieldNodeId: string } | null = null;
     const applyToPart = (
       partName: string,
@@ -573,19 +575,19 @@ export class TreeDocumentStore {
       const prepared = batch && preparedBatch(target, settings, batch, this.contentLockPolicy);
       if (batch && !prepared) return false;
       op = retainFormControl(target, settings, op);
-      // Forms protection needs the package settings, unavailable to the per-part applier.
+      const restriction = documentProtectionRefusal(settings, op);
+      const permitted =
+        restriction &&
+        partName === working.mainDocumentPart &&
+        protectedRangeEdit(target, settings, op);
+      const fieldId =
+        fillingField?.partName === partName &&
+        'paragraphId' in op &&
+        fillingField.paragraphId === op.paragraphId
+          ? fillingField.fieldNodeId
+          : undefined;
       const protection =
-        documentProtectionRefusal(settings, op) ??
-        formsProtectionRefusal(
-          target,
-          settings,
-          op,
-          fillingField?.partName === partName &&
-            'paragraphId' in op &&
-            fillingField.paragraphId === op.paragraphId
-            ? fillingField.fieldNodeId
-            : undefined
-        );
+        (permitted ? null : restriction) ?? formsProtectionRefusal(target, settings, op, fieldId);
       if (protection) {
         failure = { reason: protection };
         return false;
@@ -597,13 +599,7 @@ export class TreeDocumentStore {
         enforcesFormsProtection(settings) &&
         'paragraphId' in op &&
         sectionProtectsForms(target, op.paragraphId)
-          ? textFormFieldForEdit(
-              target,
-              op,
-              fillingField?.partName === partName && fillingField.paragraphId === op.paragraphId
-                ? fillingField.fieldNodeId
-                : undefined
-            )
+          ? textFormFieldForEdit(target, op, fieldId)
           : null;
       fillingField =
         formField && 'paragraphId' in op
@@ -625,9 +621,11 @@ export class TreeDocumentStore {
       const result =
         prepared ??
         applySplitTrackedOp(partName, op, target, () =>
-          formField
-            ? applyProtectedTextFormEdit(target, op, formField, editOptions)
-            : applyTreeOp(target, op, editOptions)
+          permitted
+            ? permitted(editOptions)
+            : formField
+              ? applyProtectedTextFormEdit(target, op, formField, editOptions)
+              : applyTreeOp(target, op, editOptions)
         );
       if (!result.ok) {
         failure = { reason: result.reason, ...(result.detail ? { detail: result.detail } : {}) };
@@ -738,20 +736,15 @@ export class TreeDocumentStore {
         ...(rejection.detail ? { detail: rejection.detail } : {}),
       };
     }
-    // A two-way bound control writes its value back to its store node (`w:dataBinding`,
-    // §17.5.2.6), in this transaction: one revision and one undo step.
-    const bound = applied > 0 ? boundWriteBack(before, working, touched, this.storyPartName) : null;
-    noteBoundStoreWrite(this, bound?.shellWritten ?? false);
-    if (bound) {
-      for (const name of bound.changed) touched.add(name);
-      working = bound.pkg;
-      if (bound.storyChanged && IMPACT_RANK['flow-structural'] > IMPACT_RANK[impact]) {
-        impact = 'flow-structural';
-      }
+    if (applied === 0) return { ok: true, change: null };
+
+    const effects = applyStorySideEffects(this, before, working, touched, this.storyPartName);
+    working = effects.pkg;
+    if (effects.storyChanged && IMPACT_RANK['flow-structural'] > IMPACT_RANK[impact]) {
+      impact = 'flow-structural';
     }
 
     // Ops that left every part as it was change nothing: no revision, no undo step, no update.
-    if (applied === 0) return { ok: true, change: null };
     if (unchangedPackage(before, working)) {
       // Reapplying the same w:rPr (CT_RPr, ECMA-376 Part 1 §17.3.2.28)
       // can move the index to a discarded root. Restore the original

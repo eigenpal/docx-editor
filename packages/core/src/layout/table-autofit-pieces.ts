@@ -1,3 +1,6 @@
+import { layoutRuby } from './ruby-layout.ts';
+import { measureInlineDrawing } from './drawing-layout.ts';
+import { createEquationLayouter } from './equation-layout.ts';
 // The pieces an autofit minimum measures, prepared as line breaking prepares them.
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import { doubleBalancedTracking } from './balanced-character-tracking.ts';
@@ -82,5 +85,19 @@ export function autofitBulletRoom(measurer: TextMeasurer) {
       line = 0;
       return room;
     },
+  };
+}
+
+/** An inline object does not break inside its own box. */
+export function autofitObjectWidth(measurer: TextMeasurer) {
+  let equation: ReturnType<typeof createEquationLayouter> | undefined;
+  return (piece: FieldAwarePiece) => {
+    if (piece.ruby) return layoutRuby(piece.ruby, measurer).geometry.box.width;
+    if (piece.inlineDrawing) return measureInlineDrawing(piece.inlineDrawing.projection).totalWidth;
+    if (piece.equation) {
+      equation ??= createEquationLayouter(measurer);
+      return equation(piece.equation, piece.style, piece.equationLayout).geometry.box.width;
+    }
+    return undefined;
   };
 }

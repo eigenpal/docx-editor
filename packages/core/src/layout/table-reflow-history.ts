@@ -51,7 +51,7 @@ const lastReflow = new WeakMap<
 >();
 
 /**
- * Called after the single-table check in tryUpdateTableSession and before
+ * Called after the single-table check in tryUpdateTableSessionSteps and before
  * row pagination. A local text update that fits in its row never gets here.
  */
 export function restoreTableReflow(

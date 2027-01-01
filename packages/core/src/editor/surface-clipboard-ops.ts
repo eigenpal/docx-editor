@@ -16,6 +16,7 @@ import {
   TEXT_BOX_PASTE_REASON,
   TEXT_BOX_PICTURE_PASTE_REASON,
 } from './surface-drawing-clipboard.ts';
+import { besideControl, controlBeside } from './typing-prompt-boundary.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { FIELD_CODE_PASTE_NOTICE, fieldCodePasteRefusal } from './hidden-mark-joins.ts';
 import type { DrawingPasteTarget } from './drawing-paste-target.ts';
@@ -108,11 +109,13 @@ export interface SurfaceClipboardDeps {
     readonly text?: boolean;
   }): RangeDeletionPlan & {
     readonly outsidePromptId?: string;
+    readonly nextPromptId?: string;
     readonly textOwnerId?: string;
     readonly landsAt?: number;
     readonly cellLandings?: readonly CellLanding[];
   };
   retainPromptBoundary?(controlId?: string): void;
+  controlBoundary?(): string | undefined;
   inTextBox?(): boolean;
   paragraphIds?(): readonly string[];
   layout(): SemanticLayout;
@@ -147,7 +150,11 @@ export interface SurfaceClipboardDeps {
    * The ops of a replacement in one paragraph, with the insertion first where that puts the
    * text in the first replaced character's run (`surface-replacement-order.ts`).
    */
-  orderReplacement?(paragraphId: string, ops: readonly TreeDocOp[]): readonly TreeDocOp[];
+  orderReplacement?(
+    paragraphId: string,
+    ops: readonly TreeDocOp[],
+    beforePrompt?: boolean
+  ): readonly TreeDocOp[];
   /** The armed caret format, as ops over the pre-split offsets, consumed by this insert. */
   consumePendingFormatOps(
     paragraphId: string,
@@ -366,18 +373,28 @@ export function createSurfaceClipboardOps(
     const inside = oneLine
       ? (plan.textOwnerId ?? (atCaret ? deps.insertOwner?.() : undefined))
       : undefined;
-    const insertion: TreeDocOp = {
-      op: 'insertText',
-      paragraphId: target.paragraphId,
-      offset: target.offset,
-      text: joined,
-      ...(inside === undefined ? {} : { inside }),
-      ...(plan.outsidePromptId ? { bias: 'left' as const } : {}),
-    };
+    // Pasted text stays before a control that the caret is before and outside, as typed text does.
+    const outside = deps.controlBoundary?.();
+    const insertion = besideControl(
+      session,
+      {
+        op: 'insertText',
+        paragraphId: target.paragraphId,
+        offset: target.offset,
+        text: joined,
+        ...(inside === undefined ? {} : { inside }),
+      },
+      plan.outsidePromptId,
+      outside
+    );
     // Pasted text that replaces a range goes into the first replaced character's run.
     const replacement =
       plan.ops.length > 0 && joined.length > 0
-        ? (deps.orderReplacement?.(target.paragraphId, [...plan.ops, insertion]) ?? null)
+        ? (deps.orderReplacement?.(
+            target.paragraphId,
+            [...plan.ops, insertion],
+            !!plan.nextPromptId
+          ) ?? null)
         : null;
     if (replacement) ops.splice(0, ops.length, ...replacement);
     // Plain text pasted at a caret takes the armed typing format, like typed text — a plain
@@ -406,7 +423,7 @@ export function createSurfaceClipboardOps(
     // At a text control's leading edge, the joined insert would join the control and the
     // splits would cut it: write the lines around the control instead, with the armed format.
     const leading =
-      boundaries.length > 0 && plan.ops.length === 0 && !plan.outsidePromptId
+      boundaries.length > 0 && plan.ops.length === 0 && !plan.outsidePromptId && !outside
         ? leadingControlAt(partOfNodeId(session, target.paragraphId) ?? session.part(), target)
         : null;
     if (leading) {
@@ -440,13 +457,11 @@ export function createSurfaceClipboardOps(
     deps.commit(
       () => deps.withoutPendingOnRejection(ops, withoutFormat, deps.selectionMark(), redoMark),
       () => {
-        deps.retainPromptBoundary?.(plan.outsidePromptId);
-        if (!before) {
-          return collapsedAt({
-            paragraphId: target.paragraphId,
-            offset: landsAt + lastLine.length,
-          });
-        }
+        const landed = (paragraphId: string, offset: number) => {
+          deps.retainPromptBoundary?.(controlBeside(session, plan, inside, paragraphId, offset));
+          return collapsedAt({ paragraphId, offset });
+        };
+        if (!before) return landed(target.paragraphId, landsAt + lastLine.length);
         // The caret lands at the end of the pasted text: in the LAST minted paragraph, right
         // after the final line. Scoped story ids are in document order, so the last unfamiliar
         // id is the tail that carries the final line and whatever followed the caret.
@@ -454,7 +469,7 @@ export function createSurfaceClipboardOps(
           (id) => !before.has(id)
         );
         const landing = minted[minted.length - 1];
-        return landing ? collapsedAt({ paragraphId: landing, offset: lastLine.length }) : null;
+        return landing ? landed(landing, lastLine.length) : null;
       }
     );
   }
@@ -648,6 +663,7 @@ export function createSurfaceClipboardOps(
     }
     const plan: RangeDeletionPlan & {
       readonly outsidePromptId?: string;
+      readonly nextPromptId?: string;
       readonly cellLandings?: readonly CellLanding[];
     } = rectangle
       ? (deps.typingSelectionPlan?.({ everyCell: true }) ?? deps.deleteSelectionPlan())
@@ -733,7 +749,10 @@ export function createSurfaceClipboardOps(
         } as unknown as TreeApplyResult;
       },
       () => {
-        deps.retainPromptBoundary?.(plan.outsidePromptId);
+        const at = end ?? target;
+        deps.retainPromptBoundary?.(
+          controlBeside(session, plan, undefined, at.paragraphId, at.offset)
+        );
         if (plan.outsidePromptId) {
           const part = storyPartOf(target.paragraphId);
           for (
@@ -753,7 +772,7 @@ export function createSurfaceClipboardOps(
         if (cells) return collapsedAt({ paragraphId: target.paragraphId, offset: target.offset });
         // The caret lands at the END of the pasted content, as the plain lane does.
         // The landing paragraph is created inside the transaction, so the store reports it.
-        return collapsedAt(end ?? target);
+        return collapsedAt(at);
       },
       { refusalKeepsCells: !!suggestion || cellLayout?.hasDrawing === true }
     );

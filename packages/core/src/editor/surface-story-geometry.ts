@@ -20,6 +20,8 @@ import {
 /** A caret with the box it is measured from. `storyBox` is undefined for a body line. */
 export interface StoryCaret extends Readonly<CaretStory> {
   readonly caret: CaretGeometry;
+  /** Top of the caret on the stack of sheets, in points. */
+  readonly top: number;
 }
 
 /** `caretAt`, for a reader that needs the place on the sheet. */
@@ -30,10 +32,6 @@ export function storyCaretAt(
 ): StoryCaret | null {
   const story: CaretStory = {};
   const caret = placeCaret(layout, position, options, story);
-  return caret && { caret, storyBox: story.storyBox };
-}
-
-/** Top of the caret on `page`, the page that `at.caret.pageIndex` names. */
-export function storyCaretTop(page: SemanticLayout['pages'][number], at: StoryCaret): number {
-  return (at.storyBox ?? page.contentBox).y + at.caret.y;
+  const box = story.storyBox ?? story.contentBox;
+  return caret && box ? { caret, ...story, top: box.y + caret.y } : null;
 }

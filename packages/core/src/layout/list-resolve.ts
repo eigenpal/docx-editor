@@ -3,17 +3,14 @@ import { numberedParagraphsOfBlock } from './list-block-paragraphs.ts';
 export { blockHasNumberedParagraphs } from './list-block-paragraphs.ts';
 import { registerListGeometry, rememberListItemShape } from './list-marker-reuse.ts';
 import { walkStoryParagraphs } from './story-paragraph-walk.ts';
-import { mergeListIndent } from './list-indent-merge.ts';
-import { markerMeasureToken } from './list-marker-measure-key.ts';
+import { listItemCacheToken, listItemLevelOf } from './list-item-level.ts';
 import {
   numberingParagraphProperties,
-  numberingParagraphToken,
   withNumberingParagraphProperties,
 } from './numbering-paragraph-properties.ts';
 // Resolve numbering into marker text, indentation, and font inputs for one story walk.
 
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
-import { framedTokenJoin } from './layout-cache.ts';
 import {
   createListCounterState,
   expandCountersOf,
@@ -23,7 +20,7 @@ import {
   ordinalMarkerText,
   type ListCounterSnapshot,
 } from './list-counters.ts';
-import { resolvePictureBullet, type ResolvedPictureBullet } from './numbering-picture-bullet.ts';
+import type { ResolvedPictureBullet } from './numbering-picture-bullet.ts';
 import {
   EMPTY_NUMBERING_INDEX,
   resolveNumberingStyleLinks,
@@ -33,20 +30,17 @@ import {
   type NumberingLevelIndent,
 } from './numbering-index.ts';
 import {
-  cascadeRunProperties,
   MAX_STYLE_BASED_ON_DEPTH,
   type StyleCascadeTable,
   type StyleDefinition,
 } from './style-cascade.ts';
 import { mapSymbolPuaText, mapSymbolBulletText } from './symbol-encoding.ts';
 import { markerSymbolFontAvailability } from './marker-symbol-font.ts';
-import { bulletMarkerStyle } from './marker-symbol-face.ts';
 import { withListMarkerSource } from './cell-list-marker.ts';
-import { markerComplexStyleFor, rememberMarkerComplexStyle } from './list-marker-complex-face.ts';
+import { rememberMarkerComplexStyle } from './list-marker-complex-face.ts';
 import { rememberMarkRevisions } from './list-view-number-state.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
-import { listMarkerRunStyle } from './list-marker-lane.ts';
 import { DEPENDENCY_KEY_IDS } from '../store/registry/frozen-ids.ts';
 import type { LayoutScope } from './layout-scheduler.ts';
 import type { LayoutSession } from './layout-session.ts';
@@ -203,7 +197,7 @@ function numIdForStyle(styleCascade: StyleCascadeTable, styleId: string): string
  * function again, and without the self-entry that second call would clobber the memo
  * every flush. Level-object identity across edits is NOT this memo's doing —
  * `resolveNumberingStyleLinks` reuses the delegation target's `levels` maps by reference,
- * so the per-paragraph `perLevel` caches stay warm even on a miss here.
+ * so the per-paragraph `itemLevel` records stay warm even on a miss here.
  */
 const linkedIndexMemos = new WeakMap<
   NumberingIndex,
@@ -353,36 +347,9 @@ export function* resolveListSequenceSteps(
       listNum.visit(paragraph, advanced, prelude?.outlineLevel ?? null);
     if (!advanced || !prelude) continue;
 
-    let levelDerived = prelude.perLevel.get(advanced.level);
-    if (!levelDerived) {
-      // Split, not flattened: the merge needs the tiers below and above the level apart.
-      const indent = mergeListIndent(advanced.level.indent, prelude.belowLevel, prelude.aboveLevel);
-      // ECMA-376 Part 1, 17.9.17 w:numFmt (CT_NumFmt) makes a bullet
-      // literal w:lvlText (CT_LevelText, 17.9.11). In measured bullet lists,
-      // w:b and w:i (CT_OnOff, 17.3.2.1 and 17.3.2.16) come from the level's
-      // w:rPr (CT_RPr, 17.9.24). Ignore those two properties on the paragraph
-      // mark (w:rPr, CT_ParaRPr, 17.3.1.29). Keep its size and complex-script properties.
-      const bullet = advanced.level.numFmt === 'bullet';
-      const inherited = bullet
-        ? prelude.inheritedMarkProps.filter((p) => p.localName !== 'b' && p.localName !== 'i')
-        : prelude.inheritedMarkProps;
-      const markerProps = cascadeRunProperties(
-        inherited,
-        advanced.level.runProperties,
-        styleCascade
-      );
-      // A marker never draws in small capitals; `w:caps` still applies.
-      const resolved = {
-        ...listMarkerRunStyle(markerProps, prelude.paragraphProperties, styleCascade?.themeFonts),
-        smallCaps: false,
-      };
-      levelDerived = {
-        indent,
-        markerStyle: bullet ? bulletMarkerStyle(resolved, advanced.markerText) : resolved,
-      };
-      prelude.perLevel.set(advanced.level, levelDerived);
-    }
-    const { indent, markerStyle: authoredMarkerStyle } = levelDerived;
+    const itemLevel = listItemLevelOf(prelude, advanced, linked, styleCascade);
+    // Never mutate the cached level style.
+    const { indent, markerStyle, picBullet } = itemLevel;
     // Files store a Symbol/Wingdings bullet as font-byte + 0xF000 (`` = U+F0B7 in
     // Symbol), which is a private-use codepoint no other font can draw. Mapping it here —
     // where the marker's FAMILY is finally known — keeps measurement and paint on the same
@@ -394,64 +361,13 @@ export function* resolveListSequenceSteps(
       expandCounters: expandCountersOf(advanced),
     };
     const markerText = mapMarker(
-      ordinalMarkerText(number, authoredMarkerStyle.languageLatin) ?? advanced.markerText,
-      authoredMarkerStyle.fontFamily,
+      ordinalMarkerText(number, markerStyle.languageLatin) ?? advanced.markerText,
+      markerStyle.fontFamily,
       isFontAvailable
     );
     // The marker keeps its authored face even when its glyph was translated to Unicode. An
     // unavailable symbol face still sizes the line and the marker by its own metrics
     // (`symbol-face-metrics.ts`), and paint draws the Unicode twin in a face that has it.
-    // Never mutate the cached level style.
-    const markerStyle = authoredMarkerStyle;
-    // A right-to-left paragraph draws the marker's right-to-left characters in its
-    // complex-script face (`list-marker-complex-face.ts`).
-    const complexMarkerStyle = markerComplexStyleFor(
-      advanced.level.numFmt,
-      markerStyle,
-      prelude.paragraphProperties
-    );
-    // `w:lvlPicBulletId` names a `w:numPicBullet` of the SAME part. A level naming one the
-    // part never declared, or one whose VML this projection could not read, keeps its
-    // `w:lvlText` — a missing image must never cost the reader the marker entirely.
-    const authoredPicBullet =
-      advanced.level.picBulletId === undefined
-        ? undefined
-        : linked.pictureBullets?.get(advanced.level.picBulletId);
-    const picBullet = authoredPicBullet
-      ? (resolvePictureBullet(authoredPicBullet, markerStyle.fontSizePt) ?? undefined)
-      : undefined;
-    // Length-framed: `numFmt`, `lvlText`, and the marker are verbatim file text that can
-    // carry any printable separator, so a separator join lets two different level
-    // geometries serialize to one token and share a break-cache entry.
-    const tokenParts = [
-      advanced.numId,
-      advanced.ilvl,
-      advanced.level.numFmt,
-      advanced.level.lvlText,
-      indent.left,
-      indent.right,
-      indent.hanging,
-      indent.firstLine,
-      advanced.level.lvlJc,
-      advanced.level.suff,
-      advanced.level.vanish ? 1 : 0,
-      numberingParagraphToken(advanced.level),
-      // The MARKER ITSELF, not its length. The first line starts where the marker ends
-      // whenever the marker overflows its hanging slot, so `9.` and `10.` break differently —
-      // and so do `ii.` and `vi.`, which the length cannot tell apart. A warm cache then
-      // served the previous marker's width to the new one, and the line wrapped a word late.
-      markerText,
-      // The FACE, not just the glyphs. `listFirstLineOffset` measures with `markerStyle`,
-      // so a level `w:sz` or font change moves the wrap while the text and indent stay put.
-      markerMeasureToken(markerStyle),
-      // The picture marker's identity and DRAWN extent. It replaces the marker glyph, so
-      // it decides both the first line's start and the first line's height.
-      picBullet ? `${picBullet.relationshipId}:${picBullet.width}:${picBullet.height}` : '',
-      // The face of the marker's right-to-left characters, which sizes and places them too.
-      complexMarkerStyle ? markerMeasureToken(complexMarkerStyle) : '',
-    ].map(String);
-    const cacheToken = framedTokenJoin(tokenParts);
-
     const item: ResolvedListItem = {
       numId: advanced.numId,
       ilvl: advanced.ilvl,
@@ -466,15 +382,11 @@ export function* resolveListSequenceSteps(
       indent,
       markerStyle,
       ...(picBullet ? { picBullet } : {}),
-      cacheToken,
+      cacheToken: listItemCacheToken(itemLevel, markerText),
     };
     withNumberingParagraphProperties(item, numberingParagraphProperties(advanced.level));
-    rememberMarkerComplexStyle(item, complexMarkerStyle);
-    // Everything but the marker text (part 12), for keys that read its geometry instead.
-    rememberListItemShape(
-      item,
-      framedTokenJoin([...tokenParts.slice(0, 12), ...tokenParts.slice(13)])
-    );
+    rememberMarkerComplexStyle(item, itemLevel.complexStyle);
+    rememberListItemShape(item, itemLevel.shape);
     withListMarkerSource(item, {
       level: advanced.level.runProperties,
       markerText: advanced.markerText,

@@ -43,6 +43,8 @@ export interface FlowCheckpoint {
   readonly markOnBreakSheet?: true;
   /** Tables on the open page that pictures still to come moved (`raised-picture-tables.ts`). */
   readonly raisedPictureMoves?: import('./raised-picture-tables.ts').RaisedPictureMoves;
+  /** How far later objects moved the lines of the open page (`earlier-line-moves.ts`). */
+  readonly lineMoves?: import('./earlier-line-moves.ts').OpenPageLineMoves;
   readonly cursorY: number;
   readonly lineCounter: number;
   /** Trailing paragraph spacing participating in adjacent-spacing collapse. */

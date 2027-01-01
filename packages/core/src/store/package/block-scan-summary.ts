@@ -50,6 +50,8 @@ export interface BlockScanSummary {
   readonly alternateContent: boolean;
   /** Whether the block holds an element that can carry a revision id. */
   readonly revisionIds: boolean;
+  /** A w:numPr (CT_NumPr, ECMA-376 Part 1 §17.3.1.19) outside a fallback. */
+  readonly numbering?: true;
   /** `w:txbxContent` stories in the block, outside any `mc:Fallback`. */
   readonly textBoxes: number;
   /**
@@ -160,6 +162,7 @@ export function blockScanSummary(block: OoxmlElement): BlockScanSummary {
   let alternateContent = false;
   let revisionIds = false;
   let textBoxes = 0;
+  let numbering = false;
   let nested = false;
   let singleOnly = true;
   let elements: (OoxmlElement | BlockScanSummary)[] | undefined;
@@ -182,6 +185,7 @@ export function blockScanSummary(block: OoxmlElement): BlockScanSummary {
       }
       if (inner.alternateContent) alternateContent = true;
       textBoxes += inner.textBoxes;
+      if (inner.numbering) numbering = true;
       if (!inner.revisionElements) nested = true;
       if (!inner.singleOnly) singleOnly = false;
       if (inner.revisionIds) {
@@ -203,6 +207,7 @@ export function blockScanSummary(block: OoxmlElement): BlockScanSummary {
       else plainElements++;
     }
     if (node.namespaceUri === WML_NAMESPACE_URI) {
+      if (node.localName === 'numPr') numbering = true;
       if (REVISION_ID_ELEMENTS.has(node.localName)) {
         revisionIds = true;
         (elements ??= []).push(node);
@@ -234,7 +239,8 @@ export function blockScanSummary(block: OoxmlElement): BlockScanSummary {
     for (let index = children.length - 1; index >= 0; index -= 1) nodes.push(children[index]!);
   }
   // A block that `plainElements` counts has no `mc:AlternateContent`, and no shape to repair.
-  const shared = plainElements !== null && !revisionIds && !nested && size < SHARED_SUMMARY_NODES;
+  const shared =
+    plainElements !== null && !revisionIds && !numbering && !nested && size < SHARED_SUMMARY_NODES;
   const summary = shared
     ? plainSummary(size, plainElements!)
     : {
@@ -243,6 +249,7 @@ export function blockScanSummary(block: OoxmlElement): BlockScanSummary {
         alternateContent,
         revisionIds,
         textBoxes,
+        ...(numbering ? { numbering: true as const } : {}),
         revisionElements: nested ? null : (elements ?? NO_REVISIONS),
         revisionValues: nested ? null : (values ?? NO_REVISIONS),
         singleOnly,

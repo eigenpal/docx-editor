@@ -17,6 +17,7 @@ import {
 import { readOoxmlPackage } from '../package/ooxml-package.ts';
 import { TreeDocumentStore } from '../store/tree-store.ts';
 import { applyTreeOp } from '../store/tree-ops.ts';
+import { removeNode } from '../package/ooxml-edit.ts';
 import {
   isValidParaId,
   mintParaId,
@@ -358,5 +359,56 @@ describe('usedParaIds', () => {
     const minted = [...walked].filter((id) => id !== '4C000001' && id !== '4C000002');
     expect(minted).toHaveLength(1);
     expect(isValidParaId(minted[0]!)).toBe(true);
+  });
+
+  test('a text edit keeps the set, and a new or removed block changes only its own ids', () => {
+    const id = (index: number) => (index + 0x1000).toString(16).toUpperCase().padStart(8, '0');
+    const block = (index: number) =>
+      `<w:p w14:paraId="${id(index)}"><w:r><w:t>text</w:t></w:r></w:p>`;
+    const cell = `<w:tc><w:p w14:paraId="4C000009"/></w:tc>`;
+    const part = loadDocument(
+      `<w:document xmlns:w="${W}" xmlns:w14="${W14}"><w:body>` +
+        Array.from({ length: 600 }, (_, index) => block(index)).join('') +
+        `<w:tbl><w:tr>${cell}</w:tr></w:tbl><w:p w14:paraId="4C00000A"/>` +
+        '</w:body></w:document>'
+    );
+    const before = usedParaIds(part.root);
+    const apply = (from: OoxmlPart, op: Parameters<typeof applyTreeOp>[1]) => {
+      const next = applyTreeOp(from, op);
+      if (!next.ok) throw new Error(next.reason);
+      return next.part;
+    };
+    const paragraph = wmlParagraphs(part)[300]!.id;
+    const typed = apply(part, { op: 'insertText', paragraphId: paragraph, offset: 2, text: 'x' });
+    expect(usedParaIds(typed.root)).toBe(before);
+
+    const split = apply(typed, { op: 'splitParagraph', paragraphId: paragraph, offset: 2 });
+    const minted = paraIdOf(wmlParagraphs(split)[301]!)!;
+    expect(usedParaIds(split.root)).toEqual(new Set([...before, minted]));
+
+    const table = (split.root.children[0] as OoxmlElement).children[601]!;
+    const removed = removeNode(split, table.id);
+    if (!removed.ok) throw new Error(removed.reason);
+    const left = usedParaIds(removed.part.root);
+    expect(left.has('4C000009')).toBe(false);
+    expect(left.size).toBe(before.size);
+    // The earlier roots keep their own answers.
+    expect(usedParaIds(part.root)).toEqual(before);
+    expect(before.has(minted)).toBe(false);
+  });
+
+  test('an id that two paragraphs share stays when one of them goes', () => {
+    const part = loadDocument(
+      `<w:document xmlns:w="${W}" xmlns:w14="${W14}"><w:body>` +
+        '<w:p w14:paraId="4C000001"/><w:p w14:paraId="4C000001"/><w:p w14:paraId="4C000002"/>' +
+        '</w:body></w:document>'
+    );
+    expect(usedParaIds(part.root).size).toBe(2);
+    const once = removeNode(part, wmlParagraphs(part)[0]!.id);
+    if (!once.ok) throw new Error(once.reason);
+    expect(usedParaIds(once.part.root)).toEqual(new Set(['4C000001', '4C000002']));
+    const twice = removeNode(once.part, wmlParagraphs(once.part)[0]!.id);
+    if (!twice.ok) throw new Error(twice.reason);
+    expect(usedParaIds(twice.part.root)).toEqual(new Set(['4C000002']));
   });
 });

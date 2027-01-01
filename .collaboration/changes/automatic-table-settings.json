@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "New tables always used direct grid borders. Automatic caption settings had no effect.",
+  "after": "Inserting a table can apply a default table style and insert a caption paragraph in the same edit.",
+  "reason": "Peers share existing table, paragraph, and field nodes. The shared document and journal formats are unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-new-table-settings.test.ts",
+    "packages/core/src/editor/__tests__/new-table-settings.test.ts"
+  ],
+  "changeset": "automatic-table-settings",
+  "migration": null
+}

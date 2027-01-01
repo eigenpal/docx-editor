@@ -241,6 +241,10 @@ const NUMBERING_REL =
  * main document's FIRST numbering relationship, else the default path.
  */
 export function numberingRootOf(pkg: OoxmlPackage): OoxmlElement | null {
+  return numberingPartOf(pkg)?.root ?? null;
+}
+
+export function numberingPartOf(pkg: OoxmlPackage): OoxmlPart | undefined {
   const record = (pkg.relationships.get(pkg.mainDocumentPart) ?? []).find(
     (relationship) => relationship.type === NUMBERING_REL
   );
@@ -251,8 +255,7 @@ export function numberingRootOf(pkg: OoxmlPackage): OoxmlElement | null {
       part = pkg.parts.get(resolved.target.partName);
     }
   }
-  part ??= pkg.parts.get('/word/numbering.xml');
-  return part?.root ?? null;
+  return part ?? pkg.parts.get('/word/numbering.xml');
 }
 
 /**

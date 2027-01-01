@@ -76,10 +76,13 @@ type TypingCaretStyle = Pick<
 >;
 
 /** The caret style of an armed typing format, or null when the format has no one size. */
-export function typingCaretStyle(format: SurfaceFormatting): TypingCaretStyle | null {
+export function typingCaretStyle(
+  format: SurfaceFormatting,
+  textScale = 1
+): TypingCaretStyle | null {
   if (!format.fontSizeHalfPoints) return null;
   return {
-    fontSizePt: format.fontSizeHalfPoints / 2,
+    fontSizePt: (format.fontSizeHalfPoints / 2) * textScale,
     fontFamily: format.fontFamily,
     bold: format.bold,
     italic: format.italic,

@@ -1,4 +1,4 @@
-import { knownOpeningRow } from './opening-row.ts';
+import { knownToOmit, NOTE_REFERENCE } from './paragraph-content-flags.ts';
 // Note reference resolution and load diagnostics.
 //
 // Fail-open on load (matching `resolveHeaderFooterParts`): dangling references are
@@ -435,17 +435,17 @@ function collectNoteReferencesWithProjection(
     }
   }
 
-  // Charge every visit even in layout, except for rows skipped below.
+  // Charge every visit even in layout, except for blocks skipped below.
   // A budgeted caller can reuse any fully charged subtree.
   const budget =
     external ?? createNoteReferenceScanBudget(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY);
   const pruneDeep = external === undefined;
   const hits: NoteReferenceHit[] = [];
-  // Skipped rows or deep subtrees in budget-free mode. Any subtree a
+  // Skipped blocks or deep subtrees in budget-free mode. Any subtree a
   // prune happened under is incomplete and must not be memoized: a budgeted walk
   // reusing it would report hits and accounting the plain fail-closed walk never would.
   let prunes = 0;
-  let skippedRows = 0;
+  let skippedBlocks = 0;
   const ancestors: OoxmlNode[] = [];
 
   const walk = (node: OoxmlNode, depth: number): void => {
@@ -486,11 +486,11 @@ function collectNoteReferencesWithProjection(
       return;
     }
 
-    if (unfiltered && node.kind === 'tableRow' && knownOpeningRow(node)?.hasNote === false) {
+    if (unfiltered && knownToOmit(node, NOTE_REFERENCE)) {
       // No w:footnoteReference or w:endnoteReference (CT_FtnEdnRef,
       // ECMA-376 Part 1 §§17.11.14 and 17.11.7). No ancestor of this
-      // row can report a complete visit count.
-      skippedRows++;
+      // block can report a complete visit count.
+      skippedBlocks++;
       prunes++;
       return;
     }
@@ -533,8 +533,12 @@ function collectNoteReferencesWithProjection(
     ) {
       return;
     }
+    // A scan without a budget can already have answered for this root. Both answers are
+    // complete, so callers keep the array that they compare by identity.
+    const answered = depth === 0 && !nodeProjectedKey ? unchargedRoots.get(node) : undefined;
+    const known = answered?.partName === part.name ? answered.hits : undefined;
     const entry = {
-      hits: gotHits ? Object.freeze(hits.slice(startHits)) : NO_NOTE_HITS,
+      hits: known ?? (gotHits ? Object.freeze(hits.slice(startHits)) : NO_NOTE_HITS),
       visited,
       depth,
       partName: part.name,
@@ -544,7 +548,7 @@ function collectNoteReferencesWithProjection(
   };
 
   walk(part.root, 0);
-  if (skippedRows > 0 && skippedRows === prunes && hits.length < maxHits) {
+  if (skippedBlocks > 0 && skippedBlocks === prunes && hits.length < maxHits) {
     unchargedRoots.set(part.root, {
       depth: 0,
       partName: part.name,

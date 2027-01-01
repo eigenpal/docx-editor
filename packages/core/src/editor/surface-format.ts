@@ -296,7 +296,11 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
         );
         // No run in range means nothing was formatted, so the mark must not move either.
         if (edits.length === 0) return [];
-        const markProperties = mergedParagraphMarkProperties(part, from.paragraphId, incoming);
+        // A text exception never changes the paragraph mark (w:pPr/w:rPr,
+        // CT_ParaRPr, ECMA-376 Part 1 §17.3.1.29), even in a one-run cell.
+        const includeMark =
+          deps.paragraphMarkVisible(from.paragraphId) &&
+          !session.trackingSettings().restrictedToReadOnly;
         return [
           ...edits.map((edit) => ({
             op: 'setRunProperties' as const,
@@ -306,8 +310,13 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
             properties: edit.properties,
             ...(edit.targetRunIds ? { targetRunIds: edit.targetRunIds } : {}),
           })),
-          ...(deps.paragraphMarkVisible(from.paragraphId)
-            ? paragraphMarkOps(textOf(from.paragraphId), from, to, markProperties)
+          ...(includeMark
+            ? paragraphMarkOps(
+                textOf(from.paragraphId),
+                from,
+                to,
+                mergedParagraphMarkProperties(part, from.paragraphId, incoming)
+              )
             : []),
         ];
       };

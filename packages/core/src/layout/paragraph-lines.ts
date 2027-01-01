@@ -29,6 +29,8 @@ import type { SemanticPosition } from './semantic-interaction.ts';
 export interface PlacedLine {
   readonly line: LineRecord;
   readonly pageIndex: number;
+  /** The content box of the page, which a body line measures from. */
+  readonly contentBox: LayoutBox;
   readonly clipBox?: LayoutBox;
   /** The box of the header, footer or note that draws the line. Absent for a body line. */
   readonly storyBox?: LayoutBox;
@@ -242,6 +244,7 @@ function pageLinesFor(page: PageRecord, paragraphId: string): readonly PlacedLin
       (found ??= []).push({
         line,
         pageIndex: page.index,
+        contentBox: page.contentBox,
         ...(fragment.clipToBox ? { clipBox: fragment.box } : {}),
         ...(storyBox ? { storyBox } : {}),
       });
@@ -272,6 +275,7 @@ function pageLines(page: PageRecord): ReadonlyMap<string, readonly PlacedLine[]>
       const placed = {
         line,
         pageIndex,
+        contentBox: page.contentBox,
         ...(clipBox ? { clipBox } : {}),
         ...(storyBox ? { storyBox } : {}),
       };

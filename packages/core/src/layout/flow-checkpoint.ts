@@ -2,6 +2,7 @@
 // immutable snapshots cross pass boundaries. Solvers and tail-shift policy stay outside.
 
 import type { AnchoredDrawingRecord } from './drawing-layout.ts';
+import { sameLineMoves, type EarlierLineMoves } from './earlier-line-moves.ts';
 import type { FlowCheckpoint } from './layout-session.ts';
 import { samePendingParagraphFrames, type ParagraphFrameFlow } from './paragraph-frame-flow.ts';
 import { sameRaisedPictureMoves, type createRaisedPictureTables } from './raised-picture-tables.ts';
@@ -72,6 +73,8 @@ interface FlowCheckpointDependencies {
   readonly textCarry: TextTableCarry;
   /** The table moves that later pictures of the open page leave out of their place. */
   readonly raisedPictures: ReturnType<typeof createRaisedPictureTables>;
+  /** How far later objects moved the lines of the open page. */
+  readonly lineMoves: EarlierLineMoves;
 }
 
 /** Owns capture, restoration and convergence for one pass's complete checkpoint state. */
@@ -89,10 +92,12 @@ export class FlowCheckpointOwner {
     } = this.dependencies;
     const heldTablePages = textCarry.checkpoint();
     const raisedPictureMoves = this.dependencies.raisedPictures.checkpoint(state.pageCount);
+    const lineMoves = this.dependencies.lineMoves.checkpoint(state.pageCount);
     return {
       ...(heldTablePages ? { heldTablePages } : {}),
       ...(state.markOnBreakSheet ? { markOnBreakSheet: true as const } : {}),
       ...(raisedPictureMoves ? { raisedPictureMoves } : {}),
+      ...(lineMoves ? { lineMoves } : {}),
       pageCount: state.pageCount,
       pageFragments: [...state.pageFragments],
       pendingAnchoredDrawings: [...state.pendingAnchoredDrawings],
@@ -123,6 +128,7 @@ export class FlowCheckpointOwner {
     } = this.dependencies;
     textCarry.restore(checkpoint.heldTablePages);
     this.dependencies.raisedPictures.restore(checkpoint.pageCount, checkpoint.raisedPictureMoves);
+    this.dependencies.lineMoves.restore(checkpoint.pageCount, checkpoint.lineMoves);
     paragraphFrames.restore(checkpoint.pendingParagraphFrames);
     anchorPageDeferCounts.clear();
     for (const [id, count] of checkpoint.anchorPageDeferCounts)
@@ -160,6 +166,7 @@ export function flowCheckpointsMatch(mark: FlowCheckpoint, current: FlowCheckpoi
     sameDeferCounts(mark.anchorPageDeferCounts, current.anchorPageDeferCounts) &&
     samePositionedTableCheckpoints(mark, current) &&
     sameHeldTablePages(mark.heldTablePages, current.heldTablePages) &&
-    sameRaisedPictureMoves(mark.raisedPictureMoves, current.raisedPictureMoves)
+    sameRaisedPictureMoves(mark.raisedPictureMoves, current.raisedPictureMoves) &&
+    sameLineMoves(mark.lineMoves, current.lineMoves)
   );
 }

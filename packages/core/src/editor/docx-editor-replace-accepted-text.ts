@@ -212,7 +212,7 @@ function writeRefusal(surface: PaginatedSurface, raw: string, reason?: string): 
   return {
     ok: false,
     code: raw === 'locked' || raw === 'bound' ? raw : 'invalidArgs',
-    reason: reason ?? writeRejectionReason(raw, surface.session.settingsRoot()),
+    reason: reason ?? writeRejectionReason(raw, surface.session),
   };
 }
 

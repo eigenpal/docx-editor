@@ -41,8 +41,8 @@ test('header jump rows keep the query, first jump, repeat, and edit apart', () =
   expect(rows.map((r) => [r.action, r.counter, r.peak, r.limit])).toEqual([
     ['header Find', 'builds', 0, 0],
     ['header Find', 'visits', 0, 0],
-    ['first header jump', 'builds', 1, 1],
-    ['first header jump', 'visits', 33, 9],
+    ['first header jump', 'builds', 1, 0],
+    ['first header jump', 'visits', 33, 0],
     ['repeated header jump', 'builds', 0, 0],
     ['repeated header jump', 'visits', 0, 0],
     ['edit after header jump', 'builds', 0, 0],

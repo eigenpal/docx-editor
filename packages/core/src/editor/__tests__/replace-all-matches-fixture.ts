@@ -46,7 +46,7 @@ export function docx(body: string, settings?: string): Uint8Array {
   return zipSync(files);
 }
 
-function textbox(text: string): string {
+export function textbox(text: string): string {
   return (
     `<w:r><w:drawing xmlns:wp="${WP}" xmlns:a="${A}" xmlns:wps="${WPS}">` +
     '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" ' +

@@ -49,7 +49,9 @@ import {
   type FieldCodeJoin,
 } from './field-instruction-paragraphs.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
-import { paragraphRendersNothingVisible } from './revision-visibility.ts';
+import { paragraphCues, prependXmlLabels, standaloneXmlLabels } from './story-markup.ts';
+import type { XmlLabel } from './screen-markup.ts';
+import { paragraphRendersNothingVisible, type JoinedXml } from './revision-visibility.ts';
 
 /** A block, and the node id of the children array it lives in. */
 export interface HiddenMarkFlowEntry {
@@ -206,18 +208,29 @@ function hiddenParagraph(
   block: OoxmlElement,
   displayMode: RevisionDisplayMode,
   authorFilter?: RevisionAuthorFilter,
-  styles?: StyleCascadeTable
+  styles?: StyleCascadeTable,
+  joined?: JoinedXml
 ): boolean {
   if (block.kind !== 'paragraph') return false;
   const direct = paragraphMarkHidden(block);
   if (!styles || !styledMarks.has(block))
-    return direct && paragraphRendersNothingVisible(block, displayMode, authorFilter);
+    return (
+      direct && paragraphRendersNothingVisible(block, displayMode, authorFilter, undefined, joined)
+    );
   const base = cascadeParagraphFormatting(styles, wmlChild(block, 'pPr'));
   if (!direct && !resolveRunStyle(base.markRunProperties).hidden) return false;
-  return paragraphRendersNothingVisible(block, displayMode, authorFilter, (run) => {
-    const props = propertiesOfRunContainer(wmlChild(run, 'rPr'));
-    return resolveRunStyle(cascadeRunProperties(base.runProperties, props, styles)).hidden === true;
-  });
+  return paragraphRendersNothingVisible(
+    block,
+    displayMode,
+    authorFilter,
+    (run) => {
+      const props = propertiesOfRunContainer(wmlChild(run, 'rPr'));
+      return (
+        resolveRunStyle(cascadeRunProperties(base.runProperties, props, styles)).hidden === true
+      );
+    },
+    joined
+  );
 }
 
 /**
@@ -242,6 +255,8 @@ export function withoutHiddenMarkParagraphs(
   styles?: StyleCascadeTable
 ): OoxmlElement[] {
   let removed: Set<number> | null = null;
+  let opening: Map<OoxmlElement, XmlLabel[][]> | undefined;
+  let standalone: Map<number, OoxmlElement> | undefined;
   let next: HiddenMarkFlowEntry | undefined;
   const blocks = entries.map((entry) => entry.block);
   const fieldCodes = scanFieldInstructionParagraphs(blocks);
@@ -249,6 +264,8 @@ export function withoutHiddenMarkParagraphs(
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]!;
     const { block } = entry;
+    const cues = paragraphCues(block);
+    const joined: JoinedXml | undefined = cues?.inline && { ...cues.inline, labels: [] };
     // A field-code paragraph leaves the flow whatever follows it, also at the end of a content
     // control: the field's last paragraph always comes after it. A hidden mark joins the next
     // block, so it needs one in its own container.
@@ -258,8 +275,18 @@ export function withoutHiddenMarkParagraphs(
         (next.parentKey === entry.parentKey &&
           (next.block.kind === 'paragraph' ||
             (next.block.kind === 'table' && !directSpaceBefore(block))) &&
-          hiddenParagraph(block, displayMode, authorFilter, styles)));
+          hiddenParagraph(block, displayMode, authorFilter, styles, joined)));
     if (block.kind === 'paragraph' && leaves && !carriesSectionBreak(block)) {
+      const labels = joined?.labels.length
+        ? [...(cues?.before ?? []), ...joined.labels, ...(cues?.after ?? [])]
+        : cues?.before;
+      if (labels?.length && next && next.block.kind === 'paragraph' && canStandIn(next.block)) {
+        const groups = opening?.get(next.block);
+        if (groups) groups.push(labels);
+        else (opening ??= new Map()).set(next.block, [labels]);
+      } else if (labels?.length && !insideInstructions.has(index)) {
+        (standalone ??= new Map()).set(index, standaloneXmlLabels(block, labels));
+      }
       (removed ??= new Set()).add(index);
       continue;
     }
@@ -291,10 +318,15 @@ export function withoutHiddenMarkParagraphs(
     const before = removedBeside(index, -1);
     const after = removedBeside(index, 1);
     if (!before && !after) return block;
-    return standInFor(block, { ...(before ? { before } : {}), ...(after ? { after } : {}) });
+    const labels = opening?.get(block)?.reverse().flat();
+    return standInFor(labels ? prependXmlLabels(block, labels) : block, {
+      ...(before ? { before } : {}),
+      ...(after ? { after } : {}),
+    });
   });
   const kept = all.flatMap((block, index) => {
-    if (removedIndexes.has(index) || merges.absorbed.has(index)) return [];
+    if (removedIndexes.has(index)) return standalone?.get(index) ?? [];
+    if (merges.absorbed.has(index)) return [];
     return [merges.get(index) ?? block];
   });
   numberingFlows.set(kept, all);

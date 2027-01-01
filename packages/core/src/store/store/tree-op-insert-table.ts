@@ -53,6 +53,7 @@ import {
   parentOf,
   TEXT_DEPS,
 } from './tree-op-nodes.ts';
+import { captionRuns, validTableDefaults, type TableCaption } from './table-caption.ts';
 import type { InsertTableOp } from './table-placement-op-types.ts';
 import type { TreeOpEffect, TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
 import {
@@ -126,16 +127,24 @@ function borderSide(
   ]);
 }
 
-function tableProperties(nextId: () => string, wml: WmlFreshNamespaceContext): OoxmlNode {
-  const borders = fresh(
-    'tblBorders',
-    nextId,
-    wml,
-    [],
-    ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((side) =>
-      borderSide(side, nextId, wml)
-    )
-  );
+function tableProperties(
+  nextId: () => string,
+  wml: WmlFreshNamespaceContext,
+  styleId?: string
+): OoxmlNode {
+  // w:tblStyle (CT_String, ECMA-376 Part 1 §17.4.62) comes first in
+  // w:tblPr (CT_TblPr, §17.4.59). Direct borders would mask the style.
+  const styleOrBorders = styleId
+    ? fresh('tblStyle', nextId, wml, [attribute('val', styleId, wml)])
+    : fresh(
+        'tblBorders',
+        nextId,
+        wml,
+        [],
+        ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((side) =>
+          borderSide(side, nextId, wml)
+        )
+      );
   // `w:tblW` 0/auto with a full `w:tblGrid`: the grid carries the widths, and an
   // authored total would fight the section the table is later moved into.
   const width = fresh('tblW', nextId, wml, [
@@ -161,7 +170,7 @@ function tableProperties(nextId: () => string, wml: WmlFreshNamespaceContext): O
     ...(wml.elementPrefix === undefined ? {} : { prefix: wml.elementPrefix }),
     namespaceBindings: [],
     attributes: [],
-    children: [width, borders, look],
+    children: styleId ? [styleOrBorders, width, look] : [width, styleOrBorders, look],
   } as OoxmlNode;
 }
 
@@ -319,7 +328,7 @@ function buildTable(
     namespaceBindings: wml.rowBinding ? [wml.rowBinding] : [],
     attributes: [],
     children: [
-      tableProperties(nextId, wml),
+      tableProperties(nextId, wml, op.defaults?.styleId),
       tableGrid(op.cols, op.columnWidthTwips, nextId, wml),
       ...rows,
     ],
@@ -332,6 +341,8 @@ function boundedInteger(value: unknown, min: number, max: number): boolean {
 }
 
 export function validateInsertTable(part: OoxmlPart, op: InsertTableOp): TreeOpRejection | null {
+  if (op.defaults !== undefined && !validTableDefaults(op.defaults))
+    return 'invalid-property-value';
   if (op.revision !== undefined && invalidRevisionAttribution(op.revision)) return 'invalidArgs';
   if (typeof op.beforeParagraphId !== 'string' || op.beforeParagraphId.length === 0) {
     return 'invalidArgs';
@@ -356,6 +367,45 @@ export function validateInsertTable(part: OoxmlPart, op: InsertTableOp): TreeOpR
   if (isBoundAt(part, paragraph.id)) return 'bound';
   if (effectiveContentLockAt(part, paragraph.id).content) return 'locked';
   return null;
+}
+
+// Track the paragraph mark (w:ins, CT_TrackChange, §17.13.5.20) and
+// the runs (w:ins, CT_RunTrackChange, §17.13.5.18) with the table.
+// A rejected caption must not leave a paragraph or a live field behind.
+function captionParagraph(
+  paragraph: OoxmlParagraphNode,
+  caption: TableCaption,
+  nextId: () => string,
+  wml: WmlFreshNamespaceContext,
+  marked?: TableRevision
+): OoxmlParagraphNode {
+  const runs = captionRuns(caption, nextId);
+  const mark = marked && insertedMarkProperties(marked, nextId, wml);
+  // w:pStyle (CT_String, §17.3.1.27) applies the existing Caption style.
+  const properties = caption.useCaptionStyle
+    ? ({
+        ...(mark ?? fresh('pPr', nextId, wml)),
+        kind: 'paragraphProperties',
+        children: [
+          fresh('pStyle', nextId, wml, [attribute('val', 'Caption', wml)]),
+          ...(mark?.children ?? []),
+        ],
+      } as OoxmlParagraphPropertiesNode)
+    : mark;
+  const content = marked
+    ? [
+        {
+          ...revisionMarker(marked, nextId, wml),
+          kind: 'revisionInsert',
+          children: runs,
+        } as OoxmlNode,
+      ]
+    : runs;
+  return {
+    ...paragraph,
+    namespaceBindings: wml.rowBinding ? [wml.rowBinding] : [],
+    children: properties ? [properties, ...content] : content,
+  } as OoxmlParagraphNode;
 }
 
 export function applyInsertTable(
@@ -385,8 +435,18 @@ export function applyInsertTable(
   // between them is the usual separator, and it has to be minted here
   // rather than left to a later normalization pass: by then the tables have merged.
   const previous = index > 0 ? parent.children[index - 1] : undefined;
+  const caption = op.defaults?.caption;
+  const label =
+    caption &&
+    captionParagraph(
+      emptyParagraph(w14Prefix, op.beforeParagraphId + ':caption', usedParagraphIds, nextId, wml),
+      caption,
+      nextId,
+      wml,
+      marked
+    );
   let separator =
-    previous && previous.kind !== 'textValue' && previous.localName === 'tbl'
+    !caption?.above && previous && previous.kind !== 'textValue' && previous.localName === 'tbl'
       ? emptyParagraph(w14Prefix, `${op.beforeParagraphId}:sep`, usedParagraphIds, nextId, wml)
       : null;
 
@@ -394,10 +454,13 @@ export function applyInsertTable(
     separator = { ...separator, children: [insertedMarkProperties(marked, nextId, wml)] };
 
   const inserted: OoxmlNode[] = separator ? [separator, built.table] : [built.table];
+  if (label && caption?.above) inserted.unshift(label);
+  else if (label) inserted.push(label);
   const effect: TreeOpEffect = {
     dirty: [parent.id, built.table.id],
     created: [
       ...(separator ? [separator.id] : []),
+      ...(label ? [label.id] : []),
       built.table.id,
       ...built.cellIds,
       ...built.paragraphIds,

@@ -626,7 +626,8 @@ describe('typing away from a bound control in a long document', () => {
       const recorder = nodeIndexTestRecorder();
       recorder.reset();
       const editor = mount(docx(text.join('')));
-      expect(recorder.completeBuilds).toBe(1);
+      // The ids name each parent, so opening indexes only what it reads.
+      expect(recorder.completeBuilds).toBe(0);
       const opened = lines(editor);
       const store = liveStore(editor);
       /** Index builds and visits of `act`. */

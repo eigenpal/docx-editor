@@ -4,6 +4,9 @@
 // 17.13.5.26).
 
 import { describe, expect, test } from 'bun:test';
+import { buildStyleCascadeTable } from '../style-cascade.ts';
+import { createScreenMarkup } from '../screen-markup.ts';
+import { paragraphCues } from '../story-markup.ts';
 import {
   applyTreeOp,
   readOoxmlPart,
@@ -235,5 +238,34 @@ describe('the node of a merged paragraph', () => {
     expect(alive('merged')).toBeLessThanOrEqual(3);
     expect(alive('member')).toBeLessThanOrEqual(3);
     expect(edits.every((entry) => entry.survivor.kind === 'paragraph')).toBe(true);
+  });
+});
+
+test('a change in a plain story can add proofing boundaries around an unchanged paragraph', () => {
+  const styles = createScreenMarkup(null, () => buildStyleCascadeTable(null)).styles();
+  const screen = (part: OoxmlPart) => storyBlocks(part, 'all-markup', undefined, styles);
+  const original = load(p(run('A')) + p(run('B')) + p(run('C')));
+  const before = screen(original);
+  const edited = insertText(original, 0, 'X');
+  expect(screen(edited)[1]).toBe(before[1]);
+
+  // w:proofErr (CT_ProofErr, ECMA-376 Part 1 §17.13.8.1) can cross paragraphs.
+  const source = load(
+    p('<w:proofErr w:type="gramStart"/>' + run('XA')) +
+      p(run('B')) +
+      p(run('C') + '<w:proofErr w:type="gramEnd"/>')
+  );
+  const body = elementNamed(source.root, 'body');
+  const children = [body.children[0]!, bodyOf(edited)[1]!, body.children[2]!];
+  const marked = {
+    ...source,
+    root: { ...source.root, children: [{ ...body, children }] },
+  } as OoxmlPart;
+  const middle = screen(marked)[1]!;
+  expect(paragraphCues(middle)?.grammar).toEqual({ incoming: 1, outgoing: 1 });
+  expect(paragraphCues(storyBlocks(marked)[1]!)).toBeUndefined();
+  expect(paragraphCues(screen(insertText(marked, 0, 'Y'))[1]!)?.grammar).toEqual({
+    incoming: 1,
+    outgoing: 1,
   });
 });

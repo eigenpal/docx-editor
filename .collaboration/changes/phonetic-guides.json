@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A phonetic guide had no paragraph offset. Text reads skipped its base and the caret could not select the pair.",
+  "after": "A phonetic guide takes one model position. The caret crosses both levels together, and text reads return the base once.",
+  "reason": "The shared tree retains each generic w:ruby node with the same identity and journal operations. Text edits still target text values outside the guide. Older editors count one fewer position per preceding guide in a paragraph, so a remote selection after a guide can differ between versions. This affects presence only. Use matching versions for accurate selections.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-phonetic-guides.test.ts",
+    "packages/core/src/editor/__tests__/phonetic-guides.test.ts",
+    "packages/editor-api/src/runtime/__tests__/runtime-phonetic-guides.test.ts"
+  ],
+  "changeset": "phonetic-guides",
+  "migration": null
+}

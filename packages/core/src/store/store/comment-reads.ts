@@ -2,8 +2,7 @@
 //
 // An anchor is a RANGE over stable node identities plus UTF-16 offsets, in the same offset
 // space layout and tree ops use. `w:commentRangeStart` / `w:commentRangeEnd` are empty elements
-// that sit between runs, so they contribute no characters and mark a position rather than
-// occupying one.
+// that can sit between runs or whole blocks. They contribute no characters.
 //
 // ECMA-376 governs the anchor: `CT_Comment` (§17.13.4.2) carries `@w:id`, `@w:author`,
 // `@w:initials` and `@w:date` and a body, and `CT_Markup`-derived range markers (§17.13.4.4,
@@ -26,6 +25,12 @@
 // walk covers body, furniture, every normal note, separator and continuation-separator content,
 // and nested textboxes without making any one layout story model the store's authority.
 
+import {
+  emptyNamespaceScope,
+  isMcAlternateContent,
+  namespaceScopeForNode,
+  selectedRunLevelMcBranch,
+} from '../package/drawing-projection.ts';
 import { FieldResultsModeMemo } from '../package/field-result-mode.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import {
@@ -38,6 +43,11 @@ import {
 import { isInlineRunContainer, MAX_INLINE_CONTAINER_DEPTH } from '../package/ooxml-shared.ts';
 import {
   chargePart,
+  chargeVisit,
+  type CommentScanBudget,
+  MAX_COMMENT_SCAN_DEPTH,
+  recordParaId,
+  type ScannedOwnerIds,
   createCommentScanBudget,
   walkCharged,
 } from '../package/comment-lifecycle-scan.ts';
@@ -226,9 +236,8 @@ function computeMarkersInParagraph(
  * Overlapping and nested ranges are supported because each anchor is resolved independently —
  * files contain both, and a model that assumed ranges nest cleanly would mis-anchor them.
  *
- * A start with no matching end anchors to the end of its own paragraph and is reported orphaned
- * rather than guessed at: extending it to the next end marker would attach a reviewer's remark
- * to text they never saw.
+ * A marker with no matching end or start identifies a single point (§§17.13.4.3–4).
+ * Flag the incomplete range without extending it to a different comment.
  */
 export function commentAnchorsOfStory(part: OoxmlPart): CommentAnchor[] {
   return commentAnchorsOfStoryWithPolicy(part, true);
@@ -243,157 +252,323 @@ function commentAnchorsOfStoryWithPolicy(
   part: OoxmlPart,
   retainAcrossReads: boolean
 ): CommentAnchor[] {
-  const open = new Map<string, CommentPosition>();
   const anchors: CommentAnchor[] = [];
-  let lastPosition: CommentPosition | null = null;
-
-  // Only a paragraph with markers can move `open`, `anchors` or `lastPosition`, so the
-  // retained path walks just those; the transient export path keeps its memo-free walk.
-  const paragraphs = retainAcrossReads ? markedParagraphsOfPart(part) : storyParagraphsOfPart(part);
-  for (const paragraph of paragraphs) {
-    for (const point of markersInParagraphWithPolicy(paragraph, retainAcrossReads)) {
-      const position: CommentPosition = { paragraphId: paragraph.id, offset: point.offset };
-      lastPosition = position;
-      if (point.kind === 'start') {
-        open.set(point.commentId, position);
-        continue;
-      }
-      const start = open.get(point.commentId);
-      if (start === undefined) {
-        // An end with no start: the range is unusable, but the comment exists.
-        anchors.push({
-          commentId: point.commentId,
-          partName: part.name,
-          start: position,
-          end: position,
-          orphaned: true,
-        });
-        continue;
-      }
-      open.delete(point.commentId);
-      anchors.push({
-        commentId: point.commentId,
-        partName: part.name,
-        start,
-        end: position,
-        orphaned: false,
-      });
-    }
-  }
-
-  for (const [commentId, start] of open) {
-    anchors.push({
-      commentId,
-      partName: part.name,
-      start,
-      end: lastPosition ?? start,
-      orphaned: true,
-    });
-  }
+  const sources = anchorSources(part, retainAcrossReads);
+  visitAnchors(sources, retainAcrossReads, (commentId, start, end, orphaned) => {
+    anchors.push({ commentId, partName: part.name, start, end, orphaned });
+  });
   return anchors;
 }
 
-/**
- * Every authored paragraph in one story part, in reading order.
- *
- * A notes part also holds separator and continuation-separator stories. They are not editable
- * caret roots, but layout renders them and they can hold comment markers. Export
- * provenance therefore scans the whole supplied story part, including normal notes, separators,
- * table cells, content controls, and nested textbox stories.
- */
-function storyParagraphsOfPart(part: OoxmlPart): readonly OoxmlParagraphNode[] {
-  const found: OoxmlParagraphNode[] = [];
-  const collect = (node: OoxmlNode, depth: number): void => {
-    if (node.kind === 'textValue' || depth > MAX_STORY_WALK_DEPTH) return;
-    if (node.kind === 'paragraph') found.push(node);
-    // Comment ranges can live in a textbox story nested inside a host paragraph. Unlike the
-    // editable root-story walk, anchor derivation must descend into that nested story while
-    // retaining the host paragraph itself. Marker lookup remains paragraph-local, so the host
-    // never consumes the nested paragraph's markers a second time.
-    for (const child of node.children) collect(child, depth + 1);
-  };
-  collect(part.root, 0);
-  return found;
-}
-
-const MAX_STORY_WALK_DEPTH = 64;
-const NO_PARAGRAPHS: readonly OoxmlParagraphNode[] = Object.freeze([]);
-
-/**
- * The root's answer, bounded to recent roots: the root and the story container are new on every
- * edit, and the undo history retains old roots by reference, so their answers are kept here
- * rather than per node.
- */
-const markedParagraphsByRoot = createRecentRootCache<readonly OoxmlParagraphNode[]>(8);
-
-function markedParagraphsOfPart(part: OoxmlPart): readonly OoxmlParagraphNode[] {
-  const cached = markedParagraphsByRoot.get(part.root);
-  if (cached) return cached;
-  const paragraphs = markedParagraphsIn(part.root, 0, false);
-  markedParagraphsByRoot.set(part.root, paragraphs);
-  return paragraphs;
+/** Exact start/end of one comment's range markers under an owner root. */
+export interface CommentMarkerSpan {
+  readonly startParagraphId: string;
+  readonly startOffset: number;
+  readonly endParagraphId: string;
+  readonly endOffset: number;
 }
 
 /**
- * The root and the body are replaced by every body edit, so they are not memoized per node; see
- * `markedParagraphsByRoot`. A header, footer or notes part keeps its blocks at depth 1, and
- * those are walked again each pass, which stays cheap: their own children answer from the memo.
+ * Thread resolution must compare the exact ranges the cards show, including
+ * overlapping inline and block pairs. Charge every node in this owner story
+ * before reading offsets. A truncated scan never produces a partial thread.
  */
-const MIN_MEMOIZED_DEPTH = 2;
+export function collectOwnerCommentSpans(
+  root: OoxmlNode,
+  budget: CommentScanBudget
+): {
+  readonly spans: Map<string, CommentMarkerSpan>;
+  readonly truncated: boolean;
+  readonly ownerIds?: ScannedOwnerIds;
+} {
+  const spans = new Map<string, CommentMarkerSpan>();
+  const ids = new Set<string>();
+  const sources = sourcesIn(root, 0, false, { retain: false, choices: 0, scan: { budget, ids } });
+  if (!budget.truncated && root.kind !== 'textValue') {
+    visitAnchors(resolveBlockEdges(root, 0, sources), false, (id, start, end, orphaned) => {
+      if (orphaned) return;
+      spans.set(id, {
+        startParagraphId: start.paragraphId,
+        startOffset: start.offset,
+        endParagraphId: end.paragraphId,
+        endOffset: end.offset,
+      });
+    });
+  }
+  if (budget.truncated) return { spans, truncated: true };
+  return { spans, truncated: false, ownerIds: { root, values: ids } };
+}
 
-/**
- * The paragraphs under `node` that carry comment markers, in the order
- * `storyParagraphsOfPart` visits them, memoized per immutable node.
- *
- * An edit replaces only the nodes on the path to what it changed, so the next anchor pass
- * re-walks that path and answers every untouched sibling from here — a keystroke no longer
- * visits every paragraph of the story. The depth the answer was computed at is part of the
- * key, because the walk's depth bound depends on where the node sits. Nothing inside a
- * paragraph is memoized: it is only walked when its paragraph is new, and an entry per run,
- * property and text element would cost more than the walk it saves.
- */
-const markedParagraphsCache = createSubtreeAggregateMemo<{
+function visitAnchors(
+  sources: readonly AnchorSource[],
+  retainAcrossReads: boolean,
+  emit: (id: string, start: CommentPosition, end: CommentPosition, orphaned: boolean) => void
+): void {
+  const offsetsOf = retainAcrossReads ? paragraphOffsetIndex : transientParagraphOffsetIndex;
+  function collect(sources: readonly AnchorSource[]) {
+    const open = new Map<string, CommentPosition>();
+    let previousEnd: OoxmlParagraphNode | undefined;
+    let length = 0;
+    function put(commentId: string, kind: 'start' | 'end', position: CommentPosition) {
+      if (kind === 'start') {
+        open.set(commentId, position);
+        return;
+      }
+      const start = open.get(commentId);
+      open.delete(commentId);
+      emit(commentId, start ?? position, position, !start);
+    }
+    for (const source of sources) {
+      if (source.kind === 'story') {
+        collect(source.sources);
+      } else if (source.kind === 'paragraph') {
+        for (const point of markersInParagraphWithPolicy(source, retainAcrossReads)) {
+          put(point.commentId, point.kind, { paragraphId: source.id, offset: point.offset });
+        }
+      } else if (source.paragraph) {
+        // Many comments can end together. The transient reader has no offset cache.
+        if (source.kind === 'end' && previousEnd !== source.paragraph) {
+          previousEnd = source.paragraph;
+          length = offsetsOf(previousEnd).length;
+        }
+        put(source.commentId, source.kind, {
+          paragraphId: source.paragraph.id,
+          offset: source.kind === 'start' ? 0 : length,
+        });
+      }
+    }
+    for (const [commentId, start] of open) emit(commentId, start, start, true);
+  }
+  collect(sources);
+}
+
+type AnchorSource =
+  | OoxmlParagraphNode
+  | BlockEdge
+  | { readonly kind: 'story'; readonly sources: readonly AnchorSource[]; readonly size: number };
+
+interface BlockEdge {
+  readonly kind: 'start' | 'end';
+  readonly commentId: string;
+  readonly marker: OoxmlNode;
+  readonly paragraph?: OoxmlParagraphNode;
+}
+
+// A w:commentRangeStart / w:commentRangeEnd (CT_MarkupRange, ECMA-376
+// Part 1 §§17.13.4.4, 17.13.4.3) can surround whole blocks. An adjacent
+// w:customXml (CT_CustomXmlBlock, §17.5.1.6) contributes no characters.
+// w:displacedByCustomXml (ST_DisplacedByCustomXml, §17.18.13) orders the
+// tags at that edge. Keep their order in the tree and read the enclosed text.
+// w:sdtContent (CT_SdtContentBlock, §17.5.2.34), w:tbl (CT_Tbl, §17.4.37),
+// w:tr (CT_Row, §17.4.78) and w:tc (CT_Tc, §17.4.65) can also contain markers.
+function blockContainer(node: OoxmlElement) {
+  if (node.namespaceUri !== WML_NAMESPACE_URI) return false;
+  // Tracked run content can wrap a range marker between blocks (CT_RunTrackChange,
+  // w:ins §17.13.5.18, w:del §17.13.5.14, w:moveFrom §17.13.5.22, w:moveTo §17.13.5.25).
+  if (node.localName !== 'customXml' && isInlineRunContainer(node)) return true;
+  switch (node.localName) {
+    case 'body':
+    case 'hdr':
+    case 'ftr':
+    case 'footnote':
+    case 'endnote':
+    case 'txbxContent':
+    case 'customXml':
+    case 'sdtContent':
+    case 'tbl':
+    case 'tr':
+    case 'tc':
+      return true;
+    default:
+      return false;
+  }
+}
+
+// Keep each w:footnote and w:endnote (CT_FtnEdn, §§17.11.10, 17.11.2),
+// including separators, and w:txbxContent (CT_TxbxContent, §20.4.2.38) separate.
+function separateStory(node: OoxmlElement) {
+  return (
+    node.kind === 'note' ||
+    (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'txbxContent')
+  );
+}
+
+// A marker can sit just inside a wrapper whose last paragraph precedes it.
+// Resolve the entire story's block boundaries together. Skip runs, properties,
+// and each nested story. No walk is needed for the usual inline-only case.
+function resolveBlockEdges(
+  root: OoxmlElement,
+  depth: number,
+  sources: readonly AnchorSource[]
+): readonly AnchorSource[] {
+  if (!sources.some((s) => s.kind === 'start' || s.kind === 'end')) return sources;
+  const edges = new Map<OoxmlNode, OoxmlParagraphNode>();
+  const pending = new Map<string, OoxmlNode>();
+  let previous: OoxmlParagraphNode | undefined;
+  function visit(node: OoxmlNode, level: number) {
+    if (level > MAX_STORY_WALK_DEPTH || node.kind === 'textValue') return;
+    if (node.kind === 'paragraph') {
+      // A drawing's text box inside this w:p (CT_P, §17.3.1.22) has its own story.
+      if (pending.size) {
+        for (const marker of pending.values()) edges.set(marker, node);
+        pending.clear();
+      }
+      previous = node;
+      return;
+    }
+    if (node.kind === 'commentRangeStart' || node.kind === 'commentRangeEnd') {
+      const commentId = wml(node, 'id');
+      if (commentId === undefined) return;
+      if (node.kind === 'commentRangeStart') {
+        pending.set(commentId, node);
+      } else if (!pending.delete(commentId) && previous) {
+        // With no intervening paragraph, a pair cannot cover neighboring text.
+        edges.set(node, previous);
+      }
+      return;
+    }
+    if (node !== root) {
+      if (separateStory(node)) return;
+      if (!blockContainer(node) && !isContentControlNode(node)) return;
+    }
+    for (const child of node.children) visit(child, level + 1);
+  }
+  visit(root, depth);
+  return sources.map((s) =>
+    s.kind === 'start' || s.kind === 'end' ? { ...s, paragraph: edges.get(s.marker) } : s
+  );
+}
+
+const MAX_STORY_WALK_DEPTH = MAX_COMMENT_SCAN_DEPTH;
+const NO_SOURCES: readonly AnchorSource[] = Object.freeze([]);
+
+// An embedded story wraps many sources in a single entry. Count the contents
+// against the per-revision limit, including stories below a table or control.
+function sourceCount(sources: readonly AnchorSource[]): number {
+  let count = sources.length;
+  for (const source of sources) {
+    if (source.kind === 'story') count += source.size;
+  }
+  return count;
+}
+
+// The root and body change on each edit. Keep only the most recent roots.
+// Keep paragraph identities so each field view reads its own lengths.
+const markedSourcesByRoot = createRecentRootCache<readonly AnchorSource[]>(8);
+const sourceMemo = createSubtreeAggregateMemo<{
   readonly depth: number;
-  readonly paragraphs: readonly OoxmlParagraphNode[];
+  readonly sources: readonly AnchorSource[];
 }>();
-/** One shared entry per depth for the subtrees with no marked paragraph, which is most. */
 const NO_MARKED_ENTRIES = Array.from({ length: MAX_STORY_WALK_DEPTH + 1 }, (_, depth) =>
-  Object.freeze({ depth, paragraphs: NO_PARAGRAPHS })
+  Object.freeze({ depth, sources: NO_SOURCES })
 );
 
-function markedParagraphsIn(
+function anchorSources(part: OoxmlPart, retain: boolean): readonly AnchorSource[] {
+  const cached = retain ? markedSourcesByRoot.get(part.root) : undefined;
+  if (cached) return cached;
+  const sources = resolveBlockEdges(
+    part.root,
+    0,
+    sourcesIn(part.root, 0, false, { retain, choices: 0 })
+  );
+  if (retain) markedSourcesByRoot.set(part.root, sources);
+  return sources;
+}
+
+interface AnchorPass {
+  readonly retain: boolean;
+  readonly scan?: { readonly budget: CommentScanBudget; readonly ids: Set<string> };
+  choices: number;
+}
+
+// Edits replace the root and body. Reuse unchanged descendants at the same
+// depth, since the traversal limit depends on it. Do not retain individual runs.
+// The transient export path visits every paragraph without using memos.
+function sourcesIn(
   node: OoxmlNode,
   depth: number,
-  insideParagraph: boolean
-): readonly OoxmlParagraphNode[] {
-  if (node.kind === 'textValue' || depth > MAX_STORY_WALK_DEPTH) return NO_PARAGRAPHS;
-  // A node of leaves answers from its children again; an entry per one costs more.
-  const memoize = !insideParagraph && depth >= MIN_MEMOIZED_DEPTH && keepsSubtreeMemo(node);
-  const cached = memoize ? markedParagraphsCache.get(node) : undefined;
-  if (cached && cached.depth === depth) return cached.paragraphs;
-  let found: OoxmlParagraphNode[] | null = null;
-  if (node.kind === 'paragraph' && markersInParagraphWithPolicy(node, true).length > 0) {
+  insideParagraph: boolean,
+  pass: AnchorPass,
+  inherited = emptyNamespaceScope()
+): readonly AnchorSource[] {
+  const { retain, scan } = pass;
+  const budget = scan?.budget;
+  if (budget && (budget.truncated || !chargeVisit(budget))) return NO_SOURCES;
+  if (node.kind === 'textValue') return NO_SOURCES;
+  if (scan) recordParaId(node, scan.ids);
+  if (depth > MAX_STORY_WALK_DEPTH) {
+    if (budget) budget.truncated = true;
+    return NO_SOURCES;
+  }
+  const memoize = retain && !insideParagraph && depth >= 2 && keepsSubtreeMemo(node);
+  const cached = memoize ? sourceMemo.get(node) : undefined;
+  if (cached && cached.depth === depth) return cached.sources;
+  const choicesBefore = pass.choices;
+  const scope = namespaceScopeForNode(inherited, node);
+  const nestedStory = separateStory(node);
+  const inline = !nestedStory && (insideParagraph || node.kind === 'paragraph');
+  let selected: OoxmlNode | null | undefined;
+  let found: AnchorSource[] | undefined;
+  if (node.kind === 'paragraph' && (!retain || markersInParagraphWithPolicy(node, true).length)) {
     found = [node];
   }
   for (const child of node.children) {
-    const inner = markedParagraphsIn(
-      child,
-      depth + 1,
-      insideParagraph || node.kind === 'paragraph'
-    );
-    if (inner.length === 0) continue;
+    if (
+      !inline &&
+      depth < MAX_STORY_WALK_DEPTH &&
+      (child.kind === 'commentRangeStart' || child.kind === 'commentRangeEnd') &&
+      blockContainer(node)
+    ) {
+      if (scan) {
+        if (!chargeVisit(scan.budget)) return NO_SOURCES;
+        recordParaId(child, scan.ids);
+      }
+      const commentId = wml(child, 'id');
+      if (commentId !== undefined) {
+        (found ??= []).push({
+          kind: child.kind === 'commentRangeStart' ? 'start' : 'end',
+          commentId,
+          marker: child,
+        });
+      }
+      continue;
+    }
+    const inner = sourcesIn(child, depth + 1, inline, pass, scope);
+    if (budget?.truncated) return NO_SOURCES;
+    if (!inner.length) continue;
+    // ECMA-376 Part 3 §§7.5–7.7 and 9.3. Only the selected mc:Choice or
+    // mc:Fallback owns the visible text box. Count ids in both copies above.
+    if (isMcAlternateContent(node)) {
+      if (selected === undefined) {
+        selected = selectedRunLevelMcBranch(node, inherited).branch;
+        pass.choices++;
+      }
+      if (child !== selected) continue;
+    }
     found ??= [];
-    for (const paragraph of inner) found.push(paragraph);
+    for (const source of inner) found.push(source);
   }
-  const paragraphs = found ?? NO_PARAGRAPHS;
-  if (memoize) {
-    markedParagraphsCache.set(
+  // An unmatched start in a note or text box cannot pair with another story's end.
+  const sources: readonly AnchorSource[] =
+    found && nestedStory
+      ? [
+          {
+            kind: 'story',
+            sources: resolveBlockEdges(node, depth, found),
+            size: sourceCount(found),
+          },
+        ]
+      : (found ?? NO_SOURCES);
+  // An inherited prefix can change which copy is visible with the same nodes.
+  // Cache only answers that did not depend on a compatibility choice.
+  if (memoize && pass.choices === choicesBefore) {
+    sourceMemo.set(
       node,
-      paragraphs === NO_PARAGRAPHS ? NO_MARKED_ENTRIES[depth]! : { depth, paragraphs },
-      paragraphs.length
+      sources === NO_SOURCES ? NO_MARKED_ENTRIES[depth]! : { depth, sources },
+      sourceCount(sources)
     );
   }
-  return paragraphs;
+  return sources;
 }
 
 /**

@@ -14,6 +14,7 @@ import {
   type OoxmlPart,
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
+import { FIELD, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import type { SemanticSelection } from '@docx-editor.dev/core/layout';
 import { isElementNode, isHTMLElementNode } from './host-realm.ts';
 
@@ -47,6 +48,25 @@ function checkboxAtTarget(
 
 function modified(event: MouseEvent | KeyboardEvent): boolean {
   return event.shiftKey || event.altKey || event.ctrlKey || event.metaKey;
+}
+
+/** The checkbox the selection addresses: the whole field, or the caret on it under forms. */
+export function selectedLegacyCheckbox(
+  host: Pick<Host, 'selection' | 'part' | 'protected'>
+): { paragraphId: string; field: LegacyCheckboxFieldRange } | null {
+  const selected = host.selection();
+  if (selected.anchor.paragraphId !== selected.head.paragraphId) return null;
+  const paragraphId = selected.head.paragraphId;
+  const paragraph = findNode(host.part(paragraphId), paragraphId);
+  if (paragraph?.kind !== 'paragraph' || !(paragraphContentFlags(paragraph) & FIELD)) return null;
+  const start = Math.min(selected.anchor.offset, selected.head.offset);
+  const end = Math.max(selected.anchor.offset, selected.head.offset);
+  const field = legacyCheckboxFieldsOf(paragraph).find(
+    (candidate) =>
+      (candidate.start === start && candidate.end === end) ||
+      (start === end && start === candidate.start && host.protected(paragraphId))
+  );
+  return field ? { paragraphId, field } : null;
 }
 
 export function createLegacyCheckboxInteraction(host: Host): {
@@ -92,23 +112,6 @@ export function createLegacyCheckboxInteraction(host: Host): {
   };
   host.pagesLayer.addEventListener('focusin', onFocus);
 
-  /** The checkbox the selection addresses: the whole field, or the caret on it under forms. */
-  const selectedField = (): { paragraphId: string; field: LegacyCheckboxFieldRange } | null => {
-    const selected = host.selection();
-    if (selected.anchor.paragraphId !== selected.head.paragraphId) return null;
-    const paragraphId = selected.head.paragraphId;
-    const paragraph = findNode(host.part(paragraphId), paragraphId);
-    if (paragraph?.kind !== 'paragraph') return null;
-    const start = Math.min(selected.anchor.offset, selected.head.offset);
-    const end = Math.max(selected.anchor.offset, selected.head.offset);
-    const field = legacyCheckboxFieldsOf(paragraph).find(
-      (candidate) =>
-        (candidate.start === start && candidate.end === end) ||
-        (start === end && start === candidate.start && host.protected(paragraphId))
-    );
-    return field ? { paragraphId, field } : null;
-  };
-
   return {
     keydown(event) {
       const direct = checkboxAtTarget(host, event.target);
@@ -128,7 +131,7 @@ export function createLegacyCheckboxInteraction(host: Host): {
         return true;
       }
       if (event.key !== ' ' || modified(event) || event.isComposing) return false;
-      const hit = direct ?? selectedField();
+      const hit = direct ?? selectedLegacyCheckbox(host);
       if (!hit) return false;
       if (!host.editable() || !hit.field.enabled) {
         if (!direct) return false;
