@@ -129,11 +129,12 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
       note(target, following);
     });
   const settle = (pieces: readonly Entry[]): readonly Entry[] => {
-    let left = placeBeside(placeChains(pieces));
-    for (let depth = 0, before = pieces.length; depth < MAX_FOLLOW_NESTING; depth += 1) {
-      if (left.length === 0 || left.length === before) break;
-      before = left.length;
-      left = placeBeside(placeChains(left));
+    let left = placeChains(pieces);
+    for (let depth = 0; depth < MAX_FOLLOW_NESTING && left.length > 0; depth += 1) {
+      const rest = placeBeside(left);
+      // Only text placed here lets a chain go on: one that stopped at the limit stays there.
+      if (rest.length === left.length) break;
+      left = placeChains(rest);
     }
     return left;
   };
