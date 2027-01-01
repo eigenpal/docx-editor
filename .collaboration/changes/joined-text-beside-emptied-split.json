@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A join records its position in the surviving paragraph (`joinedAfter`) when either paragraph stores no text. When a split at the start of a paragraph meets typing in it, the typed text stays stored in the split paragraph and shows in the new one. The split paragraph shows nothing but stores text, so a join of it recorded no position. Text that another participant joined into it at the same time then had nothing to follow and disappeared.",
+  "after": "The join also records that position when the removed paragraph stores text and shows none of it.",
+  "reason": "The position uses the existing field with its existing meaning and form, and released versions read it for each removed paragraph, so they show the same text. No stored value changes its meaning. A join that a released version writes in this case still records no position.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-join-beside-emptied-split.test.ts"
+  ],
+  "changeset": "joined-text-beside-emptied-split",
+  "migration": null
+}
