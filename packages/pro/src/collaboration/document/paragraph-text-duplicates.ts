@@ -53,6 +53,9 @@ export function besideDuplicates(
     if (!identities.starts[start] || hidden.has(start) || claimed.has(start)) continue;
     const anchor = identities.anchors[start]?.find((candidate) => candidate.before);
     if (!anchor || !shownHere.has(anchor.identity)) continue;
+    // Text that stands right behind a shown character stays there. A tab or picture has no
+    // identity, and one of its two copies hides only later, so it does not count.
+    if (start > 0 && !hidden.has(start - 1) && ids[start - 1] !== null) continue;
     let end = start + 1;
     while (end < ids.length && !identities.starts[end] && !hidden.has(end)) end += 1;
     if (end >= ids.length || !duplicates.has(end) || ids[end] !== anchor.identity) continue;

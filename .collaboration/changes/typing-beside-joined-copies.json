@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Two participants join the same paragraphs at the same time, and the shared text holds two copies of the joined text. A reader shows each character one time. It kept the remaining characters of the second copy together at the place where that copy starts. A letter that one participant typed inside or behind their copy then showed in front of the copied text, or behind it, depending on the client IDs.",
+  "after": "The remaining characters of a copy show behind the character that they follow in that copy. Text that someone typed right behind the same character comes before copied text. Text that stands right behind a shown character does not move to the other copy of the text behind it. Every client order gives the same place.",
+  "reason": "No stored field, mark, or update meaning changes. Only the reader changes, and it reads shared marks alone. A released participant in the same room still shows the earlier order until it is updated, and its own later edit can store that order, as before. No text is lost.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-typing-beside-joined-copies.test.ts"
+  ],
+  "changeset": "typing-beside-joined-copies",
+  "migration": null
+}
