@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The paragraph style picker used the same list for every document preference.",
+  "after": "Each picker reads the document preferences and shows the requested order, labels, and filters.",
+  "reason": "These options affect local display only. Applying a paragraph style still uses the original style ID and command.",
+  "tests": [
+    "packages/core/src/editor/__tests__/style-picker.test.ts",
+    "packages/react/test/paragraph-style-list.test.tsx",
+    "packages/vue/test/paragraph-style-list.test.ts"
+  ],
+  "changeset": "document-style-list",
+  "migration": null
+}

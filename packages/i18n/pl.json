@@ -177,7 +177,21 @@
     "noSpacing": "Bez odstępów",
     "quote": "Cytat",
     "intenseQuote": "Cytat intensywny",
-    "listParagraph": "Akapit z listą"
+    "listParagraph": "Akapit z listą",
+    "characterStyle": "Styl znaku",
+    "format": "Formatowanie bezpośrednie",
+    "listFormat": "Numeracja",
+    "listLevel": "Lista {list}, poziom {level}",
+    "moreFormats": "Widać tylko pierwsze 100 formatów każdego typu.",
+    "numberingStyle": "Styl numeracji",
+    "paragraphFormat": "Akapit",
+    "reference": "Tylko do wglądu",
+    "showAll": "Pokaż wszystkie style akapitu",
+    "tableFormat": "Tabela",
+    "tableStyle": "Styl tabeli",
+    "textFormat": "Tekst",
+    "undefinedHeading": "Brak definicji",
+    "useFilter": "Użyj filtrów dokumentu"
   },
   "font": {
     "selectAriaLabel": "Wybierz rodzinę czcionek",

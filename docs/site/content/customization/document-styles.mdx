@@ -30,6 +30,11 @@ export function ContractStylePicker() {
       <option value="" disabled>
         Mixed or default
       </option>
+      {value && !options.some((option) => option.styleId === value) && (
+        <option value={value} disabled>
+          {value}
+        </option>
+      )}
       {options.map((option) => (
         <option key={option.styleId} value={option.styleId}>
           {option.name}
@@ -61,6 +66,13 @@ function onChange(event: Event) {
     @change="onChange"
   >
     <option value="" disabled>Mixed or default</option>
+    <option
+      v-if="value && !options.some((option) => option.styleId === value)"
+      :value="value"
+      disabled
+    >
+      {{ value }}
+    </option>
     <option v-for="option in options" :key="option.styleId" :value="option.styleId">
       {{ option.name }}
     </option>
@@ -75,12 +87,12 @@ To use the packaged picker, render `<DocxEditor.Toolbar.StylePicker />`. Its `Tr
 
 ## Configure picker options
 
-| `useParagraphStyle()` member | Use                                                        |
-| ---------------------------- | ---------------------------------------------------------- |
-| `value`                      | Current `styleId`. `null` can mean a mixed selection.      |
-| `options`                    | Paragraph styles from the document, standard styles first. |
-| `isEnabled`                  | Whether the selection accepts a style change.              |
-| `setValue(styleId)`          | Applies a style.                                           |
+| `useParagraphStyle()` member | Use                                                   |
+| ---------------------------- | ----------------------------------------------------- |
+| `value`                      | Current `styleId`. `null` can mean a mixed selection. |
+| `options`                    | Paragraph choices in the filtered and sorted list.    |
+| `isEnabled`                  | Whether the selection accepts a style change.         |
+| `setValue(styleId)`          | Applies a style.                                      |
 
 | Option field | Use                                                        |
 | ------------ | ---------------------------------------------------------- |
@@ -88,8 +100,33 @@ To use the packaged picker, render `<DocxEditor.Toolbar.StylePicker />`. Its `Tr
 | `name`       | Display label.                                             |
 | `preview`    | `fontFamily`, `fontSizePt`, `bold`, `italic`, and `color`. |
 
+## Control the style list
+
+By default, the picker shows the default paragraph style, then quick styles by priority, then other styles. It hides hidden and semi-hidden styles unless the selection uses them.
+
+Use these settings in `word/settings.xml` to suggest a list for your template. For example, show custom styles and the first three heading levels, sorted by name.
+
+```xml
+<w:stylePaneFormatFilter w:customStyles="true" w:top3HeadingStyles="true"
+  w:alternateStyleNames="true" />
+<w:stylePaneSortMethod w:val="name" />
+```
+
+- `customStyles` and `stylesInUse` limit the list together. The picker checks the body, headers, footers, and notes, including default styles.
+- `top3HeadingStyles` adds the first three headings. `headingStyles` adds the first heading and the level after each defined or used heading.
+- `allStyles` includes semi-hidden styles. `visibleStyles` excludes hidden and semi-hidden styles, even at the selection.
+- `alternateStyleNames` shows the first usable name from `w:aliases`. Apply the original `styleId`.
+- Sort by `name`, `priority`, `font`, `basedOn`, or `type`. Omit the sort method or use `default` for the usual order.
+
+Choose **Show all paragraph styles** to remove a filter until you close the picker. The trigger keeps the selected style name even if the filter excludes that style.
+
+The picker lists only defined paragraph styles as choices. It shows linked paragraph and character styles together when both match the filter. It shows missing heading levels and requested table, numbering, and character styles for reference. Use `tableStyles`, `numberingStyles`, or `allStyles` to include those styles. The picker also lists distinct direct formats for `directFormattingOnRuns`, `directFormattingOnParagraphs`, `directFormattingOnNumbering`, and `directFormattingOnTables`. It shows up to 100 direct formats per type. Some formats have only a generic label.
+
+For your own picker, use `useParagraphStyle().options` for paragraph choices. Use `stylePickerState(editor, t)` from `@docx-editor.dev/core/editor` for both choices and read-only entries. Read its `rows` in order. Only rows with a `styleId` accept a paragraph style command. Use the translation function from `useTranslation()` for `t`. Call `editor.getDocumentStyles()` for all style definitions, including styles outside the filter.
+
 ## Prepare the template
 
+- Template updates support the built-in Normal style when the file names no template.
 - Give each style a stable `styleId` and a readable name.
 - Use `w:basedOn` to inherit a shared design.
 - Define tables, lists, sections, headers, and theme fonts in the template.
@@ -98,7 +135,6 @@ For template preparation, see [Custom styles and branding](/docs/2.x/guides/cust
 
 ## Limits
 
-- The built-in picker lists the default style and quick styles (`w:qFormat`) first, in `w:uiPriority` order. It hides `w:hidden` and `w:semiHidden` styles unless the selection uses them. For other rules, filter `options` in a custom picker.
 - Do not show a `null` value as a selected style.
 - Direct formatting can override a style's properties. Clear Formatting removes it where the engine allows.
 - Existing tables keep their style references and `w:tblLook`. New tables use explicit borders and do not inherit the default table style.

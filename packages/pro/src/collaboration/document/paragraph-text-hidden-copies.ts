@@ -147,6 +147,7 @@ export function showsInAnother(
 export function withoutRepeatedEmbeds(
   held: readonly Token[],
   after: readonly Token[],
+  identities: TextIdentities | null,
   offset?: number
 ): readonly Token[] {
   const nodeOf = ({ insert }: Token): string | null =>
@@ -159,7 +160,10 @@ export function withoutRepeatedEmbeds(
     if (last.has(node)) repeated.add(node);
     last.set(node, index);
   });
-  if (repeated.size === 0) return held;
+  if (repeated.size === 0 || !identities) return held;
+  // Joined letters carry the embeds beside them to their place after an undo.
+  if (identities.ids.some((id, position) => id !== null && isCopyAt(identities, position)))
+    return held;
   const shown = held.filter((token, index) => {
     const node = nodeOf(token);
     return node === null || last.get(node) === index;

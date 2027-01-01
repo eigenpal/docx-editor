@@ -1,4 +1,8 @@
-import { withToolbarInput } from '@docx-editor.dev/core/editor';
+import {
+  stylePickerState,
+  type StylePickerState,
+  withToolbarInput,
+} from '@docx-editor.dev/core/editor';
 import { usePickerKeyboard } from './usePickerKeyboard';
 import type { DocxEditorChildren } from '../../docx-editor-children';
 import type { ReactNode } from 'react';
@@ -31,7 +35,6 @@ import { useEditorCommand } from '../useEditorCommand';
 import { useToolbarLabel } from './toolbar-context';
 import { chromeControlForSlot, guardToolbarMousedown } from './ToolbarButton';
 import { Slot } from './Slot';
-import { builtInParagraphStyleLabel, paragraphStyleDisplayName } from '../../lib/stylePreview';
 import { useTranslation } from '../../i18n';
 
 /** One pickable paragraph style, as the document defines it. @public */
@@ -80,12 +83,7 @@ export interface UseParagraphStyleResult {
   readonly value: string | null;
   /** Apply a paragraph style through the can-before-exec path; a refusal is a safe no-op. */
   readonly setValue: (styleId: string) => void;
-  /**
-   * The document's paragraph styles — validated ids and display names, in style list order:
-   * the default style, the quick styles (`w:qFormat`) by `w:uiPriority`, then the others, NOT
-   * the order `styles.xml` happens to list them in. Hidden and semi-hidden styles are left
-   * out unless the selection uses them.
-   */
+  /** Defined paragraph choices in the document's suggested order and filter. */
   readonly options: readonly ParagraphStyleOption[];
   /** Whether the engine would honour a style change right now. */
   readonly isEnabled: boolean;
@@ -97,6 +95,10 @@ export interface UseParagraphStyleResult {
  * @public
  */
 export function useParagraphStyle(): UseParagraphStyleResult {
+  return useParagraphStyleState('choices');
+}
+
+function useParagraphStyleState(view: 'current' | 'choices' | 'menu' | 'all') {
   const editor = useDocxEditor();
   const value = useEditorState(selectStyleId);
   // OPTIONS SUBSCRIPTION: same contract as `useFontFamily` — the change signal for all
@@ -104,31 +106,11 @@ export function useParagraphStyle(): UseParagraphStyleResult {
   // memoized derivation makes the re-read cheap.
   const snapshot = useEditorState(selectSnapshot);
   const { t } = useTranslation();
-  const options = useMemo(
-    () =>
-      editor && !snapshot.isLoading
-        ? editor
-            .getDocumentStyles()
-            // Hidden and semi-hidden styles are listed only while the selection uses them.
-            .filter(
-              (style) =>
-                style.type === 'paragraph' &&
-                (!(style.hidden || style.semiHidden) || style.styleId === value)
-            )
-            .map((style) => {
-              // A built-in style takes its label in the UI language.
-              const builtIn = builtInParagraphStyleLabel(style.name);
-              return {
-                styleId: style.styleId,
-                name: builtIn
-                  ? t(builtIn.key, builtIn.vars)
-                  : paragraphStyleDisplayName(style.name, style.styleId),
-                preview: style.preview,
-              };
-            })
-        : EMPTY_OPTIONS,
-    [editor, snapshot, t, value]
+  const list = useMemo(
+    () => (editor && !snapshot.isLoading ? stylePickerState(editor, t, view) : null),
+    [editor, snapshot, t, view]
   );
+  const options = list?.options ?? EMPTY_OPTIONS;
   const { isEnabled } = useEditorCommand('styles.style');
   const setValue = useCallback(
     (styleId: string) => {
@@ -140,12 +122,15 @@ export function useParagraphStyle(): UseParagraphStyleResult {
     [editor]
   );
   return useMemo(
-    () => ({ value, setValue, options, isEnabled }),
-    [value, setValue, options, isEnabled]
+    () => ({ value, setValue, options, isEnabled, list }),
+    [value, setValue, options, isEnabled, list]
   );
 }
 
 interface ParagraphStyleContextValue extends UseParagraphStyleResult {
+  readonly list: StylePickerState | null;
+  readonly all: boolean;
+  readonly setAll: (all: boolean) => void;
   readonly open: boolean;
   readonly setOpen: (next: boolean) => void;
 }
@@ -181,12 +166,13 @@ function ParagraphStyleTrigger({ asChild, className, children }: ParagraphStyleP
   if (!context) return null;
   const control = chromeControlForSlot('styles.style');
   const text = label(control?.labelKey ?? 'styles.style');
+  const disabled = !context.isEnabled && !context.list?.inspectionOnly;
   const shared = {
     onClick: () => context.setOpen(!context.open),
     onMouseDown: guardToolbarMousedown,
-    disabled: !context.isEnabled,
+    disabled,
     className: `docx-toolbar__style-trigger${className ? ` ${className}` : ''}`,
-    ...(!context.isEnabled ? { 'data-disabled': '' } : {}),
+    ...(disabled ? { 'data-disabled': '' } : {}),
     'aria-haspopup': 'listbox' as const,
     'aria-expanded': context.open,
 
@@ -195,13 +181,12 @@ function ParagraphStyleTrigger({ asChild, className, children }: ParagraphStyleP
   // No pStyle (the document default) shows the registry's placeholder — "Normal text",
   // via i18n, the way the chrome spec labels the unstyled state. A styleId shows its
   // document-declared display name, falling back to the id itself.
-  const current = context.options.find((option) => option.styleId === context.value);
   const display =
     children ??
     (context.value === null ? (
       <span>{control?.valueKey ? label(control.valueKey) : '—'}</span>
     ) : (
-      <span>{current?.name ?? context.value}</span>
+      <span>{context.list?.currentName ?? context.value}</span>
     ));
   if (asChild) return <Slot {...shared}>{display}</Slot>;
   return (
@@ -224,11 +209,45 @@ function ParagraphStyleContent({ asChild, className, children }: ParagraphStyleP
     // must sit in the overlay band, above ambient chrome like the navigation panel.
     className: `docx-toolbar__menu docx-toolbar__style-content${className ? ` ${className}` : ''}`,
   };
-  const items =
-    children ??
-    context.options.map((option) => (
-      <ParagraphStyleItem key={option.styleId} value={option.styleId} />
-    ));
+  const items = children ?? (
+    <>
+      {context.list?.rows.map((row, i) =>
+        'styleId' in row ? (
+          <ParagraphStyleItem key={'style:' + row.styleId} value={row.styleId} />
+        ) : (
+          <div
+            key={'reference:' + i}
+            role="option"
+            aria-disabled="true"
+            aria-description={label('styles.reference')}
+            title={label('styles.reference')}
+            className="docx-toolbar__style-reference"
+          >
+            <span>{row.label}</span>
+            <strong>{row.value}</strong>
+          </div>
+        )
+      )}
+      {(context.list?.canShowAll || context.all) && (
+        <button
+          type="button"
+          className="docx-toolbar__style-filter"
+          role="option"
+          aria-selected={false}
+          tabIndex={-1}
+          onMouseDown={guardToolbarMousedown}
+          onClick={(event) => {
+            const menu = event.currentTarget.parentElement;
+            menu?.focus({ preventScroll: true });
+            if (menu) menu.scrollTop = 0;
+            context.setAll(!context.all);
+          }}
+        >
+          {label(context.all ? 'styles.useFilter' : 'styles.showAll')}
+        </button>
+      )}
+    </>
+  );
   if (asChild) return <Slot {...shared}>{items}</Slot>;
   return <div {...shared}>{items}</div>;
 }
@@ -279,8 +298,13 @@ function ParagraphStyleItem({ value, asChild, className, children }: ParagraphSt
  * @public
  */
 export function ParagraphStyleRoot({ hidden, asChild, className, children }: ParagraphStyleProps) {
-  const state = useParagraphStyle();
-  const [open, setOpen] = useState(false);
+  const [open, updateOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const setOpen = useCallback((next: boolean) => {
+    updateOpen(next);
+    if (!next) setAll(false);
+  }, []);
+  const state = useParagraphStyleState(!open ? 'current' : all ? 'all' : 'menu');
   const rootRef = useRef<HTMLDivElement | null>(null);
   usePickerKeyboard(rootRef, open, () => setOpen(false));
 
@@ -291,11 +315,11 @@ export function ParagraphStyleRoot({ hidden, asChild, className, children }: Par
       popup: rootRef.current,
       close: () => setOpen(false),
     });
-  }, [open]);
+  }, [open, setOpen]);
 
   const context = useMemo<ParagraphStyleContextValue>(
-    () => ({ ...state, open, setOpen }),
-    [state, open]
+    () => ({ ...state, open, setOpen, all, setAll }),
+    [state, open, setOpen, all]
   );
 
   if (hidden) return null;

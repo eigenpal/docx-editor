@@ -178,7 +178,21 @@
     "noSpacing": "ללא מרווח",
     "quote": "ציטוט",
     "intenseQuote": "ציטוט חזק",
-    "listParagraph": "פיסקת רשימה"
+    "listParagraph": "פיסקת רשימה",
+    "characterStyle": "סגנון תו",
+    "format": "עיצוב ישיר",
+    "listFormat": "מספור",
+    "listLevel": "רשימה {list}, רמה {level}",
+    "moreFormats": "רק 100 התבניות הראשונות מכל סוג מוצגות.",
+    "numberingStyle": "סגנון מספור",
+    "paragraphFormat": "פסקה",
+    "reference": "לעיון בלבד",
+    "showAll": "הצגת כל סגנונות הפסקה",
+    "tableFormat": "טבלה",
+    "tableStyle": "סגנון טבלה",
+    "textFormat": "טקסט",
+    "undefinedHeading": "לא מוגדר",
+    "useFilter": "שימוש במסנני המסמך"
   },
   "font": {
     "selectAriaLabel": "בחר סוג גופן",

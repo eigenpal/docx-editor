@@ -433,7 +433,21 @@
     "noSpacing": "Nessuna spaziatura",
     "quote": "Citazione",
     "intenseQuote": "Citazione intensa",
-    "listParagraph": "Paragrafo elenco"
+    "listParagraph": "Paragrafo elenco",
+    "characterStyle": "Stile di carattere",
+    "format": "Formattazione diretta",
+    "listFormat": "Numerazione",
+    "listLevel": "Elenco {list}, livello {level}",
+    "moreFormats": "Sono visibili solo i primi 100 formati di ogni tipo.",
+    "numberingStyle": "Stile di numerazione",
+    "paragraphFormat": "Paragrafo",
+    "reference": "Solo per consultazione",
+    "showAll": "Mostra tutti gli stili di paragrafo",
+    "tableFormat": "Tabella",
+    "tableStyle": "Stile di tabella",
+    "textFormat": "Testo",
+    "undefinedHeading": "Non definito",
+    "useFilter": "Usa i filtri del documento"
   },
   "font": {
     "selectAriaLabel": "Seleziona famiglia di caratteri",

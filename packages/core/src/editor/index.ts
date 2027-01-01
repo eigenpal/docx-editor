@@ -178,6 +178,13 @@ export {
   type RunTableChromeCommandResult,
   type ToolbarCommandState,
 } from './toolbar-commands.ts';
+export type { DocumentStylePreview } from '../contracts/editor.ts';
+export {
+  builtInParagraphStyleLabel,
+  type BuiltInStyleKey,
+  stylePickerState,
+  type StylePickerState,
+} from './style-picker.ts';
 export { editorCommandKey } from './command-key.ts';
 export { TOOLBAR_WRITE_LOCK_ICON } from './toolbar-write-lock.ts';
 export { FONT_SIZE_PRESETS_PT } from '../store/package/font-size-steps.ts';

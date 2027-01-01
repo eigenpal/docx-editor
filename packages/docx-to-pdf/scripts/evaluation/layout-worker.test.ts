@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { docx, paragraph } from '../../test/fixture.ts';
 
+const STARTUP_LIMIT_MS = 120_000;
+
 for (const runtime of ['bun', 'node'] as const)
   test(`${runtime} worker isolates documents and continues after an invalid input`, async () => {
     const dir = await mkdtemp(join(tmpdir(), 'layout-worker-'));
@@ -36,9 +38,10 @@ for (const runtime of ['bun', 'node'] as const)
         }
       );
       worker = child;
-      // Node compiles the source dependency graph before processing any requests.
-      // Keep a bounded startup allowance on contended CI workers.
-      deadline = setTimeout(() => child.kill(), 45_000);
+      // Node compiles the whole source dependency graph, thousands of files, before it
+      // processes any request. On a CI worker that alone can take 45 seconds. This test checks
+      // results, not speed, so the limit only stops a worker that never finishes.
+      deadline = setTimeout(() => child.kill(), STARTUP_LIMIT_MS);
       const streams = Promise.all([
         new Response(child.stdout).text(),
         new Response(child.stderr).text(),
@@ -49,7 +52,7 @@ for (const runtime of ['bun', 'node'] as const)
         child.stdin.write(JSON.stringify({ input, output: join(dir, `${index}.json`) }) + '\n');
       child.stdin.end();
       const [output, stderr, exitCode] = await streams;
-      expect(exitCode, `${runtime} worker failed or exceeded 45 seconds: ${stderr}`).toBe(0);
+      expect(exitCode, `${runtime} worker failed or exceeded ${STARTUP_LIMIT_MS / 1000} seconds: ${stderr}`).toBe(0);
       expect(
         output
           .trim()
@@ -75,4 +78,4 @@ for (const runtime of ['bun', 'node'] as const)
       }
       await rm(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, STARTUP_LIMIT_MS + 15_000);

@@ -4,6 +4,8 @@
 
 ```ts
 
+import { TFunction } from '@docx-editor.dev/i18n';
+
 // @public
 export function acceptedOffsetFromText(paragraph: ParagraphText, offset: number): number;
 
@@ -207,6 +209,17 @@ export interface BrowserAutomationHost extends AutomationHost {
     // @internal
     highlightRangeOf(span: AutomationSpan): HighlightRange | null;
 }
+
+// @internal
+export function builtInParagraphStyleLabel(name: string): {
+    readonly key: BuiltInStyleKey | 'styles.headingLevel';
+    readonly vars?: {
+        readonly level: number;
+    };
+} | null;
+
+// @internal
+export type BuiltInStyleKey = 'styles.normal' | 'styles.title' | 'styles.subtitle' | 'styles.noSpacing' | 'styles.quote' | 'styles.intenseQuote' | 'styles.listParagraph';
 
 // @public
 export function calendarDateForKey(iso: string, key: string, locale?: string, shift?: boolean): string | null;
@@ -2416,6 +2429,18 @@ export interface DocumentSearchState {
     readonly truncated: boolean;
     // (undocumented)
     readonly wholeWord: boolean;
+}
+
+// @public
+export interface DocumentStylePreview {
+    // (undocumented)
+    readonly bold: boolean;
+    readonly color: string | null;
+    // (undocumented)
+    readonly fontFamily: string | null;
+    readonly fontSizePt: number | null;
+    // (undocumented)
+    readonly italic: boolean;
 }
 
 // @public
@@ -6125,6 +6150,25 @@ export function storyLabelTop(storyRect: {
     readonly bottom: number;
     readonly top: number;
 }, sheetTop: number | undefined, barHeight: number, clearance: number): number;
+
+// @public
+export interface StylePickerState {
+    readonly canShowAll: boolean;
+    readonly currentName: string | null;
+    readonly inspectionOnly: boolean;
+    readonly options: readonly {
+        readonly name: string;
+        readonly preview: DocumentStylePreview;
+        readonly styleId: string;
+    }[];
+    readonly rows: readonly (StylePickerState['options'][number] | {
+        readonly label: string;
+        readonly value: string;
+    })[];
+}
+
+// @public
+export function stylePickerState(editor: Editor, t: TFunction, view?: 'current' | 'choices' | 'menu' | 'all'): StylePickerState;
 
 // @internal
 export function submenuKeys(rtl: boolean): {

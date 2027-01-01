@@ -883,7 +883,7 @@ export function applyInlinePlan(
       'offset' in paragraph ? paragraph.offset : splice && spliceStartIn(paragraph.after, splice);
     const identities = shown?.identities.ids ?? [];
     const order = orders.get(id);
-    const before = withoutRepeatedEmbeds(held, tokens, at);
+    const before = withoutRepeatedEmbeds(held, tokens, shown?.identities ?? null, at);
     const kept =
       text && order && keepShownOrder(order, before, tokensOfText(text), identities, tokens);
     for (const index of kept?.left ?? []) reordered.push({ paragraph: writes.length, index });
