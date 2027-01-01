@@ -62,6 +62,35 @@ function caretAt(
 }
 
 describe('setContentControlValue command', () => {
+  test('a table location counts a row control and XML cell before a direct row', () => {
+    const cell = (name: string) => '<w:tc>' + sdt('<w:text/>', p(name)) + '</w:tc>';
+    const first = '<w:tr><w:customXml w:element="Gate">' + cell('North') + '</w:customXml></w:tr>';
+    const editor = mount(
+      '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+        sdt('', first) +
+        '<w:tr>' +
+        cell('South') +
+        '</w:tr></w:tbl>' +
+        p('End')
+    );
+    try {
+      const command = {
+        type: 'setContentControlValue' as const,
+        target: { container: { part: 'body' as const }, path: [0, 0] },
+        value: 'East',
+      };
+      expect(editor.can(command).ok).toBe(true);
+      expect(editor.exec(command).ok).toBe(true);
+      expect(editor.surface!.session.bodyText()).toBe('East\nSouth\nEnd');
+      editor.surface!.undo();
+      expect(editor.surface!.session.bodyText()).toBe('North\nSouth\nEnd');
+      editor.surface!.redo();
+      expect(editor.surface!.session.bodyText()).toBe('East\nSouth\nEnd');
+    } finally {
+      editor.destroy();
+    }
+  });
+
   test('replaces plain-text control content at the caret', () => {
     const body = sdt(`<w:text/>`, p('Enter name'));
     const editor = mount(body);

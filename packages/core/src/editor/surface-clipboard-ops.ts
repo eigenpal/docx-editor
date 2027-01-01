@@ -71,9 +71,8 @@ import type { FragmentPasteEnd } from '../store/store/tree-package-fragment.ts';
 import { clampTextFormPaste } from './text-form-field-paste.ts';
 import {
   caretRowsTarget,
-  ROWS_IN_CONTROL_REASON,
   rowsOfCellCopy,
-  selectedRowsTarget,
+  selectedRowsPasteTarget,
   type SelectedRowsTarget,
 } from './cell-selection-rows.ts';
 import {
@@ -601,10 +600,10 @@ export function createSurfaceClipboardOps(
           : caretRowsTarget(storyPartOf(to.paragraphId), to.paragraphId);
       const sameRow =
         typeof start === 'object' && typeof end === 'object' && start?.rowId === end?.rowId;
-      const inControl = start === 'rows-in-control' && end === 'rows-in-control';
-      const rows = sameRow || inControl ? start : null;
-      if (rows === 'rows-in-control') {
-        refuse(ROWS_IN_CONTROL_REASON);
+      const refusedRows = typeof start === 'string' && typeof end === 'string';
+      const rows = sameRow || refusedRows ? start : null;
+      if (typeof rows === 'string') {
+        refuse(rows);
         return 'refused';
       }
       const atCaret = rows
@@ -627,7 +626,14 @@ export function createSurfaceClipboardOps(
     ) {
       deps.flushPendingInputAndLayout();
       const part = storyPartOf(paragraphsInCells(deps.layout(), selectedCells.cellIds)[0]);
-      const rows = selectedRowsTarget(part, selectedCells);
+      const target = selectedRowsPasteTarget(part, selectedCells);
+      // Select Row and Select Table request an insertion. A cell fill would
+      // overwrite the original rows and truncate a taller clipboard table.
+      if (typeof target === 'string' && (fragmentRows === 'rows' || cellLayout?.hasTable)) {
+        refuse(target);
+        return 'refused';
+      }
+      const rows = typeof target === 'string' ? null : target;
       const overRows = rows ? pasteTableOverRows(bytes, rows, suggestion, ownCopy) : 'not-a-table';
       // A refusal must reach the router unchanged. Returning false would
       // retry the same rows as HTML without their charts or tracked moves.

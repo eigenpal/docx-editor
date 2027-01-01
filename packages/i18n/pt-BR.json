@@ -1211,7 +1211,9 @@
     "rowsAtBottom": "Não há nada abaixo da tabela para as linhas passarem",
     "columnsAtLeft": "As colunas já estão na borda esquerda da tabela",
     "columnsAtRight": "As colunas já estão na borda direita da tabela",
-    "rowsWrapped": "Esta tabela tem linhas dentro de um controle de conteúdo, por isso suas linhas não podem ser movidas",
+    "rowsWrapped": "Você não pode mover linhas nesta tabela. Uma linha está dentro de um controle de conteúdo ou de um elemento XML personalizado.",
+    "tablePartWrapped": "Você não pode fazer essa alteração. Uma linha ou célula está dentro de um controle de conteúdo ou de um elemento XML personalizado.",
+    "rowsPasteUnavailable": "Você não pode colar linhas nesta seleção.",
     "columnsIrregular": "Esta tabela tem linhas que não preenchem sua grade de colunas, por isso suas colunas não podem ser movidas",
     "columnMoveSuggesting": "Desative o modo de sugestão para mover uma coluna. Mover uma coluna não pode ser sugerido.",
     "rowMoveSuggesting": "Desative o modo de sugestão para mover estas linhas. Linhas com indicadores, comentários, notas, campos, imagens, controles de conteúdo, tabelas aninhadas ou alterações controladas não podem ser movidas como sugestão.",
@@ -1390,8 +1392,9 @@
     "untrackablePaste": "Não é possível colar esta seleção como uma alteração controlada. Cole-a no modo Edição.",
     "drawingPasteFailed": "Não é possível colar este desenho aqui. Escolha outra posição e cole-o novamente.",
     "mergedColumnSuggesting": "Desative o modo de sugestão para inserir ou excluir uma coluna dentro de uma célula mesclada. Essa alteração não pode ser sugerida.",
-    "tableDeleteWrapped": "Desative o modo de sugestão para excluir esta tabela. A exclusão de linhas dentro de um controle de conteúdo não pode ser sugerida.",
-    "trackedSimpleField": "Uma alteração sugerida não pode remover este campo, porque o resultado dele contém mais do que texto simples. Mude para edição para alterá-lo."
+    "tableDeleteWrapped": "Você não pode sugerir a exclusão desta tabela. Uma linha está dentro de um controle de conteúdo ou de um elemento XML personalizado.",
+    "trackedSimpleField": "Uma alteração sugerida não pode remover este campo, porque o resultado dele contém mais do que texto simples. Mude para edição para alterá-lo.",
+    "rowsPasteWrapped": "Você não pode colar linhas aqui. Uma linha está dentro de um controle de conteúdo ou de um elemento XML personalizado."
   },
   "equationPopup": {
     "apply": "Aplicar",

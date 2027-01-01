@@ -1211,7 +1211,9 @@
     "rowsAtBottom": "Tidak ada apa pun di bawah tabel untuk dilewati baris",
     "columnsAtLeft": "Kolom sudah berada di tepi kiri tabel",
     "columnsAtRight": "Kolom sudah berada di tepi kanan tabel",
-    "rowsWrapped": "Tabel ini memiliki baris di dalam kontrol konten, sehingga barisnya tidak dapat dipindahkan",
+    "rowsWrapped": "Anda tidak dapat memindahkan baris dalam tabel ini. Ada baris di dalam kontrol konten atau elemen XML kustom.",
+    "tablePartWrapped": "Anda tidak dapat melakukan perubahan ini. Ada baris atau sel di dalam kontrol konten atau elemen XML kustom.",
+    "rowsPasteUnavailable": "Anda tidak dapat menempelkan baris ke pilihan ini.",
     "columnsIrregular": "Tabel ini memiliki baris yang tidak mengisi kisi kolomnya, sehingga kolomnya tidak dapat dipindahkan",
     "columnMoveSuggesting": "Matikan mode saran untuk memindahkan kolom. Memindahkan kolom tidak dapat disarankan.",
     "rowMoveSuggesting": "Matikan mode saran untuk memindahkan baris ini. Baris dengan penanda, komentar, catatan, bidang, gambar, kontrol konten, tabel bersarang, atau perubahan terlacak tidak dapat dipindahkan sebagai saran.",
@@ -1390,8 +1392,9 @@
     "untrackablePaste": "Pilihan ini tidak dapat ditempel sebagai perubahan terlacak. Tempel dalam mode Pengeditan.",
     "drawingPasteFailed": "Gambar ini tidak dapat ditempel di sini. Pilih posisi lain dan tempel lagi.",
     "mergedColumnSuggesting": "Matikan mode saran untuk menyisipkan atau menghapus kolom di dalam sel yang digabungkan. Perubahan ini tidak dapat disarankan.",
-    "tableDeleteWrapped": "Matikan mode saran untuk menghapus tabel ini. Penghapusan baris di dalam kontrol konten tidak dapat disarankan.",
-    "trackedSimpleField": "Perubahan yang disarankan tidak dapat menghapus bidang ini, karena hasilnya berisi lebih dari teks biasa. Beralih ke mode edit untuk mengubahnya."
+    "tableDeleteWrapped": "Anda tidak dapat menyarankan penghapusan tabel ini. Ada baris di dalam kontrol konten atau elemen XML kustom.",
+    "trackedSimpleField": "Perubahan yang disarankan tidak dapat menghapus bidang ini, karena hasilnya berisi lebih dari teks biasa. Beralih ke mode edit untuk mengubahnya.",
+    "rowsPasteWrapped": "Anda tidak dapat menempelkan baris di sini. Ada baris di dalam kontrol konten atau elemen XML kustom."
   },
   "equationPopup": {
     "apply": "Terapkan",

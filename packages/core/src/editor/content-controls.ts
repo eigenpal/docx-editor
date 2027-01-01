@@ -54,6 +54,7 @@ import {
   type InsertContentControlCommand,
   type InsertResolution,
 } from './content-control-insert.ts';
+import { directFlowBlocks, nestedBlocks } from './doc-location-blocks.ts';
 import { documentRefusal } from './exec-document-refusal.ts';
 import type { PaginatedSurface, ScaleMutableSurface } from './paginated-surface-contract.ts';
 import { partOfNodeId, storyScopeOfNodeId } from './surface-scope.ts';
@@ -456,38 +457,6 @@ function bodyOf(part: OoxmlPart): OoxmlElement | null {
   return walk(part.root);
 }
 
-/** Direct block children at one container level — paragraphs, tables, and controls as siblings. */
-function directFlowBlocks(children: readonly OoxmlNode[]): OoxmlElement[] {
-  const blocks: OoxmlElement[] = [];
-  for (const child of children) {
-    if (child.kind === 'textValue') continue;
-    if (child.kind === 'paragraph' || child.kind === 'table' || isContentControlNode(child)) {
-      blocks.push(child);
-    }
-  }
-  return blocks;
-}
-
-/** Table cell blocks in reading order — the next path level when descending into a table. */
-function tableCellBlocks(table: OoxmlElement): OoxmlElement[] {
-  const blocks: OoxmlElement[] = [];
-  for (const row of table.children) {
-    if (row.kind !== 'tableRow') continue;
-    for (const cell of row.children) {
-      if (cell.kind !== 'tableCell') continue;
-      blocks.push(...directFlowBlocks(cell.children));
-    }
-  }
-  return blocks;
-}
-
-function blocksOf(node: OoxmlElement): OoxmlElement[] {
-  if (node.kind === 'table') return tableCellBlocks(node);
-  if (isContentControlNode(node)) return directFlowBlocks(contentControlContentChildren(node));
-  if (node.kind === 'body') return directFlowBlocks(node.children);
-  return [];
-}
-
 function controlAtBlock(part: OoxmlPart, node: OoxmlElement, offset?: number): TargetResolution {
   if (isContentControlNode(node)) {
     return { ok: true, controlId: node.id };
@@ -538,7 +507,7 @@ function resolveDocLocationControl(part: OoxmlPart, location: DocLocation): Targ
       };
     }
     if (index < location.path.length - 1) {
-      blocks = blocksOf(node);
+      blocks = nestedBlocks(node);
     }
   }
   if (!node) {

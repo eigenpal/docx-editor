@@ -53,11 +53,21 @@ export type TrackedRowDeletion =
 export function planTrackedRowDeletion(
   rows: EditableTableTopology['rows'],
   rowIndex: number,
-  author: string
+  author: string,
+  visible: EditableTableTopology['rows']
 ): TrackedRowDeletion {
-  const { row, cells } = rows[rowIndex]!;
+  // Check authorship on the original subtree. Count w:cellIns and w:cellDel
+  // (CT_TrackChange, §§17.13.5.2, 17.13.5.1) and w:cellMerge
+  // (CT_CellMergeTrackChange, §17.13.5.3) at their positions in the full grid.
+  const { row } = rows[rowIndex]!;
   if (isRowPendingDeletion(row)) return { kind: 'refuse', reason: 'unsupported-revision' };
-  const columnMarks = pendingColumnMarks(rows, rowIndex);
+  const at =
+    visible[rowIndex]?.row.id === row.id
+      ? rowIndex
+      : visible.findIndex((entry) => entry.row.id === row.id);
+  if (at < 0) return { kind: 'refuse', reason: 'row-hides-cell' };
+  const { cells } = visible[at]!;
+  const columnMarks = pendingColumnMarks(visible, at);
   // The only row takes the mark: a table keeps one row, and the whole table goes another way.
   if (rows.length > 1 && isOwnPendingRow(row, author)) {
     // A pending column of another author loses only the cell that this row added to it.

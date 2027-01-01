@@ -6,6 +6,7 @@
 // apart from all three so none of them has to import another for a constant — the type
 // imports below are erased, so the module graph stays acyclic at runtime.
 
+import { MAX_XML_DEPTH } from './xml-reader.ts';
 import { isXmlNCName } from './qname.ts';
 import {
   validContentControlCheckboxChildren,
@@ -258,8 +259,10 @@ export function nextInlineContainerDepth(node: OoxmlNode, depth: number): number
 
 /** Whether a run/block-polymorphic wrapper contains block-level content. */
 function hasBlockContent(node: OoxmlElement, depth = 0): boolean {
-  // Exhaustion hides deeper content; it is not evidence of block-level children.
-  if (depth >= MAX_INLINE_CONTAINER_DEPTH) return false;
+  // Classify w:customXml (CT_CustomXmlBlock, §17.5.1.6) by physical XML depth.
+  // A w:sdt and w:sdtContent (CT_SdtBlock, CT_SdtContentBlock, §§17.5.2.29,
+  // 17.5.2.34) occupy two elements but only one level in the story walk.
+  if (depth >= MAX_XML_DEPTH) return false;
   for (const child of node.children) {
     if (child.kind === 'textValue') continue;
     if (

@@ -4,7 +4,8 @@
 // (`w:gridBefore`, CT_DecimalNumber, ECMA-376 Part 1 §17.4.15), then the span of each cell
 // (`w:gridSpan`, CT_DecimalNumber, §17.4.17), less the leading columns that no row reaches.
 
-import { flattenContentControls, type OoxmlElement } from '@docx-editor.dev/core/store';
+import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import { tableContentChildren } from '../store/package/content-control-nodes.ts';
 import { healedTableView } from '../store/store/tree-op-table-heal.ts';
 import { wmlChildNamed } from '../store/store/tree-op-table-shared.ts';
 import { leadingUnreachedColumns } from './table-reached-grid.ts';
@@ -45,7 +46,7 @@ export function tableCellGridPlaces(table: OoxmlElement): ReadonlyMap<string, Ta
 }
 
 function readPlaces(table: OoxmlElement): ReadonlyMap<string, TableCellGridPlace> {
-  const rows = flattenContentControls(healedTableView(table).children);
+  const rows = tableContentChildren(healedTableView(table).children);
   const placed: Pick<TableRowPlan, 'cells' | 'starts' | 'spans'>[] = [];
   let cellEnd = 0;
   let hasOmittedRows = false;

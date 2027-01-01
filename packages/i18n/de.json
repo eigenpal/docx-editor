@@ -1211,7 +1211,9 @@
     "rowsAtBottom": "Unter der Tabelle steht nichts, an dem die Zeilen vorbei können",
     "columnsAtLeft": "Die Spalten sind bereits am linken Rand der Tabelle",
     "columnsAtRight": "Die Spalten sind bereits am rechten Rand der Tabelle",
-    "rowsWrapped": "Diese Tabelle hat Zeilen in einem Inhaltssteuerelement, daher lassen sich ihre Zeilen nicht verschieben",
+    "rowsWrapped": "Sie können in dieser Tabelle keine Zeilen verschieben. Eine Zeile befindet sich in einem Inhaltssteuerelement oder einem benutzerdefinierten XML-Element.",
+    "tablePartWrapped": "Diese Änderung ist nicht möglich. Eine Zeile oder Zelle befindet sich in einem Inhaltssteuerelement oder einem benutzerdefinierten XML-Element.",
+    "rowsPasteUnavailable": "Sie können keine Zeilen in diese Auswahl einfügen.",
     "columnsIrregular": "Diese Tabelle hat Zeilen, die ihr Spaltenraster nicht füllen, daher lassen sich ihre Spalten nicht verschieben",
     "columnMoveSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um eine Spalte zu verschieben. Das Verschieben einer Spalte lässt sich nicht vorschlagen.",
     "rowMoveSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um diese Zeilen zu verschieben. Zeilen mit Textmarken, Kommentaren, Fußnoten, Feldern, Bildern, Inhaltssteuerelementen, verschachtelten Tabellen oder nachverfolgten Änderungen lassen sich nicht als Vorschlag verschieben.",
@@ -1390,8 +1392,9 @@
     "untrackablePaste": "Diese Auswahl kann nicht als nachverfolgte Änderung eingefügt werden. Fügen Sie sie im Modus „Bearbeiten“ ein.",
     "drawingPasteFailed": "Diese Zeichnung kann hier nicht eingefügt werden. Wählen Sie eine andere Stelle und fügen Sie die Zeichnung erneut ein.",
     "mergedColumnSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um eine Spalte innerhalb einer verbundenen Zelle einzufügen oder zu löschen. Diese Änderung lässt sich nicht vorschlagen.",
-    "tableDeleteWrapped": "Deaktivieren Sie den Vorschlagsmodus, um diese Tabelle zu löschen. Das Löschen von Zeilen in einem Inhaltssteuerelement lässt sich nicht vorschlagen.",
-    "trackedSimpleField": "Eine vorgeschlagene Änderung kann dieses Feld nicht entfernen, da sein Ergebnis mehr als reinen Text enthält. Wechseln Sie zum Bearbeiten, um es zu ändern."
+    "tableDeleteWrapped": "Sie können das Löschen dieser Tabelle nicht vorschlagen. Eine Zeile befindet sich in einem Inhaltssteuerelement oder einem benutzerdefinierten XML-Element.",
+    "trackedSimpleField": "Eine vorgeschlagene Änderung kann dieses Feld nicht entfernen, da sein Ergebnis mehr als reinen Text enthält. Wechseln Sie zum Bearbeiten, um es zu ändern.",
+    "rowsPasteWrapped": "Sie können hier keine Zeilen einfügen. Eine Zeile befindet sich in einem Inhaltssteuerelement oder einem benutzerdefinierten XML-Element."
   },
   "equationPopup": {
     "apply": "Übernehmen",

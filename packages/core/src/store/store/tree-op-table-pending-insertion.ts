@@ -19,6 +19,7 @@ import type { PlacedCell } from './tree-op-table-cell-properties.ts';
 import type { MergeableTable } from './tree-op-table-cell-shape.ts';
 import { patchTcPrChild, patchTrPrChild } from './tree-op-table-properties.ts';
 import { readEditableTableTopology } from './tree-op-table-topology.ts';
+import { tableHidesRows } from './tree-op-table-vmerge.ts';
 import { wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import { freshWmlElement } from './tree-op-tables.ts';
 import { cloneWithNewIds } from './tree-op-nodes.ts';
@@ -68,6 +69,9 @@ export function isOwnPendingTableInsertion(
   return (
     rows.length > 0 &&
     rows.every(({ row }) => isOwnPendingRow(row, author)) &&
+    // w:ins on w:trPr (CT_TrackChange, §17.13.5.17) covers only that row.
+    // The direct rows cannot establish ownership of a row inside a wrapper.
+    !tableHidesRows(table) &&
     !hasForeignRevision(table, author)
   );
 }

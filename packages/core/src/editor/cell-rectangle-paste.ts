@@ -94,15 +94,21 @@ export function fragmentCellShape(bytes: Uint8Array): FragmentCellFill['shape'] 
  * The shape and widest row for a fill. A drawing without a usable shape must
  * refuse the fill before the router can replace selected cells with plain text.
  */
-export function fragmentCellLayout(
-  bytes: Uint8Array
-): { shape: FragmentCellFill['shape'] | null; columns: number; hasDrawing: boolean } | null {
+export function fragmentCellLayout(bytes: Uint8Array): {
+  shape: FragmentCellFill['shape'] | null;
+  columns: number;
+  hasDrawing: boolean;
+  hasTable: boolean;
+} | null {
   const content = fragmentContent(bytes);
   if (!content) return null;
   const { blocks, onceOnly, hasDrawing } = content;
   const fill = onceOnly ? null : fragmentCellFill(blocks);
-  if (!fill && !hasDrawing) return null;
-  return { shape: fill?.shape ?? null, columns: fill?.columns ?? 0, hasDrawing };
+  // A table with wrappers or merged cells cannot always fill a rectangle.
+  // Keep the table intent so a rejected row insertion cannot clear cells.
+  const hasTable = fill ? fill.shape === 'table' : blocks.some((block) => block.kind === 'table');
+  if (!fill && !hasDrawing && !hasTable) return null;
+  return { shape: fill?.shape ?? null, columns: fill?.columns ?? 0, hasDrawing, hasTable };
 }
 
 /** Only a failed rich paste needs to check whether a fallback would lose a drawing. */

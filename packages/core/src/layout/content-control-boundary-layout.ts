@@ -231,20 +231,10 @@ function collectControlLists(part: OoxmlPart): readonly (readonly CollectedContr
         walkInline(child.children, child, depth, 0, lockStack);
         continue;
       }
-      if (child.kind === 'table') {
-        if (contentControlSubtreeToken(child, depth) === '') continue;
-        for (const row of child.children) {
-          if (row.kind !== 'tableRow') continue;
-          walkBlocks([row], depth, lockStack, containerDepth);
-        }
-        continue;
-      }
-      if (child.kind === 'tableRow') {
-        for (const cell of child.children) {
-          if (cell.kind === 'tableCell')
-            walkBlocks(cell.children, depth, lockStack, containerDepth);
-          else if (isContentControl(cell)) walkBlocks([cell], depth, lockStack, containerDepth);
-        }
+      if (child.kind === 'table' && contentControlSubtreeToken(child, depth) === '') continue;
+      if (child.kind === 'table' || child.kind === 'tableRow' || child.kind === 'tableCell') {
+        // Keep the wrappers here. Their boundary and lock apply to the enclosed paragraphs.
+        walkBlocks(child.children, depth, lockStack, containerDepth);
         continue;
       }
       if (!isContentControl(child)) {

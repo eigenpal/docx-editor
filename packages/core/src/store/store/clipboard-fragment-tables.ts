@@ -49,11 +49,14 @@ function* findTableSteps(
 }
 
 /** Restart continuations in the first extracted row, including wrapped cells. */
-export function withVMergeRestarts(row: OoxmlElement): OoxmlElement {
-  const restarted = (node: OoxmlNode, insideCell: boolean): OoxmlNode => {
+export function withVMergeRestarts(row: OoxmlElement, changedCells?: Set<string>): OoxmlElement {
+  const restarted = (node: OoxmlNode, cellId?: string): OoxmlNode => {
     if (node.kind === 'textValue') return node;
-    if (insideCell && isWmlElement(node, 'vMerge')) {
+    if (cellId !== undefined && isWmlElement(node, 'vMerge')) {
       if (attributeValueOf(node, 'val') === 'restart') return node;
+      // Include previous w:tcPr (CT_TcPrInner, §17.4.70) under w:tcPrChange
+      // (CT_TcPrChange, §17.13.5.36). A page break checks every changed cell.
+      changedCells?.add(cellId);
       const attributes: OoxmlAttribute[] = [
         ...node.attributes.filter(
           (attribute) =>
@@ -71,15 +74,15 @@ export function withVMergeRestarts(row: OoxmlElement): OoxmlElement {
     }
     // A generic customXml or SDT can wrap a cell. Nested tables have separate merges.
     if (node.kind === 'paragraph' || node.kind === 'table') return node;
-    const nextInsideCell = insideCell || isWmlElement(node, 'tc');
+    const nextCellId = isWmlElement(node, 'tc') ? node.id : cellId;
     return withChildren(
       node,
-      node.children.map((child) => restarted(child, nextInsideCell))
+      node.children.map((child) => restarted(child, nextCellId))
     );
   };
   return withChildren(
     row,
-    row.children.map((child) => restarted(child, false))
+    row.children.map((child) => restarted(child))
   );
 }
 
@@ -211,14 +214,6 @@ export function* partialTableBlocksSteps(
   for (const paragraph of touched) out.push(paragraph);
 }
 
-/** The grid columns of each cell-level unit of a row: a `w:tc`, or a wrapper of cells. */
-interface RowUnit {
-  readonly node: OoxmlNode;
-  readonly start: number;
-  readonly end: number;
-  readonly selected: boolean;
-}
-
 function wmlChild(node: OoxmlElement, localName: string): OoxmlElement | undefined {
   for (const child of node.children)
     if (isWmlElement(child, localName)) return child as OoxmlElement;
@@ -231,33 +226,48 @@ function gridValue(node: OoxmlElement | undefined, localName: string, fallback: 
   return Number.isInteger(value) && value >= 0 ? value : fallback;
 }
 
-function cellsUnder(node: OoxmlNode, out: OoxmlElement[] = []): OoxmlElement[] {
-  if (node.kind === 'textValue' || node.kind === 'paragraph' || node.kind === 'table') return out;
-  if (isWmlElement(node, 'tc')) {
-    out.push(node as OoxmlElement);
-    return out;
-  }
-  for (const child of node.children) cellsUnder(child, out);
-  return out;
-}
-
-function rowUnits(row: OoxmlElement, selected: ReadonlySet<string>): RowUnit[] {
+/**
+ * Trim w:tc elements, not their enclosing w:customXml or w:sdtContent.
+ * CT_CustomXmlCell (§17.5.1.4) and CT_SdtContentCell (§17.5.2.33) can
+ * contain repeated cells in the schema. Keep properties with the selected
+ * cells and count preceding spans even inside a partially selected wrapper.
+ */
+function cropCells(row: OoxmlElement, selected: ReadonlySet<string>) {
   let column = gridValue(wmlChild(row, 'trPr'), 'gridBefore', 0);
-  const units: RowUnit[] = [];
-  for (const child of row.children) {
-    const cells = cellsUnder(child);
-    if (cells.length === 0) continue;
-    const start = column;
-    for (const cell of cells)
-      column += Math.max(1, gridValue(wmlChild(cell, 'tcPr'), 'gridSpan', 1));
-    units.push({
-      node: child,
-      start,
-      end: column,
-      selected: cells.some((c) => selected.has(c.id)),
-    });
+  let start = Infinity;
+  let end = 0;
+  let visited = 0;
+  let kept = 0;
+  function crop(node: OoxmlNode): OoxmlNode | null {
+    if (node.kind === 'textValue' || node.kind === 'paragraph' || node.kind === 'table')
+      return node;
+    if (isWmlElement(node, 'tc')) {
+      visited += 1;
+      const left = column;
+      column += Math.max(1, gridValue(wmlChild(node, 'tcPr'), 'gridSpan', 1));
+      if (!selected.has(node.id)) return null;
+      kept += 1;
+      start = Math.min(start, left);
+      end = column;
+      return node;
+    }
+    const before = visited;
+    const retained = kept;
+    const children: OoxmlNode[] = [];
+    for (const child of node.children) {
+      const result = crop(child);
+      if (result !== null) children.push(result);
+    }
+    if (visited === before) return node;
+    return kept === retained ? null : withChildren(node, children);
   }
-  return units;
+  const contents = crop(row);
+  return {
+    row: contents && contents.kind !== 'textValue' && kept > 0 ? contents : null,
+    start,
+    end,
+    visited,
+  };
 }
 
 function wmlValElement(id: string, localName: string, value: number): OoxmlElement {
@@ -332,36 +342,21 @@ export function* cellBlockTableSteps(
   const cellIds = new Set(block.cellIds);
   const rows: OoxmlElement[] = [];
   for (const child of table.children) tableRowsUnder(child, rows);
-  const unitsByRow = new Map<OoxmlElement, RowUnit[]>();
-  for (const row of rows) {
-    const units = rowUnits(row, cellIds);
-    unitsByRow.set(row, units);
-    for (let read = 0; read <= units.length; read += 1) yield* spendWalkBudget(budget);
-  }
   let from = Infinity;
-  let to = -Infinity;
-  for (const units of unitsByRow.values())
-    for (const unit of units)
-      if (unit.selected) {
-        from = Math.min(from, unit.start);
-        to = Math.max(to, unit.end);
-      }
+  let to = 0;
+  const spans = new Map<OoxmlElement, { row: OoxmlElement; start: number; end: number }>();
+  for (const row of rows) {
+    const span = cropCells(row, cellIds);
+    for (let read = 0; read <= span.visited; read += 1) yield* spendWalkBudget(budget);
+    if (!span.row) continue;
+    spans.set(row, { row: span.row, start: span.start, end: span.end });
+    from = Math.min(from, span.start);
+    to = Math.max(to, span.end);
+  }
   if (from === Infinity) return null;
   const cropped = new Map<OoxmlElement, OoxmlElement>();
-  for (const [row, units] of unitsByRow) {
-    const selected = units.filter((unit) => unit.selected);
-    if (selected.length === 0) continue;
-    // The units already name every child that holds a cell.
-    const left = new Set(units.filter((unit) => !unit.selected).map((unit) => unit.node));
-    const children = row.children.filter((child) => !left.has(child));
-    cropped.set(
-      row,
-      withRowGrid(
-        withChildren(row, children),
-        selected[0]!.start - from,
-        to - selected[selected.length - 1]!.end
-      )
-    );
+  for (const [source, span] of spans) {
+    cropped.set(source, withRowGrid(span.row, span.start - from, to - span.end));
   }
   const first = { value: true };
   const croppedRows = new Set(cropped.keys());

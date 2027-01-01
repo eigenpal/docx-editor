@@ -42,7 +42,7 @@ const STYLES =
   '<w:style w:type="paragraph" w:styleId="Normal"><w:name w:val="Normal"/></w:style>' +
   '</w:styles>';
 
-function build(): Uint8Array {
+function build(documentXml = DOCUMENT): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT_NS}">` +
@@ -61,7 +61,7 @@ function build(): Uint8Array {
         `<Relationship Id="rId5" Type="${STYLES_REL}" Target="styles.xml"/>` +
         '</Relationships>'
     ),
-    'word/document.xml': strToU8(DOCUMENT),
+    'word/document.xml': strToU8(documentXml),
     'word/styles.xml': strToU8(STYLES),
   });
 }
@@ -126,6 +126,23 @@ describe('derived semantic indexes (task 4.7)', () => {
       name: 'heading 1',
       basedOn: 'Normal',
     });
+  });
+
+  test('indexes cell paragraphs in order through nested XML and content controls', () => {
+    const cell = (text: string) => `<w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+    const source =
+      `<w:document xmlns:w="${W}"><w:body><w:tbl><w:tblGrid><w:gridCol/></w:tblGrid>` +
+      '<w:customXml w:element="Days"><w:tr><w:sdt><w:sdtPr/><w:sdtContent>' +
+      cell('North') +
+      '</w:sdtContent></w:sdt></w:tr></w:customXml><w:tr>' +
+      cell('South') +
+      '</w:tr></w:tbl><w:p><w:r><w:t>End</w:t></w:r></w:p></w:body></w:document>';
+    const result = readOoxmlPackage(build(source));
+    if (!result.ok) throw new Error(result.reason);
+    const index = deriveOoxmlIndexes(result.package, 0);
+    const body = index.stories.get('/word/document.xml');
+    expect(body?.paragraphs.map((p) => p.text)).toEqual(['North', 'South', 'End']);
+    expect(index.paragraphs.size).toBe(3);
   });
 
   test('the main document styles relationship takes precedence over an unrelated conventional filename', () => {

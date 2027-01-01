@@ -4,8 +4,10 @@
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import {
   isContentControlWrapper,
+  tableContentChildren,
   contentControlContentChildren,
 } from '../store/package/content-control-nodes.ts';
+import { buildCellGridSlots, rowGrid } from '../store/store/tree-op-table-vmerge.ts';
 import { readOmitsElements } from '../store/package/ooxml-read-metadata.ts';
 import {
   WML_NAMESPACE_URI,
@@ -199,6 +201,24 @@ function isBlockContainer(node: OoxmlElement) {
   );
 }
 
+// A w:vMerge continuation (CT_VMerge, §17.4.84) only disappears when
+// the previous row also merges at the same grid start. An orphan is visible.
+// Keep it in the proofing walk, but put the XML labels on visible paragraphs.
+function markContinuations(
+  row: Extract<OoxmlNode, { kind: 'tableRow' }>,
+  above: Set<number>,
+  hidden: Set<OoxmlElement>
+) {
+  const children = tableContentChildren(row.children);
+  const cells = children.filter((cell) => cell.kind === 'tableCell');
+  const slots = children === row.children ? rowGrid(row).slots : buildCellGridSlots(row, cells);
+  for (const [index, slot] of slots.entries()) {
+    if (slot.vMergeKind === 'continue' && above.has(slot.startCol)) hidden.add(cells[index]!);
+  }
+  above.clear();
+  for (const slot of slots) if (slot.vMergeKind !== 'none') above.add(slot.startCol);
+}
+
 // A text edit changes the part root, but it does not change all of its
 // paragraphs. Reuse the block owner's identity comparison for a clean story.
 const plainStories = new WeakSet<readonly OoxmlNode[]>();
@@ -230,6 +250,11 @@ export function storyWithMarkup(
     return root;
   }
   const view = settings;
+  const checkMerges =
+    (view.tags || view.names || !readOmitsElements(partRoot, ['placeholder'])) &&
+    !readOmitsElements(partRoot, ['customXml']) &&
+    !readOmitsElements(partRoot, ['vMerge']);
+  const hidden = new Set<OoxmlElement>();
   const paragraphs: OoxmlElement[] = [];
   const annotations = new Map<OoxmlElement, ParagraphCues>();
   const spelling = new Crossings();
@@ -257,13 +282,16 @@ export function storyWithMarkup(
   // The XML reader bounds physical depth. A block w:sdt (CT_SdtBlock, §17.5.2.29)
   // and its w:sdtContent (CT_SdtContentBlock, §17.5.2.34) count as one control
   // in the story walk, but occupy two physical levels here.
-  function visit(parent: OoxmlElement, depth: number) {
+  function visit(parent: OoxmlElement, depth: number, above?: Set<number>, inContinuation = false) {
     if (depth >= MAX_XML_DEPTH) return;
+    if (checkMerges && parent.kind === 'table') above = new Set();
+    if (above && parent.kind === 'tableRow') markContinuations(parent, above, hidden);
     for (const node of parent.children) {
       if (node.kind === 'textValue') continue;
       const first = paragraphs.length;
       if (node.kind === 'paragraph') {
         paragraphs.push(node);
+        if (inContinuation) hidden.add(node);
         if (leading) {
           at(first).leading = leading;
           for (const marker of leading) anchor(proofType(marker)!, first * 2 + 1);
@@ -283,8 +311,8 @@ export function storyWithMarkup(
         continue;
       }
       if (!isBlockContainer(node)) continue;
-      visit(node, depth + 1);
-      if (!isCustomXml(node)) continue;
+      visit(node, depth + 1, above, inContinuation || hidden.has(node));
+      if (!isCustomXml(node) || inContinuation) continue;
       plain = false;
       const empty = !hasRun(node);
       const { name, text } = xmlLabels(node, view, empty);
@@ -295,10 +323,15 @@ export function storyWithMarkup(
         paragraphs.push(node);
         at(first).block = true;
       }
-      if (text) at(first).before.unshift({ kind: 'placeholder', text });
+      let start = first;
+      let end = paragraphs.length - 1;
+      while (start <= end && hidden.has(paragraphs[start]!)) start++;
+      while (end >= start && hidden.has(paragraphs[end]!)) end--;
+      if (start > end) continue;
+      if (text) at(start).before.unshift({ kind: 'placeholder', text });
       if (name) {
-        at(first).before.unshift({ kind: 'start', text: name });
-        at(paragraphs.length - 1).after.push({ kind: 'end', text: name });
+        at(start).before.unshift({ kind: 'start', text: name });
+        at(end).after.push({ kind: 'end', text: name });
       }
     }
   }

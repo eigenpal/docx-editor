@@ -34,6 +34,8 @@ A matching rule adds one [automatic table caption](/docs/2.x/guides/fields#autom
 
 ## Read table values and cells
 
+Rows and cells inside custom XML or content controls keep their positions in document order. Use the same indexes for `Table.values`, `Table.rows`, `TableRow.cells`, and `Table.getCell()`. If the cell has no preferred width, `TableCell.columnWidth` uses the grid columns that the cell spans.
+
 Load only the properties you read:
 
 ```ts
@@ -82,13 +84,16 @@ await runtime.run(async (context) => {
 | `Table.deleteColumns(columnIndex, columnCount?)` | Deletes columns. The default count is one. Partial deletion requires a grid. |
 | `Table.delete()` | Deletes the table, including merged tables. |
 
-- Deleting every row or column removes the table.
+- Deleting every row or column removes the table when the operation is supported.
 - A cell can extend past the saved grid. In that case, deleting every listed column returns `InvalidArgument`.
 - Column deletion requires a known position for each cell. Compatibility markup can hide a cell position.
-- Rows inside content controls or custom XML can prevent row or column deletion. Use `Table.delete()` to remove the table.
+- If custom XML or a content control encloses a row, row insertion, deletion, and header count changes are unavailable.
+- If either encloses rows or cells, you cannot add, delete, or resize columns, merge cells, or split cells.
+- You can still edit plain text in unlocked cells. Unsupported structural edits leave the table unchanged.
+- Use `Table.delete()` to remove the entire table. Tracked deletion requires each row to be a direct child of the table.
 - New cells copy the source cell's paragraph formatting. New values take the run formatting of the source cell's first character, or the source paragraph mark's formatting when the cell is empty.
 - Row insertion into a table with merged cells requires a table grid.
-- Merged source rows, row offsets, hidden source cells, cells outside the grid, and boundaries across vertical merges refuse with `InvalidArgument`.
+- Merged source rows, row offsets, cells outside the grid, and boundaries across vertical merges refuse with `InvalidArgument`.
 - Do not combine structural changes with values or formatting. Sync before you use new cells or indexes.
 
 ## Merge and split cells
@@ -168,6 +173,7 @@ Set `TrackMineOnly` before `Table.addRows()`, `TableRow.insertRows()`, `Table.de
 | Aspect | Behavior |
 | --- | --- |
 | Revision types | Row revisions appear in `revisions.items` as `Insert` or `Delete` |
+| Rows in custom XML or content controls | `Table.delete()` returns `NotSupported`. Another row that you proposed does not make the entire table your proposal. |
 | Persistence | Row revisions survive save and reopen |
 | Text edits | A pending row revision blocks tracked text edits in that row |
 | Another author's suggested row | Your deletion goes beside their insertion, and each is a separate decision |

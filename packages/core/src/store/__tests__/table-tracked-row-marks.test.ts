@@ -207,6 +207,31 @@ describe('a row with other pending or merged structure', () => {
     }
   });
 
+  test('a wrapped cell revision still blocks a tracked row deletion', () => {
+    for (const change of [
+      mark('cellIns', 'Other'),
+      mark('cellDel', 'Other'),
+      '<w:cellMerge w:id="92" w:author="Other" w:vMerge="cont"/>',
+    ]) {
+      const wrapped = `<w:customXml w:element="item">${tc('a1', change)}</w:customXml>`;
+      const part = load(table(tr(wrapped + tc('a2')), PLAIN('b')));
+      expect(applyTreeOp(part, rowOp(part, 'deleteTableRow', 0))).toEqual({
+        ok: false,
+        reason: 'unsupported-revision',
+      });
+    }
+  });
+
+  test('a column suggestion reaches wrapped cells when a row is deleted', () => {
+    const column = mark('cellDel', 'Other');
+    const control = `<w:sdt><w:sdtContent>${tc('a1', column)}</w:sdtContent></w:sdt>`;
+    const part = load(table(tr(control + tc('a2')), tr(tc('b1', column) + tc('b2'))));
+    const proposed = deleteRow(part, 1);
+    expect(outline(proposed)).toEqual(['a1|a2', '-b1|b2']);
+    expect(outline(decide(proposed, 'reject'))).toEqual(['a1|a2', 'b1|b2']);
+    expect(outline(decide(proposed, 'accept'))).toEqual(['a2']);
+  });
+
   test('a row across a suggested column keeps the mark of the column', () => {
     for (const name of ['cellIns', 'cellDel']) {
       const column = mark(name, 'Other');

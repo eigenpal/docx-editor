@@ -53,13 +53,13 @@ import { carriedPageRefCells, carriedVerdicts } from './field-ref-carry.ts';
 import { openListFieldMarkerTest } from '../store/package/field-nodes.ts';
 import { bookmarkNameLookup } from '../store/package/bookmark-names.ts';
 import {
-  flattenContentControls,
   fldSimpleInstr,
   isFldSimple,
   type OoxmlElement,
   type OoxmlNode,
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
+import { tableContentChildren } from '../store/package/content-control-nodes.ts';
 import { formatRefText, sameReference, withPageRefFormat } from './field-ref-format.ts';
 import {
   bookmarkRangeText,
@@ -963,7 +963,7 @@ export function refTokenForTableBlock(table: OoxmlElement, context: RefFieldCont
   if (context.valuesToken === '') return '';
   const scope = refRowScope(context);
   const segments: string[] = [];
-  for (const row of flattenContentControls(table.children)) {
+  for (const row of tableContentChildren(table.children)) {
     if (row.kind !== 'tableRow') continue;
     let known = refRowTokens.get(row);
     if (known?.scope !== scope) {

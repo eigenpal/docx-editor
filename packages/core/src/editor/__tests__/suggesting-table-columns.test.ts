@@ -243,7 +243,7 @@ describe('a column command with no tracked form', () => {
     ] as const) {
       expect(editor.can(command)).toMatchObject({
         ok: false,
-        reason: 'this table has a cell the editor cannot place in the grid',
+        reason: 'a row or cell inside a content control or custom XML prevents this table change',
       });
       expect(editor.exec(command).ok).toBe(false);
     }

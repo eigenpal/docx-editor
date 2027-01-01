@@ -10,9 +10,7 @@ import type {
 import type { SemanticSelection } from '../layout/semantic-interaction.ts';
 import {
   bodyStoryRoot,
-  contentControlContentChildren,
   findNode,
-  isContentControlNode,
   noteIdOf,
   paragraphTextOf,
   storyRootsOf,
@@ -20,6 +18,7 @@ import {
 } from '../store/index.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { isDocAnchor, resolveDocAnchor } from './anchor-resolution.ts';
+import { directFlowBlocks, nestedBlocks } from './doc-location-blocks.ts';
 import { storyScopeOfNodeId } from './surface-scope.ts';
 
 type Resolution =
@@ -37,36 +36,6 @@ function isLocation(value: unknown): value is DocLocation {
 
 function isRange(value: unknown): value is DocRange {
   return typeof value === 'object' && value !== null && 'from' in value && 'to' in value;
-}
-
-function directBlocks(element: OoxmlElement): OoxmlElement[] {
-  return directBlocksFrom(element.children);
-}
-
-function directBlocksFrom(
-  children: readonly import('../store/index.ts').OoxmlNode[]
-): OoxmlElement[] {
-  const blocks: OoxmlElement[] = [];
-  for (const child of children) {
-    if (child.kind === 'textValue') continue;
-    if (child.kind === 'paragraph' || child.kind === 'table' || isContentControlNode(child)) {
-      blocks.push(child);
-    }
-  }
-  return blocks;
-}
-
-function nestedBlocks(node: OoxmlElement): OoxmlElement[] {
-  if (isContentControlNode(node)) return directBlocksFrom(contentControlContentChildren(node));
-  if (node.kind !== 'table') return [];
-  const blocks: OoxmlElement[] = [];
-  for (const row of node.children) {
-    if (row.kind !== 'tableRow') continue;
-    for (const cell of row.children) {
-      if (cell.kind === 'tableCell') blocks.push(...directBlocks(cell));
-    }
-  }
-  return blocks;
 }
 
 function locationPoint(
@@ -102,7 +71,7 @@ function locationPoint(
   if (location.path.length === 0) {
     return { ok: false, code: 'invalidArgs', reason: 'DocLocation path must not be empty' };
   }
-  let blocks = directBlocks(root);
+  let blocks = directFlowBlocks(root.children);
   let node: OoxmlElement | undefined;
   for (let depth = 0; depth < location.path.length; depth += 1) {
     const index = location.path[depth]!;

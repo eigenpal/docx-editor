@@ -222,18 +222,31 @@ describe('the grid place of a table cell', () => {
     expect(editor.getTableCellSelection()?.columns.from).toBe(2);
   });
 
-  test('counts a cell and a row in content controls that the protocol does not list', () => {
-    const body = tbl(
-      4,
-      sdt(tr('', tc('A'), tc('B'), tc('C'), tc('D'))) +
-        tr(before(1), sdt(tc('E', span(2))), tc('F'))
-    );
-    const editor = mount(body);
-    expect(places(createBrowserAutomationHost(editor))).toEqual([[['F', 3, 1]]]);
-    expect(laidOut(editor)[1]).toEqual([
-      ['E', 1, 2],
-      ['F', 3, 1],
-    ]);
+  test('the protocol and layout include wrapped cells and rows at the same positions', () => {
+    const xml = (content: string) => `<w:customXml w:element="hours">${content}</w:customXml>`;
+    const expected = [
+      [
+        ['A', 0, 1],
+        ['B', 1, 1],
+        ['C', 2, 1],
+        ['D', 3, 1],
+      ],
+      [
+        ['E', 1, 2],
+        ['F', 3, 1],
+      ],
+    ];
+    for (const wrap of [sdt, xml, (content: string) => xml(sdt(content))]) {
+      const body = tbl(
+        4,
+        wrap(tr('', tc('A'), tc('B'), tc('C'), tc('D'))) +
+          tr(before(1), wrap(tc('E', span(2))), tc('F'))
+      );
+      const editor = mount(body);
+      expect(places(createBrowserAutomationHost(editor))).toEqual(expected);
+      expect(places(open(docx(body)))).toEqual(expected);
+      expect(laidOut(editor)).toEqual(expected);
+    }
   });
 
   test('keeps tracked rows and cells in place', () => {

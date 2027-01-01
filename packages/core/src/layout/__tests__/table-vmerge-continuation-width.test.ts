@@ -106,6 +106,28 @@ describe.each([
       [100, 100],
     ],
     [
+      'a continuation below a custom XML row',
+      [head(), customXml(continuation(2000)), continuation(4000), plain()],
+      undefined,
+      [100, 100],
+    ],
+    [
+      'a continuation in a row with a custom XML cell',
+      [head(), tr([tc(4000, '', CONTINUE), customXml(tc(2000, 'C'))]), plain()],
+      undefined,
+      [100, 100],
+    ],
+    [
+      'a continuation cell inside a content control and custom XML',
+      [
+        head(),
+        customXml(sdt(tr([sdt(customXml(tc(4000, '', CONTINUE))), tc(2000, 'C')]))),
+        plain(),
+      ],
+      undefined,
+      [100, 100],
+    ],
+    [
       'a continuation below a row with w:hidden off',
       [
         head(),
@@ -182,18 +204,6 @@ describe.each([
         continuation(4000),
         plain(),
       ],
-      undefined,
-      [200, 100],
-    ],
-    [
-      'a continuation below a custom XML row',
-      [head(), customXml(continuation(2000)), continuation(4000), plain()],
-      undefined,
-      [200, 100],
-    ],
-    [
-      'a continuation in a row with a custom XML cell',
-      [head(), tr([tc(4000, '', CONTINUE), customXml(tc(2000, 'C'))]), plain()],
       undefined,
       [200, 100],
     ],

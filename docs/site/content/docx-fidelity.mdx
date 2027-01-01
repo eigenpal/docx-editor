@@ -551,7 +551,8 @@ To type matrices in the popover, change equations from code, and learn how concu
 | Saved page positions | Saved page positions don’t affect layout. An empty paragraph moves to the next page when its line doesn’t fit, except at a section end. Saving preserves the positions. |
 | Page break at paragraph start | Moves the following text to the next page, with its space before, number, and top border. |
 | Text after a page or column break | The space after the paragraph and the space before the next paragraph share one gap, the larger value. After a closing column break, the empty paragraph mark takes a line and shares that gap. After a closing page break, the mark normally takes no line, so no gap is shared. |
-| Inserted page break | Goes in a paragraph of its own between the text before and after the caret. The caret and the next typed or composed text start the next page. In a table cell, the table splits before the current row; in suggesting mode that split is refused. |
+| Inserted page break | Goes in a paragraph of its own between the text before and after the caret. The caret and the next typed or composed text start the next page. In a table cell, the editor can split the table before the current row. |
+| Table splits | Suggesting mode prevents table splits. The editor keeps rows in one content control or custom XML element together. |
 | Standalone page break | The font size of the paragraph mark sets the line height, not the size of the break. This rule applies when the mark stays on the same page. A smaller break beside a drawing keeps its own size. |
 | Page break after a floating picture | A picture that crosses the bottom margin moves up only if it fits with its line and the space after. Otherwise, the paragraph moves to the next page. In mode 15 or later, this applies to one square- or tight-wrapped body picture positioned from its paragraph. |
 | Page break exceptions | A lone break usually needs room for its line. In legacy modes, `w:splitPgBreakAndParaMark` keeps the break on a full page and moves the mark. Paragraphs that anchor floating objects keep the ordinary rule. |
@@ -688,7 +689,7 @@ East Asian spacing and punctuation rules depend on `w:rPrDefault` in the styles 
 
 The editor shows saved spelling and grammar marks across paragraphs in the same story. Document settings can hide each kind independently.
 
-Empty inline and block XML elements show their prompt, or their name when `w:alwaysShowPlaceholderText` requests it. Use `w:showXMLTags` for boundary labels around runs, paragraphs, and tables. These cues stay out of copies, saved text, and exports.
+Empty inline and block XML elements show their prompt, or their name when `w:alwaysShowPlaceholderText` requests it. Use `w:showXMLTags` for boundary labels around runs, paragraphs, tables, rows, and cells. These cues stay out of copies, saved text, and exports.
 
 ## Round-trip contract
 

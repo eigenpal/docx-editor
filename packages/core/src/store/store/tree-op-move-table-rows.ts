@@ -91,7 +91,7 @@ function readSkip(row: OoxmlElement, localName: string): number {
  */
 export function openColumnBoundaries(topology: EditableTableTopology): readonly boolean[] | null {
   const count = topology.gridColumns.length;
-  if (count === 0) return null;
+  if (count === 0 || tableHidesRows(topology.table)) return null;
   const open = Array.from({ length: count + 1 }, () => true);
   for (const { row } of topology.rows) {
     if (rowHidesCellInWrapper(row)) return null;

@@ -19,8 +19,16 @@ import {
   resolveTableTopologyLimits,
   type TableTopologyLimits,
 } from './table-constraints.ts';
-import { isWmlElement, isWmlGridCol, wmlChildNamed } from './tree-op-table-shared.ts';
-import { rowGrid } from './tree-op-table-vmerge.ts';
+import {
+  expandedNameMatches,
+  isWmlElement,
+  isWmlGridCol,
+  wmlChildNamed,
+} from './tree-op-table-shared.ts';
+import { rowGrid, tableHidesRows } from './tree-op-table-vmerge.ts';
+import { tableContentChildren } from '../package/content-control-nodes.ts';
+import { readOmitsElements } from '../package/ooxml-read-metadata.ts';
+import { isTableWrapper } from './revision-table-children.ts';
 import { cachedUniqueNode } from '../package/ooxml-edit.ts';
 import { healedRow, healedTableView } from './tree-op-table-heal.ts';
 
@@ -203,6 +211,86 @@ export function readEditableTableTopology(
   );
 }
 
+type ContentTopologyResult = EditableTableTopologyResult & { readonly wrapped?: 'rows' | 'cells' };
+
+// A Table.getCell read can follow a read of Table.values for every cell. Reuse
+// the result only while the direct topology is current. The table read cache
+// retains one such topology per owner, independent of the undo history.
+const contentViews = createTableReadCache<EditableTableTopology, ContentTopologyResult>();
+
+/**
+ * Reading order includes w:tr and w:tc inside w:customXml and w:sdt
+ * (CT_CustomXmlRow, CT_CustomXmlCell, CT_SdtRow, CT_SdtCell, ECMA-376
+ * §§17.5.1.5, 17.5.1.4, 17.5.2.30, 17.5.2.32). Keep their original ids.
+ * Never use projected child indices to splice the document.
+ */
+export function readTableContentTopology(
+  root: OoxmlElement,
+  tableId: string
+): ContentTopologyResult {
+  const direct = readEditableTableTopology(root, tableId);
+  return direct.ok ? tableContentOf(root, direct.topology, DEFAULT_TABLE_TOPOLOGY_LIMITS) : direct;
+}
+
+/** Reuse the bounded direct read with its original limits, including for row insertion. */
+export function tableContentOf(
+  root: OoxmlElement,
+  direct: EditableTableTopology,
+  limits: TableTopologyLimits
+): ContentTopologyResult {
+  if (readOmitsElements(root, ['sdt', 'customXml'])) return { ok: true, topology: direct };
+  return contentViews(direct, direct.table, limits, () => includeWrappedContent(direct, limits));
+}
+
+function includeWrappedContent(
+  direct: EditableTableTopology,
+  limits: TableTopologyLimits
+): ContentTopologyResult {
+  // The bounded lookup already counted the complete subtree. Check row
+  // and column limits again with all the wrapped content in place.
+  const table = direct.table;
+  const rows = tableContentChildren(table.children);
+  if (
+    rows === table.children &&
+    !rows.some((row) => row.kind === 'tableRow' && row.children.some(isTableWrapper))
+  )
+    return { ok: true, topology: direct };
+  // Only the direct table and row properties belong to this grid.
+  const projected: OoxmlTableNode['children'][number][] = table.children.filter(
+    (child) => child.kind === 'tableProperties' || child.kind === 'tableGrid'
+  );
+  for (const row of rows) {
+    if (row.kind !== 'tableRow') {
+      // A wrapper beyond the depth limit leaves later coordinates uncertain.
+      if (isTableWrapper(row)) return reject('resource-limit', 'row nesting');
+      continue;
+    }
+    const cells = tableContentChildren(row.children);
+    if (cells === row.children) {
+      projected.push(row);
+      continue;
+    }
+    if (cells.some(isTableWrapper)) return reject('resource-limit', 'cell nesting');
+    const children = row.children.filter((child) => expandedNameMatches(child, 'trPr'));
+    for (const cell of cells) {
+      // Keep unknown markup so a hidden cell still blocks destructive commands.
+      if (
+        cell.kind === 'tableCell' ||
+        (cell.kind === 'generic' && !expandedNameMatches(cell, 'trPr'))
+      ) {
+        children.push(cell);
+      }
+    }
+    projected.push({ ...row, children });
+  }
+  const result = topologyFromTable({ ...table, children: projected }, limits);
+  if (!result.ok) return result;
+  // A cell wrapper can coexist with a row this projection cannot flatten.
+  // Never infer that all rows are direct from the projected row count.
+  const wrappedRows = result.topology.rows.length !== direct.rows.length || tableHidesRows(table);
+  return { ...result, wrapped: wrappedRows ? 'rows' : 'cells' };
+}
+
 // The nodes that the lookup of a whole table counted, with the table itself.
 const tableVisits = new WeakMap<OoxmlElement, number>();
 
@@ -294,7 +382,13 @@ function readTableTopology(
   if (cached === target) tableVisits.set(target, lookup.visits);
 
   // The table a table edit acts on: one that heals its repeated containers first.
-  const table = healedTableView(target);
+  return topologyFromTable(healedTableView(target), resolved);
+}
+
+function topologyFromTable(
+  table: OoxmlTableNode,
+  resolved: TableTopologyLimits
+): EditableTableTopologyResult {
   // One pass: a deletion of many rows reads the table again for each of them.
   let rowCount = 0;
   let hasProperties = false;

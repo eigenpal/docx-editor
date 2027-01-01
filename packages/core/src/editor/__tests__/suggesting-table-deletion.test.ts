@@ -278,6 +278,27 @@ describe('deleting a whole table while suggesting', () => {
     expect(await bodyXml(editor)).toBe(original);
   });
 
+  test('a proposed row cannot withdraw an existing wrapped row', async () => {
+    const proposed = tr(['new', 'row'], mark('ins', 'Writer'));
+    for (const existing of [
+      `<w:customXml w:element="item">${B}</w:customXml>`,
+      `<w:sdt><w:sdtPr/><w:sdtContent>${B}</w:sdtContent></w:sdt>`,
+    ]) {
+      const editor = open(p('before') + table(proposed, existing) + p('after'));
+      const original = await bodyXml(editor);
+      select(editor, 0, 0, [0, 0]);
+      const command = { type: 'deleteTable' } as const;
+      expect(editor.can(command)).toMatchObject({
+        ok: false,
+        reason: SUGGESTING_WRAPPED_ROWS_DELETION,
+      });
+      expect(editor.exec(command).ok).toBe(false);
+      expect(await bodyXml(editor)).toBe(original);
+      expect(editor.exec({ type: 'rejectAllRevisions' }).ok).toBe(true);
+      expect(await outline(editor)).toEqual(['before', '[b1|b2]', 'after']);
+    }
+  });
+
   test('text typed next goes after the table, not into a deleted row', async () => {
     const editor = open();
     select(editor, 1, 1, [0, 0]);

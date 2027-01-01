@@ -11,7 +11,7 @@
 
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { cachedUniqueNode, findNode, parentNodeOf } from '../package/ooxml-edit.ts';
-import { flattenContentControls } from '../package/content-control-nodes.ts';
+import { storyParagraphs } from '../package/story-blocks.ts';
 import { isWmlNamed, removalEndsStoryWithTable } from '../package/ooxml-story-end-repair.ts';
 import { noteKindOf } from '../package/note-nodes.ts';
 import { namedChild, paragraphPropertiesNodeOf } from './tree-op-nodes.ts';
@@ -35,40 +35,9 @@ export function paragraphIdsWithin(node: OoxmlNode): string[] {
   return ids;
 }
 
-/** Nesting of block `w:customXml` wrappers a story walk follows, as deep as the read keeps them. */
-const MAX_CUSTOM_XML_NESTING = 32;
-
-/**
- * Story-order paragraph ids of one story's block sequence: tables, content controls, and block
- * custom XML elements included.
- */
+// The caret after removal must follow the same order as selection and search.
 function paragraphIdsInStoryOrder(story: OoxmlNode): string[] {
-  const ids: string[] = [];
-  const walkBlocks = (children: readonly OoxmlNode[], wrappers = 0): void => {
-    // A block content control is not a block of its own — the paragraphs it wraps are the
-    // story's, and the caret sits in them like any other. Without flattening, this walk and
-    // the removal check would disagree about where the paragraphs are: the validator would
-    // see one inside a `w:sdt` and allow the removal, then the applier would find no caret.
-    for (const child of flattenContentControls(children)) {
-      if (child.kind === 'paragraph') {
-        ids.push(child.id);
-      } else if (child.kind === 'table') {
-        for (const row of child.children) {
-          if (row.kind !== 'tableRow') continue;
-          for (const cell of row.children) {
-            if (cell.kind !== 'tableCell') continue;
-            walkBlocks(cell.children);
-          }
-        }
-      } else if (isWmlNamed(child, 'customXml') && wrappers < MAX_CUSTOM_XML_NESTING) {
-        // A block custom XML element is transparent in the same way: its paragraphs are the
-        // story's own, and a removal beside them must find them.
-        walkBlocks(child.children, wrappers + 1);
-      }
-    }
-  };
-  if (story.kind !== 'textValue') walkBlocks(story.children);
-  return ids;
+  return storyParagraphs(story).map((paragraph) => paragraph.id);
 }
 
 /** Story-order paragraph ids of a part's main story: its body, or the root of a header or footer. */
