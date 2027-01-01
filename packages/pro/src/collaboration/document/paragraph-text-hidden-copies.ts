@@ -14,6 +14,7 @@ import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import type { Token } from './paragraph-text-diff.ts';
 import type { ParagraphWrite } from './paragraph-text-moves.ts';
+import type { InlinePlan } from './paragraph-text-writer.ts';
 import { isCopyAt, textIdentities, type TextIdentities } from './paragraph-text-identity.ts';
 
 /** What a write deletes from where its paragraph showed it, by identity. */
@@ -151,5 +152,26 @@ export function deleteHeldOriginals(
     deleteItemIds(text, doomed);
     registry.inline.follow.invalidate(holder);
     registry.inline.noteDrift();
+  }
+}
+
+/**
+ * Delete each embedded object, as a picture, a tab or a break, that a plan's paragraphs held
+ * and that no live paragraph holds after it, as a removed child is deleted. The inline index
+ * updates when the transaction ends, so the paragraphs the plan wrote do not count. Nor does a
+ * removed paragraph: its copy shows only beside the text it joined, where the edit deleted it.
+ */
+export function deleteUnheldNodes(
+  registry: DocumentRegistry,
+  plan: InlinePlan,
+  embedsAfter: ReadonlySet<string>
+): void {
+  const written = new Set<LogicalId>(plan.paragraphs.map((paragraph) => paragraph.id));
+  const keeps = (holder: LogicalId): boolean =>
+    !written.has(holder) && !registry.isTombstoned(holder);
+  for (const id of plan.embedsBefore) {
+    if (embedsAfter.has(id) || !registry.hasNode(id) || registry.isTombstoned(id)) continue;
+    if ([...registry.inline.holdersOf(id)].some(keeps)) continue;
+    if (registry.listingParents(id).length === 0) registry.tombstone(id);
   }
 }

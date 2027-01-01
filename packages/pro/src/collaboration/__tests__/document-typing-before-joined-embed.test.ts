@@ -9,7 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // another participant joins the paragraph to the one before it. The typed text stays, in front
 // of the tab.
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import * as Y from 'yjs';
 import { strFromU8, unzipSync } from 'fflate';
 import {
@@ -28,7 +28,10 @@ import {
 } from './document-peer-support.ts';
 
 const cleanups: (() => void)[] = [];
-afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
+afterEach(() => {
+  cleanups.splice(0).forEach((cleanup) => cleanup());
+  setSystemTime();
+});
 
 const ORDERS = [
   { label: 'alice has the lower client ID', ids: { alice: 10, bob: 20, carol: 30 } },
@@ -516,6 +519,27 @@ for (const { label, ids } of ORDERS) {
       expectLines(['Bghi', 'f>', 'end'], await room.harness.join(bob, 'carol'));
     });
 
+    for (const [name, { xml, line }] of Object.entries(STARTS)) {
+      test(`${name}, deleted after two participants joined its paragraph, is gone`, async () => {
+        const lead = [...line].findIndex((mark) => mark === 'T');
+        const room = await openRoom(ids, `${text('One')}</w:p><w:p>${text('Six')}`, xml);
+        const { alice, bob, remove, join, pause, resume, expectLines } = room;
+        pause();
+        join(alice, 1);
+        join(bob, 0);
+        join(bob, 0);
+        resume();
+        expectLines([`OneSix${line}`, 'end']);
+        // The deletion is its own undo step.
+        setSystemTime(new Date(Date.now() + 2_000));
+        remove(bob, 0, 5, 6 + lead + 1);
+        expectLines(['OneSiwo', 'end']);
+        bob.room.session.undo();
+        expectLines([`OneSix${line}`, 'end']);
+        bob.room.session.redo();
+        expectLines(['OneSiwo', 'end']);
+      });
+    }
     test('two participants type in an empty paragraph, and one joins it', async () => {
       const room = await openRoom(ids, text('One'), '');
       const { alice, bob, type, join, expectLines } = room;

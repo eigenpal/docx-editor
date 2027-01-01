@@ -57,6 +57,7 @@ import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
 import {
   deletedIdentities,
   deleteHiddenCopies,
+  deleteUnheldNodes,
   goes,
   hiddenCopiesInPlan,
   type HeldOriginals,
@@ -980,14 +981,7 @@ export function applyInlinePlan(
   }
   deleteHiddenCopies(registry, writes, copied);
   if (pastedCopies) deletePastedOriginals(registry, pastedCopies);
-  // An embedded object no paragraph holds is deleted, as a removed child is. The inline index
-  // updates when the transaction ends, so the paragraphs this plan rewrote do not count.
-  const rewritten = new Set<LogicalId>(plan.paragraphs.map((paragraph) => paragraph.id));
-  for (const id of plan.embedsBefore) {
-    if (embedsAfter.has(id) || !registry.hasNode(id) || registry.isTombstoned(id)) continue;
-    if ([...registry.inline.holdersOf(id)].some((holder) => !rewritten.has(holder))) continue;
-    if (registry.listingParents(id).length === 0) registry.tombstone(id);
-  }
+  deleteUnheldNodes(registry, plan, embedsAfter);
   const deleted = new Set<string>(lost);
   for (const write of writes)
     for (const identity of deletedIdentities(write)) deleted.add(identity);
