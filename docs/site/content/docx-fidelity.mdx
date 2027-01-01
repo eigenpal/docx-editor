@@ -691,6 +691,8 @@ The editor shows saved spelling and grammar marks across paragraphs in the same 
 
 Empty inline and block XML elements show their prompt, or their name when `w:alwaysShowPlaceholderText` requests it. Use `w:showXMLTags` for boundary labels around runs, paragraphs, tables, rows, and cells. These cues stay out of copies, saved text, and exports.
 
+When you replace plain text inside one inline XML element, the editor keeps the typed or pasted text inside it. The same rule applies to smart tags, bidirectional embeddings, and directional overrides. Bookmarks, fields, content controls, and pending changes can affect where the replacement goes.
+
 ## Round-trip contract
 
 A DOCX file is a ZIP package with XML parts and binary payloads. The editor preserves structure, not bytes.

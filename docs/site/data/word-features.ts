@@ -1236,7 +1236,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Custom XML labels can mark runs, paragraphs, tables, rows, and cells. Empty runs and blocks can show prompts, and text, date, list, and checkbox controls update their bound values. Bound rich text controls stay read-only, and XPath supports only child and descendant steps with positions.',
+      'Custom XML labels mark runs, paragraphs, tables, rows, and cells and stay around replacements in plain inline text. Empty runs and blocks can show prompts, and text, date, list, and checkbox controls update their bound values. Bound rich text controls stay read-only, and XPath supports only child and descendant steps with positions.',
     docsLink: '/docs/2.x/guides/content-controls#data-bound-controls',
   },
   {

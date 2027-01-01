@@ -397,6 +397,78 @@ describe('inline run wrapper projection', () => {
     }
   );
 
+  const textField =
+    '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Text1"/>' +
+    '<w:enabled/><w:calcOnExit w:val="0"/><w:textInput/></w:ffData></w:fldChar></w:r>' +
+    '<w:r><w:instrText xml:space="preserve"> FORMTEXT </w:instrText></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+    run('A') +
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+
+  test.each([false, true])(
+    'right bias reaches a wrapped value after a field during validation and insertion (tracked=%s)',
+    (tracked) => {
+      const value = `<w:customXml w:element="item">${run('B')}</w:customXml>`;
+      const original = load(`<w:p>${textField}${value}</w:p>`);
+      const paragraphId = firstParagraph(original).id;
+      const wrapperId = firstNamed(original, 'customXml').id;
+      const op: TreeDocOp = {
+        op: 'insertText',
+        paragraphId,
+        offset: 1,
+        text: 'X',
+        bias: 'right',
+        ...(tracked ? { revision: { author: 'Ada' } } : {}),
+      };
+      expect(validateTreeOp(original, op)).toBeNull();
+      const next = apply(original, op);
+      const updated = findById(next.root, wrapperId)!;
+      expect(paragraphTextOf(next, paragraphId)).toBe('AXB');
+      expect(textUnder(updated)).toBe('XB');
+      expect(containsNamed(updated, 'ins')).toBe(tracked);
+    }
+  );
+
+  test.each([false, true])(
+    'right bias stays between two fields when XML surrounds the second field (tracked=%s)',
+    (tracked) => {
+      const field = textField.replace('Text1', 'Text2').replace(run('A'), run('B'));
+      const value = `<w:customXml w:element="item">${field}</w:customXml>`;
+      const original = load(`<w:p>${textField}${value}</w:p>`);
+      const paragraphId = firstParagraph(original).id;
+      const op: TreeDocOp = {
+        op: 'insertText',
+        paragraphId,
+        offset: 1,
+        text: 'X',
+        bias: 'right',
+        ...(tracked ? { revision: { author: 'Ada' } } : {}),
+      };
+      expect(validateTreeOp(original, op)).toBeNull();
+      const next = apply(original, op);
+      expect(paragraphTextOf(next, paragraphId)).toBe('AXB');
+      expect(firstNamed(next, 'customXml')).toEqual(firstNamed(original, 'customXml'));
+    }
+  );
+
+  test.each([
+    ['revision', `<w:ins w:id="7" w:author="Ada">${run('B')}</w:ins>`],
+    ['control', `<w:sdt><w:sdtPr/><w:sdtContent>${run('B')}</w:sdtContent></w:sdt>`],
+  ] as const)('right bias after a field stays outside a nested %s', (_, content) => {
+    const value = `<w:customXml w:element="item">${content}</w:customXml>`;
+    const original = load(`<w:p>${textField}${value}</w:p>`);
+    const paragraphId = firstParagraph(original).id;
+    const next = apply(original, {
+      op: 'insertText',
+      paragraphId,
+      offset: 1,
+      text: 'X',
+      bias: 'right',
+    });
+    expect(paragraphTextOf(next, paragraphId)).toBe('AXB');
+    expect(textUnder(firstNamed(next, 'customXml'))).toBe('B');
+  });
+
   test.each(neutralBiasWrappers)(
     'default bias stays outside a paragraph-initial %s edge',
     (name) => {
