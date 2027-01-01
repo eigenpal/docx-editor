@@ -17,7 +17,8 @@ import {
   forgetPartialDeletion,
   partialDeletionsOf,
 } from '../document/control-partial-deletions.ts';
-import { TEXT_DELETIONS_KEY } from '../document/paragraph-text-deletions.ts';
+import { TEXT_DELETIONS_KEY, textDeletionsOf } from '../document/paragraph-text-deletions.ts';
+import { prepareCollaborationServerDocument } from '../server-document.ts';
 import { zipDocument } from './document-peer-support.ts';
 import { recordsOf } from './room-records-support.ts';
 import { closePeers, para, peer, plainText, run, type Peer } from './document-field-peers.ts';
@@ -96,6 +97,16 @@ function remove(person: Peer, text: string): void {
   expect(person.editor.exec({ type: 'deleteText' }).ok).toBe(true);
 }
 
+/** Delete the control with the spaces around it, so that the edit removes the control. */
+function removeControl(person: Peer): void {
+  const { paragraphId, start, text } = valueOf(person);
+  person.editor.surface!.setSelection({
+    anchor: { paragraphId, offset: start - 1 },
+    head: { paragraphId, offset: start + text.length + 1 },
+  });
+  expect(person.editor.exec({ type: 'deleteText' }).ok).toBe(true);
+}
+
 /** Type in the control, after its first character. */
 function type(person: Peer, text: string): void {
   const { paragraphId, start } = valueOf(person);
@@ -137,7 +148,7 @@ async function saved({ people }: Room): Promise<(readonly [string, number, numbe
   return found;
 }
 
-/** `0 -abc` deletes, `0 +y` types, `0 clear`, `0 enter`, `0 undo`, `0 redo`, and `=` delivers everything. */
+/** `0 -abc` deletes, `0 +y` types, `0 clear`, `0 enter`, `0 remove`, `0 undo`, `0 redo`; `=` delivers. */
 async function play(clients: readonly number[], history: string): Promise<Room> {
   return playIn(await room(clients), history);
 }
@@ -152,6 +163,7 @@ async function playIn(made: Room, history: string): Promise<Room> {
     const [who, what] = edit.split(' ') as [string, string];
     const person = made.people[Number(who)]!;
     if (what === 'enter') enter(person);
+    else if (what === 'remove') removeControl(person);
     else if (what === 'clear') remove(person, valueOf(person).text);
     else if (what.startsWith('-')) remove(person, what.slice(1));
     else if (what.startsWith('+')) type(person, what.slice(1));
@@ -168,20 +180,35 @@ const rememberedOf = (person: Peer) =>
 
 /**
  * The same two people, where the second one is on an earlier version: their undo does not record
- * that placeholder text of the first one goes. Their updates pass a document that removes it.
+ * that placeholder text of the first one goes, and the removal of a control does not
+ * record the text in it that the first one deleted before. Their updates pass a document that
+ * removes those records.
  */
 function asEarlier({ people }: Room): Room {
   const [first, second] = people as [Peer, Peer];
   const records = recordsOf({ room: second });
   const between = new Y.Doc();
+  prepareCollaborationServerDocument(between);
   const deletions = between.getMap(TEXT_DELETIONS_KEY);
   const send = (from: Y.Doc, to: Y.Doc): void =>
     Y.applyUpdate(to, Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)), 'relay');
   send(second.ydoc, between);
+  // An earlier version records only the text that its own edit deletes.
+  const known = textDeletionsOf(records);
+  const record = known.record.bind(known);
+  known.record = (runs) =>
+    record(
+      runs.flatMap(({ client, from, to }) =>
+        Array.from({ length: to - from }, (_, at) => from + at)
+          .filter((clock) => !known.isDeleted(client, clock))
+          .map((clock) => ({ client, from: clock, to: clock + 1 }))
+      )
+    );
   /** Records of the second person that name placeholder text of the first one beside text. */
   const strip = (): void => {
-    const { text } = valueOf(second);
-    if (text === PROMPT) return;
+    // Nothing shows beside the placeholder text when it stands alone or the control is gone.
+    const isRemoved = !second.editor.surface!.session.bodyText().includes(' Z');
+    if (isRemoved || valueOf(second).text === PROMPT) return;
     const writerOf = (key: string): string => key.slice(1).split(':')[0]!;
     const writers = new Set([...deletions.keys()].map(writerOf));
     for (const [key, value] of [...deletions.entries()]) {
@@ -366,21 +393,36 @@ for (const clients of [
     test('a control that one person removes does not return with a later edit', async () => {
       const made = await room(clients.slice(0, 2));
       await playIn(made, '1 -abc, =, 0 clear, =, 1 undo, =');
-      const [alice] = made.people as [Peer, Peer];
-      const { paragraphId, start, text } = valueOf(alice);
-      nextStep();
-      // The spaces around the control go too, so the edit removes it.
-      alice.editor.surface!.setSelection({
-        anchor: { paragraphId, offset: start - 1 },
-        head: { paragraphId, offset: start + text.length + 1 },
-      });
-      expect(alice.editor.exec({ type: 'deleteText' }).ok).toBe(true);
-      made.deliver();
+      await playIn(made, '0 remove, =');
       for (const view of await saved(made)) expect(view.slice(1)).toEqual([0, 0]);
       await playIn(made, '0 undo, =');
       expect(await saved(made)).toEqual([left('abc'), left('abc')]);
       await playIn(made, '0 redo, =');
       for (const view of await saved(made)) expect(view.slice(1)).toEqual([0, 0]);
+    });
+
+    // §17.5.2.31: the control goes with its content, and the text of others does not bring it back.
+    test.each([
+      ['a deletion of the other person', '0 -abc, =, 1 remove', 1],
+      ['a clear by the same person', '0 -abc, =, 1 clear, =, 1 remove', 1],
+      ['a clear, an undo and an Enter at once', '=T, 1 undo, 0 clear, 1 enter, =, 1 remove', 1],
+      ['the same, when the other person removes', '=T, 1 undo, 0 clear, 1 enter, =, 0 remove', 0],
+      ['an Enter of the first person', '1 -abc, =, 0 clear, =, 1 undo, =, 0 enter, =, 1 remove', 1],
+      ['an Enter of the other one', '1 -abc, =, 0 clear, =, 1 undo, =, 1 enter, =, 0 remove', 0],
+      ['two Enters at once', '0 -cde, =, 0 enter, 1 enter, 1 remove', 1],
+    ] as const)('a removed control stays away after %s', async (_, history, who) => {
+      for (const isEarlier of [false, true]) {
+        let made = await room(clients.slice(0, 2));
+        if (isEarlier) made = asEarlier(made);
+        const isSet = history.startsWith('=T, ');
+        if (isSet) set(made.people[1]!, 'T');
+        made.deliver();
+        await playIn(made, history.replace('=T, ', ''));
+        for (const rest of ['=', `${who} undo, =, ${who} redo`]) {
+          await playIn(made, rest);
+          for (const view of await saved(made)) expect(view.slice(1)).toEqual([0, 0]);
+        }
+      }
     });
 
     test('a control that one person clears keeps the text that an undo returns', async () => {

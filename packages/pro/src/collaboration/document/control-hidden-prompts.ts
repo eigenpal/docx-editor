@@ -13,7 +13,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 import type { Place } from './control-partial-deletions.ts';
-import { ShownControls, type PromptPlace } from './control-shown-text.ts';
+import { ControlRemovals } from './control-removals.ts';
+import { ShownControls, type PromptPlace, type ShownCharacter } from './control-shown-text.ts';
 import { controlTexts, ownTextOf } from './control-texts.ts';
 import { parseClientClock, type LogicalId } from './identity.ts';
 import { TEXT_DELETIONS_KEY, deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
@@ -33,6 +34,8 @@ interface HiddenPrompt extends PromptPlace {
   keys: readonly string[];
   /** Its `w:showingPlcHdr` elements. */
   readonly flags: readonly LogicalId[];
+  /** The text that stood beside it in the control when it went. */
+  value: readonly Place[];
 }
 const hiddenOf = new WeakMap<Y.Doc, Map<string, HiddenPrompt>>();
 
@@ -57,23 +60,31 @@ function hide(
   return keys;
 }
 
-/** Delete placeholder text of this session, and remember it. Call it in a transaction. */
+const placesOf = (shown: readonly ShownCharacter[]): Place[] =>
+  shown.flatMap(({ identity }) => parseClientClock(identity) ?? []);
+
+/**
+ * Delete placeholder text of this session, and remember it. Call it in a transaction, with what
+ * the controls showed before.
+ */
 export function hidePrompt(
   registry: DocumentRegistry,
   place: Omit<PromptPlace, 'rest'>,
   identities: readonly string[],
   flags: readonly LogicalId[],
-  step: Step
+  step: Step,
+  shown: ShownControls
 ): void {
   const { doc } = registry;
   const rest = identities.flatMap((identity) => parseClientClock(identity) ?? []);
   if (rest.length === 0) return;
   let all = hiddenOf.get(doc);
   if (!all) hiddenOf.set(doc, (all = new Map()));
+  const value = placesOf(shown.of({ ...place, rest }).value);
   const keys = hide(registry, rest, flags, step);
   const name = identities[0]!;
   all.delete(name);
-  all.set(name, { ...place, rest, keys, flags });
+  all.set(name, { ...place, rest, keys, flags, value });
   if (all.size > MAX_HIDDEN) all.delete(all.keys().next().value!);
 }
 
@@ -95,8 +106,9 @@ function showsAround(
  * session, pass the step that takes it back: then placeholder text beside returned text goes
  * again too. Returns the controls that show it again.
  *
- * An edit that removes a whole control deletes its hidden text as well (`lostValues`,
- * `deletedWithControls`). Then another record names the placeholder text, and it stays away.
+ * It stays away after an edit that removes the whole control. Then another record names the
+ * placeholder text (`lostValues`, `deletedWithControls`), or one record names the text on both
+ * sides of it (`control-removals.ts`).
  */
 export function showHiddenPrompts(
   registry: DocumentRegistry,
@@ -109,6 +121,7 @@ export function showHiddenPrompts(
   const map = doc.getMap(TEXT_DELETIONS_KEY);
   const deletions = textDeletionsOf(doc);
   const shown = new ShownControls(registry);
+  const removals = new ControlRemovals(registry);
   const again: HiddenPrompt[] = [];
   const beside: HiddenPrompt[] = [];
   for (const entry of all.values()) {
@@ -118,11 +131,15 @@ export function showHiddenPrompts(
       if (!step) continue;
       const { prompt, value } = shown.of(entry);
       const own = `${client}:${clock}`;
-      if (value.length > 0 && prompt.some(({ identity }) => identity === own)) beside.push(entry);
+      if (value.length > 0 && prompt.some(({ identity }) => identity === own)) {
+        entry.value = placesOf(value);
+        beside.push(entry);
+      }
     } else if (
       records.every((key) => map.has(key) && entry.keys.includes(key)) &&
       shown.isEmpty(entry) &&
-      !showsAround(registry, entry)
+      !showsAround(registry, entry) &&
+      !removals.isRemoved(entry.text, [...entry.rest, ...entry.value])
     )
       again.push(entry);
   }

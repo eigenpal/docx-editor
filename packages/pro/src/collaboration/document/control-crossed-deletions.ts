@@ -15,7 +15,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * looks again after every undo and redo.
  *
  * A participant who removes the whole control deletes the text that others deleted in it as
- * well (`deletedWithControls`), so their deletion brings no placeholder text back.
+ * well (`deletedWithControls`), so their deletion brings no placeholder text back. An earlier
+ * version does not, so the deleted text on both sides of the control counts too
+ * (`control-removals.ts`).
  *
  * The deletions live in this session. When all participants close the document before their
  * deletions meet, the control is gone. A control around the paragraph (`CT_SdtBlock`,
@@ -38,6 +40,7 @@ import {
   type Place,
 } from './control-partial-deletions.ts';
 import { showHiddenPrompts } from './control-hidden-prompts.ts';
+import { ControlRemovals } from './control-removals.ts';
 import { ShownControls, type ShownCharacter } from './control-shown-text.ts';
 import { positionAfter } from './control-decision-return.ts';
 import { ownTextOf, paragraphOfText } from './control-texts.ts';
@@ -399,6 +402,7 @@ export function showCrossedPrompts(
   const beside: PartialDeletion[] = [];
   const replaced: PartialDeletion[] = [];
   const controls = new ShownControls(registry);
+  const removals = new ControlRemovals(registry);
   for (const [text, entries] of known) {
     const crossed: PartialDeletion[] = [];
     for (const entry of entries.values()) {
@@ -427,7 +431,9 @@ export function showCrossedPrompts(
         (other) => other !== entry && other.wrap.some(({ id }) => id === entry.control)
       );
       const step = holdsOther ? undefined : stepOf(doc, history, entry);
-      if (step && controls.isEmpty(entry)) work.push({ entry, step });
+      const { deleted, rest, prompt = [] } = entry;
+      if (!step || !controls.isEmpty(entry)) continue;
+      if (!removals.isRemoved(text, [...deleted, ...rest, ...prompt])) work.push({ entry, step });
     }
   }
   if (transaction) dropReplacedPrompts(registry, history, replaced);

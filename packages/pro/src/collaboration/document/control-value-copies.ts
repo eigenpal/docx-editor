@@ -36,6 +36,7 @@ import {
   paragraphOfText,
   type ControlText,
 } from './control-texts.ts';
+import { ShownControls } from './control-shown-text.ts';
 import { rememberWritten } from './control-value-attributes.ts';
 import { hadHere, promptedHere, replacedHere, setHere, writtenAt } from './control-value-writes.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
@@ -677,6 +678,7 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
     if (attributes.get(key) === value) losses.attributes.delete(key);
   if (losses.runs.size + losses.nodes.size + losses.attributes.size + givenWay.size === 0) return;
 
+  const before = new ShownControls(registry);
   doc.transact(() => {
     for (const [key, { step, value }] of losses.attributes) {
       attributes.set(key, value);
@@ -706,7 +708,8 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
         { text, paragraph, control: mine.control },
         identitiesOf(text, mine),
         flags,
-        step
+        step,
+        before
       );
   }, ONE_VALUE);
 }
