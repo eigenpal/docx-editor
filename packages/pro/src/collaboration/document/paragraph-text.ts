@@ -727,6 +727,18 @@ export function uniqueInlineIds(
  * the next local edit of the paragraph writes the repair back to the shared text.
  */
 
+const REPAIRED_TEXT = '~t';
+
+/** The ID of the text element a repair gives a run that has none. */
+export function repairedTextId(runId: string): string {
+  return `${runId}${REPAIRED_TEXT}`;
+}
+
+/** The run a repaired text element was made for, or null for any other ID. */
+export function repairedTextRun(id: string): string | null {
+  return id.endsWith(REPAIRED_TEXT) ? id.slice(0, -REPAIRED_TEXT.length) : null;
+}
+
 /** An embedded node that the shared text records as run content, or as not run content. */
 export type RunPlacement = boolean | undefined;
 
@@ -848,7 +860,7 @@ function repairItems(
         ...attributes,
         text:
           donor?.attributes.text ??
-          emptyWmlElement(`${run.id}~t`, 'text', 't', [
+          emptyWmlElement(repairedTextId(run.id), 'text', 't', [
             Object.freeze({
               kind: 'xmlSpace',
               namespaceUri: XML_NAMESPACE_URI,

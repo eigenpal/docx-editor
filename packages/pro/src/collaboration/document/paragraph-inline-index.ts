@@ -33,7 +33,12 @@ import { relocatedMarkerLineage } from './relocated-markers.ts';
 import { joinAnchors } from './paragraph-text-identity.ts';
 import { undoneIntoOf } from './undo-unlisted-text.ts';
 import type { DocumentLimits } from './limits.ts';
-import { decodeAttributes, INLINE_FIELD } from './paragraph-text.ts';
+import {
+  decodeAttributes,
+  INLINE_FIELD,
+  repairedTextId,
+  repairedTextRun,
+} from './paragraph-text.ts';
 import { TextFollow, type DocumentOrder, type ShownText } from './paragraph-text-follow.ts';
 
 /** How one paragraph shows what it shares with other paragraphs. */
@@ -327,6 +332,11 @@ export class InlineIndex {
     // A record's ID is taken: only a damaged or hostile text names one for a shell.
     if (this.nodes.has(id)) return `${id}~${paragraphTag(paragraphId)}`;
     const holders = this.holders.get(id);
+    // No text holds the ID of a text element that a repair made, and the run it was made for
+    // can be another paragraph's. It shows as that run's ID shows here.
+    const run = holders ? null : repairedTextRun(id);
+    if (run !== null && this.holders.has(run))
+      return repairedTextId(this.shownId(paragraphId, run));
     // A paragraph can show an ID its own text does not hold: text that follows a move into
     // it carries the IDs of the paragraph it was typed in.
     if (holders && !holders.has(paragraphId)) return `${id}~${paragraphTag(paragraphId)}`;
@@ -646,6 +656,7 @@ export class InlineIndex {
       if (paragraphId < first) this.affected.add(first);
     }
     const alone = holders.size < 2;
+    if (holders.size === 0) this.repairedTextChanged(id, paragraphId);
     holders.add(paragraphId);
     if (alone) this.holdersChanged(holders);
   }
@@ -659,10 +670,22 @@ export class InlineIndex {
     if (holders.size === 0) {
       this.holders.delete(id);
       this.embeds.delete(id);
+      this.repairedTextChanged(id, paragraphId);
       return;
     }
     // The next holder now shows the ID bare.
     if (wasFirst) this.affected.add(firstHolder(holders));
+  }
+
+  /**
+   * A text took the ID of a repaired text element, or gave it up (`shownId`). Another paragraph
+   * that holds the run can show a repair of its own by that ID, so it reads again.
+   */
+  private repairedTextChanged(id: string, paragraphId: LogicalId): void {
+    const run = repairedTextRun(id);
+    if (run === null) return;
+    for (const holder of this.holders.get(run) ?? [])
+      if (holder !== paragraphId) this.holderAffected(holder);
   }
 
   /**
