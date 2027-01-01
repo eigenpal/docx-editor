@@ -94,6 +94,13 @@ async function openSplitRoom(order: Order, at: number, separated: readonly strin
   return r;
 }
 
+const WRITTEN_AGAIN = [
+  { at: 1, typed: 'Q', joined: 'fQg', early: false },
+  { at: 1, typed: 'Q', joined: 'fQg', early: true },
+  { at: 2, typed: 'Q', joined: 'fgQ', early: false },
+  { at: 1, typed: 'QRS', joined: 'fQRSg', early: false },
+];
+
 for (const order of Object.keys(THREE_PEER_ORDERS) as Order[]) {
   describe(`${order}: joins on both sides of a paragraph that looks empty`, () => {
     for (const { at, text } of [
@@ -168,6 +175,32 @@ for (const order of Object.keys(THREE_PEER_ORDERS) as Order[]) {
         r.close();
       }
     });
+
+    for (const { at, typed, joined, early } of WRITTEN_AGAIN)
+      test(`keep ${joined} after the typing is undone and redone ${early ? 'before' : 'after'} a join`, async () => {
+        const r = await room(order, ['xy', 'abc', 'fg', 'end'], true);
+        try {
+          typeAt(r.bob, 2, at, typed);
+          pressEnter(r.carol!, 2, 0);
+          deliver(r);
+          if (!early) backspaceAfter(r.carol!, 1);
+          deliver(r);
+          expect(r.bob.exec({ type: 'undo' }).ok).toBe(true);
+          deliver(r);
+          expect(r.bob.exec({ type: 'redo' }).ok).toBe(true);
+          deliver(r);
+          if (early) backspaceAfter(r.carol!, 1);
+          await check(r, ['xy', 'abc', joined, 'end']);
+          backspaceAfter(r.alice, 1);
+          r.concurrently(
+            () => {},
+            () => backspaceAfter(r.carol!, 0)
+          );
+          await check(r, [`xyabc${joined}`, 'end']);
+        } finally {
+          r.close();
+        }
+      });
 
     test('keep the typed text at the end when the next paragraph is split twice', async () => {
       const r = await room(order, ['abc', 'de', 'fg', 'end'], true);

@@ -389,12 +389,11 @@ export class TextFollow {
       if (deleted) hidden.add(position);
     });
     const beside = besideDuplicates(paragraphId, identities, hidden, duplicates);
-    const distinct = distinctIncoming(this.incomingOf.get(paragraphId) ?? [], identities, hidden);
     const incoming = atEmptyJoin(
       paragraphId,
       identities,
       hidden,
-      distinct,
+      distinctIncoming(this.incomingOf.get(paragraphId) ?? [], identities, hidden, text),
       this.originalParagraph,
       this.boundariesOf(paragraphId),
       observed

@@ -4,9 +4,11 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 /** What `paragraph-text-follow.ts` reads from one text's identities. */
+import type * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
 import { identityRuns, type IdentityRun } from './paragraph-identity-index.ts';
 import { isCopyAt, type Identity, type TextIdentities } from './paragraph-text-identity.ts';
+import { marksOfText } from './paragraph-text-marks.ts';
 import type { FollowingText, PlacedText } from './paragraph-text-follow.ts';
 
 /** A move, a move put back by undo or redo, or a copy without a live move. */
@@ -68,25 +70,32 @@ export function dependencyRuns(
 export function distinctIncoming(
   incoming: readonly FollowingText[],
   identities: TextIdentities,
-  hidden: ReadonlySet<number>
+  hidden: ReadonlySet<number>,
+  text: Y.Text
 ): readonly FollowingText[] {
   if (incoming.length === 0) return incoming;
   const seen = new Set<Identity>();
   identities.ids.forEach((id, position) => {
     if (id !== null && !hidden.has(position)) seen.add(id);
   });
-  // A character hides behind a copy that somebody moved, wherever the two follow to. The copy
-  // stands beside the text it was moved with, and the original only behind the join.
+  // A character hides behind a copy that a move wrote, wherever the two follow to. The copy
+  // stands beside the text it was moved with, and the original only behind the join. An undo or
+  // redo can write either of them again, so the item alone does not tell which one it is.
+  const marks = marksOfText(text);
+  const isMoved = (item: string): boolean => {
+    const at = parseClientClock(item);
+    return !!at && marks.origin('move', at.client, at.clock) !== null;
+  };
   const copied = new Set<Identity>();
   for (const { identities: ids, items } of incoming)
     ids.forEach((id, at) => {
-      if (id !== null && id !== items[at]) copied.add(id);
+      if (id !== null && id !== items[at] && isMoved(items[at]!)) copied.add(id);
     });
   const distinct: FollowingText[] = [];
   for (const following of incoming) {
     const kept = following.positions.flatMap((_, at) => {
       const id = following.identities[at] ?? null;
-      if (id !== null && (seen.has(id) || (id === following.items[at] && copied.has(id))))
+      if (id !== null && (seen.has(id) || (copied.has(id) && !isMoved(following.items[at]!))))
         return [];
       if (id !== null) seen.add(id);
       return [at];
