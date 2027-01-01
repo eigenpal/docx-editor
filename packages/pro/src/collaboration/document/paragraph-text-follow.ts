@@ -388,7 +388,7 @@ export class TextFollow {
     identities.deleted.forEach((deleted, position) => {
       if (deleted) hidden.add(position);
     });
-    const beside = besideDuplicates(paragraphId, identities, hidden, duplicates);
+    const beside = besideDuplicates(paragraphId, text, identities, hidden, duplicates);
     const distinct = distinctIncoming(this.incomingOf.get(paragraphId) ?? [], identities, hidden);
     const incoming = atEmptyJoin(
       paragraphId,

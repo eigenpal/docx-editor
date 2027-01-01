@@ -145,7 +145,7 @@ export function itemIdentity(text: Y.Text, item: Y.Item, offset: number): Identi
  * before for the rest. Garbage collection merges an item only with the item typed right
  * after it, so this reads alike on every replica, whatever each one merged.
  */
-function originOfClock(item: Y.Item, clock: number): ItemId | null {
+export function originOfClock(item: Y.Item, clock: number): ItemId | null {
   return clock === item.id.clock ? item.origin : { client: item.id.client, clock: clock - 1 };
 }
 
