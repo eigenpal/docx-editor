@@ -12,7 +12,7 @@ import type * as Y from 'yjs';
 import { deletePositions, itemIdsAt, type ItemId } from './yjs-items.ts';
 import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
-import type { Token } from './paragraph-text-diff.ts';
+import type { Step, Token } from './paragraph-text-diff.ts';
 import type { ParagraphWrite } from './paragraph-text-moves.ts';
 import type { InlinePlan } from './paragraph-text-writer.ts';
 import { isCopyAt, textIdentities, type TextIdentities } from './paragraph-text-identity.ts';
@@ -135,6 +135,31 @@ export function showsInAnother(
   if (typeof insert === 'string' || !('n' in insert)) return false;
   const owner = registry.inline.owner(insert.n);
   return owner !== null && owner !== paragraph;
+}
+
+/**
+ * Write again each embed that an edit brings to a paragraph whose text holds it already, where
+ * another paragraph shows it. Nobody sees the held one, so a concurrent edit of the paragraph
+ * deletes it: kept as the only one, the embed would be lost.
+ */
+export function embedsAgain<Write extends ParagraphWrite<Token> & { readonly id: LogicalId }>(
+  registry: DocumentRegistry,
+  writes: Write[]
+): void {
+  writes.forEach((write, index) => {
+    const again = (step: Step): boolean =>
+      step.op === 'eq' && showsInAnother(registry, write.id, write.before[step.before]!);
+    if (!write.steps.some(again)) return;
+    const steps = write.steps.flatMap((step): Step[] =>
+      step.op === 'eq' && again(step)
+        ? [
+            { op: 'del', before: step.before },
+            { op: 'ins', after: step.after },
+          ]
+        : [step]
+    );
+    writes[index] = { ...write, steps };
+  });
 }
 
 /**

@@ -57,6 +57,7 @@ import {
   deletedIdentities,
   deleteHiddenCopies,
   deleteUnheldNodes,
+  embedsAgain,
   goes,
   hiddenCopiesInPlan,
   showsInAnother,
@@ -899,12 +900,9 @@ export function applyInlinePlan(
     const before = text
       ? tokensOfText(text, shown?.hidden, { limits: registry.limits, paragraphId: id })
       : [];
-    const steps = diffTokens(
-      before,
-      tokens,
-      true,
-      'offset' in paragraph ? paragraph.offset : splice && spliceStartIn(paragraph.after, splice)
-    );
+    const at =
+      'offset' in paragraph ? paragraph.offset : splice && spliceStartIn(paragraph.after, splice);
+    const steps = diffTokens(before, tokens, true, at);
     writes.push({
       id,
       record,
@@ -927,6 +925,7 @@ export function applyInlinePlan(
   const split = diffSplits(registry, writes, cuts, (index, steps) => {
     writes[index] = { ...writes[index]!, steps };
   });
+  embedsAgain(registry, writes);
   const hiddenCopies = hiddenCopiesInPlan(writes);
   const lost = new Set(lostValues(registry, writes));
   deleteLeftovers(registry, leftovers, lost);

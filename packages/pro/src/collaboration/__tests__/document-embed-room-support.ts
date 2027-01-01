@@ -116,6 +116,20 @@ export async function openRoom(
       edit(peer, (id) => ({ op: 'insertText', paragraphId: id(index), offset, text })),
     remove: (peer: Peer, index: number, start: number, end: number) =>
       edit(peer, (id) => ({ op: 'deleteText', paragraphId: id(index), start, end })),
+    /** Drag the first picture to a place in a paragraph. */
+    drag: (peer: Peer, index: number, offset: number) => {
+      let picture = '';
+      walk(peer.store.currentPackage().parts.get('/word/document.xml')!.root, (node) => {
+        if (!picture && node.kind !== 'textValue' && node.localName === 'drawing')
+          picture = node.id;
+      });
+      edit(peer, (id) => ({
+        op: 'moveInlineDrawing',
+        drawingNodeId: picture,
+        paragraphId: id(index),
+        offset,
+      }));
+    },
     step: (peer: Peer, direction: 'undo' | 'redo') => {
       later();
       expect(peer.room.session[direction]()).toBe(true);

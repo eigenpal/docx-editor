@@ -270,6 +270,51 @@ const HISTORIES: readonly {
     ],
     lines: ['ab', '', '>f'],
   })),
+  // The line `b` holds a copy that nobody sees. The join brings the embed there, and the edit
+  // of that line must not take it away.
+  ...[
+    {
+      name: 'types',
+      lines: ['a', 'bQ>c'],
+      edit: ({ carol, type }: Room) => type(carol, 1, 1, 'Q'),
+    },
+    {
+      name: 'deletes',
+      lines: ['a', '>c'],
+      edit: ({ carol, remove }: Room) => remove(carol, 1, 0, 1),
+    },
+    {
+      name: 'presses Enter',
+      lines: ['a', 'c', 'b>'],
+      edit: ({ carol, split }: Room) => split(carol, 1, 0),
+    },
+    { name: 'presses Backspace', lines: ['ab>c'], edit: ({ carol, join }: Room) => join(carol, 0) },
+  ].flatMap(({ name, lines, edit }) => {
+    const rounds = [
+      ({ alice, carol, split }: Room) => {
+        split(alice, 0, 1);
+        split(carol, 0, 2);
+      },
+      (room: Room) => {
+        room.join(room.alice, 1);
+        edit(room);
+      },
+    ];
+    const shared = { paragraphs: ['ab>c'], lines };
+    const title = `two splits, and then a join while another participant ${name} in the line before`;
+    return [
+      { ...shared, name: title, rounds },
+      {
+        ...shared,
+        name: `${title}, and an undo and a redo of the join`,
+        rounds: [
+          ...rounds,
+          ({ alice, step }: Room) => step(alice, 'undo'),
+          ({ alice, step }: Room) => step(alice, 'redo'),
+        ],
+      },
+    ];
+  }),
 ];
 
 for (const { mark, name: embed } of [
@@ -316,6 +361,22 @@ for (const { mark, name: embed } of [
     }
   });
 }
+
+describe('a picture dragged to a line that holds a copy nobody sees', () => {
+  for (const ids of ORDERS) {
+    test(`stays when another participant edits the line, client IDs ${Object.values(ids).join(', ')}`, async () => {
+      const room = await openRoom('embed-beside-splits', ['ab*c', 'end'], ids);
+      const { alice, bob, carol, drag, exchange, expectLines, split } = room;
+      split(alice, 0, 1);
+      split(carol, 0, 2);
+      exchange();
+      drag(bob, 1, 1);
+      split(alice, 1, 1);
+      exchange();
+      expectLines(['a', 'b*', '', 'c', 'end']);
+    });
+  }
+});
 
 test('a deleted tab goes from every paragraph when one participant typed during the split', async () => {
   const room = await openRoom('embed-beside-splits', ['ab', 'cd>fgh', 'end'], ORDERS[0]);
