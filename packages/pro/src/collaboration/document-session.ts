@@ -84,6 +84,7 @@ import { UndoGroups, type CollaborationUndoGroup } from './document-undo-group.t
 import { returnShownValues } from './document/control-value-attributes.ts';
 import { collapseControlValues } from './document/control-value-copies.ts';
 import { collapseRepeatedResults } from './document/field-result-copies.ts';
+import { keepMovedPictures } from './document/moved-pictures.ts';
 import type { CreateDocumentCollaborationOptions } from './document-session-options.ts';
 import { createDocumentReplica, type DocumentSessionParts } from './document-replica.ts';
 
@@ -699,6 +700,7 @@ class DocumentSession implements DocumentCollaborationSession {
       collapseRepeatedResults(transaction, this.registry, this.undoManager);
       collapseControlValues(transaction, this.registry, this.undoManager);
       returnShownValues(transaction, this.registry);
+      keepMovedPictures(transaction, this.registry);
     }
   };
 

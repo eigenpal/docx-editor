@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A move of a picture to another paragraph keeps its record. When another participant deleted the paragraph it left at the same time, that deletion deleted the record too, and the moved picture disappeared for everyone.",
+  "after": "The picture stays in the paragraph it was moved to. Each session remembers, in memory, the paragraphs that its own moves took a picture from and the paragraphs that its own deletions took with a picture. When the other participant's edit arrives, the session that moved the picture or the session that deleted the paragraph writes that the picture is not deleted. A deletion of the picture alone still deletes it. Enter and a join move a picture with the text around it, and that picture still goes with the paragraph. When both participants close the document before either receives the other's edit, the picture is deleted, as before.",
+  "reason": "No stored field, mark, or update meaning changes. The repair writes the value `false` to the existing `deleted` field. Every released version reads only `true` as deleted, so it shows the picture again. A released participant writes no repair, but a current participant in the same room writes it for both.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-moved-picture-edits.test.ts"
+  ],
+  "changeset": "moved-picture-deleted-paragraph",
+  "migration": null
+}
