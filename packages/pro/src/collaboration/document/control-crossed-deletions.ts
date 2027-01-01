@@ -169,11 +169,6 @@ function isCrossed(registry: DocumentRegistry, { deleted, rest }: PartialDeletio
   );
 }
 
-/** The characters of a control that paragraphs show, by identity. */
-interface Shown {
-  readonly prompt: readonly ShownCharacter[];
-  readonly value: readonly ShownCharacter[];
-}
 interface ShownCharacter {
   readonly identity: string;
   /** The paragraph whose shared text holds it. */
@@ -181,68 +176,118 @@ interface ShownCharacter {
   /** An undo or redo of another session wrote it again, and did not only take back its deletion. */
   readonly putBack: boolean;
 }
+/** The characters of a control that paragraphs show: its placeholder text and other text. */
+interface Shown {
+  readonly prompt: ShownCharacter[];
+  readonly value: ShownCharacter[];
+}
 
 /**
- * What the control shows in another paragraph, and with `here` in the paragraph of `entry` too.
- * A split moves its placeholder text to another one, and text that follows a moved character
- * shows there too, but the deleted text stays here.
+ * What the controls of remembered deletions show. It reads each paragraph one time for all the
+ * controls in it, so make a new one after each write.
  */
-function shownIn(registry: DocumentRegistry, entry: PartialDeletion, here: boolean): Shown {
-  const { inline } = registry;
-  const { text, paragraph, control } = entry;
-  // Another participant can write beside a copy that is deleted, so each copy counts.
-  const others = new Set(inline.follow.targetsFor(paragraph));
-  const addHolders = (identity: string): void => {
-    for (const other of inline.follow.holdersOf(identity)) others.add(other);
-  };
-  for (let item = firstItem(text); item; item = item.right)
-    if (item.countable)
-      for (let at = 0; at < item.length; at += 1) addHolders(itemIdentity(text, item, at));
-  for (const { client, clock } of entry.rest) addHolders(`${client}:${clock}`);
-  if (here) others.add(paragraph);
-  else others.delete(paragraph);
-  const marks = textMarksOf(registry.doc);
-  const prompt: ShownCharacter[] = [];
-  const value: ShownCharacter[] = [];
-  const collect = (
-    id: LogicalId,
-    tokens: readonly Token[],
-    { ids, items }: TextIdentities
-  ): void => {
-    const held = charactersByControl(registry, id, tokens).get(control);
-    if (!held) return;
-    const prompts = new Set<number>();
-    for (const { start, end, properties } of controlTexts(registry, id, tokens))
-      if (properties.prompt(0)) for (let at = start; at < end; at += 1) prompts.add(at);
-    for (const at of held) {
-      const identity = ids[tokens[at]!.position ?? -1];
-      if (!identity) continue;
-      const item = parseClientClock(items[tokens[at]!.position!] ?? '');
-      const putBack =
-        item !== null &&
-        item.client !== registry.doc.clientID &&
-        (!!marks.origin('restore', item.client, item.clock) ||
-          !!marks.origin('replace', item.client, item.clock));
-      (prompts.has(at) ? prompt : value).push({ identity, holder: id, putBack });
+class ShownControls {
+  private readonly paragraphs = new Map<LogicalId, ReadonlyMap<string, Shown>>();
+  private readonly places = new Map<PartialDeletion['text'], ReadonlySet<LogicalId>>();
+
+  constructor(private readonly registry: DocumentRegistry) {}
+
+  /**
+   * What the control shows in the paragraph of `entry` and in others. A split moves its
+   * placeholder text to another paragraph, and text that follows a moved character shows there
+   * too, but the deleted text stays here.
+   */
+  of(entry: PartialDeletion): Shown {
+    const others = new Set(this.placesOf(entry));
+    for (const { client, clock } of entry.rest)
+      for (const other of this.registry.inline.follow.holdersOf(`${client}:${clock}`))
+        others.add(other);
+    const prompt: ShownCharacter[] = [];
+    const value: ShownCharacter[] = [];
+    for (const other of others) {
+      const found = this.inParagraph(other).get(entry.control);
+      if (!found) continue;
+      for (const character of found.prompt) prompt.push(character);
+      for (const character of found.value) value.push(character);
     }
-  };
-  for (const other of others) {
-    const held = registry.isTombstoned(other) ? null : inline.textOf(other);
-    if (!held) continue;
-    const own = ownTextOf(registry, other, held);
-    collect(other, own.tokens, own.identities);
-    for (const { source, positions } of inline.viewOf(other).shown(held).incoming) {
-      const from = source === other ? null : inline.textOf(source);
+    return { prompt, value };
+  }
+
+  isEmpty(entry: PartialDeletion): boolean {
+    const { prompt, value } = this.of(entry);
+    return prompt.length + value.length === 0;
+  }
+
+  /** The paragraph of a deletion, and those that show text of it. */
+  private placesOf({ text, paragraph }: PartialDeletion): ReadonlySet<LogicalId> {
+    const known = this.places.get(text);
+    if (known) return known;
+    const { follow } = this.registry.inline;
+    const found = new Set<LogicalId>([...follow.targetsFor(paragraph), paragraph]);
+    // Another participant can write beside a copy that is deleted, so each copy counts.
+    for (let item = firstItem(text); item; item = item.right)
+      if (item.countable)
+        for (let at = 0; at < item.length; at += 1)
+          for (const other of follow.holdersOf(itemIdentity(text, item, at))) found.add(other);
+    this.places.set(text, found);
+    return found;
+  }
+
+  private inParagraph(id: LogicalId): ReadonlyMap<string, Shown> {
+    const known = this.paragraphs.get(id);
+    if (known) return known;
+    const { registry } = this;
+    const { inline } = registry;
+    const found = new Map<string, Shown>();
+    this.paragraphs.set(id, found);
+    const held = registry.isTombstoned(id) ? null : inline.textOf(id);
+    if (!held) return found;
+    const own = ownTextOf(registry, id, held);
+    this.collect(found, id, own.tokens, own.identities);
+    for (const { source, positions } of inline.viewOf(id).shown(held).incoming) {
+      const from = source === id ? null : inline.textOf(source);
       if (!from) continue;
       const shown = new Set(positions);
-      collect(
+      this.collect(
+        found,
         source,
         tokensOfText(from, new Set()).filter(({ position }) => shown.has(position!)),
         inline.viewOf(source).shown(from).identities
       );
     }
+    return found;
   }
-  return { prompt, value };
+
+  private collect(
+    found: Map<string, Shown>,
+    holder: LogicalId,
+    tokens: readonly Token[],
+    { ids, items }: TextIdentities
+  ): void {
+    const { registry } = this;
+    const controls = charactersByControl(registry, holder, tokens);
+    if (controls.size === 0) return;
+    const marks = textMarksOf(registry.doc);
+    const prompts = new Set<number>();
+    for (const { start, end, properties } of controlTexts(registry, holder, tokens))
+      if (properties.prompt(0)) for (let at = start; at < end; at += 1) prompts.add(at);
+    for (const [control, held] of controls) {
+      let shown = found.get(control);
+      if (!shown) found.set(control, (shown = { prompt: [], value: [] }));
+      for (const at of held) {
+        const position = tokens[at]!.position ?? -1;
+        const identity = ids[position];
+        if (!identity) continue;
+        const item = parseClientClock(items[position] ?? '');
+        const putBack =
+          item !== null &&
+          item.client !== registry.doc.clientID &&
+          (!!marks.origin('restore', item.client, item.clock) ||
+            !!marks.origin('replace', item.client, item.clock));
+        (prompts.has(at) ? shown.prompt : shown.value).push({ identity, holder, putBack });
+      }
+    }
+  }
 }
 
 /**
@@ -347,14 +392,18 @@ function dropRepeatedPrompts(
   history: Y.UndoManager,
   entries: readonly PartialDeletion[]
 ): void {
-  for (const entry of entries) {
-    const { prompt } = shownIn(registry, entry, true);
-    const clients = prompt.map(({ identity }) => Number(identity.split(':')[0]));
-    const last = clients.reduce((high, client) => Math.max(high, client), 0);
-    const gone = prompt.filter((_, at) => clients[at]! < last);
-    const step = gone.length > 0 ? stepOf(registry.doc, history, entry) : undefined;
-    if (step) recordGone(registry, gone, step);
-  }
+  const shown = new ShownControls(registry);
+  recordGone(
+    registry,
+    entries.flatMap((entry) => {
+      const { prompt } = shown.of(entry);
+      const clients = prompt.map(({ identity }) => Number(identity.split(':')[0]));
+      const last = clients.reduce((high, client) => Math.max(high, client), 0);
+      const gone = prompt.filter((_, at) => clients[at]! < last);
+      const step = gone.length > 0 ? stepOf(registry.doc, history, entry) : undefined;
+      return step ? [{ gone, step }] : [];
+    })
+  );
 }
 
 /** Whether an undo took a part of this deletion back. */
@@ -364,11 +413,11 @@ const isTakenBack = ({ doc }: DocumentRegistry, { deleted }: PartialDeletion): b
 };
 
 /**
- * A participant took their deletion back. The session that wrote the text again removes the
- * placeholder text beside it (`control-value-copies.ts`). It cannot when that one is in the text
- * of another paragraph, or when the text shows again in a copy that somebody else moved. Then the
- * session that wrote the placeholder text removes it, and so does the one that took the deletion
- * back. Each one looks again if the control becomes empty again.
+ * A participant took their deletion back. The session that wrote the placeholder text removes it,
+ * because the other one can be on an earlier version, which does not. So does the one that took
+ * the deletion back, unless it wrote the text again beside the placeholder text: then
+ * `control-value-copies.ts` removes it there. Each one looks again if the control becomes empty
+ * again.
  */
 function dropReplacedPrompts(
   registry: DocumentRegistry,
@@ -376,56 +425,65 @@ function dropReplacedPrompts(
   entries: readonly PartialDeletion[]
 ): void {
   const { doc } = registry;
-  for (const entry of entries) {
-    const { prompt, value } = shownIn(registry, entry, true);
-    if (prompt.length === 0 || value.length === 0) continue;
-    const holders = new Set(value.filter(({ putBack }) => putBack).map(({ holder }) => holder));
-    const own = `${doc.clientID}:`;
-    const deleted = new Set(entry.deleted.map(({ client, clock }) => `${client}:${clock}`));
-    const returned = value.some(({ identity }) => deleted.has(identity));
-    const gone = prompt.filter(
-      ({ identity, holder }) => !holders.has(holder) && (returned || identity.startsWith(own))
-    );
-    if (gone.length > 0) recordGone(registry, gone, stepOf(doc, history, entry));
-  }
+  const shown = new ShownControls(registry);
+  const own = `${doc.clientID}:`;
+  recordGone(
+    registry,
+    entries.flatMap((entry) => {
+      const { prompt, value } = shown.of(entry);
+      if (prompt.length === 0 || value.length === 0) return [];
+      const holders = new Set(value.filter(({ putBack }) => putBack).map(({ holder }) => holder));
+      const deleted = new Set(entry.deleted.map(({ client, clock }) => `${client}:${clock}`));
+      const returned = value.some(({ identity }) => deleted.has(identity));
+      const gone = prompt.filter(
+        ({ identity, holder }) => identity.startsWith(own) || (returned && !holders.has(holder))
+      );
+      return gone.length > 0 ? [{ gone, step: stepOf(doc, history, entry) }] : [];
+    })
+  );
 }
 
-/** Delete characters by identity. The undo of `step` takes this back. */
-function recordGone(
-  registry: DocumentRegistry,
-  gone: readonly ShownCharacter[],
-  step?: Step
-): void {
+/** Characters to delete, and the step whose undo takes this back. */
+interface Gone {
+  readonly gone: readonly ShownCharacter[];
+  readonly step?: Step;
+}
+
+/** Delete characters by identity. The text of an inner control is in the outer one too. */
+function recordGone(registry: DocumentRegistry, parts: readonly Gone[]): void {
+  if (parts.length === 0) return;
   const { doc } = registry;
   const map = doc.getMap(TEXT_DELETIONS_KEY);
+  const known = new Set<string>();
   doc.transact(() => {
-    for (const key of textDeletionsOf(doc).record(
-      deletedRunsOf(gone.map(({ identity }) => identity))
-    ))
-      if (step) joinStep(step, map, key);
+    for (const { gone, step } of parts) {
+      const added = gone.map(({ identity }) => identity).filter((id) => !known.has(id));
+      for (const id of added) known.add(id);
+      for (const key of textDeletionsOf(doc).record(deletedRunsOf(added)))
+        if (step) joinStep(step, map, key);
+    }
     registry.inline.noteDrift();
   }, PROMPT_AGAIN);
 }
 
-const isShown = (registry: DocumentRegistry, entry: PartialDeletion): boolean => {
-  const { prompt, value } = shownIn(registry, entry, true);
-  return prompt.length + value.length > 0;
-};
-
 /**
- * Delete the placeholder text beside which an undo or redo returned text in another paragraph.
- * The deletion step holds only the characters in the first paragraph. `step` takes this back.
+ * Delete the placeholder text beside which an undo or redo of this session returned text. The
+ * step holds only the placeholder text that it deleted itself: an Enter can move that text, and
+ * the undo of the Enter can bring a copy of it back. `step` takes this back.
  */
-function hideMovedPrompts(
+function hideReplacedPrompts(
   registry: DocumentRegistry,
   entries: readonly PartialDeletion[],
   step: Step
 ): void {
-  const gone = entries.flatMap((entry) => {
-    const { prompt, value } = shownIn(registry, entry, false);
-    return value.length > 0 ? prompt : [];
-  });
-  if (gone.length > 0) recordGone(registry, gone, step);
+  const shown = new ShownControls(registry);
+  recordGone(
+    registry,
+    entries.flatMap((entry) => {
+      const { prompt, value } = shown.of(entry);
+      return prompt.length > 0 && value.length > 0 ? [{ gone: prompt, step }] : [];
+    })
+  );
 }
 
 /**
@@ -454,6 +512,7 @@ export function showCrossedPrompts(
   const isBeside = transaction && changeBeside(registry, changes);
   const beside: PartialDeletion[] = [];
   const replaced: PartialDeletion[] = [];
+  const controls = new ShownControls(registry);
   for (const [text, entries] of known) {
     const crossed: PartialDeletion[] = [];
     for (const entry of entries.values()) {
@@ -482,11 +541,11 @@ export function showCrossedPrompts(
         (other) => other !== entry && other.wrap.some(({ id }) => id === entry.control)
       );
       const step = holdsOther ? undefined : stepOf(doc, history, entry);
-      if (step && !isShown(registry, entry)) work.push({ entry, step });
+      if (step && controls.isEmpty(entry)) work.push({ entry, step });
     }
   }
   if (transaction) dropReplacedPrompts(registry, history, replaced);
-  else hideMovedPrompts(registry, replaced, cause as Step);
+  else hideReplacedPrompts(registry, replaced, cause as Step);
   dropRepeatedPrompts(registry, history, beside);
   const pkg = work.length > 0 ? source.package() : null;
   if (!pkg) return;

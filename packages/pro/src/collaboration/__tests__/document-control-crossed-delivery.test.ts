@@ -13,6 +13,7 @@ import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { readOoxmlPackage, serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import * as Y from 'yjs';
 import { reviewModule } from '../../review/review-module.ts';
+import { TEXT_DELETIONS_KEY } from '../document/paragraph-text-deletions.ts';
 import { zipDocument } from './document-peer-support.ts';
 import { closePeers, para, peer, plainText, run, type Peer } from './document-field-peers.ts';
 afterEach(() => {
@@ -163,6 +164,22 @@ const HISTORIES: readonly (readonly [string, string, readonly [string, number, n
     '1 -cdef, 1 enter, 1 -a, 0 -abcd, 0 undo, 1 undo',
     left('ab'),
   ],
+  ['an Enter and two undos', '0 -abc, 1 -def, =, 0 enter, =, 0 undo, 0 undo', left('abc')],
+  [
+    'an Enter and two undos with a delivery between them',
+    '0 -abc, 1 -def, =, 0 enter, =, 0 undo, =, 0 undo',
+    left('abc'),
+  ],
+  [
+    'an Enter, two undos and two redos',
+    '0 -abc, 1 -def, =, 0 enter, =, 0 undo, =, 0 undo, =, 0 redo, =, 0 redo',
+    EMPTY,
+  ],
+  [
+    'an Enter, two undos and the undo of the other person',
+    '0 -abc, 1 -def, =, 0 enter, =, 0 undo, =, 0 undo, =, 1 undo',
+    left('abcdef'),
+  ],
   ['the undo of both parts at the same time', '0 -abc, 1 -def, =, 0 undo, 1 undo', left('abcdef')],
 ];
 
@@ -199,6 +216,29 @@ for (const clients of [
         expect(['qr', 'rq']).toContain(views[0]![0]);
         for (const view of views) expect(view).toEqual([views[0]![0], 1, 0]);
       });
+
+    test('the undo of a person on an earlier version, which leaves the placeholder text', async () => {
+      const { people, deliver } = await room(clients.slice(0, 2));
+      const [alice, bob] = people as [Peer, Peer];
+      const send = (from: Y.Doc, to: Y.Doc): void =>
+        Y.applyUpdate(to, Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)), 'relay');
+      remove(alice, 'abc');
+      remove(bob, 'def');
+      deliver(0);
+      send(alice.ydoc, bob.ydoc);
+      nextStep();
+      const before = new Set(bob.ydoc.getMap(TEXT_DELETIONS_KEY).keys());
+      expect(bob.editor.exec({ type: 'undo' }).ok).toBe(true);
+      // An earlier version does not record that the placeholder text goes.
+      const earlier = new Y.Doc();
+      send(bob.ydoc, earlier);
+      const deletions = earlier.getMap(TEXT_DELETIONS_KEY);
+      const added = [...deletions.keys()].filter((key) => !before.has(key));
+      expect(added).toHaveLength(1);
+      deletions.delete(added[0]!);
+      send(earlier, alice.ydoc);
+      expect(await saved({ people: [alice], deliver })).toEqual([left('def')]);
+    });
 
     test('a control that one person clears keeps the text that an undo returns', async () => {
       const made = await room(clients.slice(0, 2));
