@@ -98,7 +98,7 @@ export class TextJoinTargets {
   movedBy(source: LogicalId): Pick<TextJoinTarget, 'paragraph' | 'joinRank'> | null {
     const seen = new Set<LogicalId>([source]);
     const ranks: (readonly number[])[] = [];
-    for (let edge = this.direct(source); edge && seen.size <= MAX_JOIN_DEPTH; ) {
+    for (let edge = this.direct(source); edge && seen.size <= MAX_JOIN_DEPTH;) {
       const { paragraph, joinRank } = edge;
       if (!edge.atStart || !joinRank || seen.has(paragraph) || !this.deleted(paragraph)) break;
       seen.add(paragraph);
