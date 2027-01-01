@@ -175,3 +175,24 @@ test('a value that replaces a prompt takes the formatting that the control names
   expect(contentFace(body)).toBe('<w:i/>');
   expect(body.match(/<w:sdtPr>.*?<\/w:sdtPr>/s)![0].match(/<w:rPr>/g)).toHaveLength(1);
 });
+
+test('a cleared inner control keeps its own formatting, not that of its outer control', async () => {
+  // The lock keeps the inner control when the outer value goes, so each one shows a prompt.
+  const inner = control('Empty', 'inner')
+    .replace('<w:sdtPr>', '<w:sdtPr><w:lock w:val="sdtLocked"/>')
+    .replace('<w:r>', '<w:r><w:rPr><w:i/></w:rPr>');
+  const outer =
+    '<w:sdt><w:sdtPr><w:richText/></w:sdtPr><w:sdtContent>' +
+    `<w:r><w:rPr><w:b/></w:rPr><w:t>outer</w:t></w:r>${inner}</w:sdtContent></w:sdt>`;
+  const editor = mount(docx(paragraph(outer), docPart('Empty', 'Enter a value')));
+  const id = editor.surface!.layout().contentControls![0]!.range!.paragraphId;
+  editor.surface!.setSelection({
+    anchor: { paragraphId: id, offset: 2 },
+    head: { paragraphId: id, offset: 12 },
+  });
+  editor.surface!.deleteBackward();
+  const body = await savedBody(editor);
+  expect(body).toContain('Enter a value');
+  expect(body).toContain('<w:rPr><w:i/></w:rPr>');
+  expect(body).not.toContain('<w:b/>');
+});

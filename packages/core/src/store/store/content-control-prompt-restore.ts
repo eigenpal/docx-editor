@@ -107,8 +107,8 @@ export function restoreEmptiedPlaceholder(
   options?: EditOptions,
   /** The text that stands in for the content; the type's own prompt when absent. */
   prompt?: string,
-  /** The control before the edit, whose formatting the next value takes. */
-  before?: OoxmlNode
+  /** The part before the edit. The next value takes the formatting the control had there. */
+  before?: OoxmlPart
 ): TreeOpResult {
   if (!result.ok) return result;
   const control = findContentControl(result.part, controlId);
@@ -150,10 +150,11 @@ export function restoreEmptiedPlaceholder(
   if (!children) return result;
   const sdtPr = contentControlPropertiesContainerOf(control);
   // The deletion can remove the run that holds the formatting, so the control before it answers.
-  const removed = before && contentControlContentOf(before);
+  const earlier = before && findContentControl(before, controlId);
+  const removed = earlier && contentControlContentOf(earlier);
   const valueFace =
     shown &&
-    ((removed && !contentControlPropertiesOf(before).showingPlaceholder
+    ((removed && !contentControlPropertiesOf(earlier).showingPlaceholder
       ? faceOf(removed, nextId)
       : undefined) ??
       shown.valueFace);

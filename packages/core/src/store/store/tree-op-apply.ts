@@ -1224,7 +1224,9 @@ function deferOptions(
 function finishContentEdit(
   result: TreeOpResult,
   control: OoxmlNode | null,
-  options?: EditOptions
+  options?: EditOptions,
+  /** The part before an edit that can empty a control. */
+  before?: OoxmlPart
 ): TreeOpResult {
   if (!result.ok || !control) return result;
   if (!isTemporaryControl(control))
@@ -1233,7 +1235,7 @@ function finishContentEdit(
       promptRestoreTarget(result.part, control.id),
       options,
       undefined,
-      control
+      before
     );
   // Re-find: the control id is stable across the preceding content edit.
   const stillThere = findContentControl(result.part, control.id);
@@ -1520,7 +1522,7 @@ function applyDeleteText(
     const failure = sweep(after.children, 0);
     if (failure) return failure;
   }
-  return finishContentEdit(ok(current, effect), control, options);
+  return finishContentEdit(ok(current, effect), control, options, part);
 }
 
 /** The `r:id` namespace — the one attribute on a `w:hyperlink` that is not in `w:`. */
