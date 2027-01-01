@@ -339,6 +339,22 @@ function firstWrite(doc: Y.Doc, marks: MarkLookup, item: Y.Item): Y.Item {
 }
 
 /**
+ * The character that the moved copy `client:clock` stood in front of when its author wrote it,
+ * or null. An undo or redo writes the copy again, and only its first write carries the mark.
+ */
+function frontOf(marks: MarkLookup, client: number, clock: number): Identity | null {
+  let at: { readonly client: number; readonly clock: number } = { client, clock };
+  for (let steps = 0; steps < MAX_ORIGIN_STEPS; steps += 1) {
+    const follow = marks.follow(at.client, at.clock);
+    if (follow) return follow.before ? resolvedIdentity(marks, follow.identity) : null;
+    const replaced = marks.origin('replace', at.client, at.clock);
+    if (!replaced) return null;
+    at = { client: replaced.client, clock: replaced.clock + at.clock - replaced.firstClock };
+  }
+  return null;
+}
+
+/**
  * The identity a walk offers for one clock: a live character's, or any deleted item's. A
  * deleted marker or embed is offered too, although it never has a copy, because garbage
  * collection turns it into an item that cannot be told from a deleted character. Offering
@@ -534,7 +550,8 @@ export function textIdentities(text: Y.Text): TextIdentities {
     }
     // Out of a deleted paragraph, a copy goes where the typing it copies went as one insert.
     const after = isCopy ? copiedAfterOf(marks, insertFollow, walk) : null;
-    if (adopted && follow?.before) copiedBefore.set(ids.length, follow.identity);
+    const front = movedAt(item.id.clock) ? frontOf(marks, item.id.client, item.id.clock) : null;
+    if (front) copiedBefore.set(ids.length, front);
     // Most inserts carry no copy or restore mark. Their characters are then their own
     // identities, so the per-clock mark reads below would all answer null.
     const { client: itemClient, clock: itemClock } = item.id;

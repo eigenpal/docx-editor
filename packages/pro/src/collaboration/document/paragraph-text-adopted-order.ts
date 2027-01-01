@@ -13,12 +13,14 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * and two participants who type at the same time would each type it. Every character the editor
  * showed has an identity, so the edit moves those characters instead.
  */
-import { isNextClock } from './identity.ts';
+import type * as Y from 'yjs';
+import { asLogicalId, isNextClock, type LogicalId } from './identity.ts';
 import type { FollowingText, ShownText } from './paragraph-text-follow.ts';
 import { placeFollowingText, type FollowingSlot } from './paragraph-text-placement.ts';
 import type { Step, Token } from './paragraph-text-diff.ts';
 import { ORIGIN_KEY } from './paragraph-text-moves.ts';
 import { attributeSignature } from './paragraph-text.ts';
+import { embedItemAt } from './yjs-items.ts';
 
 /** The identities of the characters a paragraph shows, in the order it shows them. */
 export function shownOrder(shown: ShownText): readonly string[] {
@@ -42,6 +44,25 @@ export function shownOrder(shown: ShownText): readonly string[] {
   });
   show(atEnd);
   return order;
+}
+
+/**
+ * What a piece placed in front of the item at `at` stands in front of here. A picture (or a tab
+ * or break) that went with its deleted paragraph shows nothing, so the piece stands in front of
+ * the next character, as it does beside deleted letters.
+ */
+export function shownInFrontOf(
+  piece: FollowingText,
+  at: number,
+  text: Y.Text,
+  { identities, hidden }: ShownText,
+  isGone: (node: LogicalId) => boolean
+): string {
+  const node = (embedItemAt(text, at)?.content as { embed?: { n?: unknown } } | undefined)?.embed
+    ?.n;
+  if (typeof node !== 'string' || !isGone(asLogicalId(node))) return piece.after;
+  const next = identities.ids.findIndex((id, index) => index > at && id && !hidden.has(index));
+  return identities.ids[next] ?? piece.after;
 }
 
 /** One write that keeps the shown order, in indexes into its tokens. */

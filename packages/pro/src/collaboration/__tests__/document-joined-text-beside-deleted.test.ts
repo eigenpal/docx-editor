@@ -45,13 +45,21 @@ const ORDERS = [
   { label: 'alice has the higher client ID', ids: { alice: 20, bob: 10, carol: 30, dave: 40 } },
 ] as const;
 
-/** A paragraph's XML: each `>` is a tab (`w:tab`, §17.3.3.32), and the rest is text. */
+const DRAWING = 'http://schemas.openxmlformats.org/drawingml/2006';
+/** An inline picture (`w:drawing`, CT_Drawing, §17.3.3.9). */
+const PICTURE = `<w:drawing xmlns:wp="${DRAWING}/wordprocessingDrawing" xmlns:a="${DRAWING}/main" xmlns:pic="${DRAWING}/picture"><wp:inline><wp:extent cx="381000" cy="1143000"/><wp:docPr id="1" name="P"/><wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="${DRAWING}/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="P"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>`;
+
+/** A paragraph's XML: `>` is a tab (`w:tab`, §17.3.3.32), `*` a picture, and the rest text. */
 const paragraphXml = (content: string): string =>
   `<w:p>${content
-    .split(/(>)/)
+    .split(/([>*])/)
     .filter(Boolean)
     .map((part) =>
-      part === '>' ? '<w:r><w:tab/></w:r>' : `<w:r><w:t xml:space="preserve">${part}</w:t></w:r>`
+      part === '>'
+        ? '<w:r><w:tab/></w:r>'
+        : part === '*'
+          ? `<w:r>${PICTURE}</w:r>`
+          : `<w:r><w:t xml:space="preserve">${part}</w:t></w:r>`
     )
     .join('')}</w:p>`;
 
@@ -62,6 +70,7 @@ const linesOf = (pkg: OoxmlPackage): string[] => {
     if (node.localName === 'p') lines.push('');
     else if (node.localName === 't') lines[lines.length - 1] += nodeText(node);
     else if (node.localName === 'tab') lines[lines.length - 1] += '>';
+    else if (node.localName === 'drawing') lines[lines.length - 1] += '*';
   });
   return lines;
 };
@@ -598,6 +607,62 @@ const THREE: readonly {
     },
     lines: [['Z', 'end']],
   },
+  {
+    name: 'an undo and a redo keep typing behind text that waits in front of a word',
+    paragraphs: ['One', 'Two', 'Three', 'Four'],
+    edit: ({ alice, bob, type, remove, join, removeParagraph, typeOver }, carol) => {
+      type(alice, 0, 1, 'Hello');
+      remove(bob, 0, 0, 3);
+      join(bob, 1);
+      join(bob, 0);
+      typeOver(carol, 2, 0, 4, 'World');
+      removeParagraph(carol, 1);
+    },
+    then: ({ alice, type, undo, redo }) => {
+      type(alice, 0, 10, 'Q');
+      undo(alice);
+      redo(alice);
+    },
+    lines: [['WorldHelloQ']],
+  },
+  {
+    name: 'an undo and a redo keep typing in front of text from three paragraphs',
+    paragraphs: ['a', 'bcd', 'ef', 'end'],
+    edit: ({ alice, bob, type, join, remove }) => {
+      join(alice, 0);
+      remove(alice, 0, 0, 4);
+      join(alice, 0);
+      type(bob, 0, 1, 'A');
+      type(bob, 1, 2, 'D');
+    },
+    then: ({ alice, type, undo, redo }) => {
+      type(alice, 0, 0, 'Z');
+      undo(alice);
+      redo(alice);
+    },
+    // The order of the two concurrent letters follows the client IDs.
+    lines: [
+      ['ZDAef', 'end'],
+      ['ZADef', 'end'],
+    ],
+  },
+  ...['>', '*'].map((node) => ({
+    name: `text keeps its place beside a deleted paragraph that had a ${node === '>' ? 'tab' : 'picture'}`,
+    paragraphs: ['abc', 'def', `gh${node}ijk`, 'lmno', 'end'],
+    edit: ({ alice, bob, type, remove, join, removeParagraph, typeOver }: Room, carol: Peer) => {
+      type(alice, 0, 1, 'HIJ');
+      remove(bob, 0, 0, 3);
+      join(bob, 1);
+      join(bob, 0);
+      typeOver(carol, 2, 0, 4, 'WXY');
+      removeParagraph(carol, 1);
+    },
+    then: ({ alice, bob, type }: Room) => {
+      type(alice, 0, 0, 'Q');
+      type(bob, 0, 6, 'R');
+    },
+    lines: [['QWXYHIJR', 'end']],
+  })),
 ];
 
 describe('text beside deleted joined characters: three participants', () => {
