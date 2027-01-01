@@ -271,14 +271,19 @@ export class InlineIndex {
   owner(id: string): LogicalId | null {
     this.ensureBuilt();
     let candidate = id;
-    let tag: string | null = null;
+    const tags: string[] = [];
     for (let depth = 0; depth < 64; depth += 1) {
       const holders = this.holders.get(candidate);
       if (holders) {
-        // The tag names the paragraph that shows the node, whatever holds its shell now. A join
-        // can copy a tagged ID out of a paragraph it removes, which then shows nothing.
-        const tagged = tag === null ? null : this.taggedOwner(tag, holders);
-        if (tagged && !this.isDeleted(tagged)) return tagged;
+        // A tag names the paragraph that shows the node, whatever holds its shell now. A join
+        // can copy a tagged ID out of a paragraph it removes, which then shows nothing. When a
+        // split follows, the copy shows with the tags of both paragraphs: the live one counts.
+        let tagged: LogicalId | null = null;
+        for (const tag of tags) {
+          const named = this.taggedOwner(tag, holders);
+          if (named && !this.isDeleted(named)) return named;
+          tagged ??= named;
+        }
         const shown = this.showingHolder(candidate, holders);
         return tagged && this.isDeleted(shown) ? tagged : shown;
       }
@@ -287,7 +292,7 @@ export class InlineIndex {
       const at = candidate.lastIndexOf('~');
       if (at < 0) return null;
       const segment = candidate.slice(at + 1);
-      if (tag === null && TAG.test(segment)) tag = segment;
+      if (TAG.test(segment) && !tags.includes(segment)) tags.push(segment);
       candidate = candidate.slice(0, at);
     }
     return null;

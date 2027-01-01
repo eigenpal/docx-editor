@@ -8,7 +8,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // §17.3.3.9). Alice joins the paragraphs, Bob types in the joined text, and Alice undoes the
 // join. Bob's run (w:r, CT_R, §17.3.2.25) then shows in the second paragraph under an ID with
 // that paragraph's tag. A second join copies the ID and removes the paragraph. An edit of that
-// run has to go to the paragraph that shows it, not to the one the tag names.
+// run has to go to the paragraph that shows it, not to the one the tag names. After a split,
+// the ID has the tags of both paragraphs, and only one of them still exists.
 
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { writeOoxmlPackage, type OoxmlPackage } from '@docx-editor.dev/core/store';
@@ -83,9 +84,14 @@ for (const order of [
         harness.expectConverged(alice, bob);
         for (const peer of [alice, bob]) expect(peer.room.session.status()).toBe('ready');
       };
-      const type = (peer: Peer, offset: number, text: string) => {
+      const type = (peer: Peer, offset: number, text: string, index = 0) => {
         later();
-        harness.apply(peer, [{ op: 'insertText', paragraphId: ids()[0]!, offset, text }], BODY);
+        const paragraphId = ids()[index]!;
+        harness.apply(peer, [{ op: 'insertText', paragraphId, offset, text }], BODY);
+      };
+      const split = (peer: Peer, offset: number) => {
+        later();
+        harness.apply(peer, [{ op: 'splitParagraph', paragraphId: ids()[0]!, offset }], BODY);
       };
       const join = () => {
         later();
@@ -104,7 +110,7 @@ for (const order of [
       expectBoth(['ab*', 'cCd']);
       join();
       expectBoth(['ab*cCd']);
-      return { pair, alice, bob, ids, type, expectBoth, shown };
+      return { pair, alice, bob, ids, type, split, expectBoth, shown };
     }
 
     for (const node of Object.keys(NODES) as (keyof typeof NODES)[]) {
@@ -120,6 +126,11 @@ for (const order of [
 
           const carol = await harness.join(peers.bob, 'carol');
           expect(shown(carol)).toEqual(['ab*cCXYZd']);
+          type(carol, 8, 'W');
+          expectBoth(['ab*cCXYZWd']);
+          expect(shown(carol)).toEqual(['ab*cCXYZWd']);
+          expect(carol.room.session.undo()).toBe(true);
+          expectBoth(['ab*cCXYZd']);
           const saved = writeOoxmlPackage(harness.packageOf(peers.alice));
           expect(texts(loadPackage(saved))).toEqual(['ab*cCXYZd']);
 
@@ -128,6 +139,29 @@ for (const order of [
           expectBoth(['ab*cCXYd']);
           expect(peers[other].room.session.redo()).toBe(true);
           expectBoth(['ab*cCXYZd']);
+        });
+      }
+
+      for (const at of [1, 2, 3]) {
+        test(`typing after a split at ${at}, with a ${node} before the run`, async () => {
+          const { alice, bob, type, split, expectBoth, shown } = await rejoined(node);
+          const first = 'ab*cCd'.slice(0, at);
+          const rest = 'ab*cCd'.slice(at);
+          split(alice, at);
+          expectBoth([first, rest]);
+          const after = 5 - at;
+          type(alice, after, 'X', 1);
+          expectBoth([first, rest.replace('d', 'Xd')]);
+          type(bob, after + 1, 'Y', 1);
+          expectBoth([first, rest.replace('d', 'XYd')]);
+
+          const carol = await harness.join(bob, 'carol');
+          type(carol, after + 2, 'Z', 1);
+          expectBoth([first, rest.replace('d', 'XYZd')]);
+          expect(shown(carol)).toEqual(shown(alice));
+          later();
+          expect(alice.room.session.undo()).toBe(true);
+          expectBoth([first, rest.replace('d', 'YZd')]);
         });
       }
 

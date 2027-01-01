@@ -2,7 +2,7 @@
   "impact": "compatible",
   "fields": [],
   "before": "When one participant joined two paragraphs, another typed in the joined text, and the join was undone and done again, the typed run showed in the first paragraph under an ID with the tag of the removed second paragraph. An edit of that run went to the removed paragraph. The new text showed for nobody, and further typing there could stop the session with an error.",
-  "after": "An edit of a node whose ID has the tag of a removed paragraph goes to a paragraph that shows the node. The text shows for every participant.",
+  "after": "An edit of a node whose ID has the tag of a removed paragraph goes to a paragraph that shows the node, also when a split gave the ID a second tag. The text shows for every participant.",
   "reason": "Only the participant who types resolves the ID, before the edit is written. No stored field, mark, or update meaning changes, and released versions read the written text as any other typed text. A released participant in the same room can still lose their own typing in this case until they update.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-typing-after-repeated-join.test.ts"
