@@ -75,6 +75,61 @@ export function copiesOf(id: LogicalId, textOf: (id: LogicalId) => Y.Text | null
   return text ? copiedIdentities(text) : [];
 }
 
+/** Whether neither a text nor a record above it is deleted. */
+function isLive(text: Y.Text): boolean {
+  for (
+    let holder = text._item;
+    holder;
+    holder = holder.parent instanceof Y.AbstractType ? holder.parent._item : null
+  )
+    if (holder.deleted) return false;
+  return true;
+}
+
+/** Splits of one paragraph: its text, and the moved copies each new paragraph holds. */
+export interface SplitOfOne {
+  readonly text: Y.Text | null;
+  readonly copies: readonly Iterable<Identity>[];
+}
+
+/** Whether a text holds a moved copy, deleted or not. */
+function holdsCopies(text: Y.Text): boolean {
+  const marks = marksOfText(text);
+  for (let item = firstItem(text); item; item = item.right)
+    if (marks.maybeMarked('move', item.id.client, item.id.clock, item.id.clock + item.length))
+      return true;
+  return false;
+}
+
+/**
+ * Where the characters `identities` name stood in the paragraph that was split, or null when
+ * nothing tells. A join and a split can give a paragraph copies in another order than the text
+ * they came from, and its later splits fell in that order. The new paragraph of the earliest
+ * split copied the text from its split on, so it holds the first character of each later one
+ * in that order. Two that hold them all in different orders, as a join leaves them, tell
+ * nothing.
+ */
+function placesAtSplit(
+  { text, copies }: SplitOfOne,
+  identities: readonly string[]
+): number[] | null {
+  if (!text || !isLive(text) || !holdsCopies(text)) return null;
+  let found: number[] | null = null;
+  for (const list of copies) {
+    const places = new Map<string, number>();
+    let at = 0;
+    for (const identity of list) {
+      if (!places.has(identity)) places.set(identity, at);
+      at += 1;
+    }
+    if (!identities.every((identity) => places.has(identity))) continue;
+    const here = identities.map((identity) => places.get(identity)!);
+    if (found?.some((a, i) => found!.some((b, k) => a < b !== here[i]! < here[k]!))) return null;
+    found ??= here;
+  }
+  return found;
+}
+
 /** Where a character stands: its text, and its place among the text's clocks. */
 interface SourcePlace {
   readonly text: Y.Text;
@@ -102,13 +157,7 @@ function sourcePlace(
   const clock = Number(match[2]);
   const item = structAt(doc, { client, clock });
   const text = item?.parent;
-  if (!item || !(text instanceof Y.Text)) return null;
-  for (
-    let holder = text._item;
-    holder;
-    holder = holder.parent instanceof Y.AbstractType ? holder.parent._item : null
-  )
-    if (holder.deleted) return null;
+  if (!item || !(text instanceof Y.Text) || !isLive(text)) return null;
   let starts = places.get(text);
   if (!starts) {
     starts = new Map();
@@ -201,27 +250,31 @@ function identityBefore(
   first: string,
   second: string,
   places: Map<Y.Text, Map<string, number>>,
-  missing: string[]
+  missing: string[],
+  split: SplitOfOne
 ): boolean | null {
   if (first === second) return null;
-  const keys = splitKeys(doc, [first, second], places, missing);
+  const keys = splitKeys(doc, [first, second], places, missing, split);
   return keys && keys[0] !== keys[1] ? keys[0]! < keys[1]! : null;
 }
 
 /**
  * Comparable places for split points (`client:clock`, or `client:clock+` for just after that
- * character), or null when this replica cannot place them alike with every other: all stand
- * in one live text, or one author typed or loaded all of them, whose clocks go up in text order
- * within one insert. The clocks decide only when this replica holds every character and they
- * do not all stand in one live text, so every replica that holds all updates reads the same
- * places, whatever their arrival order. A character not received yet goes to `missing`, and
- * the answer is null until it arrives.
+ * character), or null when this replica cannot place them alike with every other: the copies
+ * one of the splits made tell (`placesAtSplit`), or all stand in one live text, or one author
+ * typed or loaded all of them, whose clocks go up in text order within one insert. The clocks
+ * decide only when this replica holds every character and they do not all stand in one live
+ * text, so every replica that holds all updates reads the same places, whatever their arrival
+ * order. A character not received yet goes to `missing`, and the answer is null until it
+ * arrives.
  */
 export function splitKeys(
   doc: Y.Doc | null,
   points: readonly string[],
   places: Map<Y.Text, Map<string, number>>,
   missing: string[],
+  /** What the points split, or null when they split several paragraphs. */
+  split: SplitOfOne | null,
   /** Whether one author's clocks may decide when the places are in different texts. */
   byClock = true
 ): number[] | null {
@@ -237,6 +290,13 @@ export function splitKeys(
     missing.push(...absent);
     return null;
   }
+  const held =
+    split &&
+    placesAtSplit(
+      split,
+      parsed.map(({ identity }) => identity)
+    );
+  if (held) return held.map((place, at) => place + parsed[at]!.after);
   const placed = parsed.map(({ identity }) => sourcePlace(doc, identity, places));
   if (placed.every((place) => place && place.text === placed[0]!.text))
     return placed.map((place, at) => place!.at + parsed[at]!.after);
@@ -258,12 +318,18 @@ function splitBefore(
   first: readonly SplitPoint[],
   second: readonly SplitPoint[],
   places: Map<Y.Text, Map<string, number>>,
-  missing: string[]
+  missing: string[],
+  textOf: (id: LogicalId) => Y.Text | null,
+  copies: readonly (readonly Identity[])[]
 ): boolean | null {
   for (let at = first.length - 1; at >= 0; at -= 1) {
-    const other = splitAtIn(second, first[at]!.source);
+    const { source } = first[at]!;
+    const other = splitAtIn(second, source);
     if (other === null) continue;
-    return identityBefore(doc, first[at]!.at, other, places, missing);
+    return identityBefore(doc, first[at]!.at, other, places, missing, {
+      text: textOf(source),
+      copies,
+    });
   }
   return null;
 }
@@ -295,7 +361,10 @@ export function orderOf(
         [order[back - 1], order[back]] = [later, earlier];
         continue;
       }
-      const recorded = splitBefore(doc, points[later]!, points[earlier]!, places, missing);
+      const recorded = splitBefore(doc, points[later]!, points[earlier]!, places, missing, textOf, [
+        copies[later]!,
+        copies[earlier]!,
+      ]);
       const before =
         recorded ?? blockBefore(copies[later]!, copies[earlier]!, starts[later]!, starts[earlier]!);
       if (!before) break;

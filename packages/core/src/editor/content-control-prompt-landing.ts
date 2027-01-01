@@ -13,6 +13,7 @@ import type { SemanticPosition, SemanticSelection } from '../layout/semantic-int
 import { placeholderControlForInsertion } from '../store/store/tree-op-content-controls.ts';
 import { namedPlaceholderControl } from '../store/store/named-placeholder-control.ts';
 import { isStruckControl } from '../store/store/struck-control-owner.ts';
+import { isTemporaryControl } from '../store/store/tree-op-nodes.ts';
 import { trackedPromptSpan } from '../store/store/tracked-content-control-value.ts';
 import { retractedLengthOf, struckLengthOf } from '../store/store/tree-op-retraction.ts';
 import { contentControlRecordsInPart } from '../layout/content-control-boundary-layout.ts';
@@ -67,6 +68,27 @@ export function insertOwnerOf(
 }
 
 /**
+ * Whether a control goes at its first edit (`w:temporary`, ECMA-376 Part 1, 17.5.2.43). Text that
+ * replaces its value then has no control to name: the deletion comes first and unwraps it.
+ */
+function goesAtFirstEdit(
+  control: ContentControlBoundaryRecord,
+  session: Parameters<typeof partOfNodeId>[0]
+): boolean {
+  const part = partOfNodeId(session, control.id);
+  const node = part && findNode(part, control.id);
+  return !!node && isTemporaryControl(node);
+}
+
+/** {@link insertOwnerOf} for text that replaces a range the control holds, after the deletion. */
+export function replacementOwnerOf(
+  control: ContentControlBoundaryRecord,
+  session: Parameters<typeof partOfNodeId>[0]
+): string | undefined {
+  return goesAtFirstEdit(control, session) ? undefined : insertOwnerOf(control, session);
+}
+
+/**
  * The keyboard's `insertText`, owned by the control the caret sits in when one does. Named,
  * the control's trailing edge means "the end of the field", so typing after the last character
  * of a control stays inside it; unnamed, the store's default lands the text beside
@@ -95,21 +117,28 @@ const promptRecordsAt = (part: OoxmlPart, paragraphId: string) =>
     .filter((record) => record.placeholder)
     .sort((a, b) => b.nestingDepth - a.nestingDepth);
 
+/** Text that goes into one control's prompt: no deletion first, and the insert names its owner. */
+export interface PromptTextPlan {
+  readonly ops: readonly TreeDocOp[];
+  readonly collapseTo: { readonly paragraphId: string; readonly offset: number };
+  readonly textOwnerId: string;
+  readonly landsAt?: number;
+  readonly composesAsTyping: true;
+}
+
 /**
- * Where typing goes when the selection is exactly one inline prompt (`w:showingPlcHdr`,
+ * Typing in editing mode when the selection is exactly one inline prompt (`w:showingPlcHdr`,
  * ECMA-376 Part 1, §17.5.2.39), as the arrow keys and a click select it. The insert names
  * that control and replaces its prompt, with no deletion first. Adjacent prompts share their
  * edges, so after a deletion the offset alone would name the prompt before it. Null for any
- * other selection, in suggesting mode (`tracked`), and for a control that typing cannot enter.
+ * other selection, and for a control that typing cannot enter.
  */
-export function selectedPromptTyping(
+function selectedPromptPlan(
   selection: SemanticSelection,
-  session: Parameters<typeof partOfNodeId>[0],
-  tracked: boolean
-): { readonly target: { paragraphId: string; offset: number }; readonly inside: string } | null {
+  session: Parameters<typeof partOfNodeId>[0]
+): PromptTextPlan | null {
   const { anchor, head } = selection;
-  if (tracked || anchor.paragraphId !== head.paragraphId || anchor.offset === head.offset)
-    return null;
+  if (anchor.paragraphId !== head.paragraphId || anchor.offset === head.offset) return null;
   const from = Math.min(anchor.offset, head.offset);
   const to = Math.max(anchor.offset, head.offset);
   const part = partOfNodeId(session, head.paragraphId);
@@ -119,8 +148,10 @@ export function selectedPromptTyping(
       record.range.start === from &&
       record.range.end === to
   );
-  const inside = control ? insertOwnerOf(control, session) : undefined;
-  return inside ? { target: { paragraphId: head.paragraphId, offset: from }, inside } : null;
+  const textOwnerId = insertOwnerOf(control ?? null, session);
+  if (textOwnerId === undefined) return null;
+  const collapseTo = { paragraphId: head.paragraphId, offset: from };
+  return { ops: [], collapseTo, textOwnerId, composesAsTyping: true };
 }
 
 /**
@@ -132,18 +163,12 @@ export function selectedPromptTyping(
  * A range names its own prompt, the innermost one that holds it. Adjacent prompts share an edge,
  * so the control at the caret (`caretOwner`) can be the one after it.
  */
-export function trackedPromptPlan(
+function trackedPromptPlan(
   selection: SemanticSelection,
   session: Parameters<typeof partOfNodeId>[0],
   author: string,
   caretOwner: (() => string | undefined) | undefined
-): {
-  readonly ops: readonly TreeDocOp[];
-  readonly collapseTo: { readonly paragraphId: string; readonly offset: number };
-  readonly textOwnerId: string;
-  readonly landsAt: number;
-  readonly composesAsTyping: true;
-} | null {
+): PromptTextPlan | null {
   const { anchor, head } = selection;
   const { paragraphId } = head;
   if (anchor.paragraphId !== paragraphId) return null;
@@ -172,6 +197,17 @@ export function trackedPromptPlan(
   return { ops: [], collapseTo, textOwnerId: controlId, landsAt, composesAsTyping: true };
 }
 
+/** The plan for typed text whose selection is in one prompt, in suggesting mode (`author`) or not. */
+export const promptTextPlan = (
+  selection: SemanticSelection,
+  session: Parameters<typeof partOfNodeId>[0],
+  author: string | undefined,
+  caretOwner: (() => string | undefined) | undefined
+): PromptTextPlan | null =>
+  author
+    ? trackedPromptPlan(selection, session, author, caretOwner)
+    : selectedPromptPlan(selection, session);
+
 /**
  * The innermost control that takes typed text and whose value the range ends: text that replaces
  * the range is part of that value (`w:sdtContent`, ECMA-376 Part 1, 17.5.2.36).
@@ -190,6 +226,30 @@ export function valueOwnerOf(
     .filter(({ range }) => range?.paragraphId === paragraphId && range.end === to)
     .filter(({ range }) => range!.start <= from)
     .sort((a, b) => b.nestingDepth - a.nestingDepth)[0];
+  return insertOwnerOf(control ?? null, session);
+}
+
+/**
+ * In editing mode, the control whose value the range starts with, when a prompt ends there.
+ * The offset alone names the prompt there, so the text that replaces the range names the control.
+ */
+export function valueAfterPromptOwner(
+  { anchor, head }: SemanticSelection,
+  session: Parameters<typeof partOfNodeId>[0]
+): string | undefined {
+  const { paragraphId } = head;
+  const from = Math.min(anchor.offset, head.offset);
+  const to = Math.max(anchor.offset, head.offset);
+  const part = partOfNodeId(session, paragraphId);
+  if (!part || anchor.paragraphId !== paragraphId || from === to) return undefined;
+  if (!promptRecordsAt(part, paragraphId).some(({ range }) => range?.end === from))
+    return undefined;
+  const controls = contentControlRecordsInPart(part, new Set([paragraphId]))
+    .filter(({ range }) => range?.paragraphId === paragraphId && range.start === from)
+    .filter((record) => !goesAtFirstEdit(record, session))
+    .sort((a, b) => b.nestingDepth - a.nestingDepth);
+  // A range past the control's end empties the control, and the text fills it.
+  const control = controls.find(({ range }) => range!.end >= to) ?? controls[0];
   return insertOwnerOf(control ?? null, session);
 }
 
@@ -221,13 +281,20 @@ export function pendingValueOwner(
  * {@link insertOwnerOf} for the control at the caret. In suggesting mode (`author`), a caret at
  * the start of a prompt can also end the author's own pending text (`w:ins`, ECMA-376 Part 1,
  * 17.13.5.18). The next letter then continues that text, and the prompt stays.
+ *
+ * `continues`: the letter follows typed text that ends at the caret. A control that starts there
+ * does not hold that text, as when the first letter unwraps a temporary control before it
+ * (`w:temporary`, 17.5.2.43). The letter stays with the text.
  */
 export function typedTextOwner(
   control: ContentControlBoundaryRecord | null,
   { paragraphId, offset }: SemanticPosition,
   session: Parameters<typeof partOfNodeId>[0],
-  author: string | undefined
+  author: string | undefined,
+  continues = false
 ): string | undefined {
+  const { range } = control ?? {};
+  if (continues && range?.paragraphId === paragraphId && range.start === offset) return undefined;
   const owner = insertOwnerOf(control, session);
   if (!owner || !author || offset === 0) return owner;
   const part = partOfNodeId(session, paragraphId);
@@ -249,14 +316,12 @@ export function typingDestination(
     readonly outsidePromptId?: string;
     readonly textOwnerId?: string;
   },
-  prompt: ReturnType<typeof selectedPromptTyping>,
   caretOwner: () => string | undefined
 ): {
   readonly ops: readonly TreeDocOp[];
   readonly target: { readonly paragraphId: string; readonly offset: number };
   readonly inside: string | undefined;
 } {
-  if (prompt) return { ops: [], target: prompt.target, inside: prompt.inside };
   // In SUGGESTING the deletion keeps the characters it strikes, so the replacement goes
   // after them — only then are the two halves adjacent, which is what lets the pane
   // fold them into one `Replaced "x" with "y"` card. The plan's `replaceAt` owns that

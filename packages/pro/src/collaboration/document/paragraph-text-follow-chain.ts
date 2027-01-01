@@ -36,10 +36,13 @@ export interface WaitingPiece {
   readonly ownSource?: true;
   /** Whether the piece stood before the character in `after` at an index, and not after it. */
   readonly before?: (at: number) => boolean;
-  /** The piece stands right behind another one of its source, and goes with it at the latest. */
-  readonly adjoins?: true;
   /** Where a recorded join puts the piece while no other piece shows what it went in after. */
   readonly otherwise?: { readonly following: FollowingText; readonly target: LogicalId };
+  /**
+   * Where the piece of its source that this one stands right behind ends, when there is one:
+   * it goes with that one at the latest. An item that shows nowhere can stand between the two.
+   */
+  readonly adjoins?: number;
 }
 
 /**
@@ -48,7 +51,8 @@ export interface WaitingPiece {
  * every other piece is placed, by another source's piece unless the waiting piece takes its
  * own source's (`ownSource`) or stood in front of the character. A piece placed this way can
  * hold such a character for another piece, so this repeats, at most {@link MAX_FOLLOW_NESTING}
- * times. When two paragraphs show one character, the one with the lower ID takes the piece, and
+ * times. When two paragraphs can show one character, the one that shows its copy takes the
+ * piece, or else the one with the lower ID, and
  * of two sources the one with the lower ID counts, on every replica. A piece none of whose
  * characters shows goes where its join put it (`otherwise`), or with the one it stands behind
  * (`adjoins`). Any other is not placed: a
@@ -57,6 +61,8 @@ export interface WaitingPiece {
 export function placeAfterFollowing<Entry extends WaitingPiece>(
   waiting: readonly Entry[],
   incoming: ReadonlyMap<LogicalId, readonly FollowingText[]>,
+  /** The paragraph that shows a character's copy as following text (`FollowingCopies`). */
+  copyTarget: (identity: Identity) => LogicalId | null,
   place: (entry: Entry, following: FollowingText, target: LogicalId) => void
 ): void {
   if (waiting.length === 0) return;
@@ -65,8 +71,11 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
     for (const identity of piece.identities) {
       if (identity === null) continue;
       const shown = shownIn.get(identity);
+      const shows = copyTarget(identity) ?? target;
+      if (target !== shows) continue;
       if (
         shown === undefined ||
+        (copyTarget(identity) !== null && shown.target !== shows) ||
         target < shown.target ||
         (target === shown.target && piece.source < shown.source)
       ) {
@@ -104,8 +113,8 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
     } else left = next;
     for (const { entry, following, target } of placed) {
       place(entry, following, target);
-      note(target, following);
     }
+    for (const { following, target } of placed) note(target, following);
   }
   // Too deep a nesting must not hide text that its join gave a place.
   for (const entry of left)
@@ -118,7 +127,7 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
 }
 
 /**
- * Place each piece that `adjoins` with the piece of its source that ends right in front of it.
+ * Place each piece that `adjoins` with the piece of its source that it stands right behind.
  * Text typed where a picture (w:drawing, CT_Drawing, §17.3.3.9) stood names only the picture,
  * which shows as no character once it moved on.
  */
@@ -127,18 +136,18 @@ function placeBehindNeighbor<Entry extends WaitingPiece>(
   incoming: ReadonlyMap<LogicalId, readonly FollowingText[]>,
   place: (entry: Entry, following: FollowingText, target: LogicalId) => void
 ): void {
-  const adjoining = left.filter((entry) => entry.adjoins);
+  const adjoining = left.filter((entry) => entry.adjoins !== undefined);
   if (adjoining.length === 0) return;
   const sources = new Set(adjoining.map((entry) => entry.following.source));
   const endsAt = new Map<string, { readonly piece: FollowingText; readonly target: LogicalId }>();
   const note = (piece: FollowingText, target: LogicalId): void => {
     if (sources.has(piece.source))
-      endsAt.set(`${piece.source} ${piece.positions.at(-1)! + 1}`, { piece, target });
+      endsAt.set(`${piece.source} ${piece.positions.at(-1)!}`, { piece, target });
   };
   for (const [target, pieces] of incoming) for (const piece of pieces) note(piece, target);
   for (const entry of adjoining) {
     const { source, positions, identities, items } = entry.following;
-    const neighbor = endsAt.get(`${source} ${positions[0]!}`);
+    const neighbor = endsAt.get(`${source} ${entry.adjoins!}`);
     if (!neighbor) continue;
     const following = { ...neighbor.piece, positions, identities, items };
     place(entry, following, neighbor.target);

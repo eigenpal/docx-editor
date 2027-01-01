@@ -180,7 +180,7 @@ const EMPTY_JOINS: readonly {
       [join('alice', 1), type('bob', 2, 0, 'AB'), type('bob', 2, 0, 'CD'), split('carol', 2, 0)],
       [type('alice', 2, 1, 'Z')],
     ],
-    after: ['abcde', 'f', 'CDAZBf', 'gh'],
+    after: ['abcde', '', 'CDAZBf', 'gh'],
   },
   {
     name: 'a letter typed in front of text that is joined twice',
@@ -214,6 +214,57 @@ const EMPTY_JOINS: readonly {
       [join('alice', 1), split('carol', 0, 2), join('carol', 1)],
     ],
     after: ['ab', 'cfghi'],
+  },
+  {
+    name: 'two texts typed in front of a line that is joined and split',
+    before: ['abc', 'fg', '', 'hi'],
+    rounds: [
+      [join('alice', 2), type('bob', 3, 0, 'QR'), type('bob', 3, 0, 'ZY'), split('carol', 3, 0)],
+      [join('bob', 0), join('carol', 1)],
+    ],
+    after: ['abcfgZY', 'QRhi'],
+  },
+  {
+    name: 'two lines after two people split the first one at the same place',
+    before: ['abc', '', 'fg', 'hi'],
+    rounds: [
+      [join('carol', 1), join('bob', 2)],
+      [split('alice', 1, 2), split('carol', 1, 2)],
+      [join('bob', 2), join('alice', 1)],
+    ],
+    after: ['abc', 'fghi'],
+  },
+  {
+    name: 'a line that two people split at the same place and join again',
+    before: ['abc', '', 'fghi'],
+    rounds: [
+      [join('carol', 1)],
+      [split('alice', 1, 2), split('carol', 1, 2)],
+      [join('bob', 2), join('alice', 1)],
+    ],
+    after: ['abc', 'fghi'],
+  },
+  {
+    name: 'a letter typed at the end of a line that is joined several times',
+    before: ['abc', '', 'f', '', 'hi'],
+    rounds: [
+      [split('carol', 4, 0)],
+      [join('carol', 4), join('bob', 3), type('alice', 5, 2, 'S')],
+      [join('bob', 1), join('carol', 0), join('carol', 1)],
+    ],
+    after: ['abcfhiS'],
+  },
+  {
+    name: 'two letters typed in lines whose joins are undone',
+    before: ['abc', '', 'fg', 'hi'],
+    rounds: [
+      [type('bob', 2, 2, 'X'), split('carol', 2, 0)],
+      [join('carol', 2), join('bob', 1), type('alice', 3, 1, 'M')],
+      [split('carol', 0, 0), join('carol', 2)],
+      [(r) => undo(r.carol!)],
+      [join('alice', 1), (r) => undo(r.carol!)],
+    ],
+    after: ['abcfMgX', 'hi'],
   },
 ];
 

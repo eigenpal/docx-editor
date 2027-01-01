@@ -10,7 +10,6 @@ import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 import {
   attribute,
   chargePart,
-  collectOwnerCommentSpans,
   commentsPartNameForStory,
   indexCommentRecords,
   keyedMetadataIn,
@@ -21,9 +20,11 @@ import {
   type CommentRecordIndex,
   type CommentScanBudget,
   type KeyedMetadataEntry,
+  type ScannedOwnerIds,
   W15_NAMESPACE_URI,
   W16CID_NAMESPACE_URI,
 } from './comment-lifecycle-scan.ts';
+import { collectOwnerCommentSpans } from '../store/comment-reads.ts';
 
 /**
  * Which story a comment deletion or resolution may read markers from.
@@ -127,6 +128,7 @@ export function threadChildrenOf(
   readonly commentExByParaId: Map<string, CommentExIndexEntry>;
   readonly extendedPartName: string | null;
   readonly malformed: boolean;
+  readonly ownerIds?: ScannedOwnerIds;
 } {
   const commentsPart = commentsPartNameForStory(pkg, owner.storyPartName);
   const indexed =
@@ -255,12 +257,15 @@ export function threadChildrenOf(
   if (budget.truncated) return { ...empty, malformed: false };
   if (malformed) return { ...empty, malformed: true };
 
+  let ownerIds: ScannedOwnerIds | undefined;
   if (inferCoincident) {
     const root = storyRootOf(pkg, owner);
     if (root) {
       if (!chargePart(budget)) return { ...empty, malformed: false };
-      const { spans, truncated } = collectOwnerCommentSpans(root, budget);
-      if (truncated) return { ...empty, malformed: false };
+      const scan = collectOwnerCommentSpans(root, budget);
+      if (scan.truncated) return { ...empty, malformed: false };
+      const { spans } = scan;
+      ownerIds = scan.ownerIds;
       const firstOnSpan = new Map<string, string>();
       for (const id of records.keys()) {
         const span = spans.get(id);
@@ -290,6 +295,7 @@ export function threadChildrenOf(
   return {
     childrenOf,
     records,
+    ownerIds,
     duplicateIds: indexed.duplicateIds,
     parentParaIdByCommentId,
     parentCommentIdByChildId,
@@ -378,6 +384,7 @@ export type CommentThreadIndexResult =
   | {
       readonly ok: true;
       readonly ids: ReadonlySet<string>;
+      readonly ownerIds?: ScannedOwnerIds;
       readonly records: ReadonlyMap<string, CommentRecord>;
       readonly parentParaIdByCommentId: ReadonlyMap<string, string>;
       readonly parentCommentIdByChildId: ReadonlyMap<string, string>;
@@ -413,6 +420,7 @@ export function indexCommentThread(
     ok: true,
     ids,
     records: built.records,
+    ownerIds: built.ownerIds,
     parentParaIdByCommentId: built.parentParaIdByCommentId,
     parentCommentIdByChildId: built.parentCommentIdByChildId,
     commentExByParaId: built.commentExByParaId,

@@ -25,13 +25,14 @@ function piece(source: string, after: string, identities: string[]): FollowingTe
 }
 
 function place(
-  waiting: { following: FollowingText; after: string[]; adjoins?: true }[],
+  waiting: { following: FollowingText; after: string[]; adjoins?: number }[],
   incoming: [string, FollowingText[]][]
 ): [string, string, string][] {
   const placed: [string, string, string][] = [];
   placeAfterFollowing(
     waiting,
     new Map(incoming.map(([target, pieces]) => [id(target), pieces])),
+    () => null,
     (entry, following, target) => placed.push([entry.following.source, following.after, target])
   );
   return placed;
@@ -81,8 +82,8 @@ describe('placeAfterFollowing', () => {
     const typed = { following: at(2, piece('deleted', '9:9', ['1:7'])), after: ['9:9'] };
     const next = { following: at(3, piece('deleted', '9:8', ['1:8'])), after: ['9:8'] };
     const adjoining = [
-      { ...typed, adjoins: true as const },
-      { ...next, adjoins: true as const },
+      { ...typed, adjoins: 1 },
+      { ...next, adjoins: 2 },
     ];
     const incoming: [string, FollowingText[]][] = [['target', [shown]]];
     expect(place(adjoining, incoming)).toEqual([

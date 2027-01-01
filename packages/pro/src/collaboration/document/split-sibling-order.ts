@@ -265,6 +265,7 @@ export function splitSiblingRanks(
           pointsOf,
           children.doc,
           missing,
+          textOf,
           copiesOf
         ) ?? (byText ? idsOf(byText) : null));
     const shown = order ?? listed;
@@ -337,6 +338,7 @@ function idsByPoints(
   pointsOf: (id: LogicalId) => readonly SplitPoint[],
   doc: Y.Doc | null,
   missing: string[],
+  textOf: (id: LogicalId) => Y.Text | null,
   /** The characters a paragraph holds moved copies of (`copiedIdentities`). */
   copiesOf: (id: LogicalId) => ReadonlySet<Identity> = () => new Set()
 ): LogicalId[] | null {
@@ -439,16 +441,18 @@ function idsByPoints(
     const splits = points.map((list) => splitAtIn(list, source));
     if (splits.some((split) => split === null)) continue;
     const waiting = missing.length;
+    const split = { text: textOf(source), copies: units.map((unit) => copiesOf(unit[0]!)) };
     const own = splitKeys(
       doc,
       points.map((list) => list.at(-1)!.at),
       places,
       missing,
+      points.every((list) => list.at(-1)!.source === source) ? split : null,
       false
     );
     if (own) return sorted(own);
     if (missing.length > waiting) return null;
-    const keys = splitKeys(doc, splits as string[], places, missing);
+    const keys = splitKeys(doc, splits as string[], places, missing, split);
     return keys ? sorted(keys) : null;
   }
   return null;

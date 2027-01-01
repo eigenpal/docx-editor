@@ -55,6 +55,38 @@ describe('text marks', () => {
     expect(itemIdentity(text, item, 3)).toBe('1:501');
   });
 
+  test('text typed after an embed stands behind the embed that an undo wrote in its place', () => {
+    const { doc, text } = docWithText(7);
+    text.insert(0, 'i');
+    text.insertEmbed(1, { tab: 1 });
+    text.insert(2, 'l');
+    text.delete(1, 1);
+    expect(textIdentities(text).anchors[1]).toEqual([{ identity: '7:1', before: false }]);
+    // The undo writes the embed twice, and each write names the one before it.
+    const marks = textMarksOf(doc);
+    let before = '7:1';
+    for (let write = 0; write < 2; write += 1) {
+      if (write > 0) text.delete(1, 1);
+      text.insertEmbed(1, { tab: 1 });
+      const written = textIdentities(text).items[1]!;
+      marks.markCopy('replace', 7, Number(written.slice(2)), 1, before);
+      before = written;
+    }
+    const { items, leftItems, anchors } = textIdentities(text);
+    expect(items).toEqual(['7:0', before, '7:2']);
+    expect(leftItems[2]).toBe(before);
+    expect(anchors[2]).toBeNull();
+  });
+
+  test('replace marks that name each other end after a bounded chain', () => {
+    const { doc, text } = docWithText(7);
+    text.insertEmbed(0, { tab: 1 });
+    const marks = textMarksOf(doc);
+    marks.markCopy('replace', 7, 0, 1, '8:0');
+    marks.markCopy('replace', 8, 0, 1, '7:0');
+    expect(textIdentities(text).items).toEqual(['7:0']);
+  });
+
   test('marks that name each other end after a bounded chain', () => {
     const { doc, text } = docWithText(7);
     text.insert(0, 'a');
