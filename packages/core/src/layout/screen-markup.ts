@@ -82,17 +82,29 @@ export function hasRun(parent: OoxmlNode, depth = 0): boolean {
   return result;
 }
 
+// A retained footer can still project fields after its editor closes. Keep
+// its label callback separate from the style reader, which owns the session.
+function labelUsage() {
+  let shown = false;
+  return {
+    noteLabel() {
+      shown = true;
+    },
+    get shown() {
+      return shown;
+    },
+  };
+}
+
 export function createScreenMarkup(
   settings: OoxmlElement | null | undefined,
   styles: () => StyleCascadeTable | undefined
 ) {
   // w:showXMLTags (CT_OnOff, §17.15.1.80) and w:alwaysShowPlaceholderText
   // (CT_OnOff, §17.15.1.4) control separate presentations.
-  let shown = false;
+  const usage = labelUsage();
   const markup: ScreenMarkup = {
-    noteLabel() {
-      shown = true;
-    },
+    noteLabel: usage.noteLabel,
     ...proofingVisibility(settings),
     tags: !!settings && settingsOnOff(settings, 'showXMLTags'),
     names: !!settings && settingsOnOff(settings, 'alwaysShowPlaceholderText'),
@@ -101,7 +113,7 @@ export function createScreenMarkup(
   let active: ScreenStyles | undefined;
   return {
     get xml() {
-      return shown;
+      return usage.shown;
     },
     visibility: markup,
     styles() {
