@@ -148,7 +148,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply formatting to selected text or the word at the caret. At a word boundary or in an empty paragraph, formatting applies to the next text you type. Latin runs can retain kerning before punctuation, and spacing after the last character can stop at the margin.',
+      'Format selected text, the current word, or subsequent text at a word boundary or in an empty paragraph. Run splits retain editing session identifiers. Latin runs can keep kerning before punctuation and stop character spacing at the margin.',
   },
   {
     id: 'text.input-method',
@@ -170,7 +170,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      "The browser spellchecker and proofing extensions check the pages, with each run's language and no-proofing setting. You can undo corrections and share them during collaborative editing. Each browser decides whether it uses the run language.",
+      "Browsers and proofing extensions read no-proofing settings, but language support varies by browser. You can undo corrections and share them with collaborators. Text edits mark completed spelling and grammar checks as pending.",
     docsLink: '/docs/2.x/pro/spellcheck',
   },
   {
@@ -505,7 +505,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply styles with custom numbering definitions. PDF export positions list numbers from the paragraph margin. It preserves gaps after left-to-right list markers when you copy text.',
+      'Apply styles with custom numbering definitions. Saving clears the unused flag on list levels that paragraphs use directly or through styles. PDF export measures numbers from the paragraph margin and preserves gaps after left-to-right markers when you copy text.',
   },
   {
     id: 'lists.continuation',

@@ -32,7 +32,7 @@ import { storedDateDay } from './bound-date-time.ts';
 import { placeholderTextOf } from '../package/building-blocks.ts';
 import { withPart, type OoxmlPackage } from '../package/ooxml-package.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
-import { resolveInternalTarget } from '../package/opc-names.ts';
+import { documentStoryPartNames } from '../package/document-story-parts.ts';
 import { checkboxContent, isInlineControl, isWhitespaceText } from './content-control-checkbox.ts';
 import { valueContent } from './content-control-value-content.ts';
 import { placeholderRunProperties } from './placeholder-materialize.ts';
@@ -54,14 +54,6 @@ import {
 
 /** Bounded like the other open passes: no walk deeper than the tree reader allows. */
 const MAX_DEPTH = 96;
-
-const OFFICE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-const STORY_RELS = new Set([
-  `${OFFICE_REL}/header`,
-  `${OFFICE_REL}/footer`,
-  `${OFFICE_REL}/footnotes`,
-  `${OFFICE_REL}/endnotes`,
-]);
 
 function boundControls(root: OoxmlNode): OoxmlElement[] {
   // Without w:dataBinding (CT_DataBinding, ECMA-376 Part 1 §17.5.2.6)
@@ -299,17 +291,6 @@ export function refreshBoundContentControls(
   return current;
 }
 
-/** The main document, its headers, footers and notes: the parts a bound control can sit in. */
-export function boundStoryPartNames(pkg: OoxmlPackage): string[] {
-  const names = [pkg.mainDocumentPart];
-  for (const rel of pkg.relationships.get(pkg.mainDocumentPart) ?? []) {
-    if (!STORY_RELS.has(rel.type) || rel.targetMode === 'External') continue;
-    const target = resolveInternalTarget(pkg.mainDocumentPart, rel.rawTarget);
-    if (target.ok && !names.includes(target.partName)) names.push(target.partName);
-  }
-  return names;
-}
-
 /**
  * The package with every data-bound content control in the main document, its headers,
  * footers and notes showing its store's current value.
@@ -324,7 +305,7 @@ export function boundStoryPartNames(pkg: OoxmlPackage): string[] {
  * @public
  */
 export function refreshBoundContent(pkg: OoxmlPackage): OoxmlPackage {
-  const names = boundStoryPartNames(pkg);
+  const names = documentStoryPartNames(pkg);
   // Most documents bind nothing, and then no store part is read.
   const found: { readonly part: OoxmlPart; readonly controls: OoxmlElement[] }[] = [];
   for (const name of names) {
