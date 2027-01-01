@@ -292,7 +292,7 @@ describe('text after a tab or picture that an undo writes again stays in the doc
         exchange();
         type(alice, 0, 3 + mark.length, 'Z');
         step(alice, 'undo');
-        split(bob, 0, 2 + mark.length);
+        split(bob, 0, 1 + mark.length);
         exchange();
         expectLines([`ab${mark.slice(0, -1)}`, `${mark.at(-1)}c`]);
       });
