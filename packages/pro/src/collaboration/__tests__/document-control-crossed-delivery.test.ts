@@ -240,6 +240,39 @@ for (const clients of [
       expect(await saved({ people: [alice], deliver })).toEqual([left('def')]);
     });
 
+    test('the undo and redo of a person on an earlier version after a full clear', async () => {
+      const { people, deliver } = await room(clients.slice(0, 2));
+      const [alice, bob] = people as [Peer, Peer];
+      const send = (from: Y.Doc, to: Y.Doc): void =>
+        Y.applyUpdate(to, Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)), 'relay');
+      const view = (): Promise<unknown> => saved({ people: [alice], deliver });
+      remove(bob, 'abc');
+      deliver();
+      nextStep();
+      remove(alice, 'def');
+      deliver();
+      expect(await view()).toEqual([EMPTY]);
+      const earlier = new Y.Doc();
+      const deletions = earlier.getMap(TEXT_DELETIONS_KEY);
+      for (let round = 0; round < 2; round += 1) {
+        const before = new Set(bob.ydoc.getMap(TEXT_DELETIONS_KEY).keys());
+        nextStep();
+        expect(bob.editor.exec({ type: 'undo' }).ok).toBe(true);
+        send(bob.ydoc, earlier);
+        // An earlier version does not record that the placeholder text goes.
+        for (const key of [...deletions.keys()]) if (!before.has(key)) deletions.delete(key);
+        send(earlier, alice.ydoc);
+        expect(await view()).toEqual([left('abc')]);
+        send(alice.ydoc, bob.ydoc);
+        nextStep();
+        expect(bob.editor.exec({ type: 'redo' }).ok).toBe(true);
+        send(bob.ydoc, earlier);
+        send(earlier, alice.ydoc);
+        expect(await view()).toEqual([EMPTY]);
+        send(alice.ydoc, bob.ydoc);
+      }
+    });
+
     test('a control that one person clears keeps the text that an undo returns', async () => {
       const made = await room(clients.slice(0, 2));
       const [alice, bob] = made.people as [Peer, Peer];
