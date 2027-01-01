@@ -36,6 +36,15 @@ describe('the deletion index', () => {
       }
       return false;
     };
+    const recordsWith = (client: number, clock: number): string[] =>
+      [...map.entries()].flatMap(([key, value]) =>
+        value.split(';').some((part) => {
+          const [runClient, from, length] = part.split(':').map(Number);
+          return runClient === client && clock >= from! && clock < from! + length!;
+        })
+          ? [key]
+          : []
+      );
     for (let step = 0; step < 300; step += 1) {
       const roll = next();
       if (roll < 0.6 || keys.length === 0) {
@@ -58,6 +67,10 @@ describe('the deletion index', () => {
           if (deletions.isDeleted(client, clock) !== expected(client, clock)) {
             throw new Error(`step ${step}: ${client}:${clock} answers wrong`);
           }
+          if (clock % 20 !== step % 20) continue;
+          expect(deletions.recordsOf(client, clock).sort()).toEqual(
+            recordsWith(client, clock).sort()
+          );
         }
       }
     }

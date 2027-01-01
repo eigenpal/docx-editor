@@ -969,7 +969,7 @@ export function applyInlinePlan(
       lost,
       takenOut
     );
-    endValues(registry, text, write);
+    endValues(registry, text, write, writes);
     registry.inline.follow.invalidate(write.id);
   }
   if (!moves && removedHere.size === 0) rememberMovedPictures(registry, writes);
