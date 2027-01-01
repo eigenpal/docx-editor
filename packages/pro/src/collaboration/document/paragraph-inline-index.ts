@@ -34,6 +34,7 @@ import { joinAnchors } from './paragraph-text-identity.ts';
 import { undoneIntoOf } from './undo-unlisted-text.ts';
 import type { DocumentLimits } from './limits.ts';
 import { decodeAttributes, INLINE_FIELD } from './paragraph-text.ts';
+import { EmbedHolderChoice } from './embed-holder-choice.ts';
 import { TextFollow, type DocumentOrder, type ShownText } from './paragraph-text-follow.ts';
 
 /** How one paragraph shows what it shares with other paragraphs. */
@@ -194,6 +195,9 @@ export class InlineIndex {
   private readonly embeds = new Set<string>();
   /** For each embedded node several texts name, those of its holders that are in the document. */
   private readonly listed = new Map<string, Holders>();
+  /** Of those, the one that shows each node, for nodes several paragraphs in the document hold. */
+  private readonly shownIn = new Map<string, LogicalId>();
+  private readonly choice: EmbedHolderChoice;
   /** Paragraphs whose shown IDs changed because another paragraph's text changed. */
   private readonly affected = new Set<LogicalId>();
   /** A registry over a document it did not load reads every text on first use. */
@@ -213,6 +217,11 @@ export class InlineIndex {
     private readonly isGone: (paragraphId: LogicalId) => boolean = isDeleted,
     boundariesOf: (id: LogicalId) => JoinBoundaries | undefined = () => undefined
   ) {
+    this.choice = new EmbedHolderChoice({
+      recordOf: (paragraph) => this.nodes.get(paragraph),
+      textOf: (paragraph) => this.textOf(paragraph),
+      order,
+    });
     this.follow = new TextFollow(
       (id) => this.textOf(id),
       isDeleted,
@@ -435,6 +444,7 @@ export class InlineIndex {
     this.textChanged(paragraphId);
     // Before the first read, the first read builds from the whole document instead.
     if (!this.built) return;
+    this.choice.forget(paragraphId);
     const before = this.idsOf.get(paragraphId) ?? new Set<string>();
     const ids = new Set<string>();
     const embedded = new Set<string>();
@@ -463,6 +473,7 @@ export class InlineIndex {
     for (const id of ids) if (!before.has(id)) this.hold(id, paragraphId);
     if (ids.size > 0) this.idsOf.set(paragraphId, ids);
     else this.idsOf.delete(paragraphId);
+    if (this.shownIn.size > 0) for (const id of ids) this.chooseAgain(id);
     this.noteOthers(this.follow.paragraphChanged(paragraphId));
   }
 
@@ -492,12 +503,15 @@ export class InlineIndex {
   orderChanged(): void {
     if (!this.built) return;
     for (const id of this.follow.orderChanged()) this.affected.add(id);
+    this.choice.clear();
     this.relistHolders();
+    for (const id of this.shownIn.keys()) this.chooseAgain(id);
   }
 
   /**
    * The holder whose text shows an ID. An embedded node shows out of the first holder by ID
-   * that is in the document, so a paragraph that a peer deleted or joined away never takes a
+   * that is in the document, or the one concurrent splits leave it in (`embed-holder-choice.ts`),
+   * so a paragraph that a peer deleted or joined away never takes a
    * picture (`w:drawing`, CT_Drawing, ECMA-376 Part 1 §17.3.3.9) from the paragraph another
    * peer moved it to. With no holder in the document, it shows out of the first one whose text
    * follows into a paragraph there, so a deleted paragraph does not take it from a joined one.
@@ -505,11 +519,35 @@ export class InlineIndex {
   private showingHolder(id: string, holders: ReadonlySet<LogicalId>): LogicalId {
     const listed = this.listed.get(id);
     if (!listed) return firstHolder(holders);
+    if (listed.size > 1) {
+      let shown = this.shownIn.get(id);
+      if (shown === undefined) this.shownIn.set(id, (shown = this.chosenHolder(id, listed)));
+      return shown;
+    }
     if (listed.size > 0) return firstHolder(listed);
     const following = new Holders();
     for (const holder of holders)
       if (this.follow.placedTargetsFor(holder).size > 0) following.add(holder);
     return firstHolder(following.size > 0 ? following : holders);
+  }
+
+  private chosenHolder(id: string, listed: ReadonlySet<LogicalId>): LogicalId {
+    return this.choice.choose(id, listed, firstHolder(listed));
+  }
+
+  /**
+   * Choose again which paragraph shows an embedded node that several in the document hold: the
+   * text of one of them or the document order changed.
+   */
+  private chooseAgain(id: string): void {
+    const before = this.shownIn.get(id);
+    const listed = this.listed.get(id);
+    if (before === undefined || !listed || listed.size < 2) return;
+    const after = this.chosenHolder(id, listed);
+    if (after === before) return;
+    this.shownIn.set(id, after);
+    this.holderAffected(before);
+    this.holderAffected(after);
   }
 
   /** Run a change of an embedded node's holders, and note each holder it shows or hides in. */
@@ -520,6 +558,7 @@ export class InlineIndex {
     };
     const before = showing();
     change();
+    this.shownIn.delete(id);
     const after = showing();
     // A node that no text held before, or none holds now, changes only the paragraph that wrote it.
     if (before === null || after === null || before === after) return;
@@ -694,6 +733,8 @@ export class InlineIndex {
     this.idsOf.clear();
     this.embeds.clear();
     this.listed.clear();
+    this.shownIn.clear();
+    this.choice.clear();
     this.nodes.forEach((record, id) => {
       if (isNodeMap(record) && record.get(INLINE_FIELD) instanceof Y.Text) {
         this.paragraphChanged(keyId(id));

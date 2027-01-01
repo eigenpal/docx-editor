@@ -1,0 +1,213 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+
+// Participants split one paragraph at the same time, or one splits it while another types in
+// it. A tab (`w:tab`, CT_Empty, ECMA-376 Part 1 §17.3.3.32), a line break (`w:br`, CT_Br,
+// §17.3.3.1) or a picture (`w:drawing`, CT_Drawing, §17.3.3.9) behind the splits then stands in
+// more than one paragraph. It must show beside the letters it stood beside, whatever the client
+// IDs are, and it must go from every paragraph when a participant deletes it.
+
+import { afterEach, describe, expect, test } from 'bun:test';
+import { closeRooms, linesOf, openRoom } from './document-embed-room-support.ts';
+
+afterEach(closeRooms);
+
+const ORDERS = [
+  { alice: 10, bob: 20, carol: 30 },
+  { alice: 10, bob: 30, carol: 20 },
+  { alice: 20, bob: 10, carol: 30 },
+  { alice: 20, bob: 30, carol: 10 },
+  { alice: 30, bob: 10, carol: 20 },
+  { alice: 30, bob: 20, carol: 10 },
+] as const;
+
+type Room = Awaited<ReturnType<typeof openRoom>>;
+
+/** Histories, where `>` is the embed. Everyone gets what the others wrote after each round. */
+const HISTORIES: readonly {
+  name: string;
+  paragraphs: readonly string[];
+  rounds: readonly ((room: Room) => void)[];
+  lines: readonly string[];
+}[] = [
+  ...[
+    { first: 2, second: 1 },
+    { first: 1, second: 2 },
+  ].map(({ first, second }) => ({
+    name: `two splits at ${first} and ${second}`,
+    paragraphs: ['ab>c'],
+    rounds: [
+      ({ alice, carol, split }: Room) => {
+        split(alice, 0, first);
+        split(carol, 0, second);
+      },
+    ],
+    lines: ['a', 'b', '>c'],
+  })),
+  {
+    name: 'three splits',
+    paragraphs: ['abcd>e'],
+    rounds: [
+      ({ alice, bob, carol, split }) => {
+        split(alice, 0, 2);
+        split(bob, 0, 3);
+        split(carol, 0, 1);
+      },
+    ],
+    lines: ['a', 'b', 'c', 'd>e'],
+  },
+  {
+    name: 'two splits, and then a letter typed beside it',
+    paragraphs: ['ab>c'],
+    rounds: [
+      ({ alice, carol, split }) => {
+        split(alice, 0, 2);
+        split(carol, 0, 1);
+      },
+      ({ bob, type }) => type(bob, 2, 1, 'Q'),
+    ],
+    lines: ['a', 'b', '>Qc'],
+  },
+  {
+    name: 'two splits, and then a join of the paragraphs in front of it',
+    paragraphs: ['ab>c'],
+    rounds: [
+      ({ alice, carol, split }) => {
+        split(alice, 0, 2);
+        split(carol, 0, 1);
+      },
+      ({ bob, join }) => join(bob, 0),
+    ],
+    lines: ['ab', '>c'],
+  },
+  {
+    name: 'the undo of the split in front of the other',
+    paragraphs: ['ab>c'],
+    rounds: [
+      ({ alice, carol, split }) => {
+        split(alice, 0, 2);
+        split(carol, 0, 1);
+      },
+      ({ carol, step }) => step(carol, 'undo'),
+    ],
+    lines: ['ab', '>c'],
+  },
+  {
+    name: 'the undo and redo of that split',
+    paragraphs: ['ab>c'],
+    rounds: [
+      ({ alice, carol, split }) => {
+        split(alice, 0, 2);
+        split(carol, 0, 1);
+      },
+      ({ carol, step }) => step(carol, 'undo'),
+      ({ carol, step }) => step(carol, 'redo'),
+    ],
+    lines: ['a', 'b', '>c'],
+  },
+  {
+    name: 'its deletion and the undo of that while another participant splits',
+    paragraphs: ['ab>c'],
+    rounds: [
+      ({ alice, carol, split, remove, step }) => {
+        split(alice, 0, 2);
+        remove(carol, 0, 2, 3);
+        step(carol, 'undo');
+      },
+    ],
+    lines: ['ab', '>c'],
+  },
+  {
+    name: 'a split while another participant types in the joined paragraph',
+    paragraphs: ['One', 'Two', 'City>'],
+    rounds: [
+      ({ bob, carol, join }) => {
+        join(bob, 0);
+        join(carol, 1);
+      },
+      ({ alice, carol, split, type }) => {
+        split(alice, 0, 6);
+        type(carol, 0, 1, 'X');
+      },
+    ],
+    lines: ['OXneTwo', 'City>'],
+  },
+  {
+    name: 'a join and a split while another participant types and joins',
+    paragraphs: ['ab', 'cd>fgh'],
+    rounds: [
+      ({ alice, carol, join, split, type }) => {
+        join(alice, 0);
+        split(alice, 0, 1);
+        type(carol, 0, 0, 'D');
+        join(carol, 0);
+      },
+    ],
+    lines: ['Da', 'bcd>fgh'],
+  },
+];
+
+for (const { mark, name: embed } of [
+  { mark: '>', name: 'tab' },
+  { mark: '|', name: 'line break' },
+  { mark: '*', name: 'picture' },
+]) {
+  const marked = (lines: readonly string[]) =>
+    [...lines, 'end'].map((line) => line.replaceAll('>', mark));
+
+  describe(`a ${embed} stays beside its text`, () => {
+    for (const { name, paragraphs, rounds, lines } of HISTORIES) {
+      for (const ids of ORDERS) {
+        test(`${name}, client IDs ${Object.values(ids).join(', ')}`, async () => {
+          const room = await openRoom('embed-beside-splits', marked(paragraphs), ids);
+          for (const round of rounds) {
+            round(room);
+            room.exchange();
+          }
+          room.expectLines(marked(lines));
+        });
+      }
+    }
+  });
+
+  describe(`a deleted ${embed} goes from every paragraph that concurrent splits put it in`, () => {
+    for (const ids of ORDERS) {
+      test(`client IDs ${Object.values(ids).join(', ')}`, async () => {
+        const room = await openRoom('embed-beside-splits', marked(['ab>c']), ids);
+        const { alice, bob, carol, exchange, expectLines, remove, split, step } = room;
+        split(alice, 0, 2);
+        split(carol, 0, 1);
+        exchange();
+        remove(bob, 2, 0, 1);
+        exchange();
+        expectLines(['a', 'b', 'c', 'end']);
+        step(bob, 'undo');
+        exchange();
+        expectLines(marked(['a', 'b', '>c']));
+        step(bob, 'redo');
+        exchange();
+        expectLines(['a', 'b', 'c', 'end']);
+      });
+    }
+  });
+}
+
+test('a deleted tab goes from every paragraph when one participant typed during the split', async () => {
+  const room = await openRoom('embed-beside-splits', ['ab', 'cd>fgh', 'end'], ORDERS[0]);
+  const { alice, carol, exchange, expectLines, join, remove, split, step, type } = room;
+  join(alice, 0);
+  split(alice, 0, 1);
+  type(carol, 0, 0, 'D');
+  join(carol, 0);
+  exchange();
+  remove(alice, 1, 3, 4);
+  exchange();
+  expectLines(['Da', 'bcdfgh', 'end']);
+  step(alice, 'undo');
+  exchange();
+  expectLines(['Da', 'bcd>fgh', 'end']);
+  expect(linesOf(carol.store.currentPackage())).toEqual(['Da', 'bcd>fgh', 'end']);
+});

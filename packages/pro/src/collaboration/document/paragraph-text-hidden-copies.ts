@@ -14,6 +14,7 @@ import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import type { Token } from './paragraph-text-diff.ts';
 import type { ParagraphWrite } from './paragraph-text-moves.ts';
+import type { InlinePlan } from './paragraph-text-writer.ts';
 import { isCopyAt, textIdentities, type TextIdentities } from './paragraph-text-identity.ts';
 
 /** What a write deletes from where its paragraph showed it, by identity. */
@@ -120,4 +121,55 @@ export function deleteHiddenCopies(
     registry.inline.follow.invalidate(holder);
     registry.inline.noteDrift();
   }
+}
+
+/**
+ * Delete each embedded object, as a picture, a tab or a break, that a plan's paragraphs showed
+ * and that the plan leaves out, as a removed child is deleted. Another paragraph in the document
+ * can hold it too, where concurrent splits both took it along: it goes there as well, or it
+ * would show there instead. The inline index updates when the transaction ends, so the
+ * paragraphs the plan wrote do not count.
+ */
+export function deleteUnheldNodes(
+  registry: DocumentRegistry,
+  plan: InlinePlan,
+  embedsAfter: ReadonlySet<string>
+): void {
+  const written = new Set<LogicalId>(plan.paragraphs.map((paragraph) => paragraph.id));
+  const inOthers = new Map<LogicalId, Set<string>>();
+  for (const id of plan.embedsBefore) {
+    if (embedsAfter.has(id) || !registry.hasNode(id) || registry.isTombstoned(id)) continue;
+    const others = [...registry.inline.holdersOf(id)].filter((holder) => !written.has(holder));
+    const live = others.filter((holder) => !registry.inline.isDeletedParagraph(holder));
+    for (const holder of live) {
+      const nodes = inOthers.get(holder);
+      if (nodes) nodes.add(id);
+      else inOthers.set(holder, new Set([id]));
+    }
+    if (others.length > live.length) continue;
+    if (registry.listingParents(id).length === 0) registry.tombstone(id);
+  }
+  for (const [holder, nodes] of inOthers) deleteNodesIn(registry, holder, nodes);
+}
+
+/** Delete the places where a paragraph's text embeds one of `nodes`. */
+function deleteNodesIn(
+  registry: DocumentRegistry,
+  holder: LogicalId,
+  nodes: ReadonlySet<string>
+): void {
+  const text = registry.inline.textOf(holder);
+  if (!text) return;
+  const places: number[] = [];
+  let at = 0;
+  for (const { insert } of text.toDelta() as { insert: unknown }[]) {
+    if (typeof insert === 'string') at += insert.length;
+    else {
+      const { n } = insert as { n?: unknown };
+      if (typeof n === 'string' && nodes.has(n)) places.push(at);
+      at += 1;
+    }
+  }
+  deletePositions(text, places);
+  registry.inline.follow.invalidate(holder);
 }

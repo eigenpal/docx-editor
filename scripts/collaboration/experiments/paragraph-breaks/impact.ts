@@ -71,6 +71,7 @@ const bodyJoin = {
       document + 'schema.ts',
     ],
     placement: [
+      document + 'embed-holder-choice.ts',
       document + 'materialize.ts',
       document + 'materialize-adoption.ts',
       document + 'materialize-split-projection.ts',
