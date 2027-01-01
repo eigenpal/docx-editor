@@ -21,6 +21,10 @@ const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r
 const control = (tag: string, content: string, properties = '') =>
   `<w:sdt><w:sdtPr><w:tag w:val="${tag}"/>${properties}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
 const PROMPT = '<w:showingPlcHdr/><w:text/>';
+/** A tracked deletion (`w:del`, §17.13.5.14), which an editor without a review module hides. */
+const DELETED =
+  '<w:del w:id="7" w:author="Bob" w:date="2026-12-01T10:00:00Z">' +
+  '<w:r><w:delText>xy</w:delText></w:r></w:del>';
 
 const PARAGRAPHS: Record<string, string> = {
   value: `${run('ab')}${control('one', run('cd'), '<w:text/>')}${run('ef')}`,
@@ -28,6 +32,10 @@ const PARAGRAPHS: Record<string, string> = {
   'two adjacent': `${run('a')}${control('one', run('bc'), '<w:text/>')}${control('two', run('de'), '<w:text/>')}${run('f')}`,
   'value then prompt': `${control('one', run('bc'), '<w:text/>')}${control('two', run('de'), PROMPT)}`,
   nested: `${run('a')}${control('outer', `${run('b')}${control('inner', run('cd'), '<w:text/>')}${run('e')}`)}${run('f')}`,
+  'value then deleted text': `${run('ab')}${control('one', run('cd'), '<w:text/>')}${DELETED}${run('ef')}`,
+  'deleted text then value': `${run('ab')}${DELETED}${control('one', run('cd'), '<w:text/>')}${run('ef')}`,
+  'prompt then deleted text': `${run('ab')}${control('one', run('cd'), PROMPT)}${DELETED}${run('ef')}`,
+  'deleted text then prompt': `${run('ab')}${DELETED}${control('one', run('cd'), PROMPT)}${run('ef')}`,
   'content locked': `${run('ab')}${control('one', run('cd'), '<w:lock w:val="contentLocked"/><w:text/>')}${run('ef')}`,
 };
 
@@ -55,6 +63,7 @@ const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
 
 type Story = 'body' | 'header' | 'footnote';
+type Surface = ReturnType<typeof openIn>['surface'];
 
 /** An editor with the caret's story open, and the paragraph under test in that story. */
 function openIn(story: Story, content: string) {
@@ -94,7 +103,13 @@ function textOf(node: OoxmlNode): string {
   return node.kind === 'contentControl' ? `[${inner}]` : inner;
 }
 
-const LENGTH: Record<string, number> = { 'value then prompt': 4 };
+const LENGTH: Record<string, number> = {
+  'value then prompt': 4,
+  'value then deleted text': 8,
+  'deleted text then value': 8,
+  'prompt then deleted text': 8,
+  'deleted text then prompt': 8,
+};
 
 /** What each caret and range in the paragraph gives: the control there, and the typed text. */
 function answers(story: Story, name: string) {
@@ -181,6 +196,45 @@ describe.each(['header', 'footnote'] as const)(
       expect(surface.contentControls.atCaret()?.tag).toBe('block');
       select(3, 3);
       expect(surface.contentControls.atCaret()?.tag).toBe('one');
+    });
+  }
+);
+
+describe.each(['body', 'header', 'footnote'] as const)(
+  'a control beside hidden deleted text in a %s',
+  (story) => {
+    test.each([
+      // Text in or after the deletion goes after it, and outside the control.
+      ['value then deleted text', ['ab[cdX]xyef', 'ab[cd]xyXef', 'ab[cd]xyXef']],
+      ['deleted text then value', ['abxy[Xcd]ef', 'abxy[cXd]ef', 'abxy[cdX]ef']],
+    ])('%s: text goes where the caret is', (name, expected) => {
+      const typed = [4, 5, 6].map((offset) => {
+        const opened = openIn(story, paragraph(name));
+        opened.select(offset, offset);
+        expect(opened.editor.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
+        return opened.text();
+      });
+      expect(typed).toEqual(expected);
+    });
+  }
+);
+
+describe.each(['body', 'header', 'footnote'] as const)(
+  'text typed over a label before a control in a %s',
+  (story) => {
+    test.each([
+      ['a deleted word', 'ab cd', (surface: Surface) => surface.deleteWordBackward(), 'ab '],
+      ['bold', 'abc', (surface: Surface) => surface.toggleRunProperty('b'), 'abc'],
+    ] as const)('stays before the control after %s', (_name, typed, act, left) => {
+      const { surface, select, text } = openIn(story, paragraph('value'));
+      select(0, 2);
+      [...typed].forEach((letter) => surface.type(letter));
+      act(surface);
+      surface.type('x');
+      expect(text()).toBe(`${left}x[cd]ef`);
+      surface.deleteBackward();
+      surface.deleteBackward();
+      expect(text()).toBe(`${left.slice(0, -1)}[cd]ef`);
     });
   }
 );

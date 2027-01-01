@@ -143,7 +143,6 @@ import { createContentControlPictureWidget } from './content-control-picture-wid
 import {
   typedTextOwner,
   typedInsertText,
-  selectedPromptTyping,
   typingDestination,
 } from './content-control-prompt-landing.ts';
 import { createContentControlHover } from './content-control-hover.ts';
@@ -329,6 +328,7 @@ import { followedCellSelectionIn } from './surface-cell-selection-follow.ts';
 import { createTableKeyRefusalFeedback } from './surface-table-key-refusal.ts';
 import { createRefusalFeedback } from './surface-refusal-feedback.ts';
 import { createSurfaceRangeEditOps } from './surface-range-edit.ts';
+import { besideControl, controlBeside } from './typing-prompt-boundary.ts';
 import { createSurfaceWordDeletion } from './surface-word-deletion.ts';
 import {
   carriedSelectionOf,
@@ -730,7 +730,7 @@ export function mountPaginatedSurface(
     partOf: (id) => partOfNodeId(session, id) ?? undefined,
     defaultPart: () => session.part(),
     selectedDrawing: () => resolveSelectedDrawingRecord(surface)?.drawingNodeId ?? null,
-    promptBoundary: () => promptBoundary(),
+    promptBoundary: () => controlBoundary(),
     drawingMember: () => (drawingIntent.kind === 'pointer' ? drawingIntent : null),
     applyStep: (direction) => {
       if (collaborationSession) {
@@ -2342,9 +2342,15 @@ export function mountPaginatedSurface(
   }
 
   const insertOwner = () =>
-    typedTextOwner(contentControlAtCaret(), selection.head, session, trackedAuthorOrNone());
+    typedTextOwner(
+      contentControlAtCaret(),
+      selection.head,
+      session,
+      trackedAuthorOrNone(),
+      typedBeside()
+    );
   function resolveBodyContentControlAtCaret(): ContentControlBoundaryRecord | null {
-    const found = contentControlAtSelection(currentLayout, selection, measurer);
+    const found = contentControlAtSelection(currentLayout, selection, measurer, session.part());
     // Belt and braces: the records are the body's, so a match from another part is a bug in
     // the index rather than an answer, and must not become a write. A control a peer inserted
     // during a session has a logical id with no part name, so the part is looked up.
@@ -3347,6 +3353,7 @@ export function mountPaginatedSurface(
     applyOps: (ops, caret) => applyOps(ops, selectionMark(), caret && caretMark(caret)),
     tracking: () => trackedAuthorOrNone() !== undefined,
     crossesTableCell: (first, second) => crossesTableCellBoundary(session, first, second),
+    typedBeside: () => typedBeside(),
     select: (next) => setSelection(next),
     commit: (run, after, options) => void commit(run, after, options),
   });
@@ -3644,7 +3651,7 @@ export function mountPaginatedSurface(
     textOf: (paragraphId) => textOf(paragraphId),
     pendingFormatOps: (paragraphId, offset, length, replacing, planned) =>
       consumePendingFormatOps(paragraphId, offset, length, replacing, planned),
-    orderReplacement: (paragraphId, ops) => orderReplacement(paragraphId, ops),
+    orderReplacement: (...args) => orderReplacement(...args),
     selectionMark: () => selectionMark(),
     now,
     recordSelectionMs: (ms) => {
@@ -4241,11 +4248,15 @@ export function mountPaginatedSurface(
     retainPromptBoundary,
     clearPromptBoundary,
     promptBoundary,
+    controlBoundary,
+    outsideControlAt,
+    typedBeside,
     deleteSelectionOps,
     deleteRangePlan,
     replacementOffset,
   } = createSurfaceRangeEditOps({
     insertOwner,
+    typingContinuation,
     session,
     layout: editingLayout,
     selection: () => selection,
@@ -4397,6 +4408,7 @@ export function mountPaginatedSurface(
       formatBatch.restored(session.packageRevision() + 1);
       return commit(restore, () => collapsedAt(cut.end)) === null;
     },
+    controlBoundary,
     selectionMark,
     deleteSelectionPlan,
     consumePendingFormatOps,
@@ -4456,20 +4468,15 @@ export function mountPaginatedSurface(
   }
 
   function typeOverSelection(text: string): void {
-    // Insert at the selection's START, not its head: deleting a selection removes the range from
-    // its start, so inserting at the head (maybe the far end) puts the text where the removed
-    // characters used to be rather than where the user was typing.
+    // Insert at the selection's START, not its head: the deletion removes the range from its
+    // start, so the head (maybe the far end) is where the removed characters used to be.
     const plan = typingSelectionPlan({ text: true });
-    const prompt = selectedPromptTyping(selection, session, !!trackedAuthorOrNone());
-    const { ops, target, inside } = typingDestination(plan, prompt, insertOwner);
+    const { ops, target, inside } = typingDestination(plan, insertOwner);
     const insertion = typedInsertText(target, text, inside);
     // Text that replaces a range goes into the first replaced character's run.
-    const insertOps = orderReplacement(target.paragraphId, [
-      ...ops,
-      plan.outsidePromptId && insertion.op === 'insertText'
-        ? { ...insertion, bias: 'left' }
-        : typingContinuation.continued(insertion, ops.length === 0),
-    ]);
+    const continued = typingContinuation.continued(insertion, ops.length === 0);
+    const placed = besideControl(session, continued, plan.outsidePromptId, controlBoundary());
+    const insertOps = orderReplacement(target.paragraphId, [...ops, placed], !!plan.nextPromptId);
     // Consume the stored caret format (armed only at a collapsed caret, so it cannot
     // coexist with the delete ops below): the typed range gets the caret run's own
     // properties plus the armed ones, in the SAME transaction — one undo step. Over a
@@ -4481,11 +4488,10 @@ export function mountPaginatedSurface(
       undefined,
       ops.length > 0 ? insertOps : undefined
     );
-    // Typing at a prompt's edge replaces the prompt, so the text lands where the prompt
-    // began; a caret counted from the pressed offset sat past the paragraph's new end.
+    // Typing at a prompt's edge replaces the prompt, so the text lands where the prompt began.
     const landing =
       plan.landsAt === undefined
-        ? typedLanding(target.paragraphId, target.offset, text.length, inside)
+        ? typedLanding(target.paragraphId, target.offset, text.length, inside, insertOps)
         : plan.landsAt + text.length;
     const redoMark = { paragraphId: target.paragraphId, start: landing, end: landing };
     // Letters in a right-to-left script start a `w:rtl` run, joined to the caret format.
@@ -4499,13 +4505,12 @@ export function mountPaginatedSurface(
           redoMark
         ),
       () => {
-        retainPromptBoundary(plan.outsidePromptId);
+        retainPromptBoundary(controlBeside(session, plan, inside, target.paragraphId, landing));
         return collapsedAt({ paragraphId: target.paragraphId, offset: landing });
       }
     );
     if (refused === null) typingContinuation.landed(selection, text.length);
-    // A caret whose paragraph is gone has nowhere to put the text. Say so in words. The
-    // commit reports the store code as its user sentence (`STORE_REJECTION_REASONS`).
+    // A caret whose paragraph is gone has nowhere to put the text. `refused` can be a sentence.
     if (
       refused === 'unknown-paragraph' ||
       refused === STORE_REJECTION_REASONS['unknown-paragraph']
@@ -4639,9 +4644,8 @@ export function mountPaginatedSurface(
       const position = hiddenMarks.shown(selection.head);
       if (position.offset === 0 && !characterDeletion.atValueEdge(position, 'backward')) {
         bodySelection.settleCaretEdge(position.paragraphId); // The join reads both w:p.
-        // Backspace at the start of a paragraph pulls it into the previous one. Refusing
-        // here made the key look broken: a caret at the paragraph start is where a user
-        // presses Backspace precisely because they want the paragraphs merged.
+        // Backspace at the start of a paragraph pulls it into the previous one. A caret there
+        // is where a user presses Backspace precisely because they want the paragraphs merged.
         // A break the reader cannot SEE is not a break they can delete. In a resolved display
         // mode a tracked paragraph mark is already merged away on the page, so Backspace at
         // the start of a later member takes the character before it — the one under the
@@ -5573,8 +5577,7 @@ export function mountPaginatedSurface(
       applyOps,
       commit,
       storyScope,
-      outsidePromptAt: (id, offset) =>
-        !!promptBoundary() && selection.head.paragraphId === id && selection.head.offset === offset,
+      outsidePromptAt: outsideControlAt,
       selectionMark,
       editingMode: () => editingMode,
       author: () => author,
@@ -5601,8 +5604,7 @@ export function mountPaginatedSurface(
       session,
       commit,
       storyScope,
-      outsidePromptAt: (id, offset) =>
-        !!promptBoundary() && selection.head.paragraphId === id && selection.head.offset === offset,
+      outsidePromptAt: outsideControlAt,
       editingMode: () => editingMode,
       actorId: () => collaborationSession?.identity.actorId,
     }),
