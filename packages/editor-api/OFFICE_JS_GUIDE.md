@@ -758,6 +758,14 @@ await runtime.run(async (context) => {
 });
 ```
 
+## Insert a table
+
+Use `Body.insertTable`, `Paragraph.insertTable`, or `Range.insertTable`.
+Sync the insertion before you change the returned table.
+The document can supply a default table style and an automatic caption above or below the table.
+To override the style, set `Table.style` to an existing table style name.
+With `TrackMineOnly`, the caption and its paragraph mark are insertions.
+
 ## Insert table rows
 
 `TableRow.insertRows('Before', count, values)` and `'After'` support ordinary source rows beside unrelated merged headers. Merged source rows and crossing vertical merges refuse. Keep each row insertion as the only write in its sync. Sync before editing returned rows. For more information, see [Tables and cells](https://docx-editor.dev/docs/2.x/editor-api/tables).
