@@ -1783,6 +1783,14 @@
       }
     }
   },
+  "writeProtection": {
+    "recommendation": "作者建议以只读方式打开此文档。",
+    "readOnly": "此文档为只读文档。请用其他名称保存副本。",
+    "view": "以只读方式打开",
+    "edit": "编辑文档",
+    "suggest": "建议修改",
+    "saveCopy": "保存副本"
+  },
   "writeLock": {
     "contentLocked": "此内容已锁定。",
     "dataBound": "此内容已绑定到数据，无法在此处编辑。",

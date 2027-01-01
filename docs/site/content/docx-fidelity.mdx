@@ -98,6 +98,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - When `w:textAlignment` is `center`, PDF export centers characters without including the font’s extra line gap. Wrapped text keeps its rounded ascent when both rounded parts exceed the line height. Exact line spacing keeps its specified height.
 - When `w:textAlignment` is `center`, text beside one taller inline picture centers on the picture. In mode 15, single spacing reserves at least the picture run’s font height. Exact spacing, spacing below single, and list markers keep the text at the picture’s bottom.
 - When `w:textAlignment` is `center`, each text run centers in a line of exact height. The line height doesn’t change. Lines with inline objects, raised or lowered text, and paragraphs with list markers keep their usual baseline.
+- The editor offers a [read-only choice](/docs/2.x/guides/document-protection#open-a-file-read-only) when the file recommends it. Files with an empty write protection setting or password metadata open read-only.
 - The style picker uses [document filters and sorting](/docs/2.x/customization/document-styles#control-the-style-list). You can apply defined paragraph styles. Other listed formats are read-only.
 - A file can request style updates without naming a template. In this case, layout uses the built-in Normal style. The editor preserves saved styles and does not load external templates.
 - When you show formatting marks, a square in the margin identifies paragraphs with pagination settings.

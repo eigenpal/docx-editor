@@ -1783,6 +1783,14 @@
       "staleSelection": "The selection changed. Select the shape again."
     }
   },
+  "writeProtection": {
+    "recommendation": "The author recommends opening this document read-only.",
+    "readOnly": "This document is read-only. Save a copy under a different name.",
+    "view": "Open read-only",
+    "edit": "Edit document",
+    "suggest": "Suggest changes",
+    "saveCopy": "Save a copy"
+  },
   "writeLock": {
     "refresh": "Editing is paused while the document refreshes.",
     "preview": "Editing is paused while a preview is open. Accept or discard the preview to continue.",

@@ -1783,6 +1783,14 @@
       }
     }
   },
+  "writeProtection": {
+    "recommendation": "El autor recomienda abrir este documento en modo de solo lectura.",
+    "readOnly": "Este documento es de solo lectura. Guarda una copia con otro nombre.",
+    "view": "Abrir en modo de solo lectura",
+    "edit": "Editar documento",
+    "suggest": "Sugerir cambios",
+    "saveCopy": "Guardar una copia"
+  },
   "writeLock": {
     "contentLocked": "Este contenido está bloqueado.",
     "dataBound": "Este contenido está vinculado a datos y no se puede editar aquí.",

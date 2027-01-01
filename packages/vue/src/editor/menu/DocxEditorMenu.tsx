@@ -56,7 +56,7 @@ import {
   type MenuContextValue,
   type MenuId,
 } from './menu-context';
-import { download, downloadName } from './download';
+import { download, downloadName, fileSaveMode } from './download';
 import { barTriggers, isPoppedOutEditorTarget, restoreExportFocus } from './menu-keyboard';
 import { useEditorHostDocument } from '../useEditorHostDocument';
 import { flattenChildren } from '../../lib/flattenChildren';
@@ -221,6 +221,7 @@ const DocxEditorMenuRoot = defineComponent({
     // The previous document stays mounted while the next one opens; no menu acts on it.
     const opening = useEditorState(selectOpening);
     const roomActive = useEditorState(inRoom);
+    const saveMode = useEditorState(fileSaveMode);
     watch(opening, (now) => {
       if (now) openMenu.value = null;
     });
@@ -276,11 +277,16 @@ const DocxEditorMenuRoot = defineComponent({
     const packagedSave = () => {
       const editor = editorRef.value;
       if (!editor) return;
+      const mode = fileSaveMode(editor.snapshot());
+      if (mode === 'wait') return;
+      const name = downloadName(
+        props.fileName ?? openedName.value ?? undefined,
+        mode === 'copy',
+        openedName.value
+      );
       void editor
         .save()
-        .then((buffer) =>
-          download(buffer, downloadName(props.fileName ?? openedName.value ?? undefined))
-        )
+        .then((buffer) => download(buffer, name, undefined, rootRef.value))
         .catch((error: unknown) => {
           console.error('[docx-editor] save failed', error);
         });
@@ -329,9 +335,16 @@ const DocxEditorMenuRoot = defineComponent({
         ? (props.openHandler ?? props.onOpen ?? (roomActive.value ? undefined : packagedOpen))
         : undefined
     );
-    const resolvedSave = computed(() =>
-      editorRef.value ? (props.saveHandler ?? props.onSave ?? packagedSave) : undefined
-    );
+    const resolvedSave = computed(() => {
+      const editor = editorRef.value;
+      if (!editor || saveMode.value === 'wait') return undefined;
+      const handler = props.saveHandler ?? props.onSave;
+      if (!handler) return packagedSave;
+      if (saveMode.value === 'copy') return undefined;
+      return () => {
+        if (editor === editorRef.value && fileSaveMode(editor.snapshot()) === 'save') handler();
+      };
+    });
     // Unavailable while a print session is open, so the row and Ctrl+P cannot start a second.
     const resolvedPrint = computed(() =>
       editorRef.value && !printState.active.value
@@ -397,9 +410,9 @@ const DocxEditorMenuRoot = defineComponent({
             if (!printFn && !(printState.visible.value && popups.value?.print !== false)) return;
             event.preventDefault();
             printFn?.();
-          } else if (key === 's' && saveFn) {
+          } else if (key === 's' && (saveFn || saveMode.value !== 'save')) {
             event.preventDefault();
-            saveFn();
+            saveFn?.();
           } else if (key === 'o' && (openFn || roomActive.value)) {
             // Do not let the browser navigate away from a shared document.
             event.preventDefault();
@@ -429,6 +442,7 @@ const DocxEditorMenuRoot = defineComponent({
       activeMenu: activeMenu.value,
       onOpen: resolvedOpen.value,
       onSave: resolvedSave.value,
+      saveCopy: saveMode.value === 'copy' && !props.saveHandler && !props.onSave,
       onExport:
         editorRef.value && !exportState.pending.value
           ? (format) => {

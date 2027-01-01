@@ -1783,6 +1783,14 @@
       "staleSelection": "La selezione è cambiata. Seleziona di nuovo la forma."
     }
   },
+  "writeProtection": {
+    "recommendation": "L’autore consiglia di aprire questo documento in sola lettura.",
+    "readOnly": "Questo documento è di sola lettura. Salva una copia con un altro nome.",
+    "view": "Apri in sola lettura",
+    "edit": "Modifica documento",
+    "suggest": "Suggerisci modifiche",
+    "saveCopy": "Salva una copia"
+  },
   "writeLock": {
     "contentLocked": "Questo contenuto è bloccato.",
     "dataBound": "Questo contenuto è collegato ai dati e non può essere modificato qui.",

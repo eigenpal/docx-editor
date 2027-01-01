@@ -1783,6 +1783,14 @@
       }
     }
   },
+  "writeProtection": {
+    "recommendation": "Autor zaleca otwarcie tego dokumentu tylko do odczytu.",
+    "readOnly": "Ten dokument jest tylko do odczytu. Zapisz kopię pod inną nazwą.",
+    "view": "Otwórz tylko do odczytu",
+    "edit": "Edytuj dokument",
+    "suggest": "Zaproponuj zmiany",
+    "saveCopy": "Zapisz kopię"
+  },
   "writeLock": {
     "contentLocked": "Ta zawartość jest zablokowana.",
     "dataBound": "Ta zawartość jest powiązana z danymi i nie można jej tu edytować.",

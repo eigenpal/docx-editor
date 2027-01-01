@@ -1783,6 +1783,14 @@
       }
     }
   },
+  "writeProtection": {
+    "recommendation": "Yazar bu belgenin salt okunur olarak açılmasını öneriyor.",
+    "readOnly": "Bu belge salt okunur. Farklı bir adla bir kopyasını kaydedin.",
+    "view": "Salt okunur aç",
+    "edit": "Belgeyi düzenle",
+    "suggest": "Değişiklik öner",
+    "saveCopy": "Kopyasını kaydet"
+  },
   "writeLock": {
     "contentLocked": "Bu içerik kilitli.",
     "dataBound": "Bu içerik verilere bağlı ve burada düzenlenemez.",

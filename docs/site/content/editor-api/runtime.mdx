@@ -45,6 +45,20 @@ try {
 - `save()` returns a fresh, caller-owned `Uint8Array`. It does not update an open editor.
 - `dispose()` is idempotent. Later calls fail with `RuntimeDisposed`, and tracked objects become invalid.
 
+## Open a read-only file
+
+The server opens write-protected files and files that recommend read-only access for viewing. Reads and `save()` remain available. A refused write reports `edit.read-only` in `debugInfo.innerError.code`.
+
+When the user declines a recommendation, pass that choice to the host for this open.
+
+```ts
+const runtime = await DocxEditor.createServer(bytes, { readOnlyRecommendation: 'edit' });
+```
+
+Omit the option or set it to `'view'` to accept a recommendation. Other values fail with `InvalidArgument`. The option never lifts write protection or an enforced editing restriction. The browser runtime follows [the editor’s opening choice](/docs/2.x/guides/document-protection#open-a-file-read-only).
+
+Save a read-only file under another name. Your application controls storage permissions and file names.
+
 ## Choose a host
 
 | Factory | Entry | Returns | Save through | Notes |
