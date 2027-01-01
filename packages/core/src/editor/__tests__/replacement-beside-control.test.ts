@@ -669,6 +669,14 @@ describe('composed text that replaces a selection goes where typed text goes', (
     expect(await saved()).toBe(expected.replace('XY', 'X'));
     await expectEach(content, from, to, [[typed('X'), expected]]);
   });
+
+  test('letters keep their order in part of a temporary placeholder (§17.5.2.43)', async () => {
+    const content = inline(run('a') + hint('<w:temporary/>') + run('b'));
+    const { container, type, saved } = open(content, 2, 5);
+    compose(container, 'X');
+    type('Y');
+    expect(await saved()).toEndWith('HXYb');
+  });
 });
 
 describe('a selection that holds a whole control and the text after it', () => {

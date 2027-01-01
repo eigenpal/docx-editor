@@ -124,10 +124,10 @@ export function rangeComposesAsTyping(
   const paragraph = part && findNode(part, head.paragraphId);
   if (paragraph?.kind !== 'paragraph') return false;
   const offsets = paragraphOffsetIndex(paragraph);
-  const meets = (offset: number) => offset >= from && offset <= to;
+  const holds = (offset: number) => offset > from && offset < to;
   return contentControlsIn(paragraph).some(({ node }) => {
     const span = offsets.spanOf(node);
-    return span !== null && (meets(span.start) || meets(span.end));
+    return span !== null && (holds(span.start) || holds(span.end));
   });
 }
 
@@ -173,7 +173,7 @@ export function withNextControl<Plan extends { readonly ops: readonly TreeDocOp[
   const next = controlAfterRange(session, from, to, plan.ops, insertion);
   if (!next) return plan;
   const tracked = insertion.author !== undefined;
-  if (next.taken) return plan;
+  if (next.taken) return tracked ? Object.assign(plan, { composesAsTyping: true as const }) : plan;
   if (next.prompt) {
     // A tracked insertion follows the struck text, so beside a prompt it has its place.
     if (tracked) return Object.assign(plan, { nextControlId: next.id });
