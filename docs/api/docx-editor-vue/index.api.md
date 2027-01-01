@@ -13401,7 +13401,6 @@ export interface UseHyperlinkPopupResult {
     open: (link?: SurfaceHyperlink | null, anchor?: HyperlinkPopupAnchor | null) => void;
     // (undocumented)
     openAtCaret: () => void;
-    // (undocumented)
     openTarget: () => boolean;
     // (undocumented)
     setText: (text: string) => void;

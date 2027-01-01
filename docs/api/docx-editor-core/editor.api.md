@@ -4538,6 +4538,8 @@ export interface PaginatedSurfaceOptions {
     // (undocumented)
     readonly onEquationPopover?: (activation: EquationActivation) => void;
     readonly onHostMoved?: (document: Document) => void;
+    // @internal
+    readonly onHyperlinkNavigate?: (href: string, docLocation?: string) => boolean;
     readonly onHyperlinkPopover?: (activation: HyperlinkActivation) => void;
     readonly onInputRefusal?: (reason: string) => void;
     readonly onRejection?: (reason: string) => void;
@@ -6291,6 +6293,7 @@ export interface SurfaceHyperlink {
     // (undocumented)
     readonly anchor?: string;
     readonly authored: string;
+    readonly docLocation?: string;
     // (undocumented)
     readonly end: number;
     readonly href: string | null;
@@ -6362,7 +6365,7 @@ export interface SurfaceNavigation {
         readonly center?: boolean;
         readonly orShow?: boolean;
     }): boolean | 'shown';
-    openExternal(href: string | null): boolean;
+    openExternal(href: string | null, docLocation?: string): boolean;
 }
 
 // @public

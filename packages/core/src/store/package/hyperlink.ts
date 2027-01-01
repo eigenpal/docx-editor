@@ -21,6 +21,20 @@ import { sanitizeHref } from './sinks.ts';
 import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type { OoxmlNode } from './ooxml-tree.ts';
 
+/**
+ * w:hyperlink/@w:docLocation (CT_Hyperlink, §17.16.22) is ST_String (§22.9.2.13).
+ * The host resolves this text. Keep it separate from URLs and bookmarks, and
+ * retain the original value on save even when we omit it from a request.
+ */
+export function hyperlinkDocumentLocation(location: string | undefined): string | undefined {
+  return typeof location === 'string' &&
+    location.length <= 2048 &&
+    !/[\u0000-\u001f\u007f-\u009f]/.test(location) &&
+    location.trim()
+    ? location
+    : undefined;
+}
+
 /** The relationship namespace `r:id` lives in. */
 export const OFFICE_RELATIONSHIP_NAMESPACE_URI =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -89,6 +103,8 @@ export interface HyperlinkTarget {
   readonly anchor?: string;
   /** `w:tooltip` — the hover text; paint puts it on the anchor's `title`. */
   readonly tooltip?: string;
+  /** A location in a linked document, passed to the host only as text. */
+  readonly docLocation?: string;
   /** The authored `r:id`, so an edit can rewrite the relationship it names. */
   readonly relationshipId?: string;
 }
@@ -150,10 +166,14 @@ export function hyperlinkTargetOf(
       // origin, which is not somewhere this document gets to point.
       const projection = sanitizeHref(record.target);
       const admitted = projection.ok && record.sinkSafe === true;
+      const docLocation = admitted
+        ? hyperlinkDocumentLocation(attributeValue(link, WML_NAMESPACE_URI, 'docLocation'))
+        : undefined;
       return {
         kind: 'external',
         authored: record.target,
         href: admitted ? projection.href : null,
+        ...(docLocation !== undefined ? { docLocation } : {}),
         ...(anchor !== undefined ? { anchor } : {}),
         ...(tooltip !== undefined ? { tooltip } : {}),
         relationshipId,

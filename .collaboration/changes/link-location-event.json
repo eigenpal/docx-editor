@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor exposed only the URL of an external hyperlink.",
+  "after": "The host can read the optional destination and handle explicit navigation.",
+  "reason": "The event belongs to the local host. Document operations, stored relationships, and shared state stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/hyperlink-editing.test.ts",
+    "packages/react/test/hyperlink-popup.test.tsx",
+    "packages/vue/test/link-row-chrome.test.ts"
+  ],
+  "changeset": "link-document-location",
+  "migration": null
+}

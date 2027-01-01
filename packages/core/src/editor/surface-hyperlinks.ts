@@ -96,6 +96,8 @@ export interface SurfaceHyperlink {
   /** The authored target, for an editor to seed its input with. */
   readonly authored: string;
   readonly anchor?: string;
+  /** A location in a linked document. Only the host knows how to resolve it. */
+  readonly docLocation?: string;
   readonly tooltip?: string;
 }
 
@@ -208,6 +210,7 @@ export function hyperlinksInParagraph(
       authored: target.authored,
       ...(target.anchor !== undefined ? { anchor: target.anchor } : {}),
       ...(target.tooltip !== undefined ? { tooltip: target.tooltip } : {}),
+      ...(target.docLocation !== undefined ? { docLocation: target.docLocation } : {}),
     });
   });
   return found;

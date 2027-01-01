@@ -247,6 +247,7 @@ export function hyperlinkAtOf(surface: PaginatedSurface | null): HyperlinkInfo |
     href: link.href ?? '',
     range: { from: { paraId }, to: { paraId } },
     ...(link.tooltip !== undefined ? { tooltip: link.tooltip } : {}),
+    ...(link.docLocation !== undefined ? { docLocation: link.docLocation } : {}),
   };
 }
 
