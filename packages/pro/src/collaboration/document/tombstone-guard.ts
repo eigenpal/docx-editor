@@ -22,8 +22,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * An update can also take the value out before the value that replaces it is there: Yjs holds a
  * write back while an earlier update of its author is missing, but applies the deletion of the
  * old value at once. So while a write of the same key is held back, this replica waits, and
- * looks again when the write is in. A deletion written meanwhile would go round without end with a participant who
- * writes the other value each time (`moved-pictures.ts`).
+ * looks again when the write is in. A deletion written meanwhile would go round without end with
+ * a participant who writes the other value each time (`moved-pictures.ts`).
  *
  * A removal that names a survivor, as a cell merge does, writes the survivor that shows the
  * removed node's remaining children in a second key, in the same step. That key is lost the same

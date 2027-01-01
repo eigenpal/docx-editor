@@ -131,8 +131,9 @@ export function rememberRemovedPicture(
 
 /**
  * After each transaction: note the remembered pictures it deleted, and the paragraphs they left
- * that the same edit deleted. An edit is one transaction here and arrives as one update, so a
- * deletion of the picture alone, before or after one of its paragraph, names no paragraph.
+ * that the same edit deleted. An edit is one transaction here and mostly arrives as one update,
+ * so a deletion of the picture alone, before or after one of its paragraph, names no paragraph.
+ * Edits made offline can arrive merged: two deletions then count as one, and the picture stays.
  */
 export function noteTakenPictures(transaction: Y.Transaction, registry: DocumentRegistry): void {
   for (const [id, left] of memory.get(transaction.doc) ?? []) {
