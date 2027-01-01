@@ -58,8 +58,10 @@ import {
   deletedIdentities,
   deleteHiddenCopies,
   deleteUnheldNodes,
+  embedsAgain,
   goes,
   hiddenCopiesInPlan,
+  showsInAnother,
   type HeldOriginals,
 } from './paragraph-text-hidden-copies.ts';
 import { markMovedNode, nodesTakenOut } from './paragraph-text-moved-nodes.ts';
@@ -252,6 +254,8 @@ function writeParagraphText(
   rebase: (have: InlineAttributes, wanted: InlineAttributes, inserted: boolean) => InlineAttributes,
   /** The hidden characters this edit deletes as well (`lostValues`). */
   lost: ReadonlySet<string>,
+  /** Whether a token is an embed that another paragraph shows. The edit never replaced it. */
+  showsElsewhere: (token: Token) => boolean,
   /** The items this edit takes nodes out of (`nodesTakenOut`). */
   takenOut: ReadonlyMap<string, string>
 ): void {
@@ -336,17 +340,18 @@ function writeParagraphText(
     const inserted = block.steps
       .filter((step): step is Extract<Step, { op: 'ins' }> => step.op === 'ins')
       .map((step) => after[step.after]!);
-    let position = deleted.length > 0 ? deleted[0]! : block.after;
+    const replaced = deletions.filter((step) => !showsElsewhere(before[step.before]!));
+    let position = replaced.length > 0 ? before[replaced[0]!.before]!.position! : block.after;
     // Stand in front of a hidden value this edit deletes: its markers go if its author undoes
     // it, and a value inside them then loses its w:sdt (ECMA-376 Part 1 §17.5.2.31).
-    if (deleted.length > 0) while (lost.has(identities?.ids[position - 1] ?? '')) position -= 1;
+    if (replaced.length > 0) while (lost.has(identities?.ids[position - 1] ?? '')) position -= 1;
     const start = position;
     // Typing next to a copy names it, in case an undo of the move takes the copy's markers.
     let follow = followAnchorAt(identities, position);
     // At the start of w:p (CT_P, ECMA-376 Part 1 §17.3.1.22), a replacement in front
     // of surviving text belongs before that text if a concurrent edit moves the paragraph.
     // Publish the existing before-character mark. A reader can also use it on redo.
-    if (deletions[0]?.before === 0 && inserted.length > 0) {
+    if (replaced[0]?.before === 0 && inserted.length > 0) {
       const next = before[deletions[deletions.length - 1]!.before + 1];
       const survivor = next?.position === undefined ? null : identities?.ids[next.position];
       if (survivor) follow = `^${survivor}`;
@@ -396,8 +401,9 @@ function writeParagraphText(
     const shift = position - start;
     for (let at = deleted.length - 1; at >= 0;) {
       let first = at;
-      while (first > 0 && deleted[first - 1]! + 1 === deleted[first]!) first -= 1;
-      deleteContent(text, deleted[first]! + shift, at - first + 1);
+      while (deleted[first]! !== start && deleted[first - 1] === deleted[first]! - 1) first -= 1;
+      const from = deleted[first]!;
+      deleteContent(text, from < start ? from : from + shift, at - first + 1);
       at = first - 1;
     }
   }
@@ -893,12 +899,9 @@ export function applyInlinePlan(
     const before = text
       ? tokensOfText(text, shown?.hidden, { limits: registry.limits, paragraphId: id })
       : [];
-    const steps = diffTokens(
-      before,
-      tokens,
-      true,
-      'offset' in paragraph ? paragraph.offset : splice && spliceStartIn(paragraph.after, splice)
-    );
+    const at =
+      'offset' in paragraph ? paragraph.offset : splice && spliceStartIn(paragraph.after, splice);
+    const steps = diffTokens(before, tokens, true, at);
     writes.push({
       id,
       record,
@@ -921,6 +924,7 @@ export function applyInlinePlan(
   const split = diffSplits(registry, writes, cuts, (index, steps) => {
     writes[index] = { ...writes[index]!, steps };
   });
+  embedsAgain(registry, writes);
   const hiddenCopies = hiddenCopiesInPlan(writes);
   const lost = new Set(lostValues(registry, writes));
   deleteLeftovers(registry, leftovers, lost);
@@ -967,6 +971,7 @@ export function applyInlinePlan(
       (have, wanted, inserted) =>
         rebaseRevisions(have, wanted, inserted, registry.limits, write.id),
       lost,
+      (token) => showsInAnother(registry, write.id, token),
       takenOut
     );
     endValues(registry, text, write, writes);
