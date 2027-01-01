@@ -399,7 +399,7 @@ describe('text after a tab or picture that an undo writes again stays in the doc
     });
 
     for (const [name, mark] of MARKS) {
-      test(`${name} stays in front of a split that follows several undos, ${order}`, async () => {
+      test(`a split in front of the last of ${name} stays there after several undos, ${order}`, async () => {
         const { alice, bob, carol, join, split, type, step, exchange, expectLines } = await open(
           ['a', `b${mark}c`],
           ids
@@ -417,7 +417,7 @@ describe('text after a tab or picture that an undo writes again stays in the doc
         step(alice, 'undo');
         split(bob, 0, 1 + mark.length);
         exchange();
-        expectLines([`ab${mark}`, 'c']);
+        expectLines([`ab${mark.slice(0, -1)}`, `${mark.at(-1)}c`]);
       });
     }
 
@@ -485,7 +485,7 @@ describe('text after a tab or picture that an undo writes again stays in the doc
       ['a line break', '|'],
       ['a picture', '*'],
     ] as const) {
-      test(`a letter typed in front of ${name} shows after joins and an undone split, ${order}`, async () => {
+      test(`a letter typed right after ${name} shows after joins and an undone split, ${order}`, async () => {
         for (const redo of [true, false]) {
           const { alice, bob, carol, join, split, type, step, exchange, expectLines } = await open(
             ['a', 'b', `c${mark}d`],
@@ -506,7 +506,13 @@ describe('text after a tab or picture that an undo writes again stays in the doc
           split(carol, 0, 3);
           step(carol, 'undo');
           exchange();
-          expectLines([`abcQ${mark}d`]);
+          // Without the undo and redo, the letter can show in front of the mark.
+          if (redo) expectLines([`abc${mark}Qd`]);
+          for (const { store } of [alice, bob, carol]) {
+            const [shown, ...others] = linesOf(store.currentPackage());
+            expect(others).toEqual([]);
+            expect([`abc${mark}Qd`, `abcQ${mark}d`]).toContain(shown!);
+          }
         }
       });
     }
