@@ -3,9 +3,45 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
+import * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
-import type { Identity, TextIdentities } from './paragraph-text-identity.ts';
+import { originOfClock, type Identity, type TextIdentities } from './paragraph-text-identity.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
+import { parseClientClock } from './identity.ts';
+import { structAt, type ItemId } from './yjs-items.ts';
+
+/** How many markers and deleted characters are passed to find what text was typed after. */
+const MAX_PASSED = 1024;
+
+const isSame = (a: ItemId, b: ItemId): boolean => a.client === b.client && a.clock === b.clock;
+
+/**
+ * Whether the item at `position` was typed right behind the character that stands in front of it.
+ * Otherwise that character arrived at the same time and Yjs put it in front.
+ *
+ * Typing at the start of copied text goes in after the formatting markers the copy wrote, and the
+ * character it was typed after can be deleted since, so both are passed. A character written right
+ * in front of a passed item also stands in front of the typing. An undo or redo writes typing again
+ * after whatever stands in front of it then, so the first write counts. Deleted text is read one
+ * clock at a time, because garbage collection merges it differently on each replica.
+ */
+function typedBehindFront(text: Y.Text, identities: TextIdentities, position: number): boolean {
+  const doc = text.doc;
+  const front = parseClientClock(identities.items[position - 1]!);
+  const next = doc && front ? structAt(doc, front)?.rightOrigin : null;
+  const first = identities.restored[position] ? identities.ids[position] : null;
+  let at = parseClientClock(first ?? identities.items[position]!);
+  for (let steps = 0; doc && front && at && steps < MAX_PASSED; steps += 1) {
+    const item = structAt(doc, at);
+    const origin: ItemId | null = item ? originOfClock(item, at.clock) : null;
+    const before = origin ? structAt(doc, origin) : null;
+    if (!origin || !before) return false;
+    if (!before.deleted && before.countable) return isSame(front, origin);
+    if (next && isSame(next, origin)) return true;
+    at = origin;
+  }
+  return false;
+}
 
 /**
  * Text that stands right after a hidden duplicate copy, moved to stand after the copy that
@@ -20,6 +56,7 @@ import type { FollowingText } from './paragraph-text-follow.ts';
  */
 export function besideDuplicates(
   paragraphId: LogicalId,
+  text: Y.Text,
   identities: TextIdentities,
   hidden: Set<number>,
   duplicates: ReadonlySet<number>
@@ -64,6 +101,10 @@ export function besideDuplicates(
     if (!identities.starts[start] || hidden.has(start) || claimed.has(start)) continue;
     const anchor = identities.anchors[start]?.find((candidate) => candidate.before);
     if (!anchor || !shownHere.has(anchor.identity)) continue;
+    // Text typed behind a shown character stays there. A tab or picture has no identity, and
+    // one of its two copies hides only later, so it does not count.
+    const inFront = start > 0 && !hidden.has(start - 1) && ids[start - 1] !== null;
+    if (inFront && typedBehindFront(text, identities, start)) continue;
     let end = start + 1;
     while (end < ids.length && !identities.starts[end] && !hidden.has(end)) end += 1;
     if (end >= ids.length || !duplicates.has(end) || ids[end] !== anchor.identity) continue;
