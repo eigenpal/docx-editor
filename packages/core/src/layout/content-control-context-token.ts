@@ -8,6 +8,7 @@ import {
   knownToOmit,
   paragraphContentFlags,
 } from '../store/package/paragraph-content-flags.ts';
+import { isShowingPlaceholder } from '../store/store/tree-op-nodes.ts';
 import { elementTreeKey } from '../store/package/subtree-memo-policy.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import {
@@ -80,7 +81,7 @@ export function contentControlSubtreeToken(node: OoxmlNode, depth: number): stri
       propertyVal(properties, 'tag') ?? '',
       parseContentControlLock(propertyVal(properties, 'lock')),
       mapContentControlType(properties),
-      propertyChild(properties, 'showingPlcHdr') ? '1' : '0',
+      isShowingPlaceholder(node) ? '1' : '0',
       propertyChild(properties, 'dataBinding') ? '1' : '0',
     ].join(':');
     const nested = contentControlContentChildren(node)

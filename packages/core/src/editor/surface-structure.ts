@@ -1,4 +1,5 @@
 import { resolveParagraphLayoutInputs } from '../layout/style-cascade.ts';
+import { promptCaretPlace } from './prompt-caret-place.ts';
 import { paragraphListPrelude } from '../layout/list-paragraph-prelude.ts';
 import {
   leftIndentAttributes,
@@ -540,7 +541,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     const endsParagraph = op === 'insertPageBreak';
     const plan: TypingSelectionPlan =
       deps.typingSelectionPlan?.({ inline: !endsParagraph }) ?? deleteSelectionPlan();
-    const start = plan.replaceAt ?? plan.collapseTo;
+    const planned = plan.replaceAt ?? plan.collapseTo;
     // Only the body paginates. The command gate refuses this too; the keymap arrives here.
     if (endsParagraph && (deps.activeScopeKind?.() ?? deps.storyScope().kind) !== 'body') {
       deps.publishRefusal?.(PAGE_BREAK_SCOPE_REFUSAL);
@@ -549,17 +550,22 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     if (
       endsParagraph &&
       deps.editingMode?.() === 'suggest' &&
-      pageBreakSplitsTable(storyPart(), start.paragraphId)
+      pageBreakSplitsTable(storyPart(), planned.paragraphId)
     ) {
       deps.publishRefusal?.(TRACKED_TABLE_PAGE_BREAK_REFUSAL);
       return;
     }
-    const face = endsParagraph ? deps.splitFace?.(start) : undefined;
+    const face = endsParagraph ? deps.splitFace?.(planned) : undefined;
     const promptId = plan.outsidePromptId ?? plan.nextPromptId;
     // The caret can also be before and outside a control that holds a value.
     const besideId = plan.ops.length === 0 ? deps.controlBoundary?.() : undefined;
     const bias = plan.edgeBias ?? (promptId ? 'left' : besideId && { before: besideId });
-    const unit: TreeDocOp = { op, ...start, ...(bias ? { bias } : {}) };
+    const inPrompt =
+      !endsParagraph && plan.ops.length === 0 && !bias && deps.editingMode?.() !== 'suggest';
+    const place = promptCaretPlace(session, planned, inPrompt, 'unit');
+    const { position: start, landsAt } = place;
+    const side = bias ?? place.bias;
+    const unit: TreeDocOp = { op, ...start, ...(side ? { bias: side } : {}) };
     const { withFace, withoutFace } = endsParagraph
       ? pageBreakOps(plan.ops, start, face)
       : { withFace: [...plan.ops, unit], withoutFace: [] };
@@ -578,7 +584,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
             deps.retainPromptBoundary?.(plan.nextControlId ?? promptId ?? besideId);
             // The caret starts the text after the break, on the next page. A break at the
             // start of a paragraph splits nothing: the caret stays at the start of its text.
-            if (!endsParagraph) return collapsedAt({ ...start, offset: start.offset + 1 });
+            if (!endsParagraph) return collapsedAt({ ...start, offset: landsAt + 1 });
             return splitSelection() ?? collapsedAt(start);
           },
           face ? { rearmPending: face.armed } : undefined

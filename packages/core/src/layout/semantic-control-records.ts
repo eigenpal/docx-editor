@@ -69,7 +69,7 @@ export interface ContentControlBoundaryRecord {
    * vocabulary value (both axes locked → `sdtContentLocked`).
    */
   readonly effectiveLock: ContentControlLock;
-  /** `w:showingPlcHdr` is present on the control's properties. */
+  /** The control shows its prompt (`w:showingPlcHdr`), and an edit can replace all of it. */
   readonly placeholder: boolean;
   /**
    * `w:dataBinding` makes the content read-only, so content edits are refused as bound. A

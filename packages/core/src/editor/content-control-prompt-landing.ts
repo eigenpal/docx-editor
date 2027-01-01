@@ -19,7 +19,7 @@ import { placeholderControlForInsertion } from '../store/store/tree-op-content-c
 import { namedPlaceholderControl } from '../store/store/named-placeholder-control.ts';
 import { leavesEmptiedControl } from '../store/store/covered-control-delete.ts';
 import { isStruckControl } from '../store/store/struck-control-owner.ts';
-import { isTemporaryControl } from '../store/store/tree-op-nodes.ts';
+import { isShowingPlaceholder, isTemporaryControl } from '../store/store/tree-op-nodes.ts';
 import { trackedPromptSpan } from '../store/store/tracked-content-control-value.ts';
 import { retractedLengthOf, struckLengthOf } from '../store/store/tree-op-retraction.ts';
 import { contentControlRecordsInPart } from '../layout/content-control-boundary-layout.ts';
@@ -374,4 +374,17 @@ export function typingDestination(
   const inside =
     plan.textOwnerId ?? (!plan.outsidePromptId && plan.ops.length === 0 ? caretOwner() : undefined);
   return { ops: plan.ops, target, inside };
+}
+
+/** The control whose prompt typed text replaces at the caret, or over the whole prompt. */
+export function promptTakingText(
+  session: Parameters<typeof partOfNodeId>[0],
+  plan: Parameters<typeof typingDestination>[0],
+  caretOwner?: () => string | undefined
+): string | undefined {
+  if (plan.ops.length > 0) return undefined;
+  const { target, inside } = typingDestination(plan, caretOwner ?? (() => undefined));
+  const part = inside && partOfNodeId(session, target.paragraphId);
+  const control = part && findNode(part, inside);
+  return control && isShowingPlaceholder(control) ? inside : undefined;
 }

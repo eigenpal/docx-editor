@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { readOoxmlPackage, type OoxmlPackage } from '../../store/package/ooxml-package.ts';
+import { serializeOoxmlPart } from '../../store/package/ooxml-tree.ts';
 import { binaryPartBytes } from '../../store/package/chart-edit/data.ts';
 import { CHART_CLIPBOARD_STALE_REASON, resetChartClipboard } from '../chart-clipboard.ts';
 import { CHART_SUGGESTING_REFUSAL } from '../surface-chart-ops.ts';
@@ -16,7 +17,7 @@ const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 
-function documentBytes(): Uint8Array {
+function documentBytes(world = '<w:r><w:t>world</w:t></w:r>'): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
@@ -28,7 +29,7 @@ function documentBytes(): Uint8Array {
     ),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>hello</w:t></w:r></w:p>` +
-        '<w:p><w:r><w:t>world</w:t></w:r></w:p></w:body></w:document>'
+        `<w:p>${world}</w:p></w:body></w:document>`
     ),
     'word/_rels/document.xml.rels': strToU8(`<Relationships xmlns="${REL}"></Relationships>`),
   });
@@ -315,6 +316,30 @@ describe('chart clipboard', () => {
     editor.exec({ type: 'undo' });
     expect(text()).toContain('world');
     expect(chartParts(editor.surface!.session.currentPackage())).toHaveLength(1);
+  });
+
+  // `w:sdt` (ECMA-376 Part 1, §17.5.2.31): the chart is the new value of the control.
+  test('a paste over the value of a content control goes into the control', () => {
+    const editor = mount(
+      documentBytes(
+        '<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t>world</w:t></w:r></w:sdtContent></w:sdt>'
+      )
+    );
+    const flavours = copiedChart(editor);
+    const surface = editor.surface!;
+    const paragraphId = surface.session.paragraphIds()[1]!;
+    surface.setSelection({
+      anchor: { paragraphId, offset: 0 },
+      head: { paragraphId, offset: 5 },
+    });
+    expect(surface.pasteRich(flavours.text, flavours.html)).toBe(true);
+    const control = () =>
+      /<w:sdt>.*<\/w:sdt>/s.exec(serializeOoxmlPart(surface.session.part()))![0];
+    expect(control()).toContain('<c:chart ');
+    expect(control()).not.toContain('showingPlcHdr');
+    editor.exec({ type: 'undo' });
+    expect(control()).toContain('world');
+    expect(control()).not.toContain('<c:chart ');
   });
 
   test('a selection of a chart with text copies as a fragment, not as the chart alone', () => {

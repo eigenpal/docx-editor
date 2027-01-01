@@ -406,13 +406,22 @@ describe('a caret link beside other wrappers and controls', () => {
     }
   });
 
-  test('a link in a prompt around the paragraph replaces all of it', async () => {
-    const { editor, surface, link } = mountBody(
-      `<w:sdt><w:sdtPr><w:id w:val="9"/><w:showingPlcHdr/></w:sdtPr><w:sdtContent><w:p>${run('ab')}${typed(1, '<w:text/>', 'cd')}${run('ef')}</w:p></w:sdtContent></w:sdt>`
-    );
-    expect(link(3, 3, 'NEW')).toMatchObject({ can: { ok: true }, exec: { ok: true } });
-    expect(surface.session.bodyText()).toBe('NEW');
-    editor.destroy();
+  test('a link in a prompt around the paragraph keeps a nested value', async () => {
+    const mount = (nested: string) =>
+      mountBody(
+        `<w:sdt><w:sdtPr><w:id w:val="9"/><w:showingPlcHdr/></w:sdtPr><w:sdtContent><w:p>${run('ab')}${nested}${run('ef')}</w:p></w:sdtContent></w:sdt>`
+      );
+    const prompt = mount(typed(1, `<w:text/>${PROMPT}`, 'cd'));
+    expect(prompt.link(1, 1, 'NEW')).toMatchObject({ can: { ok: true }, exec: { ok: true } });
+    expect(prompt.surface.session.bodyText()).toBe('NEW');
+    prompt.editor.destroy();
+    // The nested control holds a value, so the outer control is not a prompt (17.5.2.39).
+    const value = mount(typed(1, '<w:text/>', 'cd'));
+    expect(value.link(3, 3, 'NEW')).toMatchObject({ can: { ok: false }, exec: { ok: false } });
+    expect(value.surface.session.bodyText()).toBe('abcdef');
+    expect(value.link(1, 1, 'NEW')).toMatchObject({ can: { ok: true }, exec: { ok: true } });
+    expect(value.surface.session.bodyText()).toBe('aNEWbcdef');
+    value.editor.destroy();
   });
 
   test('a link at the edge of a temporary control is accepted', async () => {

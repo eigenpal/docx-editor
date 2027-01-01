@@ -260,10 +260,53 @@ export function isRepeatingSectionControl(control: OoxmlNode): boolean {
   return sdtPrChild(contentControlPropertiesOf(control), 'repeatingSection') !== undefined;
 }
 
-/** `w:showingPlcHdr` is present and on — content is a prompt, not user data. */
+/**
+ * Whether `control` shows its prompt (`w:showingPlcHdr`, ECMA-376 Part 1, §17.5.2.39) and an edit
+ * can replace all of its content. A nested control (`CT_SdtContentBlock`, §17.5.2.34) can take a
+ * value while the outer control keeps the flag. That value, a nested control around paragraphs,
+ * and a nested control with a lock (`w:lock`, §17.5.2.23) are not part of the prompt.
+ */
 export function isShowingPlaceholder(control: OoxmlNode): boolean {
+  return hasPlaceholderFlag(control) && !holdsMoreThanPrompt(control);
+}
+
+/** `w:showingPlcHdr` is present and on. */
+export function hasPlaceholderFlag(control: OoxmlNode): boolean {
   const properties = contentControlPropertiesOf(control);
   return properties ? readOnOffChild(properties, 'showingPlcHdr') : false;
+}
+
+/** Whether `control` holds a nested value, a nested control with a lock, or one with paragraphs. */
+function holdsMoreThanPrompt(control: OoxmlNode): boolean {
+  const pending = [{ node: control, nested: false, value: false }];
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    const { node, nested, value } = next;
+    if (node.kind === 'textValue') continue;
+    if (node.kind === 'run') {
+      if (value && node.children.some(isRunContent)) return true;
+      continue;
+    }
+    if (nested && node.kind === 'paragraph') return true;
+    for (const child of node.children) {
+      if (child.kind !== 'contentControl') {
+        pending.push({ node: child, nested, value });
+        continue;
+      }
+      const lock = declaredLockOf(child);
+      if (lock.wrapper || lock.content) return true;
+      pending.push({ node: child, nested: true, value: !hasPlaceholderFlag(child) });
+    }
+  }
+  return false;
+}
+
+/** Whether a run child is content: not the run properties, and not empty text. */
+function isRunContent(child: OoxmlNode): boolean {
+  if (child.kind === 'textValue' || child.kind === 'runProperties') return false;
+  return (
+    child.kind !== 'text' ||
+    child.children.some((text) => text.kind === 'textValue' && text.value.length > 0)
+  );
 }
 
 /** `w:temporary` is present and on — first successful content edit unwraps the wrapper. */

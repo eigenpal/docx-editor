@@ -500,7 +500,8 @@ function applyOp(
       return;
     }
     case 'insertFragment': {
-      if (after === null || effect === null) {
+      // Content inside a named control can replace its prompt, so the offsets do not follow.
+      if (after === null || effect === null || op.inside !== undefined) {
         entry.valid = false;
         return;
       }

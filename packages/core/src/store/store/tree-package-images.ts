@@ -38,14 +38,17 @@ import { applyDrawingHyperlinkRel } from './drawing-hyperlink.ts';
 import { imageMediaOf, withoutUnusedImageMedia } from './drawing-image-media.ts';
 import { ensurePersistentHyperlinkRelationship } from './persistent-hyperlink.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
+import { nodeAtPlace, nodePlaceOf, type NodePlace } from './node-place.ts';
 import { parentOf } from './tree-op-nodes.ts';
 import { isValidXmlMetadata } from './tree-op-drawing-kinds.ts';
 import { readEmbeddedObjectMarkup } from '../package/embedded-object.ts';
 import { insertionAuthor } from './tree-op-retraction.ts';
 import type { DrawingTreeDocOp, RevisionAttributionInput, TreeDocOp } from './tree-op-types.ts';
 import { applyTreeOp } from './tree-ops.ts';
+import { drawingPlacementAt } from './emptied-control-owner.ts';
 import { currentFieldResultsMode, withFieldResultsMode } from '../package/field-result-mode.ts';
 import type { PackageTransactResult, StoryScope, TreePackageStore } from './tree-package-store.ts';
+import { transactionStoryPart } from './tree-store.ts';
 import type { TransactionContext, TreeDocumentStore, TreeStoryRef } from './tree-store.ts';
 
 export interface InsertImageInput {
@@ -159,6 +162,13 @@ export interface ImageTransactOptions {
   readonly historyGroup?: symbol;
 }
 
+/** `story` reads the story part as the ops applied so far have left it. */
+type PackageImageBuild = (
+  ctx: TransactionContext,
+  ownerPartName: string,
+  story: () => OoxmlPart
+) => string | null;
+
 /**
  * Commit one package edit and story op build as ONE package undo unit. `build` returns the new
  * drawing node id, or null to abort. Shared by the picture and chart lanes.
@@ -166,7 +176,7 @@ export interface ImageTransactOptions {
 export function transactPackageImage(
   store: TreePackageStore,
   scope: StoryScope,
-  build: (ctx: TransactionContext, ownerPartName: string) => string | null,
+  build: PackageImageBuild,
   options?: ImageTransactOptions
 ): ImageIntentResult {
   const resolved = store.resolveStory(scope);
@@ -182,20 +192,42 @@ export function transactPackageImage(
   if (blocked) return blocked;
 
   const { store: storyStore, story } = resolved;
-  return runObservedStoreTransaction(
+  let place: NodePlace = [];
+  const outcome = runObservedStoreTransaction(
     store,
-    () => commitPackageImage(store, storyStore, story, build, options),
-    (outcome) => packageTransactionPublished(outcome),
+    () =>
+      commitPackageImage(store, storyStore, story, build, options, (drawingNodeId) => {
+        place = nodePlaceOf(storyStore.part, drawingNodeId);
+      }),
+    (result) => packageTransactionPublished(result),
     options?.historyGroup
   );
+  return withLiveDrawingId(outcome, store.currentPackage().parts.get(story.partName), place);
+}
+
+/**
+ * The outcome with the id that the new drawing has in the live tree. A collaboration session
+ * can rename the nodes of the commit before the commit returns.
+ */
+function withLiveDrawingId(
+  outcome: ImageIntentResult,
+  part: OoxmlPart | undefined,
+  place: NodePlace
+): ImageIntentResult {
+  if (!outcome.ok || !outcome.drawingNodeId || !part) return outcome;
+  if (findNode(part, outcome.drawingNodeId)) return outcome;
+  const live = nodeAtPlace(place, (id) => findNode(part, id));
+  return live ? { ...outcome, drawingNodeId: live.id } : outcome;
 }
 
 function commitPackageImage(
   store: TreePackageStore,
   storyStore: TreeDocumentStore,
   story: TreeStoryRef,
-  build: (ctx: TransactionContext, ownerPartName: string) => string | null,
-  options?: ImageTransactOptions
+  build: PackageImageBuild,
+  options: ImageTransactOptions | undefined,
+  /** Runs before the publication, which can rename the new drawing. */
+  created: (drawingNodeId: string) => void
 ): ImageIntentResult {
   const ownerPartName = story.partName;
   const beforePackage = store.currentPackage();
@@ -219,7 +251,7 @@ function commitPackageImage(
         staleEpoch = true;
         return;
       }
-      const id = build(ctx, ownerPartName);
+      const id = build(ctx, ownerPartName, () => transactionStoryPart(storyStore));
       if (id === null) {
         ctx.apply({ op: 'insertText', paragraphId: '\0task12-abort', offset: 0, text: 'x' });
         return;
@@ -262,6 +294,7 @@ function commitPackageImage(
     return !!node && parentOf(part, id)?.kind === 'run' && !!readEmbeddedObjectMarkup(node);
   });
   if (createdDrawingId) drawingNodeId = createdDrawingId;
+  if (drawingNodeId) created(drawingNodeId);
 
   const change = store.promoteGroupedStoryTransaction(
     beforePackage,
@@ -343,7 +376,7 @@ export async function insertImage(
     transactPackageImage(
       store,
       scope,
-      (ctx, owner) => {
+      (ctx, owner, story) => {
         let pkg = store.currentPackage();
         const embedded = withEmbeddedImage(pkg, owner, { bytes: committedBytes, mime: input.mime });
         if (!embedded.ok) return null;
@@ -351,6 +384,7 @@ export async function insertImage(
         createdMediaPart = embedded.partName;
 
         if (!ctx.applyPackage(() => pkg)) return null;
+        const before = story();
         // After the package write, which replaces the story's package wholesale.
         for (const op of input.priorOps ?? []) if (!ctx.apply(op)) return null;
         const replaced = input.replaceDrawingNodeId
@@ -367,12 +401,17 @@ export async function insertImage(
           ...(hyperlinkRelationshipId ? { hyperlinkRelationshipId } : {}),
         });
 
+        const { paragraphId } = input;
+        const offset = replaced?.offset ?? input.offset;
+        const { bias } = input;
+        const placement = input.revision
+          ? { offset, ...(bias ? { bias } : {}) }
+          : drawingPlacementAt(before, story(), paragraphId, offset, bias);
         if (
           !ctx.apply({
             op: 'insertDrawing',
-            ...(input.bias ? { bias: input.bias } : {}),
-            paragraphId: input.paragraphId,
-            offset: replaced?.offset ?? input.offset,
+            paragraphId,
+            ...placement,
             drawing: drawing as OoxmlDrawingNode,
             ...(input.revision ? { revision: input.revision } : {}),
           })

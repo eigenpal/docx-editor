@@ -1,4 +1,4 @@
-import type { TreeOpReach, TreeOpTarget } from './tree-op-reach-types.ts';
+import { writingInside, type TreeOpReach, type TreeOpTarget } from './tree-op-reach-types.ts';
 import type { TextInsertionBias } from './text-edit-op-types.ts';
 export type { TreeOpReach, TreeOpTarget } from './tree-op-reach-types.ts';
 import {
@@ -81,8 +81,10 @@ import {
   contentControlContentOf,
   fromEdit,
   isBoundContentControl,
+  isShowingPlaceholder,
   parentOf,
   parseCheckboxValue,
+  refusesTypedContent,
 } from './tree-op-nodes.ts';
 import {
   insertionLandingNodeId,
@@ -266,12 +268,7 @@ const TREE_OP_REACH: {
   insertText: (op) =>
     op.inside === undefined
       ? writingAt(op.paragraphId, op.offset, op.bias)
-      : {
-          kind: 'control',
-          controlId: op.inside,
-          intent: 'value',
-          at: { paragraphId: op.paragraphId, offset: op.offset },
-        },
+      : writingInside(op.inside, op),
   deleteText: (op) =>
     op.revision === undefined
       ? over(op.paragraphId, op.start, op.end)
@@ -312,7 +309,8 @@ const TREE_OP_REACH: {
   // exactly where the applier puts it.
   insertContentControl: (op) => over(op.paragraphId, op.start, op.end),
   insertInlineContentControl: (op) => nestedControlAt(op.paragraphId, op.offset),
-  insertFragment: (op) => siblingAt(op.paragraphId, op.offset),
+  insertFragment: (op) =>
+    op.inside === undefined ? siblingAt(op.paragraphId, op.offset) : writingInside(op.inside, op),
   // A split at a control's edge moves the whole control to one side of the break and changes
   // nothing it holds, so neither edge is inside. A split WITHIN it is, and the range says so.
   splitParagraph: (op) => beside(op.paragraphId, op.offset),
@@ -486,7 +484,9 @@ const TREE_OP_REACH: {
   setTableCellVerticalAlignment: (op) => each(op.cellIds),
   // An anchored insert follows the run before it, into that run's container.
   insertDrawing: (op) =>
-    writingAt(op.paragraphId, op.offset, op.bias ?? (op.afterNodeId ? 'left' : undefined)),
+    op.inside === undefined
+      ? writingAt(op.paragraphId, op.offset, op.bias ?? (op.afterNodeId ? 'left' : undefined))
+      : writingInside(op.inside, op),
   insertEmbeddedObject: (op) =>
     writingAt(op.paragraphId, op.offset, op.afterNodeId ? 'left' : undefined),
   moveInlineDrawing: (op) => ({
@@ -1780,17 +1780,20 @@ export function placeholderControlForInsertion(
   const chain = enclosingContentControls(part, paragraphId);
   for (let index = chain.length - 1; index >= 0; index -= 1) {
     const control = chain[index]!;
-    if (contentControlPropertiesOf(control).showingPlaceholder) return { control, offset: 0 };
+    if (isShowingPlaceholder(control)) return { control, offset: 0 };
   }
   const paragraph = findNode(part, paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return null;
   const index = paragraphOffsetIndex(paragraph);
   for (const entry of contentControlsIn(paragraph)) {
-    if (!contentControlPropertiesOf(entry.node).showingPlaceholder) continue;
+    if (!isShowingPlaceholder(entry.node)) continue;
     // A struck prompt is deleted content (`isStruckControl`): typing does not replace it.
     if (isStruckControl(part, entry.node.id)) continue;
     const span = index.spanOf(entry.node);
     if (!span || insertsBesideControl(paragraph, offset, entry.node, bias)) continue;
+    // A prompt that text cannot replace, such as a list's, keeps the text at its edge outside.
+    const atEdge = offset === span.start || offset === span.end;
+    if (atEdge && refusesTypedContent(entry.node)) continue;
     if (offset >= span.start && offset <= span.end)
       return { control: entry.node, offset: span.start };
   }

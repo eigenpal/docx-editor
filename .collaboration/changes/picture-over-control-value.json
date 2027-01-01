@@ -1,0 +1,19 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A picture that replaced the value of a content control went beside the control, and the next typed letter removed it. Formatted text over a control value also went beside the control. A suggested tab or line break split a block placeholder. Text typed directly before a drop-down list that shows its placeholder went into the list. Text after an Enter in a block or table cell placeholder removed the new empty paragraph. In a room, the caret stayed at the old range after a picture replaced a control value, because the room renamed the new picture.",
+  "after": "The local insertDrawing and insertFragment operations accept an inside argument that names the control for the picture or the formatted text. Suggested tabs, breaks, and pastes replace the whole block placeholder. The sdtLocked lock guards the control only, so it does not keep a part of the placeholder. Text beside a placeholder that it cannot replace stays outside the control. Empty paragraphs in a block or table cell placeholder stay when text goes into one of them. An edit does not replace a value in a nested control when the outer control still has the placeholder flag. The picture transaction returns the id that the picture has after the room renames it, so the caret goes after the picture.",
+  "reason": "The inside argument belongs to local operations. The peer that edits resolves it and sends the same kinds of node changes as before. Shared data, shared operation fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/picture-over-control-value.test.ts",
+    "packages/core/src/editor/__tests__/block-placeholder-edits.test.ts",
+    "packages/core/src/editor/__tests__/caret-in-placeholder.test.ts",
+    "packages/core/src/store/__tests__/drawing-inside-control.test.ts",
+    "packages/core/src/editor/__tests__/formatted-paste-in-control.test.ts",
+    "packages/core/src/store/__tests__/fragment-inside-control.test.ts",
+    "packages/core/src/editor/__tests__/nested-placeholder-edits.test.ts",
+    "packages/pro/src/collaboration/__tests__/picture-over-control-value-editors.test.ts"
+  ],
+  "changeset": "picture-over-control-value",
+  "migration": null
+}

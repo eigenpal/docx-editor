@@ -5,6 +5,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { strFromU8, unzipSync } from 'fflate';
 import { createDocxEditor } from '../docx-editor.ts';
+import { PNG_B, decodePort } from './embedded-object-fixtures.ts';
 import { docx, paragraph } from './paginated-surface-fixtures.ts';
 import { stubReviewModule } from './review-test-module.ts';
 
@@ -38,6 +39,7 @@ const SIGNS: [RegExp, string][] = [
   [/^<w:tab\/>$/, '→'],
   [/^<w:br\/>$/, '/'],
   [/^<w:br w:type="page"\/>$/, '='],
+  [/^<w:drawing[ >]/, 'D'],
   [/^<w:vanish\/>$/, '°'],
   [/^<w:vanish w:val="0"\/>$/, '*'],
 ];
@@ -62,6 +64,7 @@ export function open(
       container,
       document: file,
       fonts: [],
+      imageDecodePort: decodePort,
       author: 'Ada',
       modules: [stubReviewModule()],
     });
@@ -80,6 +83,15 @@ export function open(
     });
   select(from, to);
   const type = (text: string) => [...text].forEach((letter) => surface.type(letter));
+  /** Puts a small inline picture over the selection. */
+  const insertPicture = () =>
+    editor.executeImageCommand({
+      type: 'insertImage',
+      data: PNG_B,
+      mime: 'image/png',
+      widthPoints: 10,
+      heightPoints: 5,
+    });
   /** The paragraphs before `end`, with each control in `[]` and each revision in `<>`. */
   const saved = async () => {
     const files = unzipSync(new Uint8Array(await editor.save()));
@@ -91,7 +103,7 @@ export function open(
       .join('');
     return shape.slice(1, shape.lastIndexOf('|end'));
   };
-  return { container, editor, surface, select, type, saved };
+  return { container, editor, surface, select, type, insertPicture, saved };
 }
 
 /**

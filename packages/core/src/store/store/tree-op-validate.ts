@@ -302,7 +302,10 @@ export function validateTreeOp(
   // it. `inside` decides where the text goes AND what the refusals are resolved against — a name
   // that is not a control the write lands in would classify the op as filling in a field, which
   // is the one thing forms protection lets through.
-  if (op.op === 'insertText' && op.inside !== undefined) {
+  if (
+    (op.op === 'insertText' || op.op === 'insertDrawing' || op.op === 'insertFragment') &&
+    op.inside !== undefined
+  ) {
     const owner = namedOwnerRefusal(part, op.paragraphId, op.offset, op.inside);
     if (owner) return owner;
   }
