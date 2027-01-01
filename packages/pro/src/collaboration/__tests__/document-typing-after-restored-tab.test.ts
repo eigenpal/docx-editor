@@ -50,11 +50,17 @@ const PICTURE =
   '<pic:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
   '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
 
-/** One paragraph from its text, where `>` is a tab and `*` a picture. */
+/** One paragraph from its text, where `>` is a tab, `|` a line break and `*` a picture. */
 const paragraph = (line: string): string =>
-  `<w:p>${[...line.matchAll(/[^>*]+|[>*]/g)]
+  `<w:p>${[...line.matchAll(/[^>|*]+|[>|*]/g)]
     .map(([part]) =>
-      part === '>' ? '<w:tab/>' : part === '*' ? PICTURE : `<w:t xml:space="preserve">${part}</w:t>`
+      part === '>'
+        ? '<w:tab/>'
+        : part === '|'
+          ? '<w:br/>'
+          : part === '*'
+            ? PICTURE
+            : `<w:t xml:space="preserve">${part}</w:t>`
     )
     .map((content) => `<w:r>${content}</w:r>`)
     .join('')}</w:p>`;
@@ -76,6 +82,7 @@ function linesOf(pkg: OoxmlPackage): string[] {
     if (node.localName === 'p') lines.push('');
     else if (node.localName === 't') lines[lines.length - 1] += nodeText(node);
     else if (node.localName === 'tab') lines[lines.length - 1] += '>';
+    else if (node.localName === 'br') lines[lines.length - 1] += '|';
     else if (node.localName === 'drawing') lines[lines.length - 1] += '*';
   });
   return lines;
@@ -203,6 +210,81 @@ describe('text after a tab or picture that an undo writes again stays in the doc
 
   for (const ids of ORDERS) {
     const order = `client IDs ${Object.values(ids).join(', ')}`;
+
+    for (const [name, last] of [
+      ['two tabs', 'h>i>j'],
+      ['two line breaks', 'h|i|j'],
+      ['two pictures', 'h*i*j'],
+      ['words', 'Name>Role>City'],
+      ['two tabs in front', '>>i'],
+    ] as const) {
+      test(`an undone join of a paragraph with ${name}, ${order}`, async () => {
+        const { alice, bob, join, step, exchange, expectLines } = await open(['a', 'c', last], ids);
+        join(alice, 1);
+        join(alice, 0);
+        join(bob, 0);
+        exchange();
+        expectLines([`ac${last}`]);
+        step(alice, 'undo');
+        exchange();
+        expectLines([`ac${last}`]);
+      });
+    }
+
+    test(`an undone join while another participant types in front, ${order}`, async () => {
+      const { alice, bob, carol, join, type, step, exchange, expectLines } = await open(
+        ['a', 'c', 'h>i>j', 'k'],
+        ids
+      );
+      join(alice, 1);
+      join(alice, 0);
+      join(bob, 0);
+      join(carol, 2);
+      join(carol, 0);
+      exchange();
+      type(bob, 0, 0, 'Q');
+      exchange();
+      expectLines(['Qach>i>jk']);
+      step(alice, 'undo');
+      exchange();
+      expectLines(['Qach>i>jk']);
+    });
+
+    test(`a join that an undo and a redo write again, ${order}`, async () => {
+      const { alice, bob, join, step, exchange, expectLines } = await open(
+        ['c', 'de', '>fghij', '>>'],
+        ids
+      );
+      join(alice, 0);
+      join(bob, 1);
+      exchange();
+      expectLines(['cde>fghij', '>>']);
+      step(bob, 'undo');
+      exchange();
+      expectLines(['cde', '>fghij', '>>']);
+      step(bob, 'redo');
+      exchange();
+      expectLines(['cde>fghij', '>>']);
+    });
+
+    test(`joins and a split that an undo and a redo write again, ${order}`, async () => {
+      const { bob, carol, join, split, step, exchange, expectLines } = await open(
+        ['ab>cd', 'ef|g', '>h|i', 'j>k>l>m'],
+        ids
+      );
+      join(bob, 1);
+      join(bob, 1);
+      split(carol, 0, 1);
+      join(carol, 2);
+      join(carol, 2);
+      exchange();
+      expectLines(['a', 'b>cd', 'ef|g>h|ij>k>l>m']);
+      step(carol, 'undo');
+      exchange();
+      step(carol, 'redo');
+      exchange();
+      expectLines(['a', 'b>cd', 'ef|g>h|ij>k>l>m']);
+    });
 
     test(`a split in front of a tab that an undo returns at the same time, ${order}`, async () => {
       const { alice, bob, split, remove, step, exchange, expectLines } = await open(

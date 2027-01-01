@@ -328,19 +328,21 @@ function noteEarlierWrites(
 }
 
 /**
- * The walk, ended at the first embed that an undo or redo put back: text typed after a tab
- * (`w:tab`, CT_Empty, ECMA-376 Part 1 §17.3.3.32) still stands behind it then.
+ * The walk, ended at the embed right in front of the item, when an undo or redo put that embed
+ * back: text typed after a tab (`w:tab`, CT_Empty, ECMA-376 Part 1 §17.3.3.32) still stands
+ * behind it then.
+ *
+ * A walk that reaches such an embed only after deleted characters stays whole. The item names
+ * those characters first, and follows them where a copy of them shows. An end at the embed
+ * would hide the text between the two when an undo or redo of a join moves it.
  */
 function endedAtEmbed(
   walk: LeftWalk,
   written: ReadonlyMap<Identity, number>,
   items: readonly string[]
 ): LeftWalk {
-  if (written.size === 0) return walk;
-  const at = walk.deleted.findIndex((identity) => written.has(identity));
-  if (at < 0) return walk;
-  const item = items[written.get(walk.deleted[at]!)!]!;
-  return { live: null, item, deleted: walk.deleted.slice(0, at) };
+  const at = walk.deleted.length > 0 ? written.get(walk.deleted[0]!) : undefined;
+  return at === undefined ? walk : { live: null, item: items[at]!, deleted: [] };
 }
 
 /**

@@ -13,8 +13,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * A tracked deletion strikes the items its author saw, by their own IDs, and the identity
  * skips the moved copy or put-back item that stood between. So the replica also writes a
  * replace mark with the ID of the old item itself, for text whose identity is another ID and
- * for every embed, which takes no identity mark. Only the strike reader reads it
- * (`paragraph-text-strikes.ts`).
+ * for every embed, which takes no identity mark. The strike reader reads it
+ * (`paragraph-text-strikes.ts`). The identity reader reads it for an embed, to keep the text
+ * typed after the earlier write behind the new one (`paragraph-text-identity.ts`).
  */
 import * as Y from 'yjs';
 import { fieldOf, firstItem, itemsWrittenSince, structAt } from './yjs-items.ts';
