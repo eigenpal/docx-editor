@@ -50,6 +50,7 @@ import {
   distinctIncoming,
   positionsNow,
 } from './paragraph-text-follow-reads.ts';
+import type { FollowingText, PlacedText, ShownText } from './paragraph-text-follow-types.ts';
 import { MovePriorities, splitReputCopies } from './paragraph-text-reput.ts';
 
 const EMPTY: ReadonlySet<LogicalId> = new Set();
@@ -76,47 +77,8 @@ interface TypedOriginal {
 /** Negative when paragraph `a` comes before paragraph `b` in the document. */
 export type DocumentOrder = (a: LogicalId, b: LogicalId) => number;
 
-/**
- * Characters of one paragraph's text, as the index last read them: their positions, and the
- * identities at those positions. A writer that changes the text earlier in its transaction,
- * as a join that first deletes what a removed paragraph's copies hid, moves the positions,
- * not the identities.
- */
-export interface PlacedText {
-  readonly positions: readonly number[];
-  readonly identities: readonly (Identity | null)[];
-  /** The Yjs item ID of each character (`TextIdentities.items`), which finds it again. */
-  readonly items: readonly string[];
-}
-
-/**
- * Text of a deleted paragraph that follows a move: its positions, shown after the character
- * `after`, or before it when `before` is set.
- */
-export interface FollowingText extends PlacedText {
-  /** This suffix of the same paragraph must move out of its old position on adoption. */
-  readonly displaced?: true;
-  readonly source: LogicalId;
-  readonly after: Identity;
-  readonly before: boolean;
-  /** Where it shows, when not where a copy of `after` shows: its original's paragraph. */
-  readonly target?: LogicalId;
-  /** An undo or a join into an empty paragraph places it at the start of `target`. */
-  readonly atStart?: true;
-  /** The join that sent it to `target` (`TextJoinTarget.joinRank`): it orders text from joins. */
-  readonly joinRank?: readonly number[];
-}
-
 export { positionsNow } from './paragraph-text-follow-reads.ts';
-
-/** What one paragraph shows of its own text, and what it shows of others'. */
-export interface ShownText {
-  readonly identities: TextIdentities;
-  /** Positions of the paragraph's own text that do not show here. */
-  readonly hidden: ReadonlySet<number>;
-  /** Text from deleted paragraphs that shows in this one. */
-  readonly incoming: readonly FollowingText[];
-}
+export type { FollowingText, PlacedText, ShownText } from './paragraph-text-follow-types.ts';
 
 export class TextFollow {
   private readonly index = new IdentityIndex();
@@ -146,6 +108,8 @@ export class TextFollow {
   private readonly ownChanges = new Set<LogicalId>();
   /** Sources whose placement read what other sources hold (`movedAfter`). */
   private readonly readsOtherSources = new Set<LogicalId>();
+  /** Sources whose placement read the document order (`leadingAnchor`). */
+  private readonly readsOrder = new Set<LogicalId>();
   /** For each live holder read in one `relocate`, the identities its following text shows. */
   private readonly followingIdsOf = new Map<LogicalId, ReadonlySet<Identity>>();
   private readonly joins: TextJoinTargets;
@@ -502,6 +466,8 @@ export class TextFollow {
         this.pending.add(entry.paragraph);
       }
     }
+    for (const id of this.readsOrder) if (this.sources.has(id)) this.pending.add(id);
+    this.readsOrder.clear();
     return paragraphs;
   }
 
@@ -921,6 +887,12 @@ export class TextFollow {
       if (anchor.before && live && !this.isGone(source)) continue;
       const target = this.shownCopy(anchor.identity);
       if (target === null) continue;
+      if (anchor.onlyLater) {
+        // An undone join or a split leaves the text in a later paragraph. A character in an
+        // earlier one is on the other side of a split.
+        this.readsOrder.add(source);
+        if (this.holders.compare(target, source, null) < 0) return undefined;
+      }
       if (target !== source) return anchor;
       if (this.shownMovedCopy(anchor.identity) === source) return undefined;
     }
