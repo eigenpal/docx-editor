@@ -182,7 +182,8 @@ export class ShownNeighbors {
   startPass(source: LogicalId): void {
     this.places.delete(source);
     this.nodePlaces.delete(source);
-    this.parts.delete(source);
+    // A search for deleted copies reads other paragraphs too (`cameWithSplit`).
+    this.parts.clear();
   }
 
   /** Take the sources that read content of `text` as live, when it is deleted now. */
@@ -365,11 +366,7 @@ export class ShownNeighbors {
     const itemId = held.items[at]!;
     const item = structAt(text.doc, parseClientClock(itemId)!);
     if (!item) return false;
-    // A split writes the paragraph and its copies together, so copies that a move by another
-    // participant wrote joined. An undo can write copies in a paragraph of anyone.
-    const { client, clock } = parseClientClock(itemId)!;
-    const moved = marksOfText(text).origin('move', client, clock);
-    if (moved && text._item && text._item.id.client !== client) return false;
+    if (joinedByOther(text, parseClientClock(itemId)!)) return false;
     let splitOff = parts.splitOff.get(item);
     if (splitOff === undefined) {
       const first = this.firstCopyBehind(source, text, itemId, reads, parts.behind);
@@ -387,10 +384,11 @@ export class ShownNeighbors {
   cameWithSplit(source: LogicalId, target: LogicalId, copy: ItemId): boolean {
     const sourceText = this.document.textOf(source);
     const text = this.document.textOf(target);
-    if (!sourceText || !text) return false;
+    if (!sourceText || !text || joinedByOther(text, copy)) return false;
     const reads: IdentityRun[] = [];
     const parts = this.partsOf(source);
-    const first = this.firstCopyBehind(text, `${copy.client}:${copy.clock}`, reads, parts.behind);
+    const itemId = `${copy.client}:${copy.clock}`;
+    const first = this.firstCopyBehind(source, text, itemId, reads, parts.behind);
     if (first === null) return false;
     const places = (parts.held ??= placesHeld(sourceText));
     const from = places.get(first);
@@ -492,4 +490,16 @@ export class ShownNeighbors {
     this.found.delete(source);
     return reads;
   }
+}
+
+/**
+ * Whether a move by another participant than the one who made the paragraph wrote a copy. A
+ * split writes the paragraph and its copies together, so such a copy joined. An undo can write
+ * copies in a paragraph of anyone.
+ */
+function joinedByOther(text: Y.Text, { client, clock }: ItemId): boolean {
+  const maker = text._item?.id.client;
+  return (
+    maker !== undefined && maker !== client && !!marksOfText(text).origin('move', client, clock)
+  );
 }
