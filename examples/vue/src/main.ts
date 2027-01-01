@@ -33,7 +33,9 @@ void (async () => {
       ? (await import('./RefreshDemo.vue')).default
       : params.get('dialogs') === '1'
         ? (await import('./DialogCustomizationDemo.vue')).default
-        : ComposedEditorDemo;
+        : params.get('collaboration') === '1'
+          ? (await import('./CollaborationDemo.vue')).default
+          : ComposedEditorDemo;
   const App = defineComponent(function Demo() {
     // One cancellable download runs alongside the editor import.
     const source = useDocxSource(View === ComposedEditorDemo ? fixtureUrl : null);

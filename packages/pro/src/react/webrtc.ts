@@ -22,3 +22,4 @@ export {
   type UseWebrtcCollaborationReturn,
 } from './useWebrtcCollaboration.ts';
 export type { CollaborationIdentityUpdate } from '../collaboration/types.ts';
+export type { ProLicenseOptions } from '../license.ts';

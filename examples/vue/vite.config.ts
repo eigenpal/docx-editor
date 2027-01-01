@@ -74,6 +74,10 @@ export default defineConfig({
             replacement: path.join(monorepoRoot, 'packages/vue/dist/index.js'),
           },
           {
+            find: '@docx-editor.dev/pro/vue/hocuspocus',
+            replacement: path.join(monorepoRoot, 'packages/pro/dist/vue/hocuspocus.js'),
+          },
+          {
             find: '@docx-editor.dev/pro/vue',
             replacement: path.join(monorepoRoot, 'packages/pro/dist/vue/index.js'),
           },
@@ -138,6 +142,10 @@ export default defineConfig({
             replacement: path.join(monorepoRoot, 'packages/pro/src/collaboration/webrtc.ts'),
           },
           {
+            find: '@docx-editor.dev/pro/collaboration/hocuspocus',
+            replacement: path.join(monorepoRoot, 'packages/pro/src/collaboration/hocuspocus.ts'),
+          },
+          {
             find: '@docx-editor.dev/pro/collaboration',
             replacement: path.join(monorepoRoot, 'packages/pro/src/collaboration/index.ts'),
           },
@@ -157,6 +165,10 @@ export default defineConfig({
           {
             find: '@docx-editor.dev/pro/vue/webrtc',
             replacement: path.join(monorepoRoot, 'packages/pro/src/vue/webrtc.ts'),
+          },
+          {
+            find: '@docx-editor.dev/pro/vue/hocuspocus',
+            replacement: path.join(monorepoRoot, 'packages/pro/src/vue/hocuspocus.ts'),
           },
           {
             find: '@docx-editor.dev/pro/vue',

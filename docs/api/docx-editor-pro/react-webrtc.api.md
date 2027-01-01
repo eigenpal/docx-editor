@@ -34,6 +34,11 @@ export interface CollaborationSession {
 }
 
 // @public
+export interface ProLicenseOptions {
+    readonly licenseKey?: string;
+}
+
+// @public
 export function useWebrtcCollaboration(options?: UseWebrtcCollaborationOptions): UseWebrtcCollaborationReturn;
 
 // @public
@@ -51,7 +56,7 @@ export interface UseWebrtcCollaborationConnectOptions {
 }
 
 // @public
-export interface UseWebrtcCollaborationOptions {
+export interface UseWebrtcCollaborationOptions extends ProLicenseOptions {
     readonly modules?: readonly EditorModule[];
     readonly room?: UseWebrtcCollaborationConnectOptions | null;
 }

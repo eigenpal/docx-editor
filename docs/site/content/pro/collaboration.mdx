@@ -117,6 +117,7 @@ In Vue, import from `@docx-editor.dev/pro/vue/webrtc` and pass the options as a 
 - Give each peer a unique `actorId`, including each tab of one user.
 - Set `key` to `session.sessionId`. Each session needs a separate editor because the editor reads `modules` only when it mounts.
 - Pass review and custom-node modules through the hook's `modules` option. A second collaboration module throws.
+- Pass your EigenPal Pro License key through the hook's `licenseKey` option. The hook gives it to the collaboration module that it adds.
 - Branch on `error.code`, never on message text. Handle `error` even when `session` is set.
 - Omit `room` to connect later with `connect`. That room stays open until `leave`.
 - Changing the room, server, bootstrap kind, or `actorId` in `room` reconnects; `room: null` leaves. Save local work first.
@@ -345,6 +346,37 @@ An empty `role="status"` region stays mounted, so screen readers announce each m
 - Label renderers can use editor and review hooks. The label layer is `aria-hidden` and ignores pointer events, so put interactive controls in your own chrome.
 - CSS hooks: the `docx-remote-caret-label` class, `--doc-remote-color` property, and `data-docx-remote-actor` attribute.
 - `<DocxEditor.AuthorStyle author="Alex Kim" color="#1f7a4d" avatarUrl="/team/alex.jpg" />` sets one picture and color for avatars, caret labels, and review cards. It matches the `w:author` display name and outranks a peer's `identity.color`. See [Review styling](/docs/2.x/pro/review-styling).
+
+### Show verified people
+
+Each peer publishes its own name, so a peer can copy a name and get the picture declared for it. If your server checks which actor ID each connection uses, pass `identify` to `Avatars`, `Avatar`, and `CaretLabels`:
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+<DocxEditorCollaboration.Avatars
+  identify={(participant) => directory.get(participant.actorId) ?? {}}
+/>
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<DocxEditorCollaboration.Avatars
+  :identify="(participant) => directory.get(participant.actorId) ?? {}"
+/>
+```
+
+</Framework>
+</FrameworkTabs>
+
+- Return `{ name, avatarUrl }` to show that person. Both fields are optional.
+- Return `{}` to show the published name with initials and no picture.
+- Return `null` to keep the picture declared for the name.
+- `identify` does not change the color of an avatar or a caret. It does not change the author that the document records.
+- Presence does not verify actor IDs. Check them on your server.
 
 ## Recover a diverged replica
 

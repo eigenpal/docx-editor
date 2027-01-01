@@ -20,8 +20,10 @@ import {
   useDocumentCollaboration,
   DOCUMENT_CREATE_ROOM_FOR_TESTS,
   type UseDocumentCollaborationConnectOptions,
+  type UseDocumentCollaborationOptions,
   type UseDocumentCollaborationReturn,
 } from '../react/useDocumentCollaboration.ts';
+import { currentLicenseKey } from '../license.ts';
 
 function stubSession(documentId = 'doc-1'): EditorCollaborationSession {
   return {
@@ -102,6 +104,24 @@ function Probe({
 }
 
 describe('useDocumentCollaboration', () => {
+  test('passes the license key to the collaboration module', async () => {
+    function Keyed() {
+      useDocumentCollaboration({
+        room: auto,
+        licenseKey: 'DOCXPRO.react-hook',
+        [DOCUMENT_CREATE_ROOM_FOR_TESTS]: async () => fakeRoom(),
+      } as UseDocumentCollaborationOptions);
+      return null;
+    }
+    const auto = connectOptions();
+    await act(async () => {
+      render(<Keyed />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(currentLicenseKey()).toBe('DOCXPRO.react-hook');
+  });
+
   test('StrictMode remount keeps a live room', async () => {
     const created: StubRoom[] = [];
     const createRoom = async () => {

@@ -92,7 +92,8 @@
         "UseWebrtcCollaborationOptions",
         "UseWebrtcCollaborationReturn",
         "useWebrtcCollaboration",
-        "CollaborationIdentityUpdate"
+        "CollaborationIdentityUpdate",
+        "ProLicenseOptions"
       ],
       "deferredInVue": {},
       "vueExclusive": {}
@@ -105,7 +106,8 @@
         "UseHocuspocusCollaborationOptions",
         "UseHocuspocusCollaborationReturn",
         "useHocuspocusCollaboration",
-        "CollaborationIdentityUpdate"
+        "CollaborationIdentityUpdate",
+        "ProLicenseOptions"
       ],
       "deferredInVue": {},
       "vueExclusive": {}
@@ -120,6 +122,7 @@
         "CollaborationCaretLabelsProps",
         "CollaborationFailure",
         "CollaborationFailureCode",
+        "CollaborationIdentify",
         "CollaborationIdentity",
         "CollaborationIdentityUpdate",
         "CollaborationModuleOptions",
@@ -133,6 +136,7 @@
         "CollaborationStatusNoticeProps",
         "CollaborationStatusNoticeRenderProps",
         "CollaborationStatusSnapshot",
+        "CollaborationVerifiedIdentity",
         "CreateDocumentCollaborationOptions",
         "CustomNodeChrome",
         "CustomNodeChromeProps",
@@ -246,6 +250,7 @@
       "CollaborationCaretLabelRenderProps",
       "CollaborationCaretLabelsProps",
       "CollaborationFailure",
+      "CollaborationVerifiedIdentity",
       "CollaborationStatusNoticeProps",
       "CollaborationStatusNoticeRenderProps",
       "CollaborationIdentity",

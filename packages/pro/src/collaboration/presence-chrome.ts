@@ -175,3 +175,57 @@ export function presenceAvatarUrlOf(
   }
   return declaredFor?.(name)?.avatarUrl;
 }
+
+/** Who a participant is, as the host verified it. @public */
+export interface CollaborationVerifiedIdentity {
+  /** The name to show in place of the name the participant published. */
+  readonly name?: string;
+  /**
+   * The picture to show. Without it, the avatar shows initials. The browser loads this URL as
+   * given, so return only URLs that you trust.
+   */
+  readonly avatarUrl?: string;
+}
+
+/**
+ * Resolves a participant to a person the host verified.
+ *
+ * A participant publishes its own name, so a picture declared for a name also reaches a peer
+ * that copies the name. Read `participant.actorId` instead, and make sure that your server
+ * checks which actor ID each connection uses. Presence does not verify it.
+ *
+ * Return an identity to use it in place of the lookup by name. Return an empty object to show
+ * the published name without a picture. Return `null` to keep the lookup by name.
+ *
+ * @public
+ */
+export type CollaborationIdentify = (
+  participant: CollaborationParticipant
+) => CollaborationVerifiedIdentity | null | undefined;
+
+/** One participant as the chrome shows it: the host's identity first, then the lookup by name. */
+export interface PresentedParticipant {
+  readonly participant: CollaborationParticipant;
+  readonly avatarUrl: string | undefined;
+}
+
+/** Resolve the name and the picture that the chrome shows for one participant. */
+export function presentedParticipantOf(
+  roster: readonly ReviewAuthorInfo[],
+  participant: CollaborationParticipant,
+  identify?: CollaborationIdentify,
+  declaredFor?: (author: string) => { readonly avatarUrl?: string } | undefined
+): PresentedParticipant {
+  const verified = identify?.(participant);
+  if (!verified) {
+    return {
+      participant,
+      avatarUrl: presenceAvatarUrlOf(roster, participant.name, declaredFor),
+    };
+  }
+  return {
+    participant:
+      verified.name === undefined ? participant : { ...participant, name: verified.name },
+    avatarUrl: verified.avatarUrl,
+  };
+}

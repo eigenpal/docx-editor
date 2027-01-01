@@ -20,6 +20,7 @@ export function activatedCustomNodeOf(resolved: ResolvedCustomNodeActivation, ed
 export interface CollaborationAvatarProps {
     readonly children?: ReactNode;
     readonly className?: string;
+    readonly identify?: CollaborationIdentify;
     readonly participant: CollaborationParticipant;
 }
 
@@ -35,6 +36,7 @@ export interface CollaborationAvatarRenderProps {
 export interface CollaborationAvatarsProps {
     readonly children?: (props: CollaborationAvatarRenderProps) => ReactNode;
     readonly className?: string;
+    readonly identify?: CollaborationIdentify;
     readonly max?: number;
     readonly session?: CollaborationSession | null;
 }
@@ -67,6 +69,7 @@ export interface CollaborationCaretLabelRenderProps {
 // @public
 export interface CollaborationCaretLabelsProps {
     readonly children?: (props: CollaborationCaretLabelRenderProps) => ReactNode;
+    readonly identify?: CollaborationIdentify;
     readonly session?: CollaborationSession | null;
 }
 
@@ -108,6 +111,9 @@ export type CollaborationFailureCode =
 | 'invalid-saved-room' | 'saved-room-unavailable'
 /** @deprecated Emitted by nothing. Kept for compatibility; do not branch on these. */
 | 'baseline-digest-mismatch' | 'experimental-collaboration-existing-paragraphs-only' | 'experimental-collaboration-text-only' | 'experimental-collaboration-untracked-text-only' | 'immutable-baseline-changed' | 'immutable-metadata-changed' | 'invalid-shared-metadata' | 'local-mirror-failed' | 'paragraph-set-mismatch' | 'shared-schema-invalid' | 'unsupported-root-key';
+
+// @public
+export type CollaborationIdentify = (participant: CollaborationParticipant) => CollaborationVerifiedIdentity | null | undefined;
 
 // @public
 export interface CollaborationIdentity {
@@ -212,6 +218,12 @@ export interface CollaborationStatusSnapshot {
     readonly recovering?: boolean;
     readonly status: CollaborationStatus;
     readonly waiting?: boolean;
+}
+
+// @public
+export interface CollaborationVerifiedIdentity {
+    readonly avatarUrl?: string;
+    readonly name?: string;
 }
 
 // @public
@@ -512,7 +524,7 @@ export function useDocumentCollaboration(options?: UseDocumentCollaborationOptio
 export type UseDocumentCollaborationConnectOptions = CreateDocumentCollaborationOptions;
 
 // @public
-export interface UseDocumentCollaborationOptions {
+export interface UseDocumentCollaborationOptions extends ProLicenseOptions {
     readonly modules?: readonly EditorModule[];
     readonly room?: UseDocumentCollaborationConnectOptions | null;
 }
