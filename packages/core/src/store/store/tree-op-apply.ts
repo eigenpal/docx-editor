@@ -2663,13 +2663,11 @@ function applySplit(
   // always gets a new id. Seeded by (head id, offset) so one
   // `splitParagraphMany` and its equivalent sequence of single splits mint identically.
   const identity = splitIdentityOf(part, paragraph);
+  // A w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) can declare the prefix for
+  // r:id on a w:contentPart (CT_Rel, §17.3.3.2) that moves to the tail.
   const tailParagraph = {
+    ...paragraph,
     id: nextId(),
-    kind: 'paragraph',
-    namespaceUri: WML_NAMESPACE_URI,
-    localName: 'p',
-    prefix: 'w',
-    namespaceBindings: [],
     attributes: identity
       ? mintedParagraphIdentityAttributes(
           identity.prefix,
@@ -2876,24 +2874,26 @@ export function distributeInline(
   }
 
   const runSegments = segments.filter((segment) => segment.runId === child.id);
-  const startPiece = pieceIndexOf(offsets, runSegments[0]?.start ?? 0);
+  // An unmeasured child stays in the last piece we wrote, as in divideRunContent.
+  let piece = pieceIndexOf(offsets, runSegments[0]?.start ?? 0);
   const rPr = runPropertiesNodeOf(child);
   const contentByPiece: OoxmlNode[][] = Array.from({ length: pieceCount }, () => []);
   for (const grand of child.children) {
     if (isRunPropertiesNode(grand)) continue;
     const segment = runSegments.find((candidate) => contains(grand, candidate.node.id));
     if (!segment) {
-      contentByPiece[startPiece]!.push(grand);
+      contentByPiece[piece]!.push(grand);
       continue;
     }
     if (segment.node.kind !== 'textValue') {
-      contentByPiece[pieceIndexOf(offsets, segment.start)]!.push(grand);
+      piece = pieceIndexOf(offsets, segment.start);
+      contentByPiece[piece]!.push(grand);
       continue;
     }
     const from = segment.start;
     const until = segment.end;
     let sliceStart = from;
-    let piece = pieceIndexOf(offsets, from);
+    piece = pieceIndexOf(offsets, from);
     let cut = false;
     // The element the value hangs off, so a split inside a `w:del` keeps writing `w:delText`.
     const segmentOwner = grand;
@@ -3026,12 +3026,8 @@ function applySplitMany(
     const last = piece === pieceCount - 1;
     const source = last ? pPr : strippedPPr;
     tailParagraphs.push({
+      ...paragraph,
       id: nextId(),
-      kind: 'paragraph',
-      namespaceUri: WML_NAMESPACE_URI,
-      localName: 'p',
-      prefix: 'w',
-      namespaceBindings: [],
       attributes: tailIdentityAttributes[piece] ?? [],
       children: source ? [cloneWithNewIds(source, nextId), ...pieces[piece]!] : pieces[piece]!,
     } as unknown as OoxmlNode);

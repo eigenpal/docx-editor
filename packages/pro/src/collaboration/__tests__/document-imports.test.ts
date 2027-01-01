@@ -105,3 +105,29 @@ test('remap remote selections and undo deletion beside a read-only import across
   const joining = open(await harness.join(peers.alice, 'joining'));
   expect(await joining.verify('UphlYl')).toBe(saved);
 });
+
+test('formatting before an inline XML reference keeps its position for both editors', async () => {
+  const peers = await harness.pair(directions());
+  const alice = open(peers.alice);
+  const bob = open(peers.bob);
+  const check = async (bold: boolean) => {
+    peers.alice.room.session.flushPendingJournals();
+    peers.bob.room.session.flushPendingJournals();
+    const saved = await alice.verify('Uphill');
+    expect(await bob.verify('Uphill')).toBe(saved);
+    expect(saved.includes('<w:b/>')).toBe(bold);
+    expect(saved.replace(/<w:contentPart [^>]+\/>/g, '*').replace(/<[^>]+>/g, '')).toContain(
+      'Up*hill'
+    );
+    return saved;
+  };
+  alice.select(0, 1);
+  expect(alice.editor.exec({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+  await check(true);
+  expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+  await check(false);
+  expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
+  const saved = await check(true);
+  const joining = open(await harness.join(peers.alice, 'joining'));
+  expect(await joining.verify('Uphill')).toBe(saved);
+});

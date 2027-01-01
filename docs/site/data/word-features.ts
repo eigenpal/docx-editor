@@ -1273,7 +1273,7 @@ export const wordFeatures: WordFeature[] = [
     name: 'Embedded document text and XML content',
     ...structureSupport('none', 'partial', 'preserved'),
     notes:
-      'Simple DOCX and XHTML imports show read-only text. Matching paragraph styles use destination formatting unless the import requests source formatting. The screen shows simple ink traces, and other XML content gets a placeholder.',
+      'Simple DOCX and XHTML imports show read-only text with matching destination styles unless the import requests source formatting. The screen shows simple ink traces and placeholders for other XML content. Formatting and paragraph breaks keep inline XML references in order.',
   },
   {
     id: 'structure.macros',
