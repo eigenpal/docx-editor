@@ -96,6 +96,8 @@ export interface TextIdentities {
    * position of the copy's first character.
    */
   readonly copiedBefore: ReadonlyMap<number, Identity>;
+  /** The character each typed insert names as typed in front of, by its first position. */
+  readonly typedBefore: ReadonlyMap<number, Identity>;
   /**
    * For the first character of each insert that stood behind deleted characters only, those
    * characters, nearest first (`walkLeft`), by its position.
@@ -464,6 +466,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
   const leftItems: (string | null)[] = [];
   const copiedAfter: (readonly Identity[] | null)[] = [];
   const copiedBefore = new Map<number, Identity>();
+  const typedBefore = new Map<number, Identity>();
   const behindDeleted = new Map<number, readonly Identity[]>();
   const nodes = new Map<number, Identity>();
   let hasAnchors = false;
@@ -558,6 +561,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     const after = isCopy ? copiedAfterOf(marks, insertFollow, walk) : null;
     const front = movedAt(item.id.clock) ? frontOf(marks, item.id.client, item.id.clock) : null;
     if (front) copiedBefore.set(ids.length, front);
+    if (typed && follow?.before) typedBefore.set(ids.length, follow.identity);
     if (walk.live === null && walk.deleted.length > 0) behindDeleted.set(ids.length, walk.deleted);
     // Most inserts carry no copy or restore mark. Their characters are then their own
     // identities, so the per-clock mark reads below would all answer null.
@@ -628,6 +632,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     leftItems,
     copiedAfter,
     copiedBefore,
+    typedBefore,
     behindDeleted,
     nodes,
   };

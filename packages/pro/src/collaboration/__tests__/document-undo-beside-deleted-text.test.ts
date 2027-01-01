@@ -110,6 +110,19 @@ async function openRoom(ids: Readonly<Record<string, number>>, paragraphs: reado
         firstId: id(peer, index),
         secondId: id(peer, index + 1),
       }),
+    /** Type over a selection from `start` to offset `end` of the next paragraph. */
+    replaceAcross: (peer: Peer, index: number, start: number, end: number, text: string) => {
+      later();
+      const [firstId, secondId] = [id(peer, index), id(peer, index + 1)];
+      const length = linesOf(harness.packageOf(peer))[index]!.length;
+      const ops: TreeDocOp[] = [
+        { op: 'deleteText', paragraphId: firstId, start, end: length },
+        { op: 'deleteText', paragraphId: secondId, start: 0, end },
+        { op: 'joinParagraphs', firstId, secondId },
+        { op: 'insertText', paragraphId: firstId, offset: start, text },
+      ];
+      harness.apply(peer, ops, BODY);
+    },
     undo: (peer: Peer) => {
       later();
       expect(peer.room.session.undo()).toBe(true);
@@ -204,6 +217,119 @@ describe('an undo gives back the text from before the edit', () => {
           room.expectLines(before, await harness.join(bob, 'dave'));
         });
       }
+    }
+  }
+});
+
+/** Edits of one participant that stand between another participant's edit and its undo. */
+const EDITED_BETWEEN: readonly {
+  name: string;
+  paragraphs: readonly string[];
+  /** Each entry is one round. Everyone gets what the others wrote after each round. */
+  rounds: readonly ((room: Room) => void)[];
+  lines: readonly string[];
+}[] = [
+  ...[
+    { at: 13, line: 'OneBlueRedeeQ' },
+    { at: 11, line: 'OneBlueRedQee' },
+    { at: 9, line: 'OneBlueRQedee' },
+  ].map(({ at, line }) => ({
+    name: `a letter typed at ${at} behind words that replaced joined text`,
+    paragraphs: ['One', 'Two', 'Three'],
+    rounds: [
+      ({ alice, bob, join, replaceAcross, type }: Room) => {
+        type(alice, 1, 3, 'Blue');
+        join(bob, 0);
+        replaceAcross(bob, 0, 3, 3, 'Red');
+      },
+      ({ bob, type }: Room) => type(bob, 0, 0, 'Z'),
+      ({ carol, type }: Room) => type(carol, 0, at, 'Q'),
+      ({ bob, undo }: Room) => undo(bob),
+    ],
+    lines: [line],
+  })),
+  {
+    name: 'an Enter and its undo inside words that an undo returns later',
+    paragraphs: ['One', 'Two', 'Three'],
+    rounds: [
+      ({ alice, bob, carol, join, remove, type }) => {
+        join(alice, 0);
+        remove(alice, 0, 3, 6);
+        join(alice, 0);
+        type(bob, 0, 0, 'Red');
+        type(carol, 1, 0, 'Blue');
+      },
+      ({ alice, split }) => split(alice, 0, 7),
+      ({ alice, undo }) => undo(alice),
+      ({ bob, type }) => type(bob, 0, 13, 'y'),
+      ({ bob, undo }) => undo(bob),
+    ],
+    lines: ['RedOneBlueThree'],
+  },
+  {
+    name: 'a letter typed in front of a word in a joined paragraph whose text was deleted',
+    paragraphs: ['a', 'b', 'e'],
+    rounds: [
+      ({ bob, carol, join, remove, type }) => {
+        remove(bob, 1, 0, 1);
+        type(bob, 1, 0, 'Blue');
+        join(carol, 0);
+      },
+      ({ alice, type }) => type(alice, 0, 5, 'Z'),
+      ({ carol, type }) => type(carol, 0, 1, 'Q'),
+      ({ alice, undo }) => undo(alice),
+    ],
+    lines: ['aQBlue', 'e'],
+  },
+  {
+    name: 'two letters typed one by one in front of a word in such a paragraph',
+    paragraphs: ['a', 'b', 'e'],
+    rounds: [
+      ({ bob, carol, join, remove, type }) => {
+        remove(bob, 1, 0, 1);
+        type(bob, 1, 0, 'Blue');
+        join(carol, 0);
+      },
+      ({ alice, type }) => type(alice, 0, 5, 'Z'),
+      ({ carol, type }) => type(carol, 0, 1, 'Q'),
+      ({ bob, type }) => type(bob, 0, 2, 'W'),
+      ({ alice, undo }) => undo(alice),
+    ],
+    lines: ['aQWBlue', 'e'],
+  },
+  {
+    name: 'a letter typed at the start after one of two replacing words was deleted',
+    paragraphs: ['abc', 'def', 'g', 'hijk'],
+    rounds: [
+      ({ alice, bob, carol, join, remove, removeParagraph, replaceAcross, type }) => {
+        remove(alice, 0, 1, 2);
+        join(bob, 1);
+        type(bob, 2, 4, 'Blue');
+        join(bob, 1);
+        removeParagraph(carol, 3);
+        join(carol, 0);
+        replaceAcross(carol, 0, 0, 1, 'Red');
+      },
+      ({ carol, remove }) => remove(carol, 0, 4, 7),
+      ({ alice, type }) => type(alice, 0, 0, 'Q'),
+      ({ carol, undo }) => undo(carol),
+    ],
+    lines: ['QBlueRed'],
+  },
+];
+
+describe('an undo keeps what another participant typed after the edit in its place', () => {
+  for (const { name, paragraphs, rounds, lines } of EDITED_BETWEEN) {
+    for (const ids of ORDERS) {
+      test(`${name}, client IDs ${Object.values(ids).join(', ')}`, async () => {
+        const room = await openRoom({ ...ids, dave: 40 }, [...paragraphs, 'end']);
+        room.pause();
+        for (const round of rounds) {
+          round(room);
+          exchange([room.alice, room.bob, room.carol]);
+        }
+        room.expectLines([...lines, 'end'], await room.harness.join(room.bob, 'dave'));
+      });
     }
   }
 });

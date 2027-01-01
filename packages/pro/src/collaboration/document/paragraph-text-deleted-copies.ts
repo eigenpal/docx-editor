@@ -206,11 +206,11 @@ export class DeletedCopies {
   ): DeletedCopyPlace {
     let past: DeletedCopyPlace | undefined;
     const nodes = new Set<boolean>();
+    const writtenBehind = laterTextAt(doc, search.marks, at);
     for (const { item, clock, before } of beside(doc, at, search)) {
       if (item.deleted) continue;
       // What the same participant wrote later, where the deleted character stood, goes behind it.
-      const written = firstWriteOf(doc, search.marks, { client: item.id.client, clock });
-      if (!before && written.client === at.client && written.clock > at.clock) continue;
+      if (!before && writtenBehind({ client: item.id.client, clock })) continue;
       if (item.content instanceof Y.ContentEmbed) nodes.add(before);
       const identity = offeredIdentity(search.marks, item, clock);
       const id = identity === null ? null : parseClientClock(identity);
@@ -228,8 +228,44 @@ export class DeletedCopies {
   }
 }
 
+/**
+ * Whether a character belongs to what the participant who deleted `at` wrote there later: they
+ * wrote it themselves, or another participant typed it behind such a character.
+ */
+function laterTextAt(doc: Y.Doc, marks: TextMarks, at: ItemId): (character: ItemId) => boolean {
+  const known = new Map<string, boolean>();
+  return (character) => {
+    const passed: string[] = [];
+    let later = false;
+    for (let next: ItemId | null = character; next && passed.length < MAX_PARTS;) {
+      const item = structAt(doc, next);
+      if (!item) break;
+      // Deleted text that is no copy of other text is gone, and names no place.
+      if (item.deleted && marks.origin('move', next.client, next.clock) === null) break;
+      const written = firstWriteOf(doc, marks, next);
+      if (written.client === at.client) {
+        later = written.clock > at.clock;
+        break;
+      }
+      const key = `${item.id.client}:${item.id.clock}`;
+      const before = known.get(key);
+      if (before !== undefined) {
+        later = before;
+        break;
+      }
+      passed.push(key);
+      next = item.origin;
+    }
+    for (const key of passed) known.set(key, later);
+    return later;
+  };
+}
+
 /** How often one text can be undone and restored before the search for its first write stops. */
 const MAX_RESTORES = 64;
+
+/** How many parts of one restored text are read to find where it starts. */
+const MAX_PARTS = 1_000;
 
 /**
  * The first write of what an item holds: an undo writes its original again, and says nothing new
@@ -249,12 +285,31 @@ export function firstWriteOf(doc: Y.Doc, marks: TextMarks, item: ItemId): ItemId
     const back = structAt(doc, at);
     const earlier = back?.rightOrigin;
     if (!back || !earlier || marks.origin('move', client, clock) === null) return original;
-    const offset = Math.max(0, clock - back.id.clock);
+    const offset = Math.max(0, clock - putBackFrom(doc, back));
     const first = { client: earlier.client, clock: earlier.clock + offset };
     if (deletedIdentity(marks, first.client, first.clock) !== identity) return original;
     at = first;
   }
   return at;
+}
+
+/**
+ * The first clock of what one undo put back with `item`. A later edit inside it splits it, and
+ * each part keeps the right origin of the whole.
+ */
+function putBackFrom(doc: Y.Doc, item: Y.Item): number {
+  const { client } = item.id;
+  const names = (id: Y.ID | null, other: Y.ID | null): boolean =>
+    id !== null && other !== null && id.client === other.client && id.clock === other.clock;
+  let first = item;
+  for (let step = 0; step < MAX_PARTS; step += 1) {
+    const { clock } = first.id;
+    if (first.origin?.client !== client || first.origin.clock !== clock - 1) break;
+    const before = structAt(doc, { client, clock: clock - 1 });
+    if (!before || !names(before.rightOrigin, item.rightOrigin)) break;
+    first = before;
+  }
+  return first.id.clock;
 }
 
 /** The clocks beside one, nearest first: all those in front of it, and then those behind it. */

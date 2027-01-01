@@ -96,7 +96,8 @@ export function placeFollowingText(shown: ShownText): FollowingPlacement {
       atStart.push(piece);
       continue;
     }
-    const position = pastNodes(piece, firstShown.get(piece.after), identities, sides, hidden);
+    const beyond = pastNodes(piece, firstShown.get(piece.after), identities, sides, hidden);
+    const position = beyond === undefined ? beyond : pastTextInFront(piece, beyond, shown);
     const parent = parentOf.get(piece);
     let slot: MutableSlot | null = null;
     if (position !== undefined) slot = slotIn(atPosition, position);
@@ -131,6 +132,30 @@ function pastNodes<At extends number | undefined>(
   let found: number = anchor;
   for (let at = anchor + step; at >= 0 && at < ids.length && ids[at] === null; at += step) {
     if (!hidden?.has(at) && sides.isBetween(piece, items[at]!)) found = at;
+  }
+  return found;
+}
+
+/**
+ * The position beyond the text a participant typed between the anchor and the piece. Typed in
+ * front of a copy of the piece, that text names it, and stays in front of it when an undo takes
+ * the copy away.
+ */
+function pastTextInFront(
+  piece: FollowingText,
+  anchor: number,
+  { identities: { ids, items, origins, typedBefore }, hidden }: ShownText
+): number {
+  if (piece.before || typedBefore.size === 0) return anchor;
+  const passed = new Set<string | null>();
+  let found = anchor;
+  for (let at = anchor + 1; at < ids.length && ids[at] !== null; at += 1) {
+    const front = typedBefore.get(at);
+    const names = front !== undefined && piece.identities.includes(front);
+    // The rest of what was typed there names only the character in front of it.
+    if (!names && !passed.has(origins[at] ?? null)) break;
+    passed.add(items[at]!);
+    if (!hidden.has(at)) found = at;
   }
   return found;
 }
