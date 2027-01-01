@@ -24,11 +24,8 @@ export const SEARCH_QUERY_MAX = 256;
  */
 export const SEARCH_MATCH_LIMIT = 2000;
 
-/**
- * A word character for the whole-word test: any Unicode letter or number, plus the
- * underscore. Applied to ONE character at a time.
- */
-const WORD_CHAR = /[\p{L}\p{N}_]/u;
+// Keep combining marks with their base letter, including vowel signs and decomposed accents.
+const WORD_CHAR = /[\p{L}\p{M}\p{N}_]/u;
 
 /** How a text search is narrowed. Options the engine cannot honour are refused, never ignored. */
 export interface TextMatchOptions {
@@ -84,10 +81,12 @@ export function foldCase(text: string): string {
 
 /** Whether a match at `[start, end)` in `text` stands alone as a word. */
 export function isWholeWord(text: string, start: number, end: number): boolean {
-  const before = start > 0 ? text[start - 1] : undefined;
-  const after = end < text.length ? text[end] : undefined;
-  if (before !== undefined && WORD_CHAR.test(before)) return false;
-  if (after !== undefined && WORD_CHAR.test(after)) return false;
+  // Offsets count UTF-16 units. Check whether a surrogate pair ends at the match boundary.
+  const pair = text.codePointAt(start - 2);
+  const before = pair !== undefined && pair > 0xffff ? pair : text.codePointAt(start - 1);
+  const after = text.codePointAt(end);
+  if (before !== undefined && WORD_CHAR.test(String.fromCodePoint(before))) return false;
+  if (after !== undefined && WORD_CHAR.test(String.fromCodePoint(after))) return false;
   return true;
 }
 

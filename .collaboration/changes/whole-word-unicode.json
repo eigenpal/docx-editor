@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Whole-word search can match part of a word next to a combining mark or a supplementary letter or number.",
+  "after": "Find and Replace check adjacent Unicode code points and treat combining marks as word characters.",
+  "reason": "Only match selection changes. Text edits still use the same UTF-16 offsets and shared operations.",
+  "tests": [
+    "packages/core/src/editor/__tests__/replace-all-matches.test.ts"
+  ],
+  "changeset": "whole-word-unicode",
+  "migration": null
+}
