@@ -663,6 +663,31 @@ const THREE: readonly {
     },
     lines: [['QWXYHIJR', 'end']],
   })),
+  ...[false, true].map((edited) => ({
+    name: `text typed in front of a letter that two deleted paragraphs moved${edited ? ', after a key press' : ''}`,
+    paragraphs: ['b', 'd', 'fg', 'end'],
+    edit: ({ alice, bob, type, join, typeOver }: Room) => {
+      typeOver(alice, 1, 0, 1, 'A');
+      type(bob, 2, 0, 'B');
+      join(bob, 0);
+    },
+    ...(edited ? { then: ({ bob, type }: Room) => type(bob, 0, 0, 'Z') } : {}),
+    lines: [[edited ? 'ZbABg' : 'bABg', 'end']],
+  })),
+  {
+    name: 'text typed on both sides of a tab of a deleted paragraph keeps its order',
+    paragraphs: ['d', 'g', '>hij', 'end'],
+    edit: ({ alice, bob, type, join, removeParagraph }, carol) => {
+      join(alice, 1);
+      removeParagraph(alice, 1);
+      type(bob, 2, 0, 'G');
+      type(bob, 2, 5, 'K');
+      join(carol, 0);
+      join(carol, 0);
+    },
+    then: ({ alice, type }) => type(alice, 0, 0, 'Z'),
+    lines: [['ZdGK', 'end']],
+  },
 ];
 
 describe('text beside deleted joined characters: three participants', () => {

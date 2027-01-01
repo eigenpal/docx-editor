@@ -122,6 +122,21 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
     }
     return left;
   };
+  // A piece that goes with the one it stands behind can hold a character another piece follows.
+  const placeBeside = (pieces: readonly Entry[]): readonly Entry[] =>
+    placeBehindNeighbor(pieces, incoming, (entry, following, target) => {
+      place(entry, following, target);
+      note(target, following);
+    });
+  const settle = (pieces: readonly Entry[]): readonly Entry[] => {
+    let left = placeBeside(placeChains(pieces));
+    for (let depth = 0, before = pieces.length; depth < MAX_FOLLOW_NESTING; depth += 1) {
+      if (left.length === 0 || left.length === before) break;
+      before = left.length;
+      left = placeBeside(placeChains(left));
+    }
+    return left;
+  };
   const placeLast = (pieces: readonly Entry[]): readonly Entry[] =>
     pieces.filter((entry) => {
       const last = entry.ownSource ? undefined : lastPlace(entry);
@@ -132,7 +147,7 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
       note(last.target, following);
       return false;
     });
-  let left = placeBehindNeighbor(placeChains(waiting), incoming, place);
+  let left = settle(waiting);
   if (left.length === 0) return;
   // Text right behind another piece goes with that one, wherever that one goes.
   const adjoining = left.filter((entry) => entry.adjoins);
@@ -140,8 +155,7 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
   const still = placeLast(first);
   left = [...still, ...adjoining];
   // A chain that stopped at the nesting limit does not go on here.
-  if (still.length < first.length) left = placeChains(left);
-  placeLast(placeBehindNeighbor(left, incoming, place));
+  placeLast(still.length < first.length ? settle(left) : placeBeside(left));
 }
 
 /**

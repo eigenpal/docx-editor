@@ -34,7 +34,7 @@ import { deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
 import { asLogicalId, isNextClock, type LogicalId } from './identity.ts';
 import { rejectDangerousKey } from './limits.ts';
 import { isRecord } from './paragraph-text-codec.ts';
-import { keepShownOrder, shownInFrontOf, shownOrder } from './paragraph-text-adopted-order.ts';
+import { keepShownOrder, shownBeside, shownOrder } from './paragraph-text-adopted-order.ts';
 import { blocksOf, groups } from './paragraph-text-blocks.ts';
 import { spliceStartIn } from './paragraph-text-splice.ts';
 import type { DocumentRegistry } from './registry.ts';
@@ -479,11 +479,11 @@ function adoptFollowingText(
     }
     return node !== undefined && shownEmbeds.has(node);
   };
-  /** Write one piece at `start`, in front of the character `front` or after its own anchor. */
+  /** Write one piece at `start`, in front of the character `beside` or after it. */
   const adoptPiece = (
     following: FollowingText,
     start: number,
-    front = following.after
+    beside = following.after
   ): Written => {
     const landed = new Map<number, number>();
     const source = registry.inline.textOf(following.source);
@@ -580,7 +580,7 @@ function adoptFollowingText(
     // What each copy shows after: the character the piece showed after, then the last
     // character copied before it. It follows that character when an undo takes the
     // characters around the copy out of this paragraph.
-    let copiedAfter = following.before ? `^${front}` : following.after;
+    let copiedAfter = following.before ? `^${beside}` : beside;
     for (const run of runs) {
       const first = run[0]!;
       const last = run[run.length - 1]!;
@@ -649,12 +649,12 @@ function adoptFollowingText(
   };
   const isGone = (node: LogicalId): boolean => registry.isTombstoned(node);
   // Read before the first write moves the places.
-  const fronts = placed.map(({ following, at, atEnd }) =>
-    following.before && !atEnd ? shownInFrontOf(following, at, text, shown, isGone) : undefined
+  const neighbors = placed.map(({ following, at, atEnd }) =>
+    atEnd ? undefined : shownBeside(following, at, text, shown, isGone)
   );
   for (const [index, root] of placed.entries()) {
     const start = root.atEnd ? Math.max(root.at, 0) : root.following.before ? root.at : root.at + 1;
-    adoptInside(root.following, adoptPiece(root.following, now(start), fronts[index]));
+    adoptInside(root.following, adoptPiece(root.following, now(start), neighbors[index]));
   }
   // Still written, at the end: lost, the write would have typed it again without its identity.
   for (const following of unplaced) {

@@ -47,11 +47,11 @@ export function shownOrder(shown: ShownText): readonly string[] {
 }
 
 /**
- * What a piece placed in front of the item at `at` stands in front of here. A picture (or a tab
- * or break) that went with its deleted paragraph shows nothing, so the piece stands in front of
- * the next character, as it does beside deleted letters.
+ * The character that a piece placed beside the item at `at` stands beside here, on the same
+ * side. A picture (or a tab or break) that went with its deleted paragraph shows nothing, so the
+ * piece stands beside the nearest character on its other side, as it does beside deleted letters.
  */
-export function shownInFrontOf(
+export function shownBeside(
   piece: FollowingText,
   at: number,
   text: Y.Text,
@@ -61,8 +61,13 @@ export function shownInFrontOf(
   const node = (embedItemAt(text, at)?.content as { embed?: { n?: unknown } } | undefined)?.embed
     ?.n;
   if (typeof node !== 'string' || !isGone(asLogicalId(node))) return piece.after;
-  const next = identities.ids.findIndex((id, index) => index > at && id && !hidden.has(index));
-  return identities.ids[next] ?? piece.after;
+  const { ids } = identities;
+  const step = piece.before ? 1 : -1;
+  for (let index = at + step; index >= 0 && index < ids.length; index += step) {
+    const id = ids[index];
+    if (id && !hidden.has(index)) return id;
+  }
+  return piece.after;
 }
 
 /** One write that keeps the shown order, in indexes into its tokens. */
