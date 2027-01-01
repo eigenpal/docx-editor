@@ -23,6 +23,7 @@ import {
   TreePackageStore,
   WML_NAMESPACE_URI,
   isStoryPart,
+  materializeGlossaryPlaceholders,
   withPart,
   normalizeParagraphIdentity,
   readOoxmlPackage,
@@ -76,7 +77,8 @@ const MAX_ELECTION_STATES = 256;
  * with more XML parts or relationships than shared state holds is refused while it is read, with
  * `too-many-parts` or `too-many-relationships`.
  *
- * A file opens with its data-bound controls showing their store's current value. `keepBound`
+ * A file opens with its data-bound controls showing their store's current value, and its empty
+ * controls showing their placeholder text. `keepBound`
  * re-seeds bytes read back out of a room as they are: compaction and migration carry the
  * room's content, and must not change what its participants already see.
  */
@@ -130,9 +132,12 @@ export function openBaselinePackage(
     const normalized = normalizeParagraphIdentity(part);
     if (normalized !== part) baseline = withPart(baseline, normalized);
   }
+  // An empty control shows its placeholder text (`w:placeholder`, CT_Placeholder, ECMA-376
+  // Part 1 §17.5.2.25), as in a document that opens without a room.
+  const body = normalizeParagraphIdentity(baseline.parts.get(main.name)!);
   const store = new TreePackageStore(
     baseline,
-    normalizeParagraphIdentity(baseline.parts.get(main.name)!)
+    options.keepBound ? body : materializeGlossaryPlaceholders(baseline, body)
   );
   return store.currentPackage();
 }
