@@ -177,7 +177,21 @@
     "noSpacing": "Kein Leerraum",
     "quote": "Zitat",
     "intenseQuote": "Intensives Zitat",
-    "listParagraph": "Listenabsatz"
+    "listParagraph": "Listenabsatz",
+    "characterStyle": "Zeichenformatvorlage",
+    "format": "Direkte Formatierung",
+    "listFormat": "Nummerierung",
+    "listLevel": "Liste {list}, Ebene {level}",
+    "moreFormats": "Nur die ersten 100 Formate jedes Typs werden angezeigt.",
+    "numberingStyle": "Nummerierungsformatvorlage",
+    "paragraphFormat": "Absatz",
+    "reference": "Nur zur Ansicht",
+    "showAll": "Alle Absatzformatvorlagen anzeigen",
+    "tableFormat": "Tabelle",
+    "tableStyle": "Tabellenformatvorlage",
+    "textFormat": "Text",
+    "undefinedHeading": "Nicht definiert",
+    "useFilter": "Dokumentfilter verwenden"
   },
   "font": {
     "selectAriaLabel": "Schriftart auswählen",
@@ -1768,6 +1782,14 @@
         "sysDot": "Runder Punkt"
       }
     }
+  },
+  "writeProtection": {
+    "recommendation": "Der Autor empfiehlt, dieses Dokument schreibgeschützt zu öffnen.",
+    "readOnly": "Dieses Dokument ist schreibgeschützt. Speichern Sie eine Kopie unter einem anderen Namen.",
+    "view": "Schreibgeschützt öffnen",
+    "edit": "Dokument bearbeiten",
+    "suggest": "Änderungen vorschlagen",
+    "saveCopy": "Kopie speichern"
   },
   "writeLock": {
     "contentLocked": "Dieser Inhalt ist gesperrt.",

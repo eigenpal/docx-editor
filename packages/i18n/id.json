@@ -177,7 +177,21 @@
     "noSpacing": "Tanpa Spasi",
     "quote": "Kutipan",
     "intenseQuote": "Kutipan Intens",
-    "listParagraph": "Paragraf Daftar"
+    "listParagraph": "Paragraf Daftar",
+    "characterStyle": "Gaya karakter",
+    "format": "Pemformatan langsung",
+    "listFormat": "Penomoran",
+    "listLevel": "Daftar {list}, tingkat {level}",
+    "moreFormats": "Hanya 100 format pertama dari setiap jenis yang ditampilkan.",
+    "numberingStyle": "Gaya penomoran",
+    "paragraphFormat": "Paragraf",
+    "reference": "Hanya untuk referensi",
+    "showAll": "Tampilkan semua gaya paragraf",
+    "tableFormat": "Tabel",
+    "tableStyle": "Gaya tabel",
+    "textFormat": "Teks",
+    "undefinedHeading": "Belum ditentukan",
+    "useFilter": "Gunakan filter dokumen"
   },
   "font": {
     "selectAriaLabel": "Pilih font",
@@ -1768,6 +1782,14 @@
         "sysDot": "Titik bulat"
       }
     }
+  },
+  "writeProtection": {
+    "recommendation": "Penulis menyarankan agar dokumen ini dibuka dalam mode baca saja.",
+    "readOnly": "Dokumen ini hanya dapat dibaca. Simpan salinan dengan nama lain.",
+    "view": "Buka dalam mode baca saja",
+    "edit": "Edit dokumen",
+    "suggest": "Sarankan perubahan",
+    "saveCopy": "Simpan salinan"
   },
   "writeLock": {
     "contentLocked": "Konten ini dikunci.",

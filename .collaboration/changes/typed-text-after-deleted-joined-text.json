@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "One participant typed after text that a join moved, and deleted that text. When another participant split the paragraph in front of it at the same time, the typed text stayed at the end of the first paragraph, and the text around it moved to the new one.",
+  "after": "The typed text goes with the text in front of it to the new paragraph. This applies only when the text behind it also left the first paragraph. Text that still stands in front of other text of the first paragraph stays there.",
+  "reason": "The view reads the characters that stand in front of the typed text in shared state, and the marks that a split and a join already write. It writes nothing new. An older version shows the typed text at the end of the first paragraph until it is updated, and no character is lost.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-typing-after-deleted-joined-text.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-beside-deleted-text.test.ts"
+  ],
+  "changeset": "typed-text-after-deleted-joined-text",
+  "migration": null
+}

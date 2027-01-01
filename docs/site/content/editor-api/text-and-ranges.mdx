@@ -298,9 +298,9 @@ Only `Replace` on `document.body` is supported. Other calls refuse, and nothing 
 | `NotSupported` | `edit.resource-limit` | The file is over 128 MiB |
 | `NotSupported` | `edit.operation-unsupported` | The run joins an editor history group |
 | `InvalidArgument` | None or `edit.invalid-argument` | Empty or invalid base64, an unknown location, or a file that is not a DOCX package |
-| `NotImplemented` | `edit.protected-content` | Document protection forbids whole-document replacement, or a locked or data-bound control prevents replacement |
+| `NotImplemented` | `edit.protected-content` | The operation changes the file’s read-only opening request, or document protection or a locked or data-bound control prevents replacement |
 | `PreviewActive` | `edit.preview-active` | The browser editor shows a preview |
-| `GeneralException` | `edit.read-only` | The browser editor is open for viewing |
+| `GeneralException` | `edit.read-only` | The browser or server opened the file for viewing |
 | `GeneralException` | `edit.collaboration-not-ready` or `edit.refused` | The collaboration session cannot take edits now, or the room refused the edit |
 | `ConflictingChanges` | None | Another write shares the sync |
 

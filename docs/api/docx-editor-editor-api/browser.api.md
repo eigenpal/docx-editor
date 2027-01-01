@@ -600,6 +600,7 @@ export interface CreateServerOptions {
     readonly limits?: DocumentLimits;
     readonly modules?: readonly EditorModule[];
     readonly pagination?: ServerPaginationOptions;
+    readonly readOnlyRecommendation?: 'view' | 'edit';
     readonly revisionTextView?: RevisionTextView;
 }
 

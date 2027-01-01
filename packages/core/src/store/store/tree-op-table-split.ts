@@ -13,6 +13,7 @@
 // The first new cell keeps the cell's node id and content. The others start with an empty
 // paragraph formatted like the cell's first paragraph.
 
+import { affectsPermissionColumns } from './table-range-markers.ts';
 import { affectsColumnBookmark } from '../package/bookmark-list.ts';
 import { createNodeIdAllocator, replaceNode, type EditOptions } from '../package/ooxml-edit.ts';
 import type {
@@ -242,7 +243,10 @@ function planSplit(
   // Cutting even one cell inserts a grid column in every row.
   if (cutCount) {
     const firstCut = Math.min(...planned.plan.cuts.keys());
-    if (affectsColumnBookmark(part, op.tableId, (range) => firstCut <= range.last))
+    if (
+      affectsPermissionColumns(part, table.topology, firstCut) ||
+      affectsColumnBookmark(part, op.tableId, (range) => firstCut <= range.last)
+    )
       return { ok: false, reason: 'unsupported' };
   }
   // A cut column must hold a cell in every row; a grid gap there has no cell to widen.

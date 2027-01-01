@@ -9,6 +9,8 @@
 import { openTreeSessionView } from '../binding/tree-session.ts';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
 import type { OoxmlPackage, OoxmlPackageLimits } from '../store/package/ooxml-package.ts';
+import { writeProtectionChangeRefusal } from '../store/package/document-protection.ts';
+import { settingsPartOf } from '../store/package/note-properties.ts';
 import { surfacePackageLimits } from './surface-package-limits.ts';
 import type { DocumentOpenFailure } from '../contracts/editor-open-failure.ts';
 import { refusedOpenFailure } from './document-open-failure.ts';
@@ -237,6 +239,11 @@ export function replaceDocumentAsEdit(
           : `The bytes are not a valid DOCX file (${opened.failure.code}).`,
     };
   const incoming = opened.package;
+  const message = writeProtectionChangeRefusal(
+    surface.session.settingsRoot(),
+    settingsPartOf(incoming)?.root
+  );
+  if (message) return { ok: false, code: 'editNotPermitted', reason: 'protected', message };
   const collaboration = surface.collaborationSession();
   const before = surface.session.currentPackage();
   const selection: SemanticSelection | null =

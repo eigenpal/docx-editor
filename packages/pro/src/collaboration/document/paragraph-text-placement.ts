@@ -17,9 +17,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * it, after the characters of that piece inserted after the anchor: a later insert after one
  * character shows before what followed that character, as it did to its typist. A piece whose
  * anchor shows nowhere here shows at the end, and a piece an undo joins in at the start shows
- * before everything else.
+ * before everything else. An anchor can also name a node a move wrote here again.
  */
 import { isNextClock } from './identity.ts';
+import type { TextIdentities } from './paragraph-text-identity.ts';
+import type { NodeSides } from './paragraph-text-moved-nodes.ts';
 import type { FollowingText, ShownText } from './paragraph-text-follow.ts';
 
 /** How deep pieces nest inside other pieces. A deeper piece shows at the end. */
@@ -88,12 +90,14 @@ export function placeFollowingText(shown: ShownText): FollowingPlacement {
     }
     return slot;
   };
+  const { identities, hidden, sides } = shown;
   for (const piece of shown.incoming) {
     if (piece.atStart) {
       atStart.push(piece);
       continue;
     }
-    const position = firstShown.get(piece.after);
+    const beyond = pastNodes(piece, firstShown.get(piece.after), identities, sides, hidden);
+    const position = beyond === undefined ? beyond : pastTextInFront(piece, beyond, shown);
     const parent = parentOf.get(piece);
     let slot: MutableSlot | null = null;
     if (position !== undefined) slot = slotIn(atPosition, position);
@@ -103,7 +107,7 @@ export function placeFollowingText(shown: ShownText): FollowingPlacement {
         slots = new Map();
         inside.set(parent.piece, slots);
       }
-      slot = slotIn(slots, parent.index);
+      slot = slotIn(slots, pastNodes(piece, parent.index, idsOf(parent.piece), sides));
     }
     if (!slot) atEnd.push(piece);
     else if (piece.before) slot.before.push(piece);
@@ -111,6 +115,53 @@ export function placeFollowingText(shown: ShownText): FollowingPlacement {
   }
   return { atPosition, inside, atEnd, atStart };
 }
+
+/**
+ * The position beyond the nodes that stood between the text and its anchor, as the tab that
+ * `Q` was typed in front of in `Q>Two`.
+ */
+function pastNodes<At extends number | undefined>(
+  piece: FollowingText,
+  anchor: At,
+  { ids, items }: Pick<TextIdentities, 'ids' | 'items'>,
+  sides: NodeSides | undefined,
+  hidden?: ReadonlySet<number>
+): At | number {
+  if (anchor === undefined || !sides) return anchor;
+  const step = piece.before ? -1 : 1;
+  let found: number = anchor;
+  for (let at = anchor + step; at >= 0 && at < ids.length && ids[at] === null; at += step) {
+    if (!hidden?.has(at) && sides.isBetween(piece, items[at]!)) found = at;
+  }
+  return found;
+}
+
+/**
+ * The position beyond the text a participant typed between the anchor and the piece. Typed in
+ * front of a copy of the piece, that text names it, and stays in front of it when an undo takes
+ * the copy away.
+ */
+function pastTextInFront(
+  piece: FollowingText,
+  anchor: number,
+  { identities: { ids, items, origins, typedBefore }, hidden }: ShownText
+): number {
+  if (piece.before || typedBefore.size === 0) return anchor;
+  const passed = new Set<string | null>();
+  let found = anchor;
+  for (let at = anchor + 1; at < ids.length && ids[at] !== null; at += 1) {
+    const front = typedBefore.get(at);
+    const names = front !== undefined && piece.identities.includes(front);
+    // The rest of what was typed there names only the character in front of it.
+    if (!names && !passed.has(origins[at] ?? null)) break;
+    passed.add(items[at]!);
+    if (!hidden.has(at)) found = at;
+  }
+  return found;
+}
+
+/** The characters and nodes of a piece, in the order it shows them. */
+const idsOf = ({ identities, items }: FollowingText) => ({ ids: identities, items });
 
 /** The first visible match wins. Incoming text can host only another piece. */
 function findAnchors(shown: ShownText) {
@@ -122,7 +173,12 @@ function findAnchors(shown: ShownText) {
   const missing = new Set<string>();
   for (const piece of shown.incoming) missing.add(piece.after);
 
-  const { ids } = shown.identities;
+  const { ids, nodes } = shown.identities;
+  for (const [position, identity] of nodes) {
+    if (shown.hidden.has(position) || !missing.delete(identity)) continue;
+    firstShown.set(identity, position);
+  }
+  if (!missing.size) return result;
   for (let position = 0; position < ids.length; position += 1) {
     const identity = ids[position];
     if (!identity || !missing.has(identity) || shown.hidden.has(position)) continue;
@@ -135,7 +191,7 @@ function findAnchors(shown: ShownText) {
   // paragraph can have thousands of incoming characters and one anchor.
   if (shown.incoming.length === 1) return result;
   for (const piece of shown.incoming) {
-    const { identities } = piece;
+    const identities = shown.sides?.identitiesOf(piece) ?? piece.identities;
     for (let index = 0; index < identities.length; index += 1) {
       const identity = identities[index];
       if (!identity || !missing.delete(identity)) continue;

@@ -177,7 +177,21 @@
     "noSpacing": "कोई रिक्ति नहीं",
     "quote": "उद्धरण",
     "intenseQuote": "गहन उद्धरण",
-    "listParagraph": "सूची अनुच्छेद"
+    "listParagraph": "सूची अनुच्छेद",
+    "characterStyle": "वर्ण शैली",
+    "format": "सीधा स्वरूपण",
+    "listFormat": "क्रमांकन",
+    "listLevel": "सूची {list}, स्तर {level}",
+    "moreFormats": "हर प्रकार के केवल पहले 100 स्वरूप दिखते हैं।",
+    "numberingStyle": "क्रमांकन शैली",
+    "paragraphFormat": "अनुच्छेद",
+    "reference": "केवल संदर्भ के लिए",
+    "showAll": "सभी अनुच्छेद शैलियाँ दिखाएँ",
+    "tableFormat": "तालिका",
+    "tableStyle": "तालिका शैली",
+    "textFormat": "पाठ",
+    "undefinedHeading": "परिभाषित नहीं है",
+    "useFilter": "दस्तावेज़ के फ़िल्टर इस्तेमाल करें"
   },
   "font": {
     "selectAriaLabel": "फ़ॉन्ट फैमिली चुनें",
@@ -1768,6 +1782,14 @@
         "sysDot": "गोल डॉट"
       }
     }
+  },
+  "writeProtection": {
+    "recommendation": "लेखक इस दस्तावेज़ को केवल पढ़ने के लिए खोलने की सलाह देते हैं।",
+    "readOnly": "यह दस्तावेज़ केवल पढ़ने के लिए है। किसी दूसरे नाम से एक कॉपी सेव करें।",
+    "view": "केवल पढ़ने के लिए खोलें",
+    "edit": "दस्तावेज़ संपादित करें",
+    "suggest": "बदलाव सुझाएँ",
+    "saveCopy": "कॉपी सेव करें"
   },
   "writeLock": {
     "contentLocked": "यह सामग्री लॉक है।",

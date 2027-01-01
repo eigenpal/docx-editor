@@ -26,6 +26,7 @@ import { bookmarkNameLookup } from '../store/package/bookmark-names.ts';
 import type { SemanticLayout } from '@docx-editor.dev/core/layout';
 import { focusedElement } from './surface-selection-owner.ts';
 import { storyCaretAt } from './surface-story-geometry.ts';
+import { hyperlinkDocumentLocation } from '../store/package/hyperlink.ts';
 import { sanitizeHref } from '../store/package/sinks.ts';
 import type { BookmarkIndex } from '@docx-editor.dev/core/store';
 import type { SurfaceHyperlink } from './surface-hyperlinks.ts';
@@ -91,6 +92,7 @@ export interface NavigationDeps {
    * mounted a popover, rather than opening a tab the user did not ask for.
    */
   readonly onPopover?: (activation: HyperlinkActivation) => void;
+  readonly onNavigate?: (href: string, docLocation?: string) => boolean;
 }
 
 /**
@@ -120,7 +122,7 @@ export interface SurfaceNavigation {
    * THE external-activation call site. Refuses anything but a sanitized projection, so a
    * caller cannot route an authored target through it by mistake.
    */
-  openExternal(href: string | null): boolean;
+  openExternal(href: string | null, docLocation?: string): boolean;
   destroy(): void;
 }
 
@@ -164,10 +166,11 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     return deps.container.closest('.docx-editor__scroll-container');
   }
 
-  const openExternal = (href: string | null): boolean => {
-    if (!href || href.length === 0 || href.startsWith('#')) return false;
+  const openExternal = (href: string | null, docLocation?: string): boolean => {
+    if (!href) return false;
     const projection = sanitizeHref(href);
-    if (!projection.ok || !projection.href) return false;
+    if (!projection.ok || !projection.href || projection.href.startsWith('#')) return false;
+    if (deps.onNavigate?.(projection.href, hyperlinkDocumentLocation(docLocation))) return true;
     // The pages' window now: the surface can have moved since it was created.
     const view = pagesLayer.ownerDocument.defaultView;
     if (!view) return false;
@@ -358,7 +361,7 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     const accel = event.metaKey || event.ctrlKey;
     // Ctrl/Cmd+Click opens now, no popover. Through the same single gate.
     if (accel) {
-      if (link.kind === 'external') openExternal(link.href);
+      if (link.kind === 'external') openExternal(link.href, link.docLocation);
       else if (link.anchor) goToBookmark(link.anchor);
       return;
     }

@@ -11,6 +11,7 @@ import { isCommentAnchorRun } from './retained-range-markers.ts';
 import { isInertMarker } from './revision-marker-content.ts';
 import type { BeforeControlBias, TextInsertionBias } from './text-edit-op-types.ts';
 import { directParentOf } from './tree-op-field-end-site.ts';
+import { leadingControlSite } from './tree-op-leading-prompt-site.ts';
 import { isShowingPlaceholder } from './tree-op-nodes.ts';
 import {
   paragraphOffsetIndex,
@@ -64,6 +65,17 @@ export function siteBeforeControl(
   if (!control || offsets.spanOf(control)?.start !== offset) return null;
   const next = outermostStartingWith(paragraph, control, offset, offsets);
   return siblingSite(paragraph, offset, next, false, offsets);
+}
+
+/** The site ahead of a control that starts at `offset`, for a bias that asks for that side. */
+export function siteAheadOfControl(
+  paragraph: OoxmlParagraphNode,
+  offset: number,
+  bias: TextInsertionBias | undefined
+): InsertionSite | null {
+  return bias === 'left'
+    ? leadingControlSite(paragraph, offset, paragraphOffsetIndex(paragraph))
+    : siteBeforeControl(paragraph, offset, bias);
 }
 
 /**

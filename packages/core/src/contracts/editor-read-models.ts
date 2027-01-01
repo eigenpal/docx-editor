@@ -15,6 +15,8 @@ export interface HyperlinkInfo {
    * hyperlink dialog seeds its tooltip field with when editing an existing link.
    */
   readonly tooltip?: string;
+  /** Optional location in a linked document. Treat it as untrusted text, separate from the URL. */
+  readonly docLocation?: string;
 }
 
 /**
@@ -51,4 +53,41 @@ export interface PageSetup {
    * continues the page numbers of the section before it.
    */
   readonly pageNumberStart?: number;
+}
+
+/** Validated run properties for a one-line style preview. @public */
+export interface DocumentStylePreview {
+  readonly fontFamily: string | null;
+  /** Points, already halved from `w:sz`. Null when the style states no size. */
+  readonly fontSizePt: number | null;
+  readonly bold: boolean;
+  readonly italic: boolean;
+  /** RRGGBB, or null for inherited/automatic — theme colours are not resolved here. */
+  readonly color: string | null;
+}
+
+/** A style definition from the document. Its primary name and ID remain independent of picker preferences. @public */
+export interface DocumentStyleEntry {
+  readonly styleId: string;
+  readonly name: string;
+  readonly type: string;
+  readonly preview: DocumentStylePreview;
+  /** `w:qFormat` (§17.7.4.14): a primary style of this document, for a quick style list. */
+  readonly quickStyle?: boolean;
+  /** `w:uiPriority` (§17.7.4.19), the sort order of a style list. Absent sorts last. */
+  readonly uiPriority?: number;
+  /** `w:semiHidden` (§17.7.4.16): hidden from the main style list. */
+  readonly semiHidden?: boolean;
+  /** `w:hidden` (§17.7.4.4): hidden from every style list. */
+  readonly hidden?: boolean;
+  /** First usable alternate display name, independent of the picker preference. */
+  readonly alternateName?: string;
+  /** A user-defined style. */
+  readonly customStyle?: boolean;
+  /** The default style of its type. */
+  readonly defaultStyle?: boolean;
+  /** The declared parent style ID. */
+  readonly basedOn?: string;
+  /** The declared linked style ID. */
+  readonly linkedStyle?: string;
 }

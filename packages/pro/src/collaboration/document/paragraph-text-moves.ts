@@ -139,7 +139,8 @@ function runsOf<T extends MoveToken>(
     }
     const index = step.op === 'del' ? step.before : step.after;
     const token = step.op === 'del' ? write.before[index]! : write.after[index]!;
-    if (typeof token.insert !== 'string') {
+    // A character that already names the one it copies needs no match.
+    if (typeof token.insert !== 'string' || token.attributes[ORIGIN_KEY]) {
       flush();
       continue;
     }
@@ -248,9 +249,11 @@ export function markMoves<T extends MoveToken>(
   /** Characters known to have moved: they are taken first, as they pair. */
   pairs: readonly MovePair[] = [],
   /** Old characters known to be deleted: no move takes them. */
-  deletedHere: readonly { readonly paragraph: number; readonly index: number }[] = []
+  deletedHere: readonly { readonly paragraph: number; readonly index: number }[] = [],
+  /** Identities of characters that already have their origin (`keepShownOrder`). */
+  copiedHere: Iterable<string> = []
 ): ReadonlySet<string> {
-  const copied = new Set<string>();
+  const copied = new Set(copiedHere);
   const deleted = writes.flatMap((write, paragraph) => runsOf(write, paragraph, 'del'));
   if (deleted.length === 0) return copied;
   const inserted = writes.flatMap((write, paragraph) => runsOf(write, paragraph, 'ins'));

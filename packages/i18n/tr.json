@@ -177,7 +177,21 @@
     "noSpacing": "Aralık Yok",
     "quote": "Alıntı",
     "intenseQuote": "Güçlü Alıntı",
-    "listParagraph": "Liste Paragraf"
+    "listParagraph": "Liste Paragraf",
+    "characterStyle": "Karakter stili",
+    "format": "Doğrudan biçimlendirme",
+    "listFormat": "Numaralandırma",
+    "listLevel": "Liste {list}, düzey {level}",
+    "moreFormats": "Her türün yalnızca ilk 100 biçimi gösterilir.",
+    "numberingStyle": "Numaralandırma stili",
+    "paragraphFormat": "Paragraf",
+    "reference": "Yalnızca bilgi amaçlı",
+    "showAll": "Tüm paragraf stillerini göster",
+    "tableFormat": "Tablo",
+    "tableStyle": "Tablo stili",
+    "textFormat": "Metin",
+    "undefinedHeading": "Tanımlı değil",
+    "useFilter": "Belge filtrelerini kullan"
   },
   "font": {
     "selectAriaLabel": "Yazı tipi ailesini seç",
@@ -1768,6 +1782,14 @@
         "sysDot": "Yuvarlak nokta"
       }
     }
+  },
+  "writeProtection": {
+    "recommendation": "Yazar bu belgenin salt okunur olarak açılmasını öneriyor.",
+    "readOnly": "Bu belge salt okunur. Farklı bir adla bir kopyasını kaydedin.",
+    "view": "Salt okunur aç",
+    "edit": "Belgeyi düzenle",
+    "suggest": "Değişiklik öner",
+    "saveCopy": "Kopyasını kaydet"
   },
   "writeLock": {
     "contentLocked": "Bu içerik kilitli.",

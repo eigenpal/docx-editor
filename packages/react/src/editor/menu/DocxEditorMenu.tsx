@@ -76,7 +76,7 @@ import {
 } from './menu-context';
 import { FIXED_ATTRIBUTE, useToolbarGroupOverflow } from '../toolbar/useToolbarOverflow';
 import { MORE_PATHS } from '../toolbar/ToolbarOverflow';
-import { download, downloadName } from './download';
+import { download, downloadName, fileSaveMode } from './download';
 import { barTriggers, isPoppedOutEditorTarget, restoreExportFocus } from './menu-keyboard';
 import { useEditorHostDocument } from '../useEditorHostDocument';
 import {
@@ -275,6 +275,7 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
   const opening = useEditorState(selectOpening);
   const roomActive = useEditorState(inRoom);
+  const saveMode = useEditorState(fileSaveMode);
   useEffect(() => {
     if (opening) setOpenMenu(null);
   }, [opening]);
@@ -331,20 +332,16 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
 
   const packagedSave = useCallback(() => {
     if (!editor) return;
+    const mode = fileSaveMode(editor.snapshot());
+    if (mode === 'wait') return;
+    const name = downloadName(fileName ?? openedName ?? undefined, mode === 'copy', openedName);
     // `Editor.save()` REJECTS when there is no document to serialize, and the parser's own
     // refusals (zip bomb, oversized part) surface the same way. Swallowing that leaves the
     // user with no download and no error — they conclude it worked. The rejection is
     // reported through the same channel a host's `onChange` uses.
     void editor
       .save()
-      .then((buffer) =>
-        download(
-          buffer,
-          downloadName(fileName ?? openedName ?? undefined),
-          undefined,
-          rootRef.current
-        )
-      )
+      .then((buffer) => download(buffer, name, undefined, rootRef.current))
       .catch((error: unknown) => {
         console.error('[docx-editor] save failed', error);
       });
@@ -366,7 +363,16 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
   // is what disables the row before the document is ready.
   // The room owns the document. Only the host can leave it to open another file.
   const resolvedOpen = editor ? (onOpen ?? (roomActive ? undefined : packagedOpen)) : undefined;
-  const resolvedSave = editor ? (onSave ?? packagedSave) : undefined;
+  // The host's Save handler may overwrite the source. Never replace a custom
+  // handler with a download the host did not enable.
+  const resolvedSave = useMemo(() => {
+    if (!editor || saveMode === 'wait') return undefined;
+    if (!onSave) return packagedSave;
+    if (saveMode === 'copy') return undefined;
+    return () => {
+      if (fileSaveMode(editor.snapshot()) === 'save') onSave();
+    };
+  }, [editor, saveMode, onSave, packagedSave]);
   const hasPdfExporter = !!exporters?.pdf;
   // Unavailable while a print session is open, so the row and Ctrl+P cannot start a second.
   const resolvedPrint = useMemo(
@@ -427,9 +433,9 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
         if (!resolvedPrint && !printPopupShown) return;
         event.preventDefault();
         resolvedPrint?.();
-      } else if (key === 's' && resolvedSave) {
+      } else if (key === 's' && (resolvedSave || saveMode !== 'save')) {
         event.preventDefault();
-        resolvedSave();
+        resolvedSave?.();
       } else if (key === 'o' && (resolvedOpen || roomActive)) {
         // Do not let the browser navigate away from a shared document.
         event.preventDefault();
@@ -448,6 +454,7 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
     resolvedOpen,
     roomActive,
     resolvedSave,
+    saveMode,
     resolvedPrint,
     printPopupShown,
     hasPdfExporter,
@@ -463,6 +470,7 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
       activeMenu,
       onOpen: resolvedOpen,
       onSave: resolvedSave,
+      saveCopy: saveMode === 'copy' && !onSave,
       onExport:
         editor && !exportPending
           ? (format) => {
@@ -521,6 +529,8 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
       activeMenu,
       resolvedOpen,
       resolvedSave,
+      saveMode,
+      onSave,
       resolvedPageSetup,
       dialogs,
       onReportIssue,

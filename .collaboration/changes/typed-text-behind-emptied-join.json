@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "One participant emptied a paragraph and joined it to one that held only a tab, a break, or a picture. Another participant typed in the emptied paragraph, and joined the one before it further up. The typed text showed nowhere.",
+  "after": "The typed text shows behind the last tab, break, or picture that the joined paragraph held, in the paragraph that shows it now.",
+  "reason": "The view reads the join records and the marks of moved nodes (`n` in `dx:tm`) that joins already write. It writes nothing new. An older version still hides the typed text until it is updated, and shared state keeps it.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-typing-beside-lone-node.test.ts"
+  ],
+  "changeset": "typed-text-behind-emptied-join",
+  "migration": null
+}

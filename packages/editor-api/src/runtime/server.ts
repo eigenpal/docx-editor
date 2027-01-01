@@ -111,6 +111,11 @@ export interface DocumentLimits {
  * @public
  */
 export interface CreateServerOptions {
+  /**
+   * Open read-only when the document recommends it (default), or explicitly choose editing.
+   * This choice never lifts write protection or an enforced editing restriction.
+   */
+  readonly readOnlyRecommendation?: 'view' | 'edit';
   /** Font-aware pagination required to calculate PAGE/NUMPAGES fields headlessly. */
   readonly pagination?: ServerPaginationOptions;
   /**
@@ -155,6 +160,13 @@ export async function createServer(
   // Host creation, not the Office.js object model: `'blank'` is the adapters' document value.
   // Any other string is refused rather than read as bytes.
   if (typeof source === 'string' && source !== 'blank') fail({ code: 'InvalidArgument' });
+  if (
+    options.readOnlyRecommendation !== undefined &&
+    options.readOnlyRecommendation !== 'view' &&
+    options.readOnlyRecommendation !== 'edit'
+  ) {
+    fail({ code: 'InvalidArgument' });
+  }
   const bytes = source === 'blank' ? blankDocumentBytes() : source;
   const diagnostics = runtimeDiagnostics(
     (options.modules ?? []).flatMap((module) => (module.onDiagnostic ? [module.onDiagnostic] : []))
@@ -170,6 +182,9 @@ export async function createServer(
   try {
     opened = createServerAutomationHost(bytes, {
       ...(options.pagination ? { pagination: serverPagination(options.pagination) } : {}),
+      ...(options.readOnlyRecommendation
+        ? { readOnlyRecommendation: options.readOnlyRecommendation }
+        : {}),
       ...(options.limits === undefined ? {} : { limits: options.limits }),
       ...(collaborationModel === undefined ? {} : { collaborationModel }),
       ...(compareDocuments === undefined ? {} : { compareDocuments }),

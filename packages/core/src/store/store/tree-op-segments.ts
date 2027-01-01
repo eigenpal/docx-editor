@@ -1,5 +1,5 @@
-import { siteBeforeControl } from './tree-op-before-control.ts';
-import { leadingControlSite, siteLandingNodeId } from './tree-op-leading-prompt-site.ts';
+import { siteAheadOfControl } from './tree-op-before-control.ts';
+import { siteLandingNodeId } from './tree-op-leading-prompt-site.ts';
 // UTF-16 paragraph segmentation for tree ops (tree-ops seam).
 //
 // Flattens a paragraph into addressable units — text, tab, hard break, atomic field, and
@@ -26,6 +26,7 @@ import {
   isFldSimple,
   isInstrText,
   type AtomicFieldSpan,
+  type ParsedFieldSpan,
 } from '../package/field-nodes.ts';
 import { atomicNoteSpansOf, isNoteAtomNode } from '../package/note-nodes.ts';
 import {
@@ -586,12 +587,7 @@ export function insertionSite(
   owner: OoxmlNode | null,
   bias?: TextInsertionBias
 ): InsertionSite {
-  const before =
-    owner === null && bias === 'left'
-      ? leadingControlSite(paragraph, offset, paragraphOffsetIndex(paragraph))
-      : owner === null
-        ? siteBeforeControl(paragraph, offset, bias)
-        : null;
+  const before = owner === null ? siteAheadOfControl(paragraph, offset, bias) : null;
   const resolved = before ?? rawInsertionSite(paragraph, offset, owner, bias);
   const raw = siteBeforeFieldBegin(paragraph, offset, owner, resolved); // tree-op-field-edge.ts
   if (owner !== null) return siteBesideOwnedDeletion(paragraph, offset, owner, raw) ?? raw;
@@ -652,10 +648,11 @@ export function insertsBesideRestrictedControl(
  */
 export function textFormFieldEndAt(
   paragraph: OoxmlParagraphNode,
-  offset: number
+  offset: number,
+  fields = parsedFieldSpansOf(paragraph)
 ): string | undefined {
   const offsets = paragraphOffsetIndex(paragraph);
-  for (const field of parsedFieldSpansOf(paragraph)) {
+  for (const field of fields) {
     if (field.addressing === 'atomic') continue;
     const endId = field.removeNodeIds.at(-1);
     if (endId && offsets.spanOf(endId)?.end === offset) return endId;
@@ -668,22 +665,26 @@ const orphanFieldEnds = new FieldResultsModeMemo<OoxmlParagraphNode, ReadonlyMap
 /** A trailing field marker must stay before content inserted at its zero-width boundary. */
 export function fieldInsertionEndAt(
   paragraph: OoxmlParagraphNode,
-  offset: number
+  offset: number,
+  fields = parsedFieldSpansOf(paragraph)
 ): string | undefined {
-  const form = textFormFieldEndAt(paragraph, offset);
+  const form = textFormFieldEndAt(paragraph, offset, fields);
   if (form) return form;
-  return orphanFieldEndAt(paragraph, offset);
+  return orphanFieldEndAt(paragraph, offset, fields);
 }
 
 export function orphanFieldEndAt(
   paragraph: OoxmlParagraphNode,
-  offset: number
+  offset: number,
+  fields?: readonly ParsedFieldSpan[]
 ): string | undefined {
   let ends = orphanFieldEnds.get(paragraph);
   if (!ends) {
     const found = new Map<number, string>();
     const offsets = paragraphOffsetIndex(paragraph);
-    const closed = new Set(parsedFieldSpansOf(paragraph).flatMap((field) => field.removeNodeIds));
+    const closed = new Set(
+      (fields ?? parsedFieldSpansOf(paragraph)).flatMap((field) => field.removeNodeIds)
+    );
     const walk = (node: OoxmlNode, depth: number): void => {
       if (node.kind === 'textValue' || depth >= MAX_INLINE_CONTAINER_DEPTH) return;
       if (isFldChar(node, 'end') && !closed.has(node.id)) {

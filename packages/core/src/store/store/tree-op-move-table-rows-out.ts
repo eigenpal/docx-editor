@@ -31,6 +31,7 @@ import type {
 } from '../package/ooxml-tree.ts';
 import { usedParaIds, w14PrefixInScopeAt } from '../package/para-id.ts';
 import { wmlFreshNamespaceContextAt } from '../package/wml-namespace.ts';
+import { cutsTableRange, fixedTableMarker } from './table-range-markers.ts';
 import type { MoveTableRowsOutOp } from './table-placement-op-types.ts';
 import {
   BLOCK_CONTAINERS,
@@ -179,9 +180,39 @@ function resolveRowsOut(
   if (!passed || ![...PASSABLE].some((name) => isWml(passed, name))) {
     return { rejection: 'no-block-beside-table' };
   }
+  // Moving past a paragraph must not put paired markers in different
+  // tables or move rows across an edge in the paragraph.
+  if (cutsTableRange(part, moved) || cutsTableRange(part, [passed]))
+    return { rejection: 'unsupported' };
+  const edge = step > 0 ? moved[0]! : moved.at(-1)!;
+  const edgeAt = table.children.findIndex((child) => child.id === edge.id);
+  const leaving = step > 0 ? table.children.slice(edgeAt) : table.children.slice(0, edgeAt + 1);
+  // A transfer of every row may remove the table itself. In that case
+  // even a marker on the far edge of the source would disappear.
+  const source = count === rows.length ? table.children : leaving;
+  if (
+    fixedTableMarker(
+      part,
+      source.filter((node) => node.kind !== 'tableRow')
+    ) ||
+    fixedTableMarker(part, siblings.slice(Math.min(at, passedAt) + 1, Math.max(at, passedAt)))
+  )
+    return { rejection: 'unsupported' };
   const beyondAt = nextBlock(siblings, passedAt, step);
   const beyond = beyondAt === -1 ? undefined : siblings[beyondAt];
   const join = beyond && joinable(part, table, beyond) ? (beyond as OoxmlTableNode) : null;
+  if (join) {
+    // A transfer passes any markers between the paragraph and the
+    // destination. Moving down inserts after the table's leading markers
+    // and before the first row. Moving up appends after all children.
+    const between = siblings.slice(Math.min(passedAt, beyondAt) + 1, Math.max(passedAt, beyondAt));
+    if (cutsTableRange(part, between)) return { rejection: 'unsupported' };
+    if (step > 0) {
+      const first = join.children.findIndex(isRow);
+      if (cutsTableRange(part, first < 0 ? join.children : join.children.slice(0, first)))
+        return { rejection: 'unsupported' };
+    }
+  }
   return {
     table,
     parent,

@@ -63,11 +63,8 @@ import {
   tableHidesStructure,
   verticalMergeContinuationCells,
 } from './tree-op-table-vmerge.ts';
-import {
-  planVerticalMergeHeadRepairs,
-  verticalMergeHeadRepairDirtyIds,
-  rowRemovalEdits,
-} from './tree-op-table-vmerge-removal.ts';
+import { cutsTableRange } from './table-range-markers.ts';
+import { planTableRowRemoval } from './table-row-removal.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import type {
   DeleteTableColumnOp,
@@ -679,11 +676,15 @@ export function validateTableRowOp(
       );
       if (planned.kind === 'refuse') return planned.reason;
       // A marked row stays until the deletion is accepted, so no merge changes here.
-      if (planned.kind === 'mark') return null;
+      if (planned.kind === 'mark') {
+        // Accepting w:del (CT_TrackChange, §17.13.5.12) later removes
+        // the whole row. A marker move would itself need tracking.
+        return cutsTableRange(part, [topology.rows[rowIndex]!.row]) ? 'unsupported' : null;
+      }
     }
     if (topology.rows.length === 1) return 'block-required';
-    const repairs = planVerticalMergeHeadRepairs(part, op.rowId);
-    return repairs.ok ? null : repairs.reason;
+    const removal = planTableRowRemoval(part, topology.rows[rowIndex]!.row);
+    return removal.ok ? null : removal.reason;
   }
 
   return validateRowInsertionPlan(part, topology, rowIndex, op.where, resolved);
@@ -803,19 +804,17 @@ export function applyDeleteTableRow(
     }
   }
   const paragraphs = paragraphIdsWithin(row);
-  const repairs = planVerticalMergeHeadRepairs(part, op.rowId);
-  if (!repairs.ok) return { ok: false, reason: repairs.reason };
+  const removal = planTableRowRemoval(part, row);
+  if (!removal.ok) return removal;
   const effect: TreeOpEffect = {
-    dirty: [op.tableId, ...verticalMergeHeadRepairDirtyIds(repairs.repairs)],
+    dirty: [op.tableId, ...removal.dirty],
     created: [],
     deleted: [op.rowId, ...paragraphs],
     dependencyKeys: TEXT_DEPS,
     impact: 'flow-structural',
     caret: { paragraphId: caretParagraphId },
   };
-  if (repairs.repairs.length === 0) return fromEdit(removeNode(part, op.rowId, options), effect);
-  const edits = rowRemovalEdits(repairs.repairs, op.rowId, options);
-  return fromEdit(applyEdits(part, edits, options), effect);
+  return fromEdit(removal.apply(options), effect);
 }
 
 export function applyTableRowOp(

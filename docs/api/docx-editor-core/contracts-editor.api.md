@@ -873,6 +873,39 @@ export interface DocumentShape {
 export type DocumentSource = ArrayBuffer | Uint8Array | DocumentHandle | 'blank';
 
 // @public
+export interface DocumentStyleEntry {
+    readonly alternateName?: string;
+    readonly basedOn?: string;
+    readonly customStyle?: boolean;
+    readonly defaultStyle?: boolean;
+    readonly hidden?: boolean;
+    readonly linkedStyle?: string;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly preview: DocumentStylePreview;
+    readonly quickStyle?: boolean;
+    readonly semiHidden?: boolean;
+    // (undocumented)
+    readonly styleId: string;
+    // (undocumented)
+    readonly type: string;
+    readonly uiPriority?: number;
+}
+
+// @public
+export interface DocumentStylePreview {
+    // (undocumented)
+    readonly bold: boolean;
+    readonly color: string | null;
+    // (undocumented)
+    readonly fontFamily: string | null;
+    readonly fontSizePt: number | null;
+    // (undocumented)
+    readonly italic: boolean;
+}
+
+// @public
 export interface DocxDocument {
     // (undocumented)
     readonly body: DocumentBody;
@@ -968,22 +1001,7 @@ export interface Editor extends EditorAnchorNavigation, EditorHighlights, Editor
     getDocumentFonts(): readonly string[];
     // (undocumented)
     getDocumentHandle(): DocumentHandle;
-    getDocumentStyles(): readonly {
-        readonly hidden?: boolean;
-        readonly name: string;
-        readonly preview: {
-            readonly bold: boolean;
-            readonly color: string | null;
-            readonly fontFamily: string | null;
-            readonly fontSizePt: number | null;
-            readonly italic: boolean;
-        };
-        readonly quickStyle?: boolean;
-        readonly semiHidden?: boolean;
-        readonly styleId: string;
-        readonly type: string;
-        readonly uiPriority?: number;
-    }[];
+    getDocumentStyles(): readonly DocumentStyleEntry[];
     getDocumentThemeColors(): readonly {
         readonly hex: string;
         readonly slot: string;
@@ -1483,6 +1501,12 @@ export interface EditorEvents {
     // (undocumented)
     historyDiagnostic: (diagnostic: HistoryDiagnostic) => void;
     hostChange: (event: EditorHostChange) => void;
+    hyperlinkNavigate: (request: {
+        readonly href: string;
+        readonly docLocation?: string;
+        readonly defaultPrevented: boolean;
+        preventDefault(): void;
+    }) => void;
     paragraphsChange: (event: ParagraphsChangeEvent) => void;
     refusal: (event: EditorRefusalEvent) => void;
     reviewChangesResolved: (event: ReviewChangesResolvedEvent) => void;
@@ -1882,6 +1906,12 @@ export interface EditorSnapshot {
         readonly id: string;
     } | null;
     readonly writeLock?: EditorWriteLock | null;
+    readonly writeProtection?: {
+        readonly editMode: 'editing' | 'suggesting';
+        readonly kind: 'recommended';
+    } | {
+        readonly kind: 'readOnly';
+    } | null;
     // (undocumented)
     readonly zoom: number;
     readonly zoomMode?: ZoomMode;
@@ -2256,6 +2286,7 @@ export interface HistoryGroupOutcome {
 
 // @public
 export interface HyperlinkInfo {
+    readonly docLocation?: string;
     // (undocumented)
     readonly href: string;
     // (undocumented)

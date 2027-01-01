@@ -38,6 +38,8 @@ const NEXT = [
 ] as const;
 
 const SIGNS: [RegExp, string][] = [
+  [/^<w:customXml /, '{'],
+  [/^<\/w:customXml>$/, '}'],
   [/^<w:p[ >]/, '|'],
   [/^<w:hyperlink /, '('],
   [/^<\/w:hyperlink>$/, ')'],
@@ -866,5 +868,48 @@ describe('a caret that the reader places before a control', () => {
     select(3);
     type('b');
     expect(await saved()).toBe('Pa/[bAda]');
+  });
+});
+
+// An inline XML element (`w:customXml`, CT_CustomXmlRun, §17.5.1.3) that holds the whole selection
+// keeps the text that replaces it, also where a control starts at the end of the selection.
+describe('a selection in an inline XML element beside a control', () => {
+  const item = (content: string) =>
+    `<w:customXml w:element="item" w:uri="urn:items">${content}</w:customXml>`;
+  const ada = control(run('Ada'));
+  test.each([
+    ['before a control', item(run('Name')) + ada, 1, 5, '{XY}[Ada]', '{<-Name><+XY>}[Ada]'],
+    [
+      'before a placeholder',
+      item(run('Name')) + hint(),
+      1,
+      5,
+      '{XY}[~Hint]',
+      '{<-Name><+XY>}[~Hint]',
+    ],
+    ['before a control in it', item(run('Name') + ada), 1, 5, '{XY[Ada]}', '{<-Name><+XY>[Ada]}'],
+    [
+      'with a control in it',
+      item(run('Na') + ada + run('me')),
+      1,
+      8,
+      '{XY}',
+      '{<-Na[Ada]me><+XY>}',
+    ],
+  ])('%s', async (_, content, from, to, edited, suggested) => {
+    for (const [mode, shown] of [
+      ['editing', edited],
+      ['suggesting', suggested],
+    ] as const) {
+      const typed = open(inline(run('P') + content + run('z')), from, to, mode);
+      const original = await typed.saved();
+      typed.type('XY');
+      expect(await typed.saved()).toBe(`P${shown}z`);
+      while (typed.surface.state().canUndo) typed.surface.undo();
+      expect(await typed.saved()).toBe(original);
+      const composed = open(inline(run('P') + content + run('z')), from, to, mode);
+      compose(composed.container, 'XY');
+      expect(await composed.saved()).toBe(`P${shown}z`);
+    }
   });
 });

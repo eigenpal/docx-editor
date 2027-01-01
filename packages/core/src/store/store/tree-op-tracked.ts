@@ -395,12 +395,14 @@ function applyTrackedInsertion(
     : aim;
   const trailingDestination = trailingInsertionDestination(paragraph, offset, bias);
   const afterNote = bias === 'left' && noteReferenceEndingAt(paragraph, offset);
+  const rightBiasedDestination =
+    bias === 'right' ? insertionDestination(paragraph, offset, null, bias) : null;
   // A named control (`before`) has one exact place too, resolved by the same structural rule.
   const struck = replacesThisEdit ? replaced : null;
   const fieldDestination = hasOwnSiteBeforeControl(paragraph, offset, bias, revision, struck)
     ? insertionDestination(paragraph, offset, null, bias)
     : (fieldInsertionEndAt(paragraph, offset) || afterNote) && !trailingDestination?.continues
-      ? insertionDestination(paragraph, offset, null)
+      ? (rightBiasedDestination ?? insertionDestination(paragraph, offset, null))
       : null;
   const fieldSite = fieldDestination?.site;
   const fieldLeftRunId = fieldDestination
@@ -419,8 +421,6 @@ function applyTrackedInsertion(
     const run = formattingRunBesideRestrictedControl(paragraph, offset, offsets);
     return run === undefined ? null : run ? insertedRunProperties(mint, run) : [];
   };
-  const rightBiasedDestination =
-    bias === 'right' ? insertionDestination(paragraph, offset, null, bias) : null;
   // Minted LAZILY, on the first wrapper actually built: `nextRevisionId` walks the whole
   // part, and typing on inside your own `w:ins` — every keystroke after the first — extends
   // the existing wrapper and builds none, so it must not pay that walk. A transaction lends

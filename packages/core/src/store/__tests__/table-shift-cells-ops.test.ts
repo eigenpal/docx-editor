@@ -304,3 +304,16 @@ describe('shiftTableCells arguments', () => {
     expect(refused(part, [ids[1]![2]!], 'left')).toBe('cells-cannot-shift');
   });
 });
+
+test('shifting away the last cells cannot drop a permission between cells', () => {
+  const part = load(
+    TABLE(
+      GRID(2000, 2000),
+      ROW(CELL('A'), '<w:permStart w:id="note" w:edGrp="everyone"/>', CELL('B')),
+      ROW(CELL('C'), CELL('D'), '<w:permEnd w:id="note"/>')
+    )
+  );
+  const ids = cellIds(part);
+  expect(refused(part, ids[0]!, 'left')).toBe('unsupported');
+  expect(refused(part, ids[1]!, 'left')).toBe('unsupported');
+});

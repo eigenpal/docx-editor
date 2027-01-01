@@ -27,6 +27,7 @@ export interface MenuContextValue {
   readonly activeMenu: MenuId | null;
   readonly onOpen: (() => void) | undefined;
   readonly onSave: (() => void) | undefined;
+  readonly saveCopy?: boolean;
   readonly onPageSetup: (() => void) | undefined;
   /** Open the Paragraph dialog. Undefined when the host has not composed one. */
   readonly onParagraphDialog: (() => void) | undefined;
@@ -65,7 +66,11 @@ export function useMenuContext(): ComputedRef<MenuContextValue> {
 export function useMenuLabel() {
   const context = useMenuContext();
   const { t: catalogT } = useTranslation();
-  return (key: string) => context.value.t?.(key) ?? catalogT(key as TranslationKey);
+  return (key: string) => {
+    const name =
+      context.value.saveCopy && key === 'toolbar.save' ? 'writeProtection.saveCopy' : key;
+    return context.value.t?.(name) ?? catalogT(name as TranslationKey);
+  };
 }
 
 /** The id of the "⋯" menu that holds the menus that do not fit. */

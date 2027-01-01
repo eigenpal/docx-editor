@@ -6,6 +6,38 @@ category: 'Guides'
 
 DOCX document protection restricts which edits a document permits. The editor enforces recorded restrictions and toggles forms protection. The toggle does not require an EigenPal Pro License.
 
+## Open a file read-only
+
+A file can request write protection independently of its editing restrictions. The editor reads `w:writeProtection` when it opens the document.
+
+| Setting | What happens when you open the file |
+| --- | --- |
+| Missing, or `w:recommended="false"` alone | The usual editing mode applies. |
+| `w:recommended="true"` alone | The document opens for viewing. Choose **Open read-only** or **Edit document**. |
+| Empty element or password metadata | The file stays read-only. The editor cannot verify passwords. |
+
+The editor offers **Suggest changes** when the document needs tracking and your host supports it. A recommendation cannot grant editing rights. A view-only host or an enforced restriction can prevent an editing choice.
+
+The React and Vue editors show the choice in the [write-lock notice](/docs/2.x/guides/editing-status#packaged-notice). If you replace that notice, use the offered mode in your own prompt.
+
+```ts
+import type { Editor } from '@docx-editor.dev/core';
+
+async function askReader(editor: Editor, askReadOnly: () => Promise<boolean>) {
+  const request = editor.snapshot().writeProtection;
+  if (request?.kind !== 'recommended') return;
+  const readOnly = await askReadOnly();
+  if (editor.snapshot().writeProtection !== request) return;
+  return editor.setEditingMode(readOnly ? 'viewing' : request.editMode);
+}
+```
+
+Check that the request still matches when the reader responds. A different file can open while the prompt is active. The answer creates no undo step. Saving preserves the original setting, so reopening asks again.
+
+With the built-in download, **File > Save a copy** gives a read-only DOCX a different name. The editor disables custom Save handlers that might overwrite the original. Your app can still call `editor.save()` to get bytes. Use a separate destination and enforce your own storage permissions.
+
+For headless edits, see [read-only files on the server](/docs/2.x/editor-api/runtime#open-a-read-only-file).
+
 ## Toggle forms protection
 
 Check the `toggleDocumentProtection` command before you run it:
@@ -74,6 +106,9 @@ The editor skips exceptions in paragraphs with fields, controls, drawings, links
 - Comments and review keep their own [Pro setup](/docs/2.x/pro) requirements.
 - Invalid marker pairs and incomplete column limits give no access. The editor ignores exceptions above 20,000 permission markers.
 - Column permissions require grid spans and skipped column counts of at most seven digits, including leading zeros.
+- Even with protection off, the editor refuses to delete only one end of a table permission.
+- The editor refuses column changes that would transfer a permission to other cells.
+- You cannot move rows or columns, merge cells, or shift cells across a permission boundary.
 - Forms protection permits filling supported legacy text fields, but refuses direct formatting of them.
 
 <Callout type="warn">

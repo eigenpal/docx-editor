@@ -9,11 +9,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * its place.
  */
 import type * as Y from 'yjs';
-import { deletePositions, itemIdsAt, type ItemId } from './yjs-items.ts';
+import { deleteItemIds, deletePositions, itemIdsAt, type ItemId } from './yjs-items.ts';
 import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
-import type { Token } from './paragraph-text-diff.ts';
+import { diffTokens, type Step, type Token } from './paragraph-text-diff.ts';
 import type { ParagraphWrite } from './paragraph-text-moves.ts';
+import type { InlinePlan } from './paragraph-text-writer.ts';
 import { isCopyAt, textIdentities, type TextIdentities } from './paragraph-text-identity.ts';
 
 /** What a write deletes from where its paragraph showed it, by identity. */
@@ -120,4 +121,177 @@ export function deleteHiddenCopies(
     registry.inline.follow.invalidate(holder);
     registry.inline.noteDrift();
   }
+}
+
+/**
+ * Whether `token`, of the text of `paragraph`, is an embed that another paragraph shows. A write
+ * deletes it, but the participant never saw it there, so nothing they typed replaces it.
+ */
+export function showsInAnother(
+  registry: DocumentRegistry,
+  paragraph: LogicalId,
+  { insert }: Token
+): boolean {
+  if (typeof insert === 'string' || !('n' in insert)) return false;
+  const owner = registry.inline.owner(insert.n);
+  return owner !== null && owner !== paragraph;
+}
+
+/**
+ * The tokens of a paragraph without the earlier places of an embed it holds more than once, as
+ * when two participants join the same paragraphs at once. Only the last place shows. An edit
+ * that leaves it there must leave the others too: each belongs to the join that wrote it, and
+ * the undo of one join would otherwise leave the embed nowhere. An edit that moves or deletes
+ * the last place takes them all, or an earlier one would show.
+ */
+export function withoutRepeatedEmbeds(
+  held: readonly Token[],
+  after: readonly Token[],
+  identities: TextIdentities | null,
+  offset?: number
+): readonly Token[] {
+  const nodeOf = ({ insert }: Token): string | null =>
+    typeof insert !== 'string' && 'n' in insert ? insert.n : null;
+  const last = new Map<string, number>();
+  const repeated = new Set<string>();
+  held.forEach((token, index) => {
+    const node = nodeOf(token);
+    if (node === null) return;
+    if (last.has(node)) repeated.add(node);
+    last.set(node, index);
+  });
+  if (repeated.size === 0 || !identities) return held;
+  // Joined letters carry the embeds beside them to their place after an undo.
+  if (identities.ids.some((id, position) => id !== null && isCopyAt(identities, position)))
+    return held;
+  const shown = held.filter((token, index) => {
+    const node = nodeOf(token);
+    return node === null || last.get(node) === index;
+  });
+  const taken = diffTokens(shown, after, true, offset).some((step) => {
+    const node = step.op === 'del' ? nodeOf(shown[step.before]!) : null;
+    return node !== null && repeated.has(node);
+  });
+  return taken ? held : shown;
+}
+
+/**
+ * Write again each embed that an edit brings to a paragraph whose text holds it already, where
+ * another paragraph shows it. Nobody sees the held one, so a concurrent edit of the paragraph
+ * deletes it: kept as the only one, the embed would be lost. An embed that this transaction
+ * wrote stays: an edit moves the text that follows a paragraph into it first, and the inline
+ * index names the paragraph the embed came from until the transaction ends.
+ */
+export function embedsAgain<
+  Write extends ParagraphWrite<Token> & { readonly id: LogicalId; readonly text: Y.Text | null },
+>(registry: DocumentRegistry, writes: Write[]): void {
+  const started = registry.doc._transaction?.beforeState;
+  writes.forEach((write, index) => {
+    const { text, before } = write;
+    if (!text) return;
+    const held = write.steps.flatMap((step) => {
+      const token = step.op === 'eq' ? before[step.before]! : null;
+      const shows = token?.position !== undefined && showsInAnother(registry, write.id, token);
+      return shows ? [token.position!] : [];
+    });
+    if (held.length === 0) return;
+    // Steps and items are both in text order.
+    const again = new Set(
+      itemIdsAt(text, held).flatMap(({ client, clock }, at) =>
+        started && clock >= (started.get(client) ?? 0) ? [] : [held[at]!]
+      )
+    );
+    if (again.size === 0) return;
+    const steps = write.steps.flatMap((step): Step[] =>
+      step.op === 'eq' && again.has(before[step.before]!.position ?? -1)
+        ? [
+            { op: 'del', before: step.before },
+            { op: 'ins', after: step.after },
+          ]
+        : [step]
+    );
+    writes[index] = { ...write, steps };
+  });
+}
+
+/**
+ * Characters in their first place that a deleted paragraph's copies hid, kept until the
+ * writes of the same edit show whether those writes copy them again.
+ */
+export type HeldOriginals = readonly {
+  readonly holder: LogicalId;
+  readonly text: Y.Text;
+  readonly items: readonly ItemId[];
+  readonly identities: readonly string[];
+}[];
+
+/**
+ * Delete the held originals that the edit's writes did not copy. An original hides behind a
+ * copy of it wherever the copy is, so one the writes copied again can stay. Deleting it
+ * anyway showed nothing on a replica that receives this edit before the update its copy
+ * depends on: Yjs applies the deletion at once and holds the copy back, so a participant's
+ * own typing vanished there until the missing update arrived.
+ */
+export function deleteHeldOriginals(
+  registry: DocumentRegistry,
+  held: HeldOriginals,
+  copied: ReadonlySet<string>
+): void {
+  for (const { holder, text, items, identities } of held) {
+    const doomed = items.filter((_, at) => goes(identities[at]!, copied));
+    if (doomed.length === 0) continue;
+    deleteItemIds(text, doomed);
+    registry.inline.follow.invalidate(holder);
+    registry.inline.noteDrift();
+  }
+}
+
+/**
+ * Delete each embedded object, as a picture, a tab or a break, that a plan's paragraphs showed
+ * and that the plan leaves out, as a removed child is deleted. Another live paragraph can hold
+ * it too, where concurrent splits both took it along: it goes there as well, or it would show
+ * there instead. The inline index updates when the transaction ends, so the paragraphs the plan
+ * wrote do not count. Nor does a removed paragraph: its copy shows only beside the text it
+ * joined, where the edit deleted it.
+ */
+export function deleteUnheldNodes(
+  registry: DocumentRegistry,
+  plan: InlinePlan,
+  embedsAfter: ReadonlySet<string>
+): void {
+  const written = new Set<LogicalId>(plan.paragraphs.map((paragraph) => paragraph.id));
+  const inOthers = new Map<LogicalId, Set<string>>();
+  for (const id of plan.embedsBefore) {
+    if (embedsAfter.has(id) || !registry.hasNode(id) || registry.isTombstoned(id)) continue;
+    for (const holder of registry.inline.holdersOf(id)) {
+      if (written.has(holder) || registry.inline.isDeletedParagraph(holder)) continue;
+      const nodes = inOthers.get(holder);
+      if (nodes) nodes.add(id);
+      else inOthers.set(holder, new Set([id]));
+    }
+    if (registry.listingParents(id).length === 0) registry.tombstone(id);
+  }
+  for (const [holder, nodes] of inOthers) deleteNodesIn(registry, holder, nodes);
+}
+
+/** Delete the places where a paragraph's text embeds one of `nodes`. */
+function deleteNodesIn(
+  registry: DocumentRegistry,
+  holder: LogicalId,
+  nodes: ReadonlySet<string>
+): void {
+  const text = registry.inline.textOf(holder);
+  if (!text) return;
+  const places: number[] = [];
+  let at = 0;
+  for (const { insert } of text.toDelta() as { insert: unknown }[]) {
+    if (typeof insert === 'string') at += insert.length;
+    else {
+      const { n } = insert as { n?: unknown };
+      if (typeof n === 'string' && nodes.has(n)) places.push(at);
+      at += 1;
+    }
+  }
+  deletePositions(text, places);
+  registry.inline.follow.invalidate(holder);
 }

@@ -420,7 +420,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply existing styles with numbering and indents, and press Enter for the following style. You cannot define styles through the editor controls. Template updates support the built-in Normal style when the file names no template.',
+      'Apply existing styles with numbering and indents, and press Enter for the following style. The picker uses document filters, alternate names, and sorting. You can apply only defined paragraph styles.',
   },
   {
     id: 'paragraphs.borders',
@@ -1058,7 +1058,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Typing over link text keeps it linked; text typed at a caret placed after a link stays unlinked. Unlinking keeps other styles and formatting, and field-based links stay read-only in the link panel. Links open only after user action and permit http, https, mailto, tel, and ftp targets. The editor rejects vertical tabs and form feeds.',
+      'Edit link text and targets, or unlink text without losing other formatting. When you follow a link, the editor sends the URL and optional document location separately. Field links remain read-only in the link panel.',
   },
   {
     id: 'fields.bookmarks',
@@ -1070,7 +1070,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/bookmarks',
     notes:
-      'Add, find, select, and delete bookmarks through the editor or document API. Table bookmarks select only the specified columns. The editor refuses a selection that cuts through a merged cell.',
+      'Add, find, select, and delete bookmarks through the editor or document API. Table bookmarks select the specified columns and follow remaining rows after a direct deletion in a plain table. The editor refuses a selection that cuts through a merged cell.',
   },
   {
     id: 'fields.page-numbers',
@@ -1236,7 +1236,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Custom XML labels can mark runs, paragraphs, tables, rows, and cells. Empty runs and blocks can show prompts, and text, date, list, and checkbox controls update their bound values. Bound rich text controls stay read-only, and XPath supports only child and descendant steps with positions.',
+      'Custom XML labels mark runs, paragraphs, tables, rows, and cells and stay around replacements in plain inline text. Empty runs and blocks can show prompts, and text, date, list, and checkbox controls update their bound values. Bound rich text controls stay read-only, and XPath supports only child and descendant steps with positions.',
     docsLink: '/docs/2.x/guides/content-controls#data-bound-controls',
   },
   {
@@ -1290,6 +1290,18 @@ export const wordFeatures: WordFeature[] = [
       'The editor displays supported previews without running object content. You can resize inline VML object previews in editing mode and list, read, or replace objects through the API. Linked objects stay read-only, and an object pasted in another browser tab becomes its preview picture.',
   },
   {
+    id: 'structure.write-protection',
+    name: 'Write protection and read-only recommendations',
+    category: 'structure',
+    editing: 'partial',
+    rendering: 'none',
+    roundTrip: 'preserved',
+    tier: 'community',
+    docsLink: '/docs/2.x/guides/document-protection#open-a-file-read-only',
+    notes:
+      'Choose whether to edit when a file recommends read-only access. Write-protected files open for viewing. The editor cannot verify passwords.',
+  },
+  {
     id: 'structure.protection',
     name: 'Document protection & editing restrictions',
     category: 'structure',
@@ -1299,7 +1311,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/document-protection',
     notes:
-      'Read-only protection permits plain text edits in supported ranges for everyone, including selected table columns. The editor cannot authenticate named users or set or verify passwords. Remote collaboration updates bypass local protection checks.',
+      'Read-only protection permits plain text edits in supported ranges for everyone, including selected table columns. The editor prevents column changes that transfer permissions, but cannot authenticate users or set or verify passwords. Remote collaboration updates bypass local protection checks.',
   },
 
   // --- Collaboration, i18n & editing UX ---------------------------------------

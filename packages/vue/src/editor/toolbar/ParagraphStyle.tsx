@@ -18,9 +18,9 @@ import { useToolbarLabel } from './toolbar-context';
 import { chromeControlForSlot, guardToolbarMousedown } from './ToolbarButton';
 import { Slot } from './Slot';
 import {
-  useParagraphStyle,
+  useParagraphStyleState,
   type ParagraphStyleOption,
-  type UseParagraphStyleResult,
+  type UseParagraphStyleStateReturn,
 } from './useParagraphStyle';
 
 function previewStyle(preview: ParagraphStyleOption['preview']): CSSProperties {
@@ -34,7 +34,9 @@ function previewStyle(preview: ParagraphStyleOption['preview']): CSSProperties {
   };
 }
 
-interface ParagraphStyleContextValue extends UseParagraphStyleResult {
+interface ParagraphStyleContextValue extends UseParagraphStyleStateReturn {
+  readonly all: ComputedRef<boolean>;
+  readonly setAll: (next: boolean) => void;
   readonly open: ComputedRef<boolean>;
   readonly setOpen: (next: boolean) => void;
 }
@@ -76,25 +78,23 @@ const ParagraphStyleTrigger = defineComponent({
       if (!context) return null;
       const control = chromeControlForSlot('styles.style');
       const text = label(control?.labelKey ?? 'styles.style');
+      const disabled = !context.isEnabled.value && !context.list.value?.inspectionOnly;
       const shared = {
         onClick: () => context.setOpen(!context.open.value),
         onMousedown: guardToolbarMousedown,
-        disabled: !context.isEnabled.value,
+        disabled,
         class: `docx-toolbar__style-trigger${props.className ? ` ${props.className}` : ''}`,
-        ...(!context.isEnabled.value ? { 'data-disabled': '' } : {}),
+        ...(disabled ? { 'data-disabled': '' } : {}),
         'aria-haspopup': 'listbox' as const,
         'aria-expanded': context.open.value,
 
         title: text,
       };
-      const current = context.options.value.find(
-        (option) => option.styleId === context.value.value
-      );
       const display =
         slots.default?.() ??
         (context.value.value === null
           ? [<span>{control?.valueKey ? label(control.valueKey) : '—'}</span>]
-          : [<span>{current?.name ?? context.value.value}</span>]);
+          : [<span>{context.list.value?.currentName ?? context.value.value}</span>]);
       if (props.asChild) return <Slot {...shared}>{{ default: () => display }}</Slot>;
       return (
         <button type="button" {...shared}>
@@ -125,11 +125,45 @@ const ParagraphStyleContent = defineComponent({
         // must sit in the overlay band, above ambient chrome like the navigation panel.
         class: `docx-toolbar__menu docx-toolbar__style-content${props.className ? ` ${props.className}` : ''}`,
       };
-      const items =
-        slots.default?.() ??
-        context.options.value.map((option) => (
-          <ParagraphStyleItem key={option.styleId} value={option.styleId} />
-        ));
+      const items = slots.default?.() ?? (
+        <>
+          {context.list.value?.rows.map((row, i) =>
+            'styleId' in row ? (
+              <ParagraphStyleItem key={'style:' + row.styleId} value={row.styleId} />
+            ) : (
+              <div
+                key={'reference:' + i}
+                role="option"
+                aria-disabled="true"
+                aria-description={label('styles.reference')}
+                title={label('styles.reference')}
+                class="docx-toolbar__style-reference"
+              >
+                <span>{row.label}</span>
+                <strong>{row.value}</strong>
+              </div>
+            )
+          )}
+          {(context.list.value?.canShowAll || context.all.value) && (
+            <button
+              type="button"
+              class="docx-toolbar__style-filter"
+              role="option"
+              aria-selected="false"
+              tabindex={-1}
+              onMousedown={guardToolbarMousedown}
+              onClick={(event: MouseEvent) => {
+                const menu = (event.currentTarget as HTMLElement).parentElement;
+                menu?.focus({ preventScroll: true });
+                if (menu) menu.scrollTop = 0;
+                context.setAll(!context.all.value);
+              }}
+            >
+              {label(context.all.value ? 'styles.useFilter' : 'styles.showAll')}
+            </button>
+          )}
+        </>
+      );
       if (props.asChild) return <Slot {...shared}>{{ default: () => items }}</Slot>;
       return <div {...shared}>{items}</div>;
     };
@@ -200,13 +234,19 @@ const ParagraphStyleRoot = defineComponent({
     className: { type: String, default: undefined },
   },
   setup(props, { slots }) {
-    const state = useParagraphStyle();
     const open = ref(false);
+    const all = ref(false);
+    const state = useParagraphStyleState(
+      computed(() => (!open.value ? 'current' : all.value ? 'all' : 'menu'))
+    );
     const rootRef = ref<HTMLDivElement | null>(null);
     usePickerKeyboard(rootRef, open);
 
     watch(open, (isOpen, _, onCleanup) => {
-      if (!isOpen) return;
+      if (!isOpen) {
+        all.value = false;
+        return;
+      }
       onCleanup(
         listenForOutsidePress({
           popup: rootRef.value,
@@ -220,6 +260,10 @@ const ParagraphStyleRoot = defineComponent({
     const context: ParagraphStyleContextValue = {
       ...state,
       open: computed(() => open.value),
+      all: computed(() => all.value),
+      setAll: (next) => {
+        all.value = next;
+      },
       setOpen: (next) => {
         open.value = next;
       },
@@ -257,4 +301,8 @@ export const ParagraphStyle = Object.assign(ParagraphStyleRoot, {
   Item: ParagraphStyleItem,
 }) as unknown as ParagraphStyleNamespace;
 
-export { useParagraphStyle, type ParagraphStyleOption, type UseParagraphStyleResult };
+export {
+  useParagraphStyle,
+  type ParagraphStyleOption,
+  type UseParagraphStyleResult,
+} from './useParagraphStyle';

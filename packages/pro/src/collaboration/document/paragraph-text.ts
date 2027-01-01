@@ -523,7 +523,8 @@ function decodeUncached(
       const { r: _inside, x: _outside, ...wrapper } = entry as Record<string, unknown>;
       plain.push({
         shell: shell.shell,
-        signature: JSON.stringify(wrapper),
+        // Text another paragraph held names the same wrapper from there: compare whole IDs.
+        signature: JSON.stringify({ ...wrapper, i: shell.shell.id }),
         inside: insideOf(entry, limits, paragraphId),
         outside: insideOf(entry, limits, paragraphId, 'x'),
       });
@@ -626,6 +627,20 @@ export function decodeItems(
     const slot = view.following?.at.get(position);
     for (const piece of (before ? slot?.before : slot?.after) ?? []) show(piece);
   };
+  const showEmbed = (embed: unknown, attributes: LinearAttributes, at: number): void => {
+    if (view.hidden?.has(at) || !isRecord(embed)) return;
+    if (embed.a === 1) {
+      items.push({ kind: 'anchor', attributes });
+      placements.push(undefined);
+      return;
+    }
+    const id = embed.n;
+    if (typeof id !== 'string' || rejectDangerousKey(id)) return;
+    const node = embedOf(asLogicalId(id));
+    if (!node) return;
+    items.push({ kind: 'embed', node, attributes });
+    placements.push(embed.r === 1);
+  };
   for (const piece of view.following?.atStart ?? []) show(piece);
   let position = 0;
   for (const op of delta) {
@@ -646,19 +661,10 @@ export function decodeItems(
       }
       continue;
     }
+    follow(position, true);
+    showEmbed(op.insert, attributes, position);
+    follow(position);
     position += 1;
-    if (view.hidden?.has(position - 1) || !isRecord(op.insert)) continue;
-    if (op.insert.a === 1) {
-      items.push({ kind: 'anchor', attributes });
-      placements.push(undefined);
-      continue;
-    }
-    const id = op.insert.n;
-    if (typeof id !== 'string' || rejectDangerousKey(id)) continue;
-    const node = embedOf(asLogicalId(id));
-    if (!node) continue;
-    items.push({ kind: 'embed', node, attributes });
-    placements.push(op.insert.r === 1);
   }
   // Text whose place is not shown here still shows, at the end.
   for (const piece of view.following?.atEnd ?? []) show(piece);
@@ -676,12 +682,14 @@ export function decodeItems(
  * Give every inline node one ID. A run, text element or wrapper whose characters a
  * concurrent edit separated appears more than once; later occurrences get a suffix.
  * Embedded registry nodes keep theirs, because their IDs are their shared identity.
- * `shownId` gives the ID a shell shows in this paragraph when other paragraphs hold it too.
+ * `shownId` gives the ID a shell shows in this paragraph when other paragraphs hold it too, and
+ * `freeId` keeps a derived ID apart from the ones they show.
  */
 export function uniqueInlineIds(
   paragraph: OoxmlElement,
   embedded: ReadonlySet<string>,
-  shownId: (id: string) => string = (id) => id
+  shownId: (id: string) => string = (id) => id,
+  freeId: (id: string) => string = (id) => id
 ): OoxmlElement {
   const used = new Set<string>();
   const visit = (node: OoxmlNode, renamed: { from: string; to: string } | null): OoxmlNode => {
@@ -692,14 +700,14 @@ export function uniqueInlineIds(
       node.id.startsWith(renamed.from) &&
       (node.id[renamed.from.length] === '~' || node.id[renamed.from.length] === '/');
     let id = derived
-      ? `${renamed.to}${node.id.slice(renamed.from.length)}`
+      ? freeId(`${renamed.to}${node.id.slice(renamed.from.length)}`)
       : node === paragraph
         ? node.id
         : shownId(node.id);
     if (used.has(id)) {
       let count = 2;
-      while (used.has(`${id}~${count}`)) count += 1;
-      id = `${id}~${count}`;
+      while (used.has(freeId(`${id}~${count}`))) count += 1;
+      id = freeId(`${id}~${count}`);
     }
     used.add(id);
     if (node.kind === 'textValue') return id === node.id ? node : Object.freeze({ ...node, id });
@@ -724,6 +732,18 @@ export function uniqueInlineIds(
  * paragraph has none. Every replica reads the same text, so every replica repairs it alike;
  * the next local edit of the paragraph writes the repair back to the shared text.
  */
+
+const REPAIRED_TEXT = '~t';
+
+/** The ID of the text element a repair gives a run that has none. */
+export function repairedTextId(runId: string): string {
+  return `${runId}${REPAIRED_TEXT}`;
+}
+
+/** The run a repaired text element was made for, or null for any other ID. */
+export function repairedTextRun(id: string): string | null {
+  return id.endsWith(REPAIRED_TEXT) ? id.slice(0, -REPAIRED_TEXT.length) : null;
+}
 
 /** An embedded node that the shared text records as run content, or as not run content. */
 export type RunPlacement = boolean | undefined;
@@ -846,7 +866,7 @@ function repairItems(
         ...attributes,
         text:
           donor?.attributes.text ??
-          emptyWmlElement(`${run.id}~t`, 'text', 't', [
+          emptyWmlElement(repairedTextId(run.id), 'text', 't', [
             Object.freeze({
               kind: 'xmlSpace',
               namespaceUri: XML_NAMESPACE_URI,
@@ -894,4 +914,20 @@ export function clearStaleRunProperties(text: Y.Text): boolean {
   }
   for (const range of stale) text.format(range.index, range.length, { [KEY_RUN_PROPERTIES]: null });
   return stale.length > 0;
+}
+
+/**
+ * The attributes of each position of a shared text, hidden positions too, as Yjs stores them:
+ * an insert compares its attributes with these and writes a marker for each that differs. A
+ * strike a character is left out of (`sharedDelta`) still counts here, so an insert after it
+ * carries the strike on in `b` and writes no marker that a peer's decision would not reach.
+ */
+export function attributesByPosition(text: Y.Text): InlineAttributes[] {
+  const out: InlineAttributes[] = [];
+  for (const op of text.toDelta() as { insert: unknown; attributes?: InlineAttributes }[]) {
+    const attributes = op.attributes ?? {};
+    const length = typeof op.insert === 'string' ? op.insert.length : 1;
+    for (let at = 0; at < length; at += 1) out.push(attributes);
+  }
+  return out;
 }

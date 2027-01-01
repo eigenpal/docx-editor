@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor opened files without consulting the read-only preference.",
+  "after": "Each host presents the recommendation and refuses writes in viewing mode.",
+  "reason": "Opening choices belong to each host. Operations, stored state and the document format do not change.",
+  "tests": [
+    "packages/core/src/editor/__tests__/file-write-protection.test.ts",
+    "packages/editor-api/src/runtime/__tests__/runtime-file-write-protection.test.ts",
+    "packages/react/test/write-lock-notice.test.tsx",
+    "packages/vue/test/write-lock-notice.test.ts"
+  ],
+  "changeset": "read-only-file-preferences",
+  "migration": null
+}

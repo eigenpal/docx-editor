@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Row deletion could leave one end of a bookmark or permission. Column deletion could transfer a permission to other cells.",
+  "after": "Row deletion reuses the original column bookmark markers. The editor refuses unsupported deletions and column changes that would transfer a permission.",
+  "reason": "Existing node moves and removal operations preserve marker identities. The local validation and edit plan change no shared field, operation, stored format, or protocol.",
+  "tests": [
+    "packages/core/src/editor/__tests__/table-range-removal.test.ts",
+    "packages/editor-api/src/model/__tests__/model-bookmark-writes.test.ts"
+  ],
+  "changeset": "keep-table-range-markers",
+  "migration": null
+}

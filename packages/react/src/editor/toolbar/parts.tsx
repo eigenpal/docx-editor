@@ -16,6 +16,8 @@ import type { ChromeSlotId } from '@docx-editor.dev/core/editor';
 import { useDocxEditor } from '../context';
 import { useEditorCommand } from '../useEditorCommand';
 import { usePlatformShortcut } from '../usePlatformShortcut';
+import { useEditorState } from '../useEditorState';
+import { fileSaveMode } from '../menu/download';
 import { ToolbarContext, useToolbarLabel } from './toolbar-context';
 import { Slot } from './Slot';
 import {
@@ -135,11 +137,12 @@ export const ToolbarLink: ToolbarPartComponent = Object.assign(ToolbarLinkImpl, 
 function ToolbarSaveImpl({ className, hidden }: ToolbarSlotPartProps) {
   const editor = useDocxEditor();
   const { onSave } = useContext(ToolbarContext);
+  const saveMode = useEditorState(fileSaveMode);
   const label = useToolbarLabel();
   if (hidden) return null;
   const control = chromeControlForSlot('file.save');
   const text = label(control?.labelKey ?? 'file.save');
-  const disabled = !editor || !onSave;
+  const disabled = !editor || !onSave || saveMode !== 'save';
   return (
     <button
       type="button"
@@ -150,7 +153,9 @@ function ToolbarSaveImpl({ className, hidden }: ToolbarSlotPartProps) {
       aria-label={text}
       title={text}
       onMouseDown={guardToolbarMousedown}
-      onClick={() => onSave?.()}
+      onClick={() => {
+        if (editor && fileSaveMode(editor.snapshot()) === 'save') onSave?.();
+      }}
     >
       {chromeIcon(control?.paths)}
     </button>

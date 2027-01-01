@@ -24,6 +24,7 @@ import {
   type DocumentProtectionState,
 } from '../store/package/document-protection.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import { createFileWriteProtection } from './file-write-protection.ts';
 
 /** A store rejection code turned into a sentence a reader can act on. */
 function refusalFor(reason: string): ExecResult {
@@ -49,6 +50,7 @@ const PASSWORD_PROTECTION_REASON =
   'this document is protected with a password; open it in another DOCX application to change that';
 
 export interface DocumentProtectionCommands {
+  readonly file: ReturnType<typeof createFileWriteProtection>;
   /**
    * Re-decide the editing mode when the document's protection MOVED.
    *
@@ -78,6 +80,7 @@ export interface DocumentProtectionCommands {
 
 export function createDocumentProtectionCommands(deps: {
   readonly surface: () => PaginatedSurface | null;
+  readonly loadSequence: () => number;
   readonly destroyed: () => boolean;
   readonly editingMode: () => DocumentEditingMode;
   /** True when the facade was constructed `mode: 'view'`: read-only for the session. */
@@ -98,9 +101,10 @@ export function createDocumentProtectionCommands(deps: {
   /** What the mode decision reads, so a move in it can be detected. */
   readonly tracking: () => DocumentTrackingSettings;
 }): DocumentProtectionCommands {
+  const file = createFileWriteProtection();
   let seenRestrictions: string | null = null;
   /** The settings tree `seenRestrictions` was read from; immutable, so identity is enough. */
-  let seenSettingsRoot: unknown = null;
+  let seenSettingsRoot: ReturnType<PaginatedSurface['session']['settingsRoot']> = null;
   const restrictionKey = (): string => {
     const tracking = deps.tracking();
     return [
@@ -108,6 +112,7 @@ export function createDocumentProtectionCommands(deps: {
       tracking.restrictedToComments,
       tracking.restrictedToForms,
       tracking.restrictedToTrackedChanges,
+      file.update(seenSettingsRoot, deps.loadSequence()),
     ].join('|');
   };
   let seenRoot: unknown = undefined;
@@ -131,7 +136,7 @@ export function createDocumentProtectionCommands(deps: {
     const current = state();
     if (current === null) return { ok: false, code: 'notFound', reason: 'no document is loaded' };
     // `mode: 'view'` is the HOST declaring the session read-only, and it outranks everything.
-    if (deps.hostViewOnly()) {
+    if (deps.hostViewOnly() || file.active()) {
       return { ok: false, code: 'locked', reason: 'this document was opened for viewing' };
     }
     // Viewing MODE is deliberately not a refusal. A read-only document opens viewing BECAUSE
@@ -157,6 +162,7 @@ export function createDocumentProtectionCommands(deps: {
   };
 
   return {
+    file,
     sync() {
       // Called on EVERY publish, so it starts with a reference compare: the settings tree is
       // immutable, and re-parsing it per keystroke is seven child scans nobody needs.

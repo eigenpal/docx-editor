@@ -60,6 +60,10 @@ import {
 import { insertPackageCustomNode } from '../store/store/custom-node-package-write.ts';
 import { settingsPartOf } from '../store/package/note-properties.ts';
 import { readTrackingSettings } from '../store/package/tracking-settings.ts';
+import {
+  readWriteProtection,
+  writeProtectionChangeRefusal,
+} from '../store/package/document-protection.ts';
 import { applyPackageUpdate, packageUpdateLanded } from '../store/store/tree-package-update.ts';
 import {
   PACKAGE_UPDATE_REFUSALS,
@@ -113,6 +117,11 @@ export type ServerAutomationHostResult =
  * @public
  */
 export interface ServerAutomationHostOptions {
+  /**
+   * Open read-only when the document recommends it (default), or explicitly choose editing.
+   * This choice never lifts write protection or an enforced editing restriction.
+   */
+  readonly readOnlyRecommendation?: 'view' | 'edit';
   /** Optional real pagination for PAGE/NUMPAGES updates and table of contents page numbers. */
   readonly pagination?: AutomationPaginationProvider;
   /**
@@ -274,7 +283,8 @@ function replaceStoreDocument(
     ok: false,
     error: replaceDocumentError(refusal),
   });
-  const settings = readTrackingSettings(settingsPartOf(store.currentPackage())?.root);
+  const root = settingsPartOf(store.currentPackage())?.root;
+  const settings = readTrackingSettings(root);
   if (
     settings.restrictedToComments ||
     settings.restrictedToForms ||
@@ -297,6 +307,8 @@ function replaceStoreDocument(
   if (!opened.ok)
     return refused({ code: 'invalidDocument', message: 'The bytes are not a valid DOCX file.' });
   const incoming = opened.store.currentPackage();
+  const message = writeProtectionChangeRefusal(root, settingsPartOf(incoming)?.root);
+  if (message) return refused({ code: 'editNotPermitted', reason: 'protected', message });
   const result = runWithTransactionActor(collaboration?.identity.actorId, () =>
     applyPackageUpdate(store, incoming)
   );
@@ -353,10 +365,27 @@ export function packageStorePort(
   store: TreePackageStore,
   collaboration?: EditorCollaborationSession,
   detachCollaboration: () => void = () => {},
-  openOptions: Pick<ServerAutomationHostOptions, 'limits' | 'contentLockPolicy'> = {}
+  openOptions: Pick<
+    ServerAutomationHostOptions,
+    'limits' | 'contentLockPolicy' | 'readOnlyRecommendation'
+  > = {}
 ): AutomationDocumentPort {
   let live = true;
   let operationCounter = 0;
+  // Decide before planning side effects such as minting a link relationship. Reuse
+  // the decision across body edits, and read again when the settings part changes.
+  const acceptRecommendation = openOptions.readOnlyRecommendation !== 'edit';
+  let lastSettings: ReturnType<typeof settingsPartOf> = null;
+  let readOnly = false;
+  const fileReadOnly = () => {
+    const settings = settingsPartOf(store.currentPackage());
+    if (settings !== lastSettings) {
+      lastSettings = settings;
+      const request = readWriteProtection(settings?.root);
+      readOnly = request === 'readOnly' || (request === 'recommended' && acceptRecommendation);
+    }
+    return readOnly;
+  };
   const mutationOptions = () => {
     if (!collaboration) return {};
     operationCounter += 1;
@@ -390,9 +419,9 @@ export function packageStorePort(
       packageEdits = []
     ): AutomationPortApplyResult {
       if (!live) return { ok: false, reason: 'disposed' };
-      // BUILT HERE, not by the planner: minting the relationship an external link names changes the
-      // package, and this host has no mode to refuse a write, so "here" is as late as it gets — a
-      // batch that was refused while planning has already left without touching anything.
+      if (fileReadOnly()) return { ok: false, reason: 'edit.read-only' };
+      // Minting a relationship changes the package. Wait until both the planner
+      // and the file opening policy permit this write.
       // Bound to the collaboration actor: the mint lands on the package shell before the
       // transaction below, so nothing else binds one, and two hosts minting at the same moment
       // would both take `rId${max + 1}` for different targets.
@@ -426,6 +455,7 @@ export function packageStorePort(
     },
     applyLifecycle(op: TreeDocOp): AutomationPortApplyResult {
       if (!live) return { ok: false, reason: 'disposed' };
+      if (fileReadOnly()) return { ok: false, reason: 'edit.read-only' };
       const collaborationRefusal = collaboration?.gateOperations([op], BODY);
       if (collaborationRefusal) return { ok: false, reason: collaborationRefusal };
       // The store's own package transaction: parts, relationships, content types and settings
@@ -448,6 +478,7 @@ export function packageStorePort(
     applyCommentWrites(writes, scope): AutomationCommentWriteResult {
       if (!live) return { ok: false, reason: 'disposed' };
       if (writes.length === 0) return { ok: true, changed: false };
+      if (fileReadOnly()) return { ok: false, reason: 'edit.read-only' };
       // The same readiness gate `apply` and `applyLifecycle` ask. Comment writes carry no
       // tree ops of their own, so the gate sees an empty batch — its readiness and
       // attachment ladder still answers, which is what this port was skipping.
@@ -539,6 +570,7 @@ export function packageStorePort(
     },
     applyCustomNodeWrite(write, scope): AutomationPortApplyResult {
       if (!live) return { ok: false, reason: 'disposed' };
+      if (fileReadOnly()) return { ok: false, reason: 'edit.read-only' };
       // Same readiness gate as `applyCommentWrites`: the write is not op-shaped, so the
       // gate judges only readiness, attachment, and scope.
       const collaborationRefusal = collaboration?.gateOperations([], scope);
@@ -566,6 +598,16 @@ export function packageStorePort(
           ok: false,
           error: replaceDocumentError({ code: 'unavailable', message: 'This host was disposed.' }),
         };
+      if (fileReadOnly()) {
+        return {
+          ok: false,
+          error: replaceDocumentError({
+            code: 'editNotPermitted',
+            reason: 'viewing',
+            message: 'The file is open for viewing.',
+          }),
+        };
+      }
       return replaceStoreDocument(store, docx, collaboration, openOptions);
     },
     save: () => (live ? writeOoxmlPackage(store.currentPackage()) : null),

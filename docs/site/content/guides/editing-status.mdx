@@ -59,6 +59,8 @@ Remove the notice, restyle it, or replace it with your own component:
 
 With `chrome={false}`, compose `DocxEditor.WriteLockNotice` yourself. In Vue, use `DocxEditorWriteLockNotice` and its default slot.
 
+The notice also displays [read-only recommendations](/docs/2.x/guides/document-protection#open-a-file-read-only). Your custom notice receives `writeProtection` with `lock` and `message`. If you hide the notice, your host must present the choice.
+
 ## Toolbar status
 
 The toolbar shows a short status such as **Cursor in table of contents** when a write lock disables editing. The tooltip and accessible text give the full reason.

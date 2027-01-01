@@ -213,7 +213,12 @@ export function inlineChildren(
     children: [],
   });
   const built = materializeParagraph({ shell, items });
-  const unique = uniqueInlineIds(built, embedded, view ? (id) => view.shownId(id) : undefined);
+  const unique = uniqueInlineIds(
+    built,
+    embedded,
+    view ? (id) => view.shownId(id) : undefined,
+    view ? (id) => view.freeId(id) : undefined
+  );
   // A renamed ID is one the editor's tree may not have.
   if (view && unique !== built) view.noteDrift();
   return unique.children;

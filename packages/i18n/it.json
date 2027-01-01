@@ -433,7 +433,21 @@
     "noSpacing": "Nessuna spaziatura",
     "quote": "Citazione",
     "intenseQuote": "Citazione intensa",
-    "listParagraph": "Paragrafo elenco"
+    "listParagraph": "Paragrafo elenco",
+    "characterStyle": "Stile di carattere",
+    "format": "Formattazione diretta",
+    "listFormat": "Numerazione",
+    "listLevel": "Elenco {list}, livello {level}",
+    "moreFormats": "Sono visibili solo i primi 100 formati di ogni tipo.",
+    "numberingStyle": "Stile di numerazione",
+    "paragraphFormat": "Paragrafo",
+    "reference": "Solo per consultazione",
+    "showAll": "Mostra tutti gli stili di paragrafo",
+    "tableFormat": "Tabella",
+    "tableStyle": "Stile di tabella",
+    "textFormat": "Testo",
+    "undefinedHeading": "Non definito",
+    "useFilter": "Usa i filtri del documento"
   },
   "font": {
     "selectAriaLabel": "Seleziona famiglia di caratteri",
@@ -1768,6 +1782,14 @@
       "outOfRange": "Il valore è fuori intervallo.",
       "staleSelection": "La selezione è cambiata. Seleziona di nuovo la forma."
     }
+  },
+  "writeProtection": {
+    "recommendation": "L’autore consiglia di aprire questo documento in sola lettura.",
+    "readOnly": "Questo documento è di sola lettura. Salva una copia con un altro nome.",
+    "view": "Apri in sola lettura",
+    "edit": "Modifica documento",
+    "suggest": "Suggerisci modifiche",
+    "saveCopy": "Salva una copia"
   },
   "writeLock": {
     "contentLocked": "Questo contenuto è bloccato.",

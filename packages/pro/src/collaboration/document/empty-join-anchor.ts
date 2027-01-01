@@ -46,8 +46,20 @@ export function hasEmptyJoinBoundary(
   return (
     emptyInline(registry.inline.textOf(removed)) ||
     emptyInline(registry.inline.textOf(survivor)) ||
+    showsNothing(registry, removed) ||
     registry.adoption.boundariesOf(removed) !== undefined
   );
+}
+
+/**
+ * Whether `paragraphId` holds text and shows none of it, because a split took away the text
+ * which it follows. Somebody who joins that paragraph sees an empty one.
+ */
+function showsNothing(registry: DocumentRegistry, paragraphId: LogicalId): boolean {
+  const text = registry.inline.textOf(paragraphId);
+  if (!text) return false;
+  const shown = registry.inline.viewOf(paragraphId).shown(text);
+  return shown.incoming.length === 0 && shown.hidden.size >= text.length;
 }
 
 // Empty runs and text elements use anchors (w:r, CT_R, §17.3.2.25 and

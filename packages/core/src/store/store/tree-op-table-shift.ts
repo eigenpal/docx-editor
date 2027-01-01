@@ -16,6 +16,12 @@
 // as removing the content after it moved.
 
 import { containingCell } from '../package/bookmark-columns.ts';
+import {
+  affectsCellRanges,
+  crossesCellGaps,
+  affectsPermissionColumns,
+  cutsTableRange,
+} from './table-range-markers.ts';
 import { affectsColumnBookmark } from '../package/bookmark-list.ts';
 import { createNodeIdAllocator, replaceNode, type EditOptions } from '../package/ooxml-edit.ts';
 import type {
@@ -112,6 +118,23 @@ function planShift(part: OoxmlPart, op: ShiftOp, limits?: TableTopologyLimits): 
   }
   let movingIds: Set<string> | undefined;
   if (
+    // Shifting up also moves every lower cell in those columns. A
+    // permission in another column may start or end in a moved cell.
+    affectsCellRanges(
+      part,
+      op.tableId,
+      moving.map(({ cell }) => cell)
+    ) ||
+    (op.direction === 'left'
+      ? removesRowMarker(part, table, selected)
+      : crossesCellGaps(part, table.topology, moving)) ||
+    affectsPermissionColumns(
+      part,
+      table.topology,
+      firstColumn,
+      op.direction === 'left' ? Infinity : lastColumn,
+      { firstRow, lastRow }
+    ) ||
     affectsColumnBookmark(part, op.tableId, (range, pair) => {
       if (range.firstRow > lastRow || range.lastRow < firstRow) return false;
       if (firstColumn <= range.last && (op.direction === 'left' || lastColumn >= range.first))
@@ -126,6 +149,18 @@ function planShift(part: OoxmlPart, op: ShiftOp, limits?: TableTopologyLimits): 
   )
     return { ok: false, reason: 'unsupported' };
   return { ok: true, plan: { table, selected } };
+}
+
+// The final cell takes its row and any markers between cells with it.
+function removesRowMarker(part: OoxmlPart, table: MergeableTable, selected: readonly PlacedCell[]) {
+  const counts = new Map<number, number>();
+  for (const { rowIndex } of selected) {
+    const count = (counts.get(rowIndex) ?? 0) + 1;
+    const { cells, row } = table.topology.rows[rowIndex]!;
+    if (count === cells.length && cutsTableRange(part, [row])) return true;
+    counts.set(rowIndex, count);
+  }
+  return false;
 }
 
 /** Every cell of the rows that hold a selected cell: what a left shift rewrites. */

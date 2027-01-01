@@ -2394,6 +2394,7 @@ export function hyperlinkRelationshipIdOf(link: OoxmlNode): string | undefined;
 export interface HyperlinkTarget {
     readonly anchor?: string;
     readonly authored: string;
+    readonly docLocation?: string;
     readonly href: string | null;
     // (undocumented)
     readonly kind: HyperlinkKind;

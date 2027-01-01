@@ -1,11 +1,14 @@
-import { withToolbarInput } from '@docx-editor.dev/core/editor';
+import {
+  stylePickerState,
+  type StylePickerState,
+  withToolbarInput,
+} from '@docx-editor.dev/core/editor';
 import { computed, type ComputedRef } from 'vue';
 import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import { commandForSlotValue } from '@docx-editor.dev/core/editor';
 import { useDocxEditor } from '../context';
 import { useEditorState } from '../useEditorState';
 import { useEditorCommand } from '../useEditorCommand';
-import { builtInParagraphStyleLabel, paragraphStyleDisplayName } from '../../lib/stylePreview';
 import { useTranslation } from '../../i18n';
 
 /** @public */
@@ -35,33 +38,26 @@ export interface UseParagraphStyleResult {
 
 /** @public */
 export function useParagraphStyle(): UseParagraphStyleResult {
+  return useParagraphStyleState(computed(() => 'choices'));
+}
+
+export interface UseParagraphStyleStateReturn extends UseParagraphStyleResult {
+  readonly list: ComputedRef<StylePickerState | null>;
+}
+
+export function useParagraphStyleState(
+  view: ComputedRef<'current' | 'choices' | 'menu' | 'all'>
+): UseParagraphStyleStateReturn {
   const editorRef = useDocxEditor();
   const value = useEditorState(selectStyleId);
   const snapshot = useEditorState(selectSnapshot);
   const translation = useTranslation();
-  const options = computed(() =>
+  const list = computed(() =>
     editorRef.value && !snapshot.value.isLoading
-      ? editorRef.value
-          .getDocumentStyles()
-          // Hidden and semi-hidden styles are listed only while the selection uses them.
-          .filter(
-            (style) =>
-              style.type === 'paragraph' &&
-              (!(style.hidden || style.semiHidden) || style.styleId === value.value)
-          )
-          .map((style) => {
-            // A built-in style takes its label in the UI language.
-            const builtIn = builtInParagraphStyleLabel(style.name);
-            return {
-              styleId: style.styleId,
-              name: builtIn
-                ? translation.t(builtIn.key, builtIn.vars)
-                : paragraphStyleDisplayName(style.name, style.styleId),
-              preview: style.preview,
-            };
-          })
-      : EMPTY_OPTIONS
+      ? stylePickerState(editorRef.value, translation.t, view.value)
+      : null
   );
+  const options = computed(() => list.value?.options ?? EMPTY_OPTIONS);
   const command = useEditorCommand('styles.style');
 
   const setValue = (styleId: string) => {
@@ -76,6 +72,7 @@ export function useParagraphStyle(): UseParagraphStyleResult {
     value: computed(() => value.value),
     setValue,
     options,
+    list,
     isEnabled: command.isEnabled,
   };
 }

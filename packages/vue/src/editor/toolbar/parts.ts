@@ -8,6 +8,8 @@ import { localizeDisabledReason } from '@docx-editor.dev/i18n';
 import { useTranslation } from '../../i18n';
 import { useDocxEditor, useEditorStateTick } from '../context';
 import { usePlatformShortcut } from '../usePlatformShortcut';
+import { useEditorState } from '../useEditorState';
+import { fileSaveMode } from '../menu/download';
 import { mergeHostClass } from '../../lib/mergeHostClass';
 import { useToolbarContext, useToolbarLabel } from './toolbar-context';
 import { Slot } from './Slot';
@@ -141,11 +143,12 @@ export const ToolbarSave = defineComponent({
     const editorRef = useDocxEditor();
     const ctx = useToolbarContext();
     const label = useToolbarLabel();
+    const saveMode = useEditorState(fileSaveMode);
     return () => {
       if (props.hidden) return null;
       const control = chromeControlForSlot('file.save');
       const text = label(control?.labelKey ?? 'file.save');
-      const disabled = !editorRef.value || !ctx.value.onSave;
+      const disabled = !editorRef.value || !ctx.value.onSave || saveMode.value !== 'save';
       return h(
         'button',
         {
@@ -157,7 +160,10 @@ export const ToolbarSave = defineComponent({
           'aria-label': text,
           title: text,
           onMousedown: guardToolbarMousedown,
-          onClick: () => ctx.value.onSave?.(),
+          onClick: () => {
+            const editor = editorRef.value;
+            if (editor && fileSaveMode(editor.snapshot()) === 'save') ctx.value.onSave?.();
+          },
         },
         [chromeIcon(control?.paths)]
       );

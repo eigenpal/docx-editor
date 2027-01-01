@@ -5831,6 +5831,46 @@ a.docx-hyperlink:focus-visible,
   min-width: calc(220px * var(--doc-ui-scale, 1));
 }
 
+.docx-toolbar__style-content:has(.docx-toolbar__style-filter, .docx-toolbar__style-reference) {
+  width: min(calc(292px * var(--doc-ui-scale, 1)), 78vw);
+}
+.docx-toolbar__style-filter {
+  width: 100%;
+  text-align: start;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 4px;
+  color: var(--doc-primary);
+  font-weight: 500;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
+  padding: calc(8px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1));
+}
+.docx-toolbar__style-filter:hover {
+  background: var(--doc-bg-hover);
+}
+.docx-toolbar__style-reference {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(10px * var(--doc-ui-scale, 1));
+  color: var(--doc-text-muted);
+  font-size: calc(12px * var(--doc-ui-scale, 1));
+  line-height: 1.4;
+  padding: calc(8px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1));
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.docx-toolbar__style-reference strong {
+  font-weight: 500;
+  color: var(--doc-text);
+  text-align: end;
+}
+.docx-toolbar__style-item > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .docx-toolbar__font-family-content:has(> .docx-toolbar__font-search) {
   overflow: hidden;
   display: flex;
@@ -9883,6 +9923,47 @@ p.docx-review__refused {
   line-height: 1.4;
   text-align: center;
   pointer-events: none;
+}
+
+.docx-write-lock-notice[data-write-protection] {
+  width: max-content;
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  padding: 12px 16px;
+}
+.docx-write-lock-notice[data-write-protection='recommended'] {
+  pointer-events: auto;
+}
+.docx-write-protection-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.docx-write-protection-actions button {
+  padding: 7px 12px;
+  border: 1px solid var(--doc-border);
+  border-radius: 5px;
+  background: var(--doc-surface);
+  color: var(--doc-text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.docx-write-protection-actions button:first-child {
+  border-color: var(--doc-primary);
+  background: var(--doc-primary);
+  color: var(--doc-on-primary);
+}
+.docx-write-protection-actions button:hover {
+  box-shadow: 0 1px 3px var(--doc-shadow);
+}
+.docx-write-protection-actions button:focus-visible {
+  outline: 2px solid var(--doc-focus-ring);
+  outline-offset: 2px;
 }
 
 /* Field options use the Page Setup / Paragraph dialog visual language. */

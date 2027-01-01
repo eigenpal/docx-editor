@@ -177,7 +177,21 @@
     "noSpacing": "无间隔",
     "quote": "引用",
     "intenseQuote": "明显引用",
-    "listParagraph": "列表段落"
+    "listParagraph": "列表段落",
+    "characterStyle": "字符样式",
+    "format": "直接格式",
+    "listFormat": "编号",
+    "listLevel": "列表 {list}，级别 {level}",
+    "moreFormats": "每种类型仅显示前 100 个格式。",
+    "numberingStyle": "编号样式",
+    "paragraphFormat": "段落",
+    "reference": "仅供参考",
+    "showAll": "显示所有段落样式",
+    "tableFormat": "表格",
+    "tableStyle": "表格样式",
+    "textFormat": "文本",
+    "undefinedHeading": "未定义",
+    "useFilter": "使用文档筛选条件"
   },
   "font": {
     "selectAriaLabel": "选择字体",
@@ -1768,6 +1782,14 @@
         "sysDot": "圆点"
       }
     }
+  },
+  "writeProtection": {
+    "recommendation": "作者建议以只读方式打开此文档。",
+    "readOnly": "此文档为只读文档。请用其他名称保存副本。",
+    "view": "以只读方式打开",
+    "edit": "编辑文档",
+    "suggest": "建议修改",
+    "saveCopy": "保存副本"
   },
   "writeLock": {
     "contentLocked": "此内容已锁定。",

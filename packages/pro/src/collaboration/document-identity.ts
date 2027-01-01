@@ -57,6 +57,9 @@ export class LogicalIdentityMap {
     };
   }
 
+  /** A shared id for a node that this replica writes straight into shared state. */
+  readonly fresh = (): LogicalId => this.allocator.take();
+
   /** A shared id for a node this replica just created. */
   mint(canonicalId: string): LogicalId {
     const logicalId = this.allocator.take();

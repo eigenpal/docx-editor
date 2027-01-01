@@ -433,7 +433,21 @@
     "noSpacing": "行間詰め",
     "quote": "引用文",
     "intenseQuote": "引用文 2",
-    "listParagraph": "リスト段落"
+    "listParagraph": "リスト段落",
+    "characterStyle": "文字スタイル",
+    "format": "直接設定した書式",
+    "listFormat": "番号付け",
+    "listLevel": "リスト {list}、レベル {level}",
+    "moreFormats": "各種類の先頭 100 件の書式のみ表示します。",
+    "numberingStyle": "番号付けスタイル",
+    "paragraphFormat": "段落",
+    "reference": "参照のみ",
+    "showAll": "すべての段落スタイルを表示",
+    "tableFormat": "表",
+    "tableStyle": "表スタイル",
+    "textFormat": "テキスト",
+    "undefinedHeading": "未定義",
+    "useFilter": "文書のフィルターを使用"
   },
   "font": {
     "selectAriaLabel": "フォントの選択",
@@ -1768,6 +1782,14 @@
         "sysDot": "丸点線"
       }
     }
+  },
+  "writeProtection": {
+    "recommendation": "作成者はこの文書を読み取り専用で開くことを推奨しています。",
+    "readOnly": "この文書は読み取り専用です。別の名前でコピーを保存してください。",
+    "view": "読み取り専用で開く",
+    "edit": "文書を編集",
+    "suggest": "変更を提案",
+    "saveCopy": "コピーを保存"
   },
   "writeLock": {
     "contentLocked": "このコンテンツはロックされています。",

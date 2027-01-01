@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A room baseline kept a content control without content as it was in the file, so no participant saw its placeholder text.",
+  "after": "The room creator fills an empty content control with its placeholder text before seeding the baseline, so every participant starts with it. A document opened without a room already did this.",
+  "reason": "Only a baseline seeded from a file changes. Joiners read the seeded room state, and released versions read a control that shows its placeholder text. Compaction and migration re-seed the room's content without filling a control, so a room created by an older client keeps its content for every participant. Shared nodes, operations, and serialization formats are unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-control-empty-at-open.test.ts"
+  ],
+  "changeset": "room-empty-control-placeholder",
+  "migration": null
+}

@@ -10,6 +10,13 @@
 // reading order, moved with their node ids. Blank cells add nothing, so merging an empty
 // column into a filled one does not leave empty paragraphs behind.
 
+import { affectsColumnBookmark } from '../package/bookmark-list.ts';
+import {
+  affectsCellRanges,
+  affectsPermissionColumns,
+  crossesCellGaps,
+  mayHaveTableMarkers,
+} from './table-range-markers.ts';
 import { createNodeIdAllocator, replaceNode, type EditOptions } from '../package/ooxml-edit.ts';
 import type {
   OoxmlNode,
@@ -132,6 +139,41 @@ function planMerge(
     rows.push(inside);
   }
   if (owners.size < 2) return { ok: false, reason: 'cells-not-rectangle' };
+  // w:gridSpan and w:vMerge (CT_DecimalNumber, CT_VMerge, §§17.4.17,
+  // 17.4.84) combine all content in the first cell. Do not move text
+  // across a marker or merge cells across a saved column boundary.
+  if (mayHaveTableMarkers(part, table.topology.table)) {
+    const moving = rows.flat();
+    // A horizontal merge drops trailing blank paragraphs. No text
+    // crosses a bookmark before those cells. A blank between filled
+    // cells still lies on the path into the first cell.
+    let firstOmitted = moving.length;
+    if (rows.length === 1) {
+      while (firstOmitted > 1 && cellIsBlank(moving[firstOmitted - 1]!.cell)) firstOmitted--;
+    }
+    if (
+      affectsCellRanges(
+        part,
+        op.tableId,
+        moving.map(({ cell }) => cell)
+      ) ||
+      crossesCellGaps(part, table.topology, moving, firstOmitted) ||
+      affectsPermissionColumns(part, table.topology, colFrom, colTo, {
+        firstRow: rowFrom,
+        lastRow: rowTo,
+      }) ||
+      affectsColumnBookmark(
+        part,
+        op.tableId,
+        (range) =>
+          rowFrom <= range.lastRow &&
+          rowTo >= range.firstRow &&
+          colFrom <= range.last &&
+          colTo >= range.first
+      )
+    )
+      return { ok: false, reason: 'unsupported' };
+  }
   return { ok: true, plan: { table, rowFrom, rowTo, colFrom, colTo, rows } };
 }
 

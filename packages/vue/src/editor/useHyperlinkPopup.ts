@@ -55,6 +55,10 @@ export interface UseHyperlinkPopupResult {
   setUrl: (url: string) => void;
   commitEdit: () => boolean;
   unlink: () => boolean;
+  /**
+   * Follow the link. Returns true when the host handles or cancels navigation too.
+   * Inert links and requests from a previous document return false.
+   */
   openTarget: () => boolean;
 }
 
@@ -166,6 +170,8 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
   const editorRef = useDocxEditor();
   const contentElement = useEditorContentElement();
   const state = ref<HyperlinkPopupState>(CLOSED);
+  // Different documents can use the same link ID. Check the load before a deferred render too.
+  let openedIn: string | undefined;
   const selectionRetainer = shallowRef<{ editor: Editor; pin: SelectionPin } | null>(null);
   const snapshot = useEditorState(selectTick);
   const canEdit = computed(() =>
@@ -202,6 +208,7 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
   const open = (link?: SurfaceHyperlink | null, anchor?: HyperlinkPopupAnchor | null) => {
     releaseSelectionPin();
     const editor = editorRef.value;
+    openedIn = editor?.getDocumentHandle().loadId;
     state.value = {
       mode: link ? 'reading' : 'editing',
       link: link ?? null,
@@ -220,10 +227,17 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
     state.value = CLOSED;
   };
 
+  const dismissPreviousDocument = () => {
+    if (openedIn === editorRef.value?.getDocumentHandle().loadId) return false;
+    close();
+    return true;
+  };
+
   const openAtCaret = () => {
     const editor = editorRef.value;
     const anchor = caretViewportAnchor(hostDocumentOf(contentElement.value) ?? null);
     releaseSelectionPin();
+    openedIn = editor?.getDocumentHandle().loadId;
     const link =
       editor?.surface?.hyperlinks.linkAtCaret() ??
       editor?.surface?.hyperlinks.fieldLinkAtCaret() ??
@@ -286,11 +300,18 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
   watch([snapshot, editorRef], () => {
     const current = state.value;
     const editor = editorRef.value;
+    if (current.mode === 'closed' || dismissPreviousDocument()) return;
     if (current.mode === 'reading' && current.link) {
       const atCaret = isFieldLink(current.link)
         ? (editor?.surface?.hyperlinks.fieldLinkAtCaret() ?? null)
         : (editor?.surface?.hyperlinks.linkAtCaret() ?? null);
-      if (atCaret && atCaret.id === current.link.id) return;
+      if (
+        atCaret &&
+        atCaret.id === current.link.id &&
+        atCaret.href === current.link.href &&
+        atCaret.docLocation === current.link.docLocation
+      )
+        return;
       state.value = CLOSED;
       return;
     }
@@ -304,7 +325,7 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
 
   const copy = async (): Promise<boolean> => {
     const href = state.value.link?.href;
-    if (!href) return false;
+    if (!href || dismissPreviousDocument()) return false;
     try {
       await writeTextToClipboard(contentElement.value, href);
     } catch {
@@ -334,7 +355,7 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
     const editor = editorRef.value;
     const current = state.value;
     const hyperlinks = editor?.surface?.hyperlinks;
-    if (!hyperlinks) return false;
+    if (!hyperlinks || dismissPreviousDocument()) return false;
     if (!current.link && targetGone()) {
       close();
       return false;
@@ -360,7 +381,7 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
   const unlink = (): boolean => {
     const hyperlinks = editorRef.value?.surface?.hyperlinks;
     const link = state.value.link;
-    if (!hyperlinks) return false;
+    if (!hyperlinks || dismissPreviousDocument()) return false;
     const removed = hyperlinks.removeHyperlink(link?.id);
     if (removed) close();
     return removed;
@@ -369,13 +390,13 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
   const openTarget = (): boolean => {
     const navigation = editorRef.value?.surface?.navigation;
     const link = state.value.link;
-    if (!navigation || !link) return false;
+    if (!navigation || !link || dismissPreviousDocument()) return false;
     if (link.kind === 'internal') {
       const jumped = link.anchor ? navigation.goToBookmark(link.anchor) : false;
       if (jumped) state.value = CLOSED;
       return jumped;
     }
-    const opened = navigation.openExternal(link.href);
+    const opened = navigation.openExternal(link.href, link.docLocation);
     if (opened) state.value = CLOSED;
     return opened;
   };

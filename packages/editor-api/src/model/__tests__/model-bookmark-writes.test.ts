@@ -387,6 +387,78 @@ describe('table column bookmarks', () => {
       '<w:bookmarkEnd w:id="6"/></w:tr></w:tbl><w:p/>'
   );
 
+  test('deleting either end row keeps the bookmarked cells in the remaining row', async () => {
+    for (const [at, text] of [
+      [0, 'Blue\rGreen'],
+      [1, 'Red'],
+    ] as const) {
+      const runtime = await serverRuntime(bytes);
+      try {
+        await runtime.run(async (context) => {
+          context.document.body.tables.getFirst().deleteRows(at);
+          await context.sync();
+          const range = context.document.getBookmarkRange('Band');
+          range.load('text');
+          await context.sync();
+          expect(range.text).toBe(text);
+        });
+        const saved = await reopen(runtime);
+        try {
+          await saved.run(async (context) => {
+            const range = context.document.getBookmarkRange('Band');
+            range.load('text');
+            await context.sync();
+            expect(range.text).toBe(text);
+          });
+        } finally {
+          saved.dispose();
+        }
+      } finally {
+        runtime.dispose();
+      }
+    }
+  });
+
+  test('table changes leave an inactive column permission intact on refusal', async () => {
+    const input = docx(
+      '<w:tbl><w:tblPr/><w:tblGrid>' +
+        '<w:gridCol w:w="1500"/>'.repeat(3) +
+        '</w:tblGrid>' +
+        '<w:tr><w:tc><w:p><w:permStart w:id="ed" w:edGrp="everyone" w:colFirst="1" w:colLast="1"/>' +
+        '<w:r><w:t>North</w:t></w:r></w:p></w:tc>' +
+        cell('Red') +
+        cell('West') +
+        '</w:tr>' +
+        '<w:tr>' +
+        cell('East') +
+        cell('Blue') +
+        cell('South') +
+        '<w:permEnd w:id="ed"/></w:tr></w:tbl><w:p/>'
+    );
+    const runtime = await serverRuntime(input);
+    try {
+      const original = await mainXmlOf(runtime);
+      for (const axis of ['row', 'column', 'columns', 'insert', 'merge', 'split'] as const) {
+        expect(
+          await codeOf(() =>
+            runtime.run(async (context) => {
+              const table = context.document.body.tables.getFirst();
+              if (axis === 'row') table.deleteRows(1);
+              else if (axis === 'insert') table.addColumns('Start', 1);
+              else if (axis === 'merge') table.mergeCells(0, 0, 0, 1);
+              else if (axis === 'split') table.getCell(0, 1).split(1, 2);
+              else table.deleteColumns(1, axis === 'columns' ? 2 : 1);
+              await context.sync();
+            })
+          )
+        ).toBe('InvalidArgument');
+        expect(await mainXmlOf(runtime)).toBe(original);
+      }
+    } finally {
+      runtime.dispose();
+    }
+  });
+
   test('reads and formats only the bookmarked paragraphs by name and by handle', async () => {
     const runtime = await serverRuntime(bytes);
     await runtime.run(async (context) => {
