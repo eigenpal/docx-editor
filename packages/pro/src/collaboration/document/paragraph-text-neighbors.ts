@@ -98,16 +98,48 @@ function placesHeld(text: Y.Text): ReadonlyMap<Identity, number> {
   return held;
 }
 
+/** The deleted characters and nodes of one text. */
+interface DeletedPlaces {
+  /** Where each stands last. */
+  readonly last: ReadonlyMap<Identity, number>;
+  /** Each client's from the first to the last: deletions one at a time leave many short runs. */
+  readonly spans: readonly IdentityRun[];
+}
+
+function deletedPlacesIn(text: Y.Text): DeletedPlaces {
+  const last = new Map<Identity, number>();
+  const spans = new Map<number, IdentityRun>();
+  const marks = marksOfText(text);
+  let place = 0;
+  for (let item = firstItem(text); item; item = item.right) {
+    for (let offset = 0; item.deleted && offset < item.length; offset += 1) {
+      const identity = deletedIdentity(marks, item.id.client, item.id.clock + offset);
+      last.set(identity, place + offset);
+      const { client, clock } = parseClientClock(identity)!;
+      const { start = clock, end = clock } = spans.get(client) ?? {};
+      if (clock < start || clock >= end)
+        spans.set(client, {
+          client,
+          start: Math.min(start, clock),
+          end: Math.max(end, clock + 1),
+          kind: 'original',
+        });
+    }
+    place += item.length;
+  }
+  return { last, spans: [...spans.values()] };
+}
+
 /** What the searches in one read of a source share, so each text is read once for all. */
 interface SplitParts {
-  /** Where the identities the source holds stand. */
-  held?: ReadonlyMap<Identity, number>;
   /** Where each character of a target stands first. */
   readonly positions: Map<LogicalId, ReadonlyMap<Identity, number>>;
   /** Whether the copies an item holds came with a split (`isSplitOff`). */
   readonly splitOff: Map<Y.Item, boolean>;
   /** What stands behind each item, for the items of one chain (`firstCopyBehind`). */
   readonly behind: Map<Y.Item, FirstCopy>;
+  /** The paragraph whose reads `lastNodeOf` noted for the source. */
+  lastNodeFrom?: LogicalId;
   /** The last answer. The rest of the same item has the same one. */
   last?: { readonly target: LogicalId; readonly at: number; readonly splitOff: boolean };
 }
@@ -153,12 +185,28 @@ function neighborIn(places: ShownPlaces, text: Y.Text, itemId: string): FollowAn
     : undefined;
 }
 
+/** The last node of a removed paragraph that another paragraph shows, and what the search read. */
+interface LastNode {
+  readonly place: (FollowAnchor & { readonly target: LogicalId }) | undefined;
+  readonly reads: readonly IdentityRun[];
+  /** The live letters and nodes it rests on: every source that uses it waits on them. */
+  readonly live: readonly LiveRead[];
+}
+
+/** A letter or node that a search read while it was live. */
+interface LiveRead {
+  readonly text: Y.Text;
+  readonly id: string;
+}
+
 /** What the searches read of the document. */
 export interface NeighborReads {
   readonly textOf: (paragraphId: LogicalId) => Y.Text | null;
   readonly shownCopy: (identity: Identity) => LogicalId | null;
   /** The paragraph that shows a node a move wrote again. */
   readonly shownNode: (identity: Identity) => LogicalId | null;
+  /** The nodes in `runs` that moves wrote again. */
+  readonly movedNodesIn: (runs: readonly IdentityRun[]) => Iterable<Identity>;
   readonly identitiesOf: (paragraphId: LogicalId, text: Y.Text) => TextIdentities;
   readonly holdsCopyIn: (client: number, start: number, end: number) => boolean;
 }
@@ -174,8 +222,16 @@ export class ShownNeighbors {
   /** The moved nodes of a source, for its text that no shown character stands beside. */
   private readonly nodePlaces = new Map<LogicalId, ShownPlaces>();
   private readonly parts = new Map<LogicalId, SplitParts>();
+  /** The answers of `lastNodeOf`, for every source that was joined behind the same paragraph. */
+  private readonly lastNodes = new Map<LogicalId, LastNode>();
+  /** Where the identities a text holds stand, until the text changes. */
+  private held = new WeakMap<Y.Text, ReadonlyMap<Identity, number>>();
+  /** As `held`, for what is deleted in a text. */
+  private deletedPlaces = new WeakMap<Y.Text, DeletedPlaces>();
   /** The live letters and nodes an answer rests on, by text and clock, with their readers. */
   private readonly liveReads = new Map<Y.Text, Map<string, Set<LogicalId>>>();
+  /** Takes the live reads of an answer that sources share, while it is searched for. */
+  private sharedLive: LiveRead[] | null = null;
 
   constructor(private readonly document: NeighborReads) {}
 
@@ -187,8 +243,16 @@ export class ShownNeighbors {
     this.parts.clear();
   }
 
+  /** Forget what the sources share: a paragraph or the document order can have changed. */
+  startPlacing(): void {
+    this.lastNodes.clear();
+  }
+
   /** Take the sources that read content of `text` as live, when it is deleted now. */
   deletedIn(text: Y.Text): LogicalId[] {
+    this.startPlacing();
+    this.held.delete(text);
+    this.deletedPlaces.delete(text);
     const sources: LogicalId[] = [];
     const live = this.liveReads.get(text);
     if (!live || !text.doc) return sources;
@@ -202,6 +266,7 @@ export class ShownNeighbors {
   }
 
   private readAsLive(text: Y.Text, id: string, source: LogicalId): void {
+    this.sharedLive?.push({ text, id });
     let live = this.liveReads.get(text);
     if (!live) this.liveReads.set(text, (live = new Map()));
     live.set(id, (live.get(id) ?? new Set()).add(source));
@@ -210,6 +275,9 @@ export class ShownNeighbors {
   /** Forget everything: another document is read next. */
   clear(): void {
     this.liveReads.clear();
+    this.held = new WeakMap();
+    this.deletedPlaces = new WeakMap();
+    this.startPlacing();
     for (const read of [this.found, this.places, this.nodePlaces, this.parts]) read.clear();
   }
 
@@ -271,6 +339,58 @@ export class ShownNeighbors {
     return undefined;
   }
 
+  /**
+   * The last node of the removed paragraph `from` that another paragraph shows. Text that a join
+   * sent behind everything in `from` follows it.
+   */
+  lastNodeOf(
+    source: LogicalId,
+    from: LogicalId
+  ): (FollowAnchor & { readonly target: LogicalId }) | undefined {
+    let last = this.lastNodes.get(from);
+    if (!last) this.lastNodes.set(from, (last = this.searchLastNode(from)));
+    const parts = this.partsOf(source);
+    if (parts.lastNodeFrom !== from) {
+      parts.lastNodeFrom = from;
+      this.found.set(source, [...(this.found.get(source) ?? []), ...last.reads]);
+      for (const { text, id } of last.live) this.readAsLive(text, id, source);
+    }
+    return last.place?.target === source ? undefined : last.place;
+  }
+
+  /** Searches with nothing kept from a read of `from` itself, so the answer names all it read. */
+  private searchLastNode(from: LogicalId): LastNode {
+    const live: LiveRead[] = [];
+    this.parts.delete(from);
+    this.sharedLive = live;
+    try {
+      return { ...this.readLastNode(from), live };
+    } finally {
+      this.sharedLive = null;
+      this.parts.delete(from);
+    }
+  }
+
+  /** Looks up the nodes that moved, not each deleted letter: a paragraph can hold many. */
+  private readLastNode(from: LogicalId): Omit<LastNode, 'live'> {
+    const text = this.document.textOf(from);
+    if (!text) return { place: undefined, reads: [] };
+    let deleted = this.deletedPlaces.get(text);
+    if (!deleted) this.deletedPlaces.set(text, (deleted = deletedPlacesIn(text)));
+    const { last, spans } = deleted;
+    const reads = [...spans];
+    const nodes = [...new Set(this.document.movedNodesIn(spans))]
+      .filter((identity) => last.has(identity))
+      .sort((left, right) => last.get(right)! - last.get(left)!);
+    for (const identity of nodes) {
+      const target = this.document.shownNode(identity);
+      if (target === null || target === from) continue;
+      if (this.isSplitOff(from, target, identity, text, reads)) continue;
+      return { place: { identity, before: false, target }, reads };
+    }
+    return { place: undefined, reads };
+  }
+
   /** Where the nodes of a source stood that show in a paragraph its text can go to. */
   private nodesIn(source: LogicalId, text: Y.Text, reads: IdentityRun[]): ShownPlaces {
     const marks = marksOfText(text);
@@ -290,6 +410,12 @@ export class ShownNeighbors {
       start += item.length;
     }
     return { starts, shown };
+  }
+
+  private heldBy(text: Y.Text): ReadonlyMap<Identity, number> {
+    let held = this.held.get(text);
+    if (!held) this.held.set(text, (held = placesHeld(text)));
+    return held;
   }
 
   /** What the searches in one read of a source share. */
@@ -371,7 +497,7 @@ export class ShownNeighbors {
     let splitOff = parts.splitOff.get(item);
     if (splitOff === undefined) {
       const first = this.firstCopyBehind(source, text, itemId, reads, parts.behind);
-      const places = (parts.held ??= placesHeld(sourceText));
+      const places = this.heldBy(sourceText);
       // A split takes the text behind one point. Text that stood in front of it came by a join.
       const from = first === null ? undefined : places.get(first);
       splitOff = from !== undefined && (places.get(identity) ?? from) >= from;
@@ -391,7 +517,7 @@ export class ShownNeighbors {
     const itemId = `${copy.client}:${copy.clock}`;
     const first = this.firstCopyBehind(source, text, itemId, reads, parts.behind);
     if (first === null) return false;
-    const places = (parts.held ??= placesHeld(sourceText));
+    const places = this.heldBy(sourceText);
     const from = places.get(first);
     const identity = deletedIdentity(marksOfText(text), copy.client, copy.clock);
     return from !== undefined && (places.get(identity) ?? from) >= from;

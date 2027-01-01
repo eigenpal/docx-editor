@@ -9,7 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // participant types in it while another joins it to the paragraph before it. No character
 // stands beside the typed text, so it shows beside the node the join moved.
 
-import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import * as Y from 'yjs';
 import {
   readOoxmlPackage,
@@ -26,6 +26,7 @@ import {
   zipDocument,
   type Peer,
 } from './document-peer-support.ts';
+import { TextMarks } from '../document/paragraph-text-marks.ts';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -451,4 +452,138 @@ describe('a deleted node in front of joined ones', () => {
       room.expectLines([typed, 'end'], third, await room.harness.join(room.alice, 'dave'));
     });
   }
+});
+
+for (const { label, ids } of ORDERS) {
+  describe(`typing in an emptied paragraph that is joined behind a lone node: ${label}`, () => {
+    for (const [name, { xml, line }] of Object.entries(LONE)) {
+      // A content control that loses its tab shows a placeholder instead of an empty paragraph.
+      if (name === 'a tab in a content control') continue;
+      test(name, async () => {
+        const room = await openRoom(ids, text('One'), xml, xml, text('end'));
+        const { alice, bob, type, remove, join, expectLines } = room;
+        room.pause();
+        remove(alice, 2, 0, 1);
+        join(alice, 1);
+        type(bob, 2, 1, 'Q');
+        join(bob, 0);
+        room.resume();
+        expectLines([`One${line}Q`, 'end'], await room.harness.join(bob, 'carol'));
+        // The next edit writes the paragraph again.
+        type(bob, 0, 0, 'y');
+        expectLines([`yOne${line}Q`, 'end'], await room.harness.join(alice, 'dave'));
+      });
+    }
+
+    test('an undo of the join gives the text its paragraph back', async () => {
+      const room = await openRoom(ids, text('One'), TAB, TAB, text('end'));
+      const { alice, bob, type, remove, join, undo, expectLines } = room;
+      room.pause();
+      remove(alice, 2, 0, 1);
+      join(alice, 1);
+      type(bob, 2, 1, 'Q');
+      join(bob, 0);
+      room.resume();
+      undo(alice);
+      expectLines(['One>', 'Q', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test('two emptied paragraphs keep their order', async () => {
+      const room = await openRoom(ids, text('One'), TAB, TAB, TAB, text('end'));
+      const { alice, bob, type, remove, join, expectLines } = room;
+      room.pause();
+      remove(alice, 2, 0, 1);
+      remove(alice, 3, 0, 1);
+      join(alice, 1);
+      join(alice, 1);
+      type(bob, 2, 1, 'Q');
+      type(bob, 3, 1, 'R');
+      join(bob, 0);
+      room.resume();
+      expectLines(['One>QR', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test('the tab is deleted later', async () => {
+      const room = await openRoom(ids, text('One'), TAB, TAB, text('end'));
+      const { alice, bob, type, remove, join, undo, expectLines } = room;
+      room.pause();
+      remove(alice, 2, 0, 1);
+      join(alice, 1);
+      type(bob, 2, 1, 'Q');
+      join(bob, 0);
+      room.resume();
+      remove(alice, 0, 3, 4);
+      expectLines(['OneQ', 'end'], await room.harness.join(bob, 'carol'));
+      undo(alice);
+      expectLines(['One>Q', 'end']);
+    });
+  });
+}
+
+describe('a tab deleted in the paragraph that two joins reach', () => {
+  const IDS = [
+    [10, 20, 30],
+    [10, 30, 20],
+    [20, 10, 30],
+    [20, 30, 10],
+    [30, 10, 20],
+    [30, 20, 10],
+  ] as const;
+  for (const [alice, bob, carol] of IDS) {
+    for (const last of ['alice', 'bob', 'carol'] as const) {
+      test(`client IDs ${alice}, ${bob}, ${carol}, updates of ${last} arrive last`, async () => {
+        const room = await openRoom({ alice, bob, carol, dave: 5 }, TAB, TAB, TAB, text('d'));
+        const third = await room.harness.joinDetached(room.alice, 'carol');
+        const peers = { alice: room.alice, bob: room.bob, carol: third };
+        room.pause();
+        room.type(room.bob, 2, 0, 'Q');
+        room.remove(room.alice, 2, 0, 1);
+        room.join(room.bob, 0);
+        room.join(room.alice, 1);
+        room.remove(third, 0, 0, 1);
+        const order = [...Object.values(peers).filter((peer) => peer !== peers[last]), peers[last]];
+        for (let round = 0; round < 2; round += 1) {
+          for (const from of order) {
+            for (const to of order) {
+              if (from !== to) Y.applyUpdate(to.ydoc, Y.encodeStateAsUpdate(from.ydoc), 'relay');
+            }
+          }
+        }
+        // A participant who joins later reads the shared state alone.
+        const late = await room.harness.join(room.alice, 'dave');
+        const lines = linesOf(room.harness.packageOf(late));
+        expect(lines.at(-1)).toBe('d');
+        for (const peer of order) expect(linesOf(room.harness.packageOf(peer))).toEqual(lines);
+      });
+    }
+  }
+});
+
+test('many emptied paragraphs read the deleted letters beside the tab once', async () => {
+  const letters = 4000;
+  /** How many marks Bob reads while `count` emptied paragraphs are joined behind the tab. */
+  const marksRead = async (count: number): Promise<number> => {
+    const tabs = Array.from({ length: count + 1 }, () => TAB);
+    const room = await openRoom(ORDERS[0].ids, text('One'), ...tabs, text('end'));
+    const { alice, bob, type, remove, join, expectLines } = room;
+    type(alice, 1, 1, 'x'.repeat(letters));
+    remove(alice, 1, 1, 1 + letters);
+    room.pause();
+    for (let at = 0; at < count; at += 1) remove(alice, 2 + at, 0, 1);
+    for (let at = 0; at < count; at += 1) join(alice, 1);
+    for (let at = 0; at < count; at += 1) type(bob, 2 + at, 1, 'Q');
+    join(bob, 0);
+    const reads = spyOn(TextMarks.prototype, 'origin');
+    try {
+      room.resume();
+      expectLines([`One>${'Q'.repeat(count)}`, 'end']);
+      return reads.mock.calls.length;
+    } finally {
+      reads.mockRestore();
+    }
+  };
+  const few = await marksRead(2);
+  expect(few).toBeGreaterThan(letters);
+  // Each paragraph read all the letters again: seconds for a long paragraph.
+  expect(await marksRead(22)).toBeLessThan(few * 1.5);
 });

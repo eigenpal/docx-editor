@@ -146,6 +146,7 @@ export class TextFollow {
     textOf: (id) => this.textOf(id),
     shownCopy: (identity) => this.shownCopy(identity),
     shownNode: (identity) => this.shownNode(identity),
+    movedNodesIn: (runs) => this.nodes.within(runs),
     identitiesOf: (id, text) => this.identitiesOf(id, text),
     holdsCopyIn: (client, start, end) => this.holdsCopyIn(client, start, end),
   });
@@ -506,6 +507,7 @@ export class TextFollow {
   /** Place the following text of `sources` again. Returns the targets whose view changed. */
   private relocate(placements: ReadonlyMap<LogicalId, TextJoinTarget | null>): Set<LogicalId> {
     this.followingIdsOf.clear();
+    this.neighbors.startPlacing();
     const touched = new Set<LogicalId>();
     for (const source of placements.keys())
       for (const target of this.targetsOf.get(source) ?? []) touched.add(target);
@@ -861,6 +863,7 @@ export class TextFollow {
   /**
    * Last, text in a deleted paragraph goes beside a node it was typed beside and a move took.
    * Typed after a node that a recorded join took `into` a paragraph, it goes there first.
+   * Joined behind a paragraph that held only such nodes, it goes behind the last of them.
    */
   private nodeAnchor(
     source: LogicalId,
@@ -872,7 +875,9 @@ export class TextFollow {
       if (target !== null && target !== source && target === (into ?? target))
         return { ...anchor, target };
     }
-    return undefined;
+    const from = into ? null : this.joins.movedBy(source);
+    const node = from && this.neighbors.lastNodeOf(source, from.paragraph);
+    return node ? { ...node, joinRank: from!.joinRank } : undefined;
   }
 
   /** Whether the nearest anchor with a shown copy shows a copy a move wrote in `source`. */
