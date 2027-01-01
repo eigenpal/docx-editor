@@ -162,7 +162,8 @@ export function atEmptyJoin(
   const placed = !after.size
     ? incoming
     : incoming.map((piece) => {
-        const key = boundary(piece);
+        // Written here, a piece at the start is a copy behind the typing. Show it there now.
+        const key = piece.atStart && recorded?.has(null) ? null : boundary(piece);
         const last = key === undefined ? undefined : after.get(key);
         return last ? { ...piece, after: last, atStart: undefined } : piece;
       });

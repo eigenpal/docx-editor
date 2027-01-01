@@ -60,6 +60,40 @@ export class CachedIdentities {
   }
 }
 
+/**
+ * Which sources placed their text by whether a paragraph is deleted. Most such paragraphs
+ * hold a character the text names, and the index tells when one of those comes or goes. A
+ * character that a participant deleted is not in the index, so its paragraph is noted here.
+ */
+export class DeletionReads {
+  private readonly answers = new Map<LogicalId, { deleted: boolean; sources: Set<LogicalId> }>();
+  /** The source that is placed now, which depends on each answer. */
+  reader: LogicalId | null = null;
+
+  constructor(private readonly isDeletedNow: (paragraphId: LogicalId) => boolean) {}
+
+  readonly isDeleted = (paragraphId: LogicalId): boolean => {
+    const deleted = this.isDeletedNow(paragraphId);
+    if (this.reader === null || this.reader === paragraphId) return deleted;
+    const answer = this.answers.get(paragraphId);
+    if (answer) answer.sources.add(this.reader);
+    else this.answers.set(paragraphId, { deleted, sources: new Set([this.reader]) });
+    return deleted;
+  };
+
+  /** Take the sources that read another answer for a paragraph than it has now. */
+  outdated(paragraphId: LogicalId, deleted: boolean): Iterable<LogicalId> {
+    const answer = this.answers.get(paragraphId);
+    if (!answer || answer.deleted === deleted) return [];
+    this.answers.delete(paragraphId);
+    return answer.sources;
+  }
+
+  clear(): void {
+    this.answers.clear();
+  }
+}
+
 /** A move, a move put back by undo or redo, or a copy without a live move. */
 type CopyKind = 'move' | 'reput' | 'other';
 

@@ -10,6 +10,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // the deleted characters stood.
 
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import * as Y from 'yjs';
 import {
   readOoxmlPackage,
   writeOoxmlPackage,
@@ -389,3 +390,144 @@ for (const { label, ids } of ORDERS) {
     });
   });
 }
+
+/** Every order of three client IDs: readers use them to order concurrent edits. */
+const THREE_ORDERS = [
+  { alice: 10, bob: 20, carol: 30 },
+  { alice: 10, bob: 30, carol: 20 },
+  { alice: 20, bob: 10, carol: 30 },
+  { alice: 20, bob: 30, carol: 10 },
+  { alice: 30, bob: 10, carol: 20 },
+  { alice: 30, bob: 20, carol: 10 },
+];
+
+/** The same for three participants. `lines` are the results that an order of IDs can give. */
+const THREE: readonly {
+  readonly name: string;
+  readonly paragraphs: readonly string[];
+  readonly edit: (room: Room, carol: Peer) => void;
+  readonly then?: (room: Room) => void;
+  readonly lines: readonly (readonly string[])[];
+}[] = [
+  {
+    name: 'a split and a join beside a paragraph that one participant deletes and returns',
+    paragraphs: ['abc', 'de', 'f', 'end'],
+    edit: ({ alice, bob, join, remove, removeParagraph, split, undo }, carol) => {
+      remove(alice, 1, 0, 2);
+      join(alice, 1);
+      removeParagraph(bob, 2);
+      undo(bob);
+      split(carol, 0, 1);
+      join(carol, 1);
+    },
+    lines: [['a', 'bcf', 'end']],
+  },
+  {
+    name: 'the same beside an emptied paragraph',
+    paragraphs: ['abc', 'de', 'f', 'end'],
+    edit: ({ alice, bob, join, remove, removeParagraph, split, undo }, carol) => {
+      remove(alice, 1, 0, 2);
+      join(alice, 1);
+      remove(alice, 0, 0, 3);
+      removeParagraph(bob, 2);
+      undo(bob);
+      join(bob, 0);
+      split(carol, 0, 1);
+      join(carol, 1);
+      removeParagraph(carol, 0);
+    },
+    lines: [['f', 'end']],
+  },
+  {
+    name: 'words behind a selection that a participant types over',
+    paragraphs: ['One', 'Two words here', 'end'],
+    edit: ({ alice, bob, type, join, remove, split, removeParagraph }, carol) => {
+      remove(alice, 1, 0, 1);
+      join(alice, 0);
+      type(alice, 0, 3, 'X');
+      join(bob, 0);
+      split(carol, 1, 9);
+      removeParagraph(carol, 0);
+    },
+    lines: [['wo words here', 'end']],
+  },
+  {
+    name: 'letters behind a selection that a participant types over',
+    paragraphs: ['a', 'bcd', 'ef', 'end'],
+    edit: ({ alice, bob, type, join, remove, split, removeParagraph }, carol) => {
+      remove(alice, 1, 0, 1);
+      join(alice, 0);
+      type(alice, 0, 1, 'A');
+      join(bob, 0);
+      split(carol, 1, 2);
+      removeParagraph(carol, 0);
+    },
+    lines: [['cd', 'ef', 'end']],
+  },
+  {
+    name: 'typed text beside a joined letter',
+    paragraphs: ['ab', 'cd', 'efg', 'hij', 'end'],
+    edit: ({ alice, bob, type, join, split, removeParagraph }, carol) => {
+      type(alice, 2, 0, 'A');
+      join(alice, 1);
+      type(bob, 1, 2, 'D');
+      join(bob, 1);
+      split(bob, 1, 4);
+      removeParagraph(carol, 1);
+    },
+    lines: [
+      ['ab', 'Aefg', 'hij', 'end'],
+      ['ab', 'eAfg', 'hij', 'end'],
+    ],
+  },
+  {
+    name: 'a deletion of typed text that the next key press writes again',
+    paragraphs: ['a', 'b', 'c', 'end'],
+    edit: ({ alice, bob, type, join, remove }) => {
+      join(alice, 0);
+      remove(alice, 0, 0, 2);
+      join(alice, 0);
+      remove(alice, 0, 0, 1);
+      type(alice, 0, 0, 'B');
+      type(bob, 1, 1, 'D');
+    },
+    then: ({ alice, bob, type, remove }) => {
+      type(alice, 0, 2, 'E');
+      remove(bob, 0, 0, 2);
+    },
+    lines: [['E', 'end']],
+  },
+];
+
+describe('text beside deleted joined characters: three participants', () => {
+  for (const { name, paragraphs, edit, then, lines } of THREE) {
+    for (const ids of THREE_ORDERS) {
+      test(`${name}: client IDs ${Object.values(ids).join(', ')}`, async () => {
+        const room = await openRoom({ ...ids, dave: 40 }, ...paragraphs);
+        const { alice, bob, harness } = room;
+        const carol = await harness.joinDetached(alice, 'carol');
+        const peers = [alice, bob, carol];
+        room.pause();
+        // Twice: a participant can write a repair when it receives an edit.
+        const exchange = () => {
+          for (let round = 0; round < 2; round += 1)
+            for (const from of peers)
+              for (const to of peers) {
+                if (from === to) continue;
+                const missing = Y.encodeStateAsUpdate(from.ydoc, Y.encodeStateVector(to.ydoc));
+                Y.applyUpdate(to.ydoc, missing, 'relay');
+              }
+        };
+        edit(room, carol);
+        exchange();
+        if (then) {
+          then(room);
+          exchange();
+        }
+        const shown = linesOf(harness.packageOf(alice));
+        expect(lines).toContainEqual(shown);
+        room.expectLines(shown, carol, await harness.join(bob, 'dave'));
+      });
+    }
+  }
+});

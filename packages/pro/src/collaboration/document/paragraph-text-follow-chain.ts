@@ -93,10 +93,11 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
       const placed: { entry: Entry; following: FollowingText; target: LogicalId }[] = [];
       const next: Entry[] = [];
       for (const entry of left) {
-        const { source } = entry.following;
+        const { source, identities } = entry.following;
         const at = entry.after.findIndex((identity, index) => {
           const shown = shownIn.get(identity);
-          if (shown === undefined) return false;
+          // Another copy of the piece itself says nothing of the text around it.
+          if (shown === undefined || identities.includes(identity)) return false;
           return entry.ownSource === true || shown.source !== source || !!entry.before?.(index);
         });
         const after = entry.after[at];
