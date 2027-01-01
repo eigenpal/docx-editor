@@ -97,10 +97,8 @@ import type {
 import { resolveEditorModules } from '../contracts/modules.ts';
 import { initialReviewMode } from './surface-review-view.ts';
 import { createReviewPaneState } from './review-pane-state.ts';
-import {
-  NO_TRACKING_SETTINGS,
-  type DocumentTrackingSettings,
-} from '../store/package/tracking-settings.ts';
+import { NO_TRACKING_SETTINGS } from '../store/package/tracking-settings.ts';
+import { hasEditingRange } from '../store/store/editing-ranges.ts';
 import {
   furnitureHomeOfItem,
   noteStoryScopeOfItem,
@@ -407,12 +405,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    */
   let reviewAuthorSlots: StableReviewAuthorSlots = createStableReviewAuthorSlots();
   /**
-   * True once the reader has moved the mode themselves.
+   * Keep the reader’s choice while document protection temporarily forces viewing.
    *
    * A document reload must not undo their choice: `w:trackRevisions` says what the FILE asks
    * for, and the reader saying otherwise outranks it for the rest of the session.
    */
-  let readerChoseMode = false;
+  let readerMode: DocumentEditingMode | undefined;
   /** True while the editor sits in viewing because a protection put it there, not the reader. */
   let engineAdoptedViewing = false;
   /** A refusal this facade made before the surface could see the request; see `snapshot`. */
@@ -1700,8 +1698,10 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   }
 
   /** What the OPEN document asks for, or nothing when no document is mounted. */
-  function documentTracking(): DocumentTrackingSettings {
-    return surface?.session.trackingSettings() ?? NO_TRACKING_SETTINGS;
+  function documentTracking() {
+    const tracking = surface?.session.trackingSettings() ?? NO_TRACKING_SETTINGS;
+    if (!surface || !tracking.restrictedToReadOnly || tracking.trackRevisions) return tracking;
+    return { ...tracking, hasEditingRange: hasEditingRange(surface.session.part()) };
   }
 
   /**
@@ -1710,19 +1710,15 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    * is published, lives with the decision: `documentTrackingAdoption` in
    * `opening-editing-mode.ts`.
    */
-  function documentTrackingDecision(currentMode = editingMode, readerChoice = readerChoseMode) {
-    const tracking = documentTracking();
+  function documentTrackingDecision() {
     return documentTrackingAdoption({
       ...suggestingGuards(),
       viewOnly: hostConfig.mode() === 'view',
       hostChoseMode: hostConfig.mode() !== undefined,
-      readerChoseMode: readerChoice,
-      currentMode,
-      trackRevisions: tracking.trackRevisions,
-      restrictedToTrackedChanges: tracking.restrictedToTrackedChanges,
-      restrictedToForms: tracking.restrictedToForms,
-      restrictedToReadOnly: tracking.restrictedToReadOnly,
-      restrictedToComments: tracking.restrictedToComments,
+      readerChoseMode: readerMode !== undefined,
+      requestsSuggestions: (readerMode ?? hostConfig.mode()) === 'suggesting',
+      currentMode: editingMode,
+      ...documentTracking(),
       engineAdoptedViewing,
     });
   }
@@ -1741,7 +1737,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     if (documentRejection !== null) return documentRejection;
     if (editingMode === 'suggesting' && author === undefined) return SUGGESTING_AUTHOR_REASON;
     if (pendingSuggestingRequest) return SUGGESTING_AUTHOR_REASON;
-    return readerChoseMode ? null : hostConfig.openingModeDecision(suggestingGuards()).rejection;
+    return readerMode ? null : hostConfig.openingModeDecision(suggestingGuards()).rejection;
   }
 
   function adoptDocumentTracking(): void {
@@ -2025,7 +2021,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           }
           return refusal;
         }
-        readerChoseMode = true;
+        readerMode = command.mode;
+        engineAdoptedViewing = false;
         pendingSuggestingRequest = false;
         facadeRejection = null;
         // The surface decides what an op becomes and whether the browser offers edits.
@@ -2280,7 +2277,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         pendingSuggestingRequest = false;
         const pending = completePendingSuggesting(editingModeRefusal('suggesting'));
         if (pending.enter) {
-          readerChoseMode = true;
+          readerMode = 'suggesting';
+          engineAdoptedViewing = false;
           applyEditingMode('suggesting');
         } else {
           facadeRejection = pending.rejection;
@@ -2288,7 +2286,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           emitSelectionChange();
           return;
         }
-      } else if (!readerChoseMode) {
+      } else if (!readerMode) {
         const fallback = pendingHostModeFallback ?? editingMode;
         applyHostModeDecision(hostConfig.mode() === undefined ? fallback : 'editing');
         return;
@@ -2300,7 +2298,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     },
     setMode(nextMode) {
       if (!hostConfig.setMode(nextMode)) return;
-      readerChoseMode = false;
+      readerMode = undefined;
       pendingSuggestingRequest = false;
       applyHostModeDecision();
     },

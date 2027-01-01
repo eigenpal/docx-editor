@@ -1,3 +1,6 @@
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
+import { editingRange, hasEditingRange } from '../store/store/editing-ranges.ts';
+import { permitsRunFormatting } from '../store/store/protected-range-edit.ts';
 import { paragraphsInCells } from '../layout/semantic-cell-selection.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { paragraphTextOf } from '../store/store/tree-op-apply.ts';
@@ -61,6 +64,55 @@ const REVIEW_DECISION_COMMANDS: ReadonlySet<string> = new Set<EditorCommand['typ
 
 export const FORMS_WRITE_REASON = 'this document is protected; only form fields can be filled';
 
+const lockedContent = 'this content is locked';
+
+function readOnlyReason(part: OoxmlPart) {
+  return hasEditingRange(part) ? lockedContent : READ_ONLY_PROTECTION_REASON;
+}
+
+// w:permStart (CT_PermStart, ECMA-376 Part 1 §17.13.7.2) applies
+// to one text interval here. The store checks every resulting operation.
+function inEditingRange(surface: PaginatedSurface, command: EditorCommand) {
+  const {
+    selection: { anchor, head },
+    cellSelection,
+  } = surface.state();
+  if (
+    cellSelection ||
+    anchor.paragraphId !== head.paragraphId ||
+    surface.session.trackingSettings().trackRevisions
+  )
+    return false;
+  const from = Math.min(anchor.offset, head.offset);
+  const to = Math.max(anchor.offset, head.offset);
+  switch (command.type) {
+    case 'paste':
+      if (command.html !== undefined) return false;
+      break;
+    case 'insertText':
+    case 'pasteWithoutFormatting':
+    case 'replaceText':
+      break;
+    case 'deleteText':
+    case 'cut':
+      if (from === to) return false;
+      break;
+    case 'toggleMark':
+    case 'setMarkAttr':
+    case 'increaseFontSize':
+    case 'decreaseFontSize':
+    case 'applyFormatting': {
+      const root = surface.session.settingsRoot();
+      if (from === to || !root || !permitsRunFormatting(root)) return false;
+      break;
+    }
+    default:
+      return false;
+  }
+  if ('text' in command && /[\t\n\v\r]/.test(command.text)) return false;
+  return !!editingRange(surface.session.part(), head.paragraphId, from, to);
+}
+
 /** Called only for mutating commands. History restores complete, already admitted transactions. */
 export function commandProtectionRefusal(
   command: EditorCommand,
@@ -75,12 +127,15 @@ export function commandProtectionRefusal(
   const settings = settingsPartOf(surface.session.currentPackage());
   const protection = readDocumentProtection(settings?.root);
   if (!protection.enforced) return null;
+  if (protection.edit === 'readOnly' && inEditingRange(surface, command)) return null;
   if (protection.edit === 'readOnly' || protection.edit === 'comments') {
     return {
       ok: false,
       code: 'locked',
       reason:
-        protection.edit === 'comments' ? COMMENTS_PROTECTION_REASON : READ_ONLY_PROTECTION_REASON,
+        protection.edit === 'comments'
+          ? COMMENTS_PROTECTION_REASON
+          : readOnlyReason(surface.session.part()),
     };
   }
   // Tracked-changes protection keeps every change pending and attributed to its author.
@@ -239,7 +294,7 @@ export const STORE_REJECTION_DETAILS: Readonly<Record<string, string>> = {
 
 export function writeRejectionReason(
   reason: string,
-  root: Parameters<typeof readDocumentProtection>[0],
+  session: Pick<PaginatedSurface['session'], 'settingsRoot' | 'part'>,
   detail?: string
 ): string {
   if (
@@ -249,9 +304,10 @@ export function writeRejectionReason(
   )
     return STORE_REJECTION_DETAILS[detail]!;
   if (reason !== 'locked') return STORE_REJECTION_REASONS[reason] ?? reason;
-  const protection = readDocumentProtection(root);
-  if (!protection.enforced) return 'this content is locked';
+  const protection = readDocumentProtection(session.settingsRoot());
+  if (!protection.enforced) return lockedContent;
   if (protection.edit === 'comments') return COMMENTS_PROTECTION_REASON;
+  if (protection.edit === 'readOnly') return readOnlyReason(session.part());
   return protection.edit === 'forms' ? FORMS_WRITE_REASON : READ_ONLY_PROTECTION_REASON;
 }
 

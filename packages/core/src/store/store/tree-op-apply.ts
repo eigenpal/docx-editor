@@ -1416,11 +1416,17 @@ function applyDeleteText(
   // behind would make the next character typed at that offset silently join the dead link.
   const after = findNode(current, paragraph.id);
   if (after && after.kind === 'paragraph') {
+    // w:ins and w:del (CT_RunTrackChange, §§17.13.5.18, 17.13.5.14)
+    // and w:hyperlink (CT_Hyperlink, §17.16.22) release their remaining
+    // markers and formatting when the last content goes.
+    const hasContent = (run: OoxmlNode) =>
+      run.kind === 'run' && run.children.some((item) => !isRunPropertiesNode(item));
+    let sourceRuns: Set<OoxmlNode> | undefined;
     const sweep = (children: readonly OoxmlNode[], depth: number): TreeOpResult | null => {
       if (depth >= MAX_INLINE_CONTAINER_DEPTH) return null;
       for (const child of children) {
         if (child.kind === 'generic' && isInlineRunContainer(child)) {
-          // The generic wrapper is authored structure and survives empty. Its empty runs do not.
+          // Keep the generic wrapper even when the last word goes.
           const nested = sweep(child.children, depth + 1);
           if (nested) return nested;
           continue;
@@ -1429,7 +1435,7 @@ function applyDeleteText(
           const nested = sweep(child.children, depth + 1);
           if (nested) return nested;
           const link = findNode(current, child.id);
-          if (link && link.kind !== 'textValue' && runsUnder(link).length === 0) {
+          if (link && link.kind !== 'textValue' && !runsUnder(link).some(hasContent)) {
             // SPLICE, never remove the subtree. A link emptied of runs can still hold
             // bookmark and comment-range markers, and removing the element took them with
             // it — an anchor other links point at, or a `commentRangeEnd` whose start is
@@ -1455,7 +1461,7 @@ function applyDeleteText(
           const nested = sweep(child.children, depth + 1);
           if (nested) return nested;
           const wrapper = findNode(current, child.id);
-          if (wrapper && wrapper.kind !== 'textValue' && runsUnder(wrapper).length === 0) {
+          if (wrapper && wrapper.kind !== 'textValue' && !runsUnder(wrapper).some(hasContent)) {
             // A revision wrapper is a claim ABOUT content — "these words were inserted",
             // "these were struck". Delete the words untracked and the claim has no subject
             // left, but the empty `w:ins`/`w:del` used to stay: `collectRevisionSites` kept
@@ -1494,10 +1500,12 @@ function applyDeleteText(
           continue;
         }
         if (child.kind !== 'run') continue;
-        // A run's children are elements only, so "content" is simply anything that is not
-        // the run's own property container.
-        const hasContent = child.children.some((grand) => !isRunPropertiesNode(grand));
-        if (hasContent) continue;
+        if (hasContent(child)) continue;
+        // A pre-existing empty w:r (CT_R, §17.3.2.25) can carry formatting
+        // and w:rsidR (ST_LongHexNumber, §17.18.50) outside the permission.
+        // Only a run emptied by this deletion has a different identity.
+        sourceRuns ??= new Set(paragraph.children.flatMap((node) => runsUnder(node)));
+        if (sourceRuns.has(child)) continue;
         const removed = removeNode(current, child.id, editOptions);
         if (!removed.ok) return fromEdit(removed, effect);
         current = removed.part;

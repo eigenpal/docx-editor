@@ -101,6 +101,14 @@ export const reads = {
     work: 'Complete pair scans, counted by bookmarkPairScanTestRecorder',
     test: 'store/__tests__/bookmark-pair-removal.test.ts',
   },
+  'store.editingRange': {
+    question: 'Does an exception for everyone cover this text edit?',
+    owner: 'store/store/editing-ranges.ts#editingRange',
+    inputs: 'Main part root, paragraph id, start offset, and end offset',
+    lifetime: 'Four recent immutable roots. Reuse the last selection result for each root.',
+    work: 'One marker walk per root. Documents with fields also use the shared field index. Repeated toolbar queries reuse the same interval.',
+    test: 'store/__tests__/editing-range-reads.test.ts',
+  },
   'store.noteDefinitions': {
     question: 'Which footnote or endnote does a reference in a copied or pasted fragment name?',
     owner: 'store/store/clipboard-fragment-closure.ts#noteDefinitionLookup',
