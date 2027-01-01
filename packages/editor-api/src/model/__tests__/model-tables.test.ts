@@ -243,3 +243,82 @@ describe('Office.js-shaped table editing', () => {
     }
   });
 });
+
+test('deleting every listed column cannot remove cells beyond the grid', async () => {
+  for (const missing of [false, true]) {
+    const grid = missing
+      ? ''
+      : '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>';
+    const top = `<w:tr><w:tc>${p('North')}</w:tc><w:tc>${p('Noon')}</w:tc></w:tr>`;
+    const wide = `<w:tr><w:tc><w:tcPr><w:gridSpan w:val="3"/></w:tcPr>${p('West')}</w:tc></w:tr>`;
+    const runtime = await serverRuntime(
+      docx(`<w:tbl><w:tblPr/>${grid}${top}${wide}</w:tbl>${p('End')}`)
+    );
+    try {
+      const before = await mainXmlOf(runtime);
+      await expect(
+        runtime.run(async (context) => {
+          context.document.body.tables.getFirst().deleteColumns(0, 2);
+          await context.sync();
+        })
+      ).rejects.toMatchObject({ code: 'InvalidArgument' });
+      expect(await mainXmlOf(runtime)).toBe(before);
+      await runtime.run(async (context) => {
+        context.document.body.tables.getFirst().delete();
+        await context.sync();
+      });
+      const remaining = await mainXmlOf(runtime);
+      expect(remaining).not.toContain('<w:tbl>');
+      expect(remaining).toContain('End');
+    } finally {
+      runtime.dispose();
+    }
+  }
+});
+
+test('column deletion refuses when compatibility markup supplies the leading gap', async () => {
+  const namespaces =
+    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:ext="urn:table-extension"';
+  const tbl = `<w:tbl ${namespaces} mc:Ignorable="ext" mc:ProcessContent="ext:gap">`;
+  const grid = '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>';
+  const props = '<w:trPr><ext:gap><w:gridBefore w:val="1"/></ext:gap></w:trPr>';
+  const row = (properties: string) =>
+    `<w:tr>${properties}<w:tc>${p('West')}</w:tc><w:tc>${p('Open')}</w:tc></w:tr>`;
+  const runtime = await serverRuntime(
+    docx(`${tbl}<w:tblPr/>${grid}${row('')}${row(props)}</w:tbl>${p('End')}`)
+  );
+  try {
+    const before = await mainXmlOf(runtime);
+    for (const count of [1, 2]) {
+      await expect(
+        runtime.run(async (context) => {
+          context.document.body.tables.getFirst().deleteColumns(0, count);
+          await context.sync();
+        })
+      ).rejects.toMatchObject({ code: 'InvalidArgument' });
+      expect(await mainXmlOf(runtime)).toBe(before);
+    }
+  } finally {
+    runtime.dispose();
+  }
+});
+
+test('deleting the listed row cannot remove another row inside a control', async () => {
+  const row = (text: string) => `<w:tr><w:tc>${p(text)}</w:tc></w:tr>`;
+  const control = `<w:sdt><w:sdtPr/><w:sdtContent>${row('West')}</w:sdtContent></w:sdt>`;
+  const runtime = await serverRuntime(
+    docx(`<w:tbl><w:tblPr/><w:tblGrid/>${row('North')}${control}</w:tbl>${p('End')}`)
+  );
+  try {
+    const before = await mainXmlOf(runtime);
+    await expect(
+      runtime.run(async (context) => {
+        context.document.body.tables.getFirst().deleteRows(0, 1);
+        await context.sync();
+      })
+    ).rejects.toMatchObject({ code: 'InvalidArgument' });
+    expect(await mainXmlOf(runtime)).toBe(before);
+  } finally {
+    runtime.dispose();
+  }
+});

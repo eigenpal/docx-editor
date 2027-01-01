@@ -21,6 +21,7 @@ import type {
 import { usedParaIds } from '../package/para-id.ts';
 import { wmlFreshNamespaceContextAt } from '../package/wml-namespace.ts';
 import { readEditableTableTopology } from './tree-op-table-topology.ts';
+import { cellsFitGrid } from './tree-op-table-vmerge.ts';
 import { paragraphIdsWithin } from './tree-op-blocks.ts';
 import { fromEdit, TEXT_DEPS } from './tree-op-nodes.ts';
 import type { PlacedCell } from './tree-op-table-cell-properties.ts';
@@ -88,7 +89,8 @@ function planColumn(
   const { table } = read;
   if (!table.topology.grid) return { ok: false, reason: 'unknown-grid-column' };
   // A grid that is shorter than its cells, or has unreadable widths, cannot place them.
-  if (!table.gridWidths) return { ok: false, reason: 'row-hides-cell' };
+  if (!table.gridWidths || (op.op === 'deleteTableColumn' && !cellsFitGrid(table.topology)))
+    return { ok: false, reason: 'row-hides-cell' };
   const column = table.topology.gridColumns.findIndex((col) => col.id === gridColumnId);
   if (column === -1) return { ok: false, reason: 'unknown-grid-column' };
   const last = table.gridWidths.length - 1;

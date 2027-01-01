@@ -83,6 +83,9 @@ await runtime.run(async (context) => {
 | `Table.delete()` | Deletes the table, including merged tables. |
 
 - Deleting every row or column removes the table.
+- A cell can extend past the saved grid. In that case, deleting every listed column returns `InvalidArgument`.
+- Column deletion requires a known position for each cell. Compatibility markup can hide a cell position.
+- Rows inside content controls or custom XML can prevent row or column deletion. Use `Table.delete()` to remove the table.
 - New cells copy the source cell's paragraph formatting. New values take the run formatting of the source cell's first character, or the source paragraph mark's formatting when the cell is empty.
 - Row insertion into a table with merged cells requires a table grid.
 - Merged source rows, row offsets, hidden source cells, cells outside the grid, and boundaries across vertical merges refuse with `InvalidArgument`.
