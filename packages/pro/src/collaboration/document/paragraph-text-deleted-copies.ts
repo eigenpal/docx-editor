@@ -52,6 +52,8 @@ interface Search {
   left: number;
   readonly marks: TextMarks;
   readonly read: Set<LogicalId>;
+  /** The paragraph that holds the text. */
+  readonly source: LogicalId;
   /** The client that wrote the text. */
   readonly author: number;
 }
@@ -108,6 +110,7 @@ export class DeletedCopies {
       left: MAX_VISITED,
       marks,
       read: new Set([source]),
+      source,
       author,
     };
     const place = this.followCopies(doc, source, at, search, 0);
@@ -206,7 +209,16 @@ export class DeletedCopies {
   ): DeletedCopyPlace {
     let past: DeletedCopyPlace | undefined;
     const nodes = new Set<boolean>();
-    const writtenBehind = laterTextAt(doc, search.marks, at);
+    // What was typed in a copy of the text that is searching goes where that text goes.
+    const isOwn = (original: Identity): boolean => {
+      const id = parseClientClock(original);
+      return (
+        id !== null &&
+        this.document.paragraphOf(original) === search.source &&
+        !textDeletionsOf(doc).isDeleted(id.client, id.clock)
+      );
+    };
+    const writtenBehind = laterTextAt(doc, search.marks, at, isOwn);
     for (const { item, clock, before } of beside(doc, at, search)) {
       if (item.deleted) continue;
       // What the same participant wrote later, where the deleted character stood, goes behind it.
@@ -230,31 +242,48 @@ export class DeletedCopies {
 
 /**
  * Whether a character belongs to what the participant who deleted `at` wrote there later: they
- * wrote it themselves, or another participant typed it behind such a character.
+ * wrote it themselves, or another participant typed it behind such a character. Text typed
+ * behind a deleted copy of a character that `isOwn` accepts counts too.
  */
-function laterTextAt(doc: Y.Doc, marks: TextMarks, at: ItemId): (character: ItemId) => boolean {
+function laterTextAt(
+  doc: Y.Doc,
+  marks: TextMarks,
+  at: ItemId,
+  isOwn: (original: Identity) => boolean
+): (character: ItemId) => boolean {
   const known = new Map<string, boolean>();
   return (character) => {
     const passed: string[] = [];
     let later = false;
+    // Behind deleted text that is no copy of other text, only a copy of own text counts: that
+    // text is gone, and names no place. A deleted format says no more, and cannot be told apart.
+    let gone = false;
     for (let next: ItemId | null = character; next && passed.length < MAX_PARTS;) {
       const item = structAt(doc, next);
       if (!item) break;
-      // Deleted text that is no copy of other text is gone, and names no place.
-      if (item.deleted && marks.origin('move', next.client, next.clock) === null) break;
-      const written = firstWriteOf(doc, marks, next);
-      if (written.client === at.client) {
+      const isCopy = marks.origin('move', next.client, next.clock) !== null;
+      gone ||= item.deleted && !isCopy;
+      const written = gone ? null : firstWriteOf(doc, marks, next);
+      if (written?.client === at.client) {
         later = written.clock > at.clock;
         break;
       }
-      const key = `${item.id.client}:${item.id.clock}`;
+      // Garbage collection joins deleted items on some replicas, so each of their clocks counts.
+      const first: number = item.deleted ? next.clock : item.id.clock;
+      const key = `${gone ? '-' : ''}${next.client}:${first}`;
       const before = known.get(key);
       if (before !== undefined) {
         later = before;
         break;
       }
       passed.push(key);
-      next = item.origin;
+      const original =
+        isCopy && item.deleted ? deletedIdentity(marks, next.client, next.clock) : null;
+      if (original !== null && isOwn(original)) {
+        later = true;
+        break;
+      }
+      next = first > item.id.clock ? { client: next.client, clock: first - 1 } : item.origin;
     }
     for (const key of passed) known.set(key, later);
     return later;

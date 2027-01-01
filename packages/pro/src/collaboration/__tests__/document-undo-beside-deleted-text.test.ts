@@ -248,6 +248,28 @@ const EDITED_BETWEEN: readonly {
     ],
     lines: [line],
   })),
+  // One participant joins, and the two others edit, type in the returned word, and undo.
+  ...[
+    { at: 5, line: 'OneBlQueRedee' },
+    { at: 7, line: 'OneBlueQRedee' },
+    { at: 3, line: 'OneQBlueRedee' },
+  ].flatMap(({ at, line }) =>
+    (['bob', 'carol'] as const).map((editor) => ({
+      name: `a letter typed at ${at} in a word that the undo of ${editor} writes back`,
+      paragraphs: ['One', 'Two', 'Three'],
+      rounds: [
+        ({ alice, bob, join, replaceAcross, type }: Room) => {
+          type(bob, 1, 3, 'Blue');
+          join(alice, 0);
+          replaceAcross(alice, 0, 3, 3, 'Red');
+        },
+        (room: Room) => room.type(room[editor], 0, 0, 'Z'),
+        ({ bob, carol, type }: Room) => type(editor === 'bob' ? carol : bob, 0, at + 1, 'Q'),
+        (room: Room) => room.undo(room[editor]),
+      ],
+      lines: [line],
+    }))
+  ),
   {
     name: 'an Enter and its undo inside words that an undo returns later',
     paragraphs: ['One', 'Two', 'Three'],
