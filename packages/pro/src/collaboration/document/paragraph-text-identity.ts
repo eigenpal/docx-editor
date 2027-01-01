@@ -562,7 +562,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
       }
     }
     // Out of a deleted paragraph, a copy goes where the typing it copies went as one insert.
-    const after = isCopy ? copiedAfterOf(marks, insertFollow, walk) : null;
+    const after = isCopy ? copiedAfterOf(marks, insertFollow, found) : null;
     // Most inserts carry no copy or restore mark. Their characters are then their own
     // identities, so the per-clock mark reads below would all answer null.
     const { client: itemClient, clock: itemClock } = item.id;

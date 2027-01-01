@@ -345,6 +345,44 @@ describe('text after a tab or picture that an undo writes again stays in the doc
       });
     }
 
+    for (const [name, last, offset, expected] of [
+      ['the second tab', 'NameRole>City>Code', 14, 'TitleNameRole>City>ZCode'],
+      ['the first tab', 'NameRole>City>Code', 9, 'TitleNameRole>ZCity>Code'],
+      ['a line break', 'NameRole>City|Code', 14, 'TitleNameRole>City|ZCode'],
+      ['a line break before a tab', 'NameRole|City>Code', 9, 'TitleNameRole|ZCity>Code'],
+    ] as const) {
+      test(`text typed right after ${name} beside an undone split, ${order}`, async () => {
+        const { alice, bob, join, split, type, step, exchange, expectLines } = await open(
+          ['Title', last],
+          ids
+        );
+        split(alice, 1, 4);
+        type(bob, 1, offset, 'Z');
+        exchange();
+        step(alice, 'undo');
+        join(bob, 0);
+        exchange();
+        expectLines([expected]);
+      });
+    }
+
+    test(`a split in front of text whose tab an undo writes again, ${order}`, async () => {
+      const { alice, carol, join, split, step, exchange } = await open(
+        ['One', 'Two', 'Role>City'],
+        ids
+      );
+      join(alice, 0);
+      join(carol, 1);
+      exchange();
+      split(alice, 0, 10);
+      exchange();
+      step(alice, 'undo');
+      split(carol, 0, 3);
+      exchange();
+      const lines = linesOf(alice.store.currentPackage()).map((line) => line.replace(/>/g, ''));
+      expect(lines).toEqual(['One', 'TwoRoleCity']);
+    });
+
     test(`two undos and a split at the same time show each letter once, ${order}`, async () => {
       const { alice, bob, carol, join, split, step, exchange } = await open(
         ['a', 'd', 'f', 'h>', 'kl>'],
