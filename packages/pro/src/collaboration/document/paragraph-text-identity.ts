@@ -314,6 +314,24 @@ function firstWrite(doc: Y.Doc, marks: MarkLookup, item: Y.Item): Y.Item {
 }
 
 /**
+ * The walk of an embed. Where the character that its first write stood behind is still in the
+ * text, the embed stands behind that one: text that other participants typed and deleted there
+ * can stand between the two. Otherwise the walk starts at the embed itself, which names more
+ * characters than a first write at the start of a paragraph.
+ */
+function walkLeftOfEmbed(
+  doc: Y.Doc,
+  marks: MarkLookup,
+  item: Y.Item,
+  identityAt: (item: Y.Item, clock: number) => Identity | null
+): LeftWalk {
+  const first = firstWrite(doc, marks, item);
+  const walk = walkLeft(doc, first, identityAt);
+  if (first === item || (walk.live !== null && walk.deleted.length === 0)) return walk;
+  return walkLeft(doc, item, identityAt);
+}
+
+/**
  * The position of each embed that an undo or redo put back in a text, by the identity that a
  * walk offers for each earlier write of it (`firstWrite`). Returns whether another copy of the
  * same embed was noted before this one.
@@ -521,7 +539,9 @@ export function textIdentities(text: Y.Text): TextIdentities {
       ? { live: null, item: null, deleted: [] }
       : original instanceof Y.Item
         ? walkLeftFrom(doc, originOfClock(original, retyped![1]), identityAt)
-        : walkLeft(doc, isText ? item : firstWrite(doc, marks, item), identityAt);
+        : isText
+          ? walkLeft(doc, item, identityAt)
+          : walkLeftOfEmbed(doc, marks, item, identityAt);
     const walk = endedAtEmbed(found, putBack, items);
     if (!isText && noteEarlierWrites(marks, item, items.length, putBack)) repeats.add(items.length);
     // A follow attribute is what the typer meant, so it is the only anchor. Without one, the

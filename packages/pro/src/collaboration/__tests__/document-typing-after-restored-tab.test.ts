@@ -409,6 +409,55 @@ describe('text after a tab or picture that an undo writes again stays in the doc
       });
     }
 
+    for (const [name, mark] of [
+      ['a tab', '>'],
+      ['a line break', '|'],
+      ['two pictures', '**'],
+    ] as const) {
+      test(`${name} at the start of a paragraph stays after joins and undos, ${order}`, async () => {
+        const { alice, bob, carol, join, split, type, step, exchange } = await open(
+          ['a', 'b', `${mark}c`],
+          ids
+        );
+        type(alice, 2, 0, 'Q');
+        join(alice, 0);
+        join(alice, 0);
+        split(bob, 2, 0);
+        join(carol, 1);
+        exchange();
+        step(bob, 'undo');
+        step(alice, 'undo');
+        join(bob, 0);
+        exchange();
+        for (const { store } of [alice, bob, carol]) {
+          const shown = linesOf(store.currentPackage()).map((line) => line.replace('Q', ''));
+          expect(shown).toEqual([`ab${mark}c`]);
+        }
+      });
+    }
+
+    for (const [name, mark] of [
+      ['a tab', '>'],
+      ['a line break', '|'],
+      ['a picture', '*'],
+    ] as const) {
+      test(`${name} stays behind its word when two people join, ${order}`, async () => {
+        const { alice, carol, join, split, type, step, exchange, expectLines } = await open(
+          ['Name', `City${mark}Code`],
+          ids
+        );
+        join(alice, 0);
+        join(carol, 0);
+        exchange();
+        step(alice, 'undo');
+        split(alice, 0, 9);
+        type(carol, 0, 10, 'x');
+        step(carol, 'undo');
+        exchange();
+        expectLines([`NameCity${mark}`, 'Code']);
+      });
+    }
+
     test(`two people add text after one tab and a join is undone, ${order}`, async () => {
       const { alice, bob, carol, join, type, step, exchange } = await open(['k', 'n>', 'o'], ids);
       type(alice, 1, 2, 'Z');
