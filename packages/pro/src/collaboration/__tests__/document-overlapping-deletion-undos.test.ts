@@ -43,7 +43,7 @@ function shown(peer: Peer): { text: string; controls: string[] } {
   const controls: string[] = [];
   walk(peer.store.bodyStore().part.root, (node) => {
     if (node.kind === 'paragraph') text ??= nodeText(node);
-    if ('name' in node && node.name?.localName === 'sdtContent') controls.push(nodeText(node));
+    if (node.kind !== 'textValue' && node.localName === 'sdtContent') controls.push(nodeText(node));
   });
   return { text: text ?? '', controls };
 }
@@ -85,6 +85,7 @@ for (const [order, clients] of [
             const peers = [alice, bob];
             const before = shown(alice);
             expect(before.text).toBe('A Redwood Z');
+            expect(before.controls).toEqual(content.includes('w:sdt') ? ['Redwood'] : []);
             const remove = (peer: Peer, [start, end]: readonly [number, number]): void => {
               later();
               const paragraphId = harness.paragraphIdAt(peer, 0);
@@ -127,5 +128,37 @@ for (const [order, clients] of [
             expect(shown(alice).text).toBe('A Redwood and Z');
             expect(shown(bob)).toEqual(shown(alice));
           });
+
+    test('text typed between the two undos stays behind the deleted text', async () => {
+      const { alice, bob, pause } = await harness.pair(
+        zipDocument(`<w:p>${run('abcde')}</w:p><w:p>${run('End')}</w:p><w:sectPr/>`)
+      );
+      const late = await harness.joinDetached(alice, 'late');
+      pause();
+      const peers = [alice, bob, late];
+      exchange(peers);
+      const edit = (peer: Peer, op: 'deleteText' | 'insertText', from: number): void => {
+        later();
+        const paragraphId = harness.paragraphIdAt(peer, 0);
+        harness.apply(peer, [
+          op === 'insertText'
+            ? { op, paragraphId, offset: from, text: 'X' }
+            : { op, paragraphId, start: 1, end: from },
+        ]);
+      };
+      edit(alice, 'deleteText', 3);
+      edit(bob, 'deleteText', 5);
+      exchange(peers);
+      later();
+      bob.room.session.undo();
+      exchange(peers);
+      expect(shown(late).text).toBe('ade');
+      edit(late, 'insertText', 3);
+      exchange(peers);
+      later();
+      alice.room.session.undo();
+      exchange(peers);
+      for (const peer of peers) expect(shown(peer).text).toBe('abcdeX');
+    });
   });
 }

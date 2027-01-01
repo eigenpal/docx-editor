@@ -41,7 +41,8 @@ export function besideDuplicates(
     for (let at = position; at < ids.length && !hidden.has(at); at += 1) {
       if (!writtenBehind(identities, at, run, shownHere)) break;
       positions.push(at);
-      if (ids[at]) run.add(ids[at]);
+      const id = ids[at];
+      if (id) run.add(id);
     }
     if (positions.length === 0) continue;
     moved.push({
