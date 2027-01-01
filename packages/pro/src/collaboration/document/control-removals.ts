@@ -12,6 +12,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * with one deletion record. That record does not have to name the text that others deleted in the
  * control before: a participant on an earlier version leaves it out, and after an Enter it stands
  * in another paragraph. So the text on both sides of the control tells it.
+ *
+ * One record can also name text on both sides and leave the control: one that replaces each match
+ * of a search does. So the record must name the nearest text on each side that was still there,
+ * and its author must not have deleted text in the control after it.
  */
 import type * as Y from 'yjs';
 import type { Place } from './control-partial-deletions.ts';
@@ -21,7 +25,7 @@ import { itemIdentity } from './paragraph-text-identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { firstItem } from './yjs-items.ts';
 
-/** The first and the last character, in the order of the text, that one record names. */
+/** The first and the last place of something in the order of the text. */
 interface Span {
   from: number;
   to: number;
@@ -30,11 +34,15 @@ interface Span {
 interface ReadText {
   /** Where each identity stands, with all its copies. */
   readonly places: ReadonlyMap<string, Span>;
-  readonly records: readonly Span[];
+  /** The records that deleted the character at each place, or null for one that is still there. */
+  readonly records: readonly (readonly string[] | null)[];
 }
 
 const widen = (span: Span | undefined, at: number): Span =>
   span ? { from: Math.min(span.from, at), to: Math.max(span.to, at) } : { from: at, to: at };
+
+/** The client that wrote a deletion record, and its clock then. */
+const authorOf = (key: string) => parseClientClock(key.slice(1));
 
 /** Reads each text one time, so make a new one after each write. */
 export class ControlRemovals {
@@ -42,7 +50,7 @@ export class ControlRemovals {
 
   constructor(private readonly registry: DocumentRegistry) {}
 
-  /** Whether one record names text on both sides of `inside`, which is the text of one control. */
+  /** Whether one record deleted the text around `inside`, which is the text of one control. */
   isRemoved(text: Y.Text, inside: readonly Place[]): boolean {
     const { places, records } = this.read(text);
     let held: Span | undefined;
@@ -51,8 +59,25 @@ export class ControlRemovals {
       if (found) held = widen(widen(held, found.from), found.to);
     }
     if (!held) return false;
-    const { from, to } = held;
-    return records.some((record) => record.from < from && record.to > to);
+    const beside = (start: number, step: 1 | -1): Set<string> => {
+      const keys = new Set<string>();
+      for (let at = start; records[at]; at += step) for (const key of records[at]!) keys.add(key);
+      return keys;
+    };
+    const after = beside(held.to + 1, 1);
+    const around = [...beside(held.from - 1, -1)].filter((key) => after.has(key));
+    if (around.length === 0) return false;
+    /** The clock of the last record in the control, by its author. */
+    const last = new Map<number, number>();
+    for (const keys of records.slice(held.from, held.to + 1))
+      for (const key of keys ?? []) {
+        const author = authorOf(key);
+        if (author) last.set(author.client, Math.max(last.get(author.client) ?? 0, author.clock));
+      }
+    return around.some((key) => {
+      const author = authorOf(key);
+      return author !== null && (last.get(author.client) ?? 0) <= author.clock;
+    });
   }
 
   private read(text: Y.Text): ReadText {
@@ -60,20 +85,18 @@ export class ControlRemovals {
     if (known) return known;
     const deletions = textDeletionsOf(this.registry.doc);
     const places = new Map<string, Span>();
-    const records = new Map<string, Span>();
-    let at = 0;
+    const records: (readonly string[] | null)[] = [];
     for (let item = firstItem(text); item; item = item.right) {
       if (!item.countable) continue;
-      for (let offset = 0; offset < item.length; offset += 1, at += 1) {
+      for (let offset = 0; offset < item.length; offset += 1) {
         const identity = itemIdentity(text, item, offset);
-        places.set(identity, widen(places.get(identity), at));
+        places.set(identity, widen(places.get(identity), records.length));
         const place = parseClientClock(identity);
-        if (!place || !deletions.isDeleted(place.client, place.clock)) continue;
-        for (const key of deletions.recordsOf(place.client, place.clock))
-          records.set(key, widen(records.get(key), at));
+        const keys = place ? deletions.recordsOf(place.client, place.clock) : [];
+        records.push(item.deleted || keys.length > 0 ? keys : null);
       }
     }
-    const read = { places, records: [...records.values()] };
+    const read = { places, records };
     this.texts.set(text, read);
     return read;
   }

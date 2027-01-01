@@ -13,14 +13,9 @@ import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { readOoxmlPackage, serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import * as Y from 'yjs';
 import { reviewModule } from '../../review/review-module.ts';
-import {
-  forgetPartialDeletion,
-  partialDeletionsOf,
-} from '../document/control-partial-deletions.ts';
-import { TEXT_DELETIONS_KEY, textDeletionsOf } from '../document/paragraph-text-deletions.ts';
-import { prepareCollaborationServerDocument } from '../server-document.ts';
+import { TEXT_DELETIONS_KEY } from '../document/paragraph-text-deletions.ts';
+import { deliverAsEarlier } from './control-earlier-version-support.ts';
 import { zipDocument } from './document-peer-support.ts';
-import { recordsOf } from './room-records-support.ts';
 import { closePeers, para, peer, plainText, run, type Peer } from './document-field-peers.ts';
 afterEach(() => {
   setSystemTime();
@@ -173,61 +168,13 @@ async function playIn(made: Room, history: string): Promise<Room> {
   return made;
 }
 
-const rememberedOf = (person: Peer) =>
-  [...partialDeletionsOf(recordsOf({ room: person })).values()].flatMap((controls) => [
-    ...controls.values(),
-  ]);
-
-/**
- * The same two people, where the second one is on an earlier version: their undo does not record
- * that placeholder text of the first one goes, and the removal of a control does not
- * record the text in it that the first one deleted before. Their updates pass a document that
- * removes those records.
- */
+/** The same two people, where the second one is on an earlier version. */
 function asEarlier({ people }: Room): Room {
   const [first, second] = people as [Peer, Peer];
-  const records = recordsOf({ room: second });
-  const between = new Y.Doc();
-  prepareCollaborationServerDocument(between);
-  const deletions = between.getMap(TEXT_DELETIONS_KEY);
-  const send = (from: Y.Doc, to: Y.Doc): void =>
-    Y.applyUpdate(to, Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)), 'relay');
-  send(second.ydoc, between);
-  // An earlier version records only the text that its own edit deletes.
-  const known = textDeletionsOf(records);
-  const record = known.record.bind(known);
-  known.record = (runs) =>
-    record(
-      runs.flatMap(({ client, from, to }) =>
-        Array.from({ length: to - from }, (_, at) => from + at)
-          .filter((clock) => !known.isDeleted(client, clock))
-          .map((clock) => ({ client, from: clock, to: clock + 1 }))
-      )
-    );
-  /** Records of the second person that name placeholder text of the first one beside text. */
-  const strip = (): void => {
-    // Nothing shows beside the placeholder text when it stands alone or the control is gone.
-    const isRemoved = !second.editor.surface!.session.bodyText().includes(' Z');
-    if (isRemoved || valueOf(second).text === PROMPT) return;
-    const writerOf = (key: string): string => key.slice(1).split(':')[0]!;
-    const writers = new Set([...deletions.keys()].map(writerOf));
-    for (const [key, value] of [...deletions.entries()]) {
-      const [author] = String(value).split(':');
-      if (author !== writerOf(key) && writers.has(author!)) deletions.delete(key);
-    }
-  };
-  const deliver = (): void => {
-    for (let round = 0; round < 4; round += 1) {
-      // An earlier version remembers no deletion, so it writes no placeholder text for it.
-      for (const entry of rememberedOf(second)) forgetPartialDeletion(records, entry);
-      send(second.ydoc, between);
-      strip();
-      send(between, first.ydoc);
-      send(first.ydoc, between);
-      send(between, second.ydoc);
-    }
-  };
-  return { people, deliver };
+  // Nothing shows beside the placeholder text when it stands alone or the control is gone.
+  const isBesideText = (): boolean =>
+    second.editor.surface!.session.bodyText().includes(' Z') && valueOf(second).text !== PROMPT;
+  return { people, deliver: deliverAsEarlier(first, second, isBesideText) };
 }
 
 const EMPTY = [PROMPT, 1, 1] as const;

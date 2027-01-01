@@ -88,17 +88,27 @@ export function hidePrompt(
   if (all.size > MAX_HIDDEN) all.delete(all.keys().next().value!);
 }
 
-/** Whether the control shows text in its paragraph. `CT_SdtBlock` (§17.5.2.29) is not in the run. */
-function showsAround(
-  registry: DocumentRegistry,
-  { text, paragraph, control }: PromptPlace
-): boolean {
-  if (registry.inline.textOf(paragraph) !== text) return false;
-  if (text.length > registry.limits.maxTextLength) return true;
-  const { tokens } = ownTextOf(registry, paragraph, text);
-  return controlTexts(registry, paragraph, tokens).some(
-    (found) => found.control === control && !found.empty
-  );
+/**
+ * Whether the control shows text in its paragraph, or in another one that holds it. An Enter can
+ * move the control, and a later placeholder text there has no link to the text that went here.
+ * `CT_SdtBlock` (§17.5.2.29) is not in the run.
+ */
+function showsAround(registry: DocumentRegistry, place: PromptPlace): boolean {
+  const { inline, limits } = registry;
+  if (inline.textOf(place.paragraph) !== place.text) return false;
+  for (const paragraph of new Set([place.paragraph, ...inline.holdersOf(place.control)])) {
+    const text = registry.isTombstoned(paragraph) ? null : inline.textOf(paragraph);
+    if (!text) continue;
+    if (text.length > limits.maxTextLength) return true;
+    const { tokens } = ownTextOf(registry, paragraph, text);
+    if (
+      controlTexts(registry, paragraph, tokens).some(
+        (found) => found.control === place.control && !found.empty
+      )
+    )
+      return true;
+  }
+  return false;
 }
 
 /**
