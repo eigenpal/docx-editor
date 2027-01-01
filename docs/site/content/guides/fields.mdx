@@ -301,6 +301,12 @@ Set `fieldUpdateNotice={false}` to hide the notice, or compose `DocxEditor.Field
 
 ## Legacy text form fields
 
+Select a field to read its status message. Press **F1** for field help and **Escape** to return to the status message. The editor shows literal help and status text for text fields, checkboxes, and dropdowns. It ignores references to other entries.
+
+With `w:calcOnExit`, changing a form field updates supported arithmetic results in the document body. The input and the results share one undo step. A formula can use numbers and the unique matching bookmark around the edited numeric text field. For example, changing a field bookmarked as `Liters` updates `= Liters + 1`. Automatic calculation skips protected documents, locked results, nested fields, pending revisions, functions, table references, and formatting switches.
+
+Each edit checks up to 4,096 writable arithmetic fields in document order. It updates up to 512 changed results. If two people edit the same input at once, one result remains until the next calculation. Use **F9** for [manual calculation](#calculations-and-conditions).
+
 Legacy `FORMTEXT` fields open the **Field Options** popup on double-click. Configure the popups and date parsing with these props:
 
 | Prop | Purpose |
