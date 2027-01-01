@@ -93,6 +93,7 @@ const bodyJoin = {
       document + 'paragraph-text-follow-chain.ts',
       document + 'paragraph-text-follow-reads.ts',
       document + 'paragraph-text-moves.ts',
+      document + 'moved-pictures.ts',
       document + 'paragraph-text-split-diff.ts',
       document + 'paragraph-text-placement.ts',
     ],
