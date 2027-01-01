@@ -79,6 +79,21 @@ function remember(doc: Y.Doc, entry: PartialDeletion): void {
   known.set(entry.text, controls);
 }
 
+/**
+ * What this session deleted in `control`. A split moves the control and leaves the deleted text
+ * in the first paragraph, so the deletion can be known by the text of that one.
+ */
+function entryOf(doc: Y.Doc, text: Y.Text, control: string): PartialDeletion | undefined {
+  const known = rememberedOf.get(doc);
+  const here = known?.get(text)?.get(control);
+  if (here || !known) return here;
+  for (const controls of known.values()) {
+    const entry = controls.get(control);
+    if (entry) return entry;
+  }
+  return undefined;
+}
+
 /** Forget one deletion: a participant typed in the control or removed it. */
 export function forgetPartialDeletion(doc: Y.Doc, { text, control }: PartialDeletion): void {
   const known = rememberedOf.get(doc);
@@ -116,11 +131,15 @@ export function charactersByControl(
 
 type ShownWrite = Write & { readonly shownIdentities: TextIdentities | null };
 
-/** Remember what `write` deletes in controls that keep other text. Call it after the write. */
+/**
+ * Remember what `write` deletes in controls that keep other text. Call it after the write.
+ * `writes` are all writes of the edit: a split moves a control, and then it is not gone.
+ */
 export function rememberPartialDeletions(
   registry: DocumentRegistry,
   text: Y.Text,
-  write: ShownWrite
+  write: ShownWrite,
+  writes: readonly Write[]
 ): void {
   const { id: paragraph, before, after, steps, shownIdentities } = write;
   if (!shownIdentities) return;
@@ -137,20 +156,34 @@ export function rememberPartialDeletions(
   const holds = charactersByControl(registry, paragraph, after);
   const identity = (at: number): Place | null =>
     placeOf(shownIdentities.ids[before[at]!.position ?? -1]);
+  let elsewhere: Set<string> | undefined;
+  const isMoved = (control: string): boolean => {
+    elsewhere ??= new Set(
+      writes
+        .filter(({ id }) => id !== paragraph)
+        .flatMap(({ id, after }) => [...charactersByControl(registry, id, after).keys()])
+    );
+    return elsewhere.has(control);
+  };
   for (const control of new Set([...held.keys(), ...(earlier?.keys() ?? [])])) {
-    const known = earlier?.get(control);
     const stays = holds.get(control) ?? [];
     // Text typed here stays when somebody deletes the rest, and a control that this edit
     // emptied has its placeholder text or is gone on purpose.
+    if (stays.length === 0 && isMoved(control)) continue;
     if (stays.length === 0 || stays.some((at) => !from.has(at))) {
+      const known = entryOf(doc, text, control);
       if (known) forgetPartialDeletion(doc, known);
       continue;
     }
     const lost = (held.get(control) ?? []).filter((at) => gone.has(at));
     if (lost.length === 0) continue;
-    const item = known?.item ?? placeOf(shownIdentities.items[before[lost[0]!]!.position ?? -1]);
+    const known = entryOf(doc, text, control);
+    const item =
+      (known?.text === text ? known.item : null) ??
+      placeOf(shownIdentities.items[before[lost[0]!]!.position ?? -1]);
     const { wrap } = decodeAttributes(after[stays[0]!]!.attributes, registry.limits, paragraph);
     if (!item) continue;
+    if (known) forgetPartialDeletion(doc, known);
     remember(doc, {
       text,
       paragraph,

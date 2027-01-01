@@ -58,9 +58,14 @@ export function setHere(text: Y.Text, clocks: readonly number[]): boolean {
 type ShownWrite = Write & { readonly shownIdentities: TextIdentities | null };
 
 /** Say that the edit of `text` is written: what this replica writes next is not its value. */
-export function endValues(registry: DocumentRegistry, text: Y.Text, write: ShownWrite): void {
+export function endValues(
+  registry: DocumentRegistry,
+  text: Y.Text,
+  write: ShownWrite,
+  writes: readonly Write[]
+): void {
   rememberDecisions(registry, text, write);
-  rememberPartialDeletions(registry, text, write);
+  rememberPartialDeletions(registry, text, write, writes);
   const span = wholeValues.get(text)?.spans.at(-1);
   if (span?.to === Infinity) span.to = Y.getState(registry.doc.store, registry.doc.clientID);
 }

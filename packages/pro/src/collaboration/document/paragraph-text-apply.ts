@@ -968,7 +968,7 @@ export function applyInlinePlan(
         rebaseRevisions(have, wanted, inserted, registry.limits, write.id),
       lost
     );
-    endValues(registry, text, write);
+    endValues(registry, text, write, writes);
     registry.inline.follow.invalidate(write.id);
   }
   for (const { write, ids, originals } of hiddenCopies) {

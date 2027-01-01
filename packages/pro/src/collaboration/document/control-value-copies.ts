@@ -83,6 +83,16 @@ function joinSteps({ step, again }: Withdrawal, record: Y.Map<unknown>, field: s
   if (again) joinStep(again, record, field);
 }
 
+/** Whether the undo of these steps already withdraws the entry `key` of `map`. */
+const holdsRecord = ({ step, again }: Withdrawal, map: Y.Map<unknown>, key: string): boolean => {
+  const id = mapEntry(map, key)?.id;
+  return (
+    id !== undefined &&
+    Y.isDeleted(step.insertions, id) &&
+    (!again || Y.isDeleted(again.insertions, id))
+  );
+};
+
 /** What the steps of this replica delete, collected before anything is written. */
 class Losses {
   /** The identities of characters: an undo writes them again as new items (`itemIdentity`). */
@@ -383,13 +393,13 @@ function sawText(text: Y.Text, doc: Y.Doc, cleared: Copy, old: Copy): boolean {
   return old.items.every((item) => {
     const [client, clock] = identityOf(text, item);
     const had = known ? hadHere(text, cleared.text, client, clock) : undefined;
-    if (had !== undefined) return had;
+    if (had === false) return false;
     // Placeholder text can also follow crossed deletions: then others deleted the rest.
     for (let at = 0; at < item.length; at += 1) {
       const [from, original] = itemIdentity(text, item, at).split(':').map(Number);
       if (!deletions.deletersOf(from!, original!).has(cleared.client)) return false;
     }
-    return isBaselineClient(client) || sawValue(doc, cleared, clock, client) === true;
+    return had ?? (isBaselineClient(client) || sawValue(doc, cleared, clock, client) === true);
   });
 }
 
@@ -486,7 +496,7 @@ export function collapseControlValues(
   registry: DocumentRegistry,
   history: Y.UndoManager
 ): void {
-  if (transaction.local || history.undoStack.length === 0) return;
+  if (transaction.local) return;
   // An undo can withdraw the deletion of placeholder text that somebody typed beside since.
   const changed = deletionsChangedIn(transaction);
   const again = itemsIn(transaction.doc, changed);
@@ -537,6 +547,11 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
     putBack
       ? history.redoStack.find((entry) => items.some(({ id }) => Y.isDeleted(entry.insertions, id)))
       : undefined;
+  const noStep = {
+    insertions: Y.createDeleteSet(),
+    deletions: Y.createDeleteSet(),
+    meta: new Map(),
+  };
   /** Copies of a text control that repeats a value: decided once every choice is known. */
   const repeats: { readonly step: Step; readonly text: Y.Text; readonly theirs: Copy }[] = [];
 
@@ -585,8 +600,9 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
     for (const mine of copies) {
       if (mine.client !== doc.clientID) continue;
       const wrote = stepOfCopy(type, mine);
-      // Text that an undo returned can have no step of its own. Its redo removes it once more.
-      const step = wrote ?? againOf(mine);
+      // Text that an undo returned can have no step of its own. Its redo removes it once more,
+      // and after a new edit there is no redo.
+      const step = wrote ?? againOf(mine) ?? (mine.putBack ? noStep : undefined);
       if (!step) continue;
       for (const theirs of copies) {
         if (theirs.control !== mine.control || theirs.text === mine.text) continue;
@@ -611,9 +627,8 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
         const values = shared && rememberWritten(registry, type, mine.text, mine.client, shared);
         if (shared) rememberWritten(registry, type, theirs.text, theirs.client, shared);
         if (outcome === 'theirs') {
-          // The person who put back text they did not write has no step to delete this one in.
-          const own = theirs.client === mine.client;
-          if (!isBlank(type, mine) || !(own || isReturned(type, theirs))) continue;
+          // The person who put the text back deletes this one. Their redo shows it again.
+          if (!isBlank(type, mine) || theirs.client !== mine.client) continue;
           losses.drop(step, type, mine);
           for (const flag of flagsBy(mine.client, shared?.prompts))
             losses.nodes.set(flag, { step });
@@ -652,9 +667,15 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
       joinSteps(by, record, NODE_DELETED_FIELD);
     }
     const map = doc.getMap(TEXT_DELETIONS_KEY);
-    for (const { by, identities } of [...losses.runs.values()].flat())
-      for (const key of textDeletionsOf(doc).record(deletedRunsOf(identities)))
-        joinSteps(by, map, key);
+    const deletions = textDeletionsOf(doc);
+    for (const { by, identities } of [...losses.runs.values()].flat()) {
+      // A record that says the same again is news to the others, and their answer is news here.
+      const added = identities.filter((identity) => {
+        const [client, clock] = identity.split(':').map(Number);
+        return !deletions.recordsOf(client!, clock!).some((key) => holdsRecord(by, map, key));
+      });
+      for (const key of deletions.record(deletedRunsOf(added))) joinSteps(by, map, key);
+    }
   }, ONE_VALUE);
 }
 

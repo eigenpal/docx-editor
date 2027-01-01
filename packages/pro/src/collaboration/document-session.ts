@@ -525,7 +525,9 @@ class DocumentSession implements DocumentCollaborationSession {
             }
           )
         );
-        this.showPrompts(null);
+        const { undoStack, redoStack } = this.undoManager;
+        const back = (direction === 'undo' ? redoStack : undoStack).at(-1);
+        if (back) this.showPrompts(back);
       });
     } finally {
       this.steppingHistory = false;
@@ -707,8 +709,8 @@ class DocumentSession implements DocumentCollaborationSession {
     }
   };
 
-  private showPrompts(transaction: Y.Transaction | null): void {
-    showCrossedPrompts(transaction, this.registry, this.undoManager, {
+  private showPrompts(cause: Y.Transaction | Y.UndoManager['undoStack'][number]): void {
+    showCrossedPrompts(cause, this.registry, this.undoManager, {
       package: () => {
         const shown = this.materializer.current();
         return shown.ok ? shown.package : null;
