@@ -305,6 +305,14 @@ export function contentControlValueOps(
   const matches = buildingBlocksForControl(pkg(), control).filter((entry) => entry.name === value);
   const block = matches.length === 1 ? matches[0] : undefined;
   return block
-    ? [{ op: 'insertBuildingBlock', controlId, name: block.name, blocks: block.blocks }]
+    ? [
+        {
+          op: 'insertBuildingBlock',
+          controlId,
+          name: block.name,
+          blocks: block.blocks,
+          ...(block.placement ? { placement: block.placement } : {}),
+        },
+      ]
     : null;
 }

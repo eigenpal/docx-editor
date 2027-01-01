@@ -24,6 +24,7 @@ export type MarkdownAtom =
     };
 
 export function sourceTextOf(span: StyleSpanRecord): string {
+  if (span.ruby?.guideText) return span.text + ' (' + span.ruby.guideText + ')';
   return span.equation?.fallbackText ?? span.text;
 }
 
@@ -46,8 +47,13 @@ export function atomToken(atom: Extract<MarkdownAtom, { kind: 'span' }>): Markdo
 
 export function markdownAtoms(segment: LineSegment): MarkdownAtom[] {
   const atoms: MarkdownAtom[] = [];
-  for (const [index, span] of segment.spans.entries())
-    atoms.push({ kind: 'span', start: span.range.start, order: index * 2 + 1, span });
+  for (const [index, span] of segment.spans.entries()) {
+    // A w:contentPart (CT_Rel, ECMA-376 Part 1 §17.3.3.2) and a w:ptab
+    // (CT_PTab, §17.3.3.23) use no text offsets. Stable sort keeps their
+    // source order before a picture at the same offset advances it.
+    const order = span.range.start === span.range.end ? -1 : index * 2 + 1;
+    atoms.push({ kind: 'span', start: span.range.start, order, span });
+  }
   for (const [index, drawing] of segment.drawings.entries())
     atoms.push({ kind: 'drawing', start: drawing.start, order: index * 2, drawing });
   return atoms.sort((a, b) => a.start - b.start || a.order - b.order);
@@ -76,9 +82,15 @@ export function insertAnchors(
     result.push({ kind: 'drawing', start: drawing.start, order: 0, drawing });
   };
   for (const atom of atoms) {
-    while (next < pending.length && pending[next]!.start <= atom.start) emit();
+    const zeroWidth = atom.kind === 'span' && atom.span.range.start === atom.span.range.end;
+    while (
+      next < pending.length &&
+      (pending[next]!.start < atom.start || (!zeroWidth && pending[next]!.start === atom.start))
+    )
+      emit();
     if (
       atom.kind !== 'span' ||
+      zeroWidth ||
       atom.span.noteNav ||
       atom.span.equation ||
       atom.span.projected === true

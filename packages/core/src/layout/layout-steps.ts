@@ -46,6 +46,12 @@ export interface LayoutProgress {
    * pass ends, so it need not place every later row first.
    */
   readonly inTable?: boolean;
+  /**
+   * The pages near the screen are final, although `pages` can hold pages of the previous pass
+   * before and after them until this pass ends (`table-width-fragments.ts`). A host can show
+   * `pages` at once, however few pages are left.
+   */
+  readonly screenReady?: boolean;
 }
 
 /** Steps that end with a `T`, reporting progress at some pause points. */

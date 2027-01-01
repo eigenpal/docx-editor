@@ -47,6 +47,18 @@
       "checks": ["highlights-2", "highlights-128"],
       "callers": ["packages/core/src/editor/paragraph-highlights.ts:subscribe:selectionChange"]
     },
+    "searchSelection": {
+      "runner": "reads",
+      "fixture": "One matching paragraph among 8 or 1024 paragraphs.",
+      "expected": "Move the caret before Find, with an active search and watched highlight, and after clearing both.",
+      "limits": "Keep one result while active. Do not repeat the search or visit the paragraph list on a caret move.",
+      "routes": ["command:setSelection"],
+      "checks": ["search-selection-8", "search-selection-1024"],
+      "callers": [
+        "packages/core/src/editor/document-search.ts:subscribe:selectionChange",
+        "packages/core/src/editor/watch-highlights.ts:subscribe:selectionChange"
+      ]
+    },
     "bookmarks": {
       "runner": "reads",
       "fixture": "One bookmark in 8 and 1024 paragraphs",
@@ -406,6 +418,27 @@
       "limits": "Read the last page at most 31 times on two pages, 48 on eight, and 20 without a scroller. Read one other page at most 29, 35, and 20 times, and all other pages together at most 29, 173, and 20 times. With a scroller, the second round has lower limits. Count reads of pages, not paragraphs or time.",
       "routes": ["command:undo", "command:redo"],
       "checks": ["history-range-2", "history-range-8", "history-range-headless"]
+    },
+    "fieldStatusEnter": {
+      "runner": "reads",
+      "fixture": "A selected text form field with literal help and status text.",
+      "expected": "Focus on the pages announces the field status and the F1 shortcut.",
+      "limits": "Read the caret page twice at most. Do not read the other page or paragraph orders.",
+      "routes": ["handler:surface-form-guidance.ts:enter"]
+    },
+    "fieldHelp": {
+      "runner": "reads",
+      "fixture": "F1 and Escape in a focused text form field.",
+      "expected": "F1 shows help. Escape restores the field status.",
+      "limits": "Do not read pages or paragraph orders. Keep the same document part, selection, and keyboard focus.",
+      "routes": ["handler:paginated-surface.ts:onKeyDown"]
+    },
+    "fieldStatusLeave": {
+      "runner": "reads",
+      "fixture": "The pages lose focus with a form field selected.",
+      "expected": "The field status and its live region close.",
+      "limits": "Do not read pages or paragraph orders. Keep the same document part and selection.",
+      "routes": ["handler:surface-form-guidance.ts:leave"]
     },
     "keyboardKeydown": {
       "runner": "reads",
@@ -860,6 +893,7 @@
   },
   "exclusions": {},
   "reviews": {
+    "packages/core/src/editor/surface-form-guidance.ts@0cdb7034e485798c28d9195458e18f634301de8f": "The pages register focusin and focusout for field status. The fieldStatusEnter and fieldStatusLeave cases exercise both registrations and capture the corresponding handlers.",
     "packages/core/src/editor/surface-input.ts@986bb3580dfab02ffdc2a5b7d2d5e020a0bf121d": "Copy, cut, and paste keep the same handlers. Chart selections now reach the clipboard writer. Chart range tests cover the keyboard events and undo.",
     "packages/core/src/editor/clipboard-refusal-display.ts@f1c8acbfb6ab0152aa356bf0a983fc7bebab0247": "Cut and paste keep their refusal listeners. Copy no longer has a refusal dialog. Paste reports unsupported tracked changes through the same listener. Tests cover commands and keyboard events.",
     "packages/core/src/editor/paginated-surface.ts@0f4d4cb1b79e305f254a1c4cdc150def0bfa772b": "onTocRowClick still handles Ctrl-click and Meta-click on unlinked rows. The editor now rejects targets in hidden field instructions.",
@@ -867,7 +901,7 @@
     "packages/core/src/editor/surface-table-column-handle.ts@ca9e1b60c76aa66d78b55f7bf0657ec6a8034803": "onPointerMove now ignores a pointer over an overlay. The event routes stay the same. surface-table-hover-controls.test.ts checks both cases.",
     "packages/core/src/editor/surface-table-row-handle.ts@8f62eebe6c8c39b095bd7297f07587742d1f6863": "onPointerMove now ignores a pointer over an overlay. The event routes stay the same. surface-table-hover-controls.test.ts checks both cases.",
     "packages/core/src/editor/surface-table-select-handle.ts@52f5ff1bd835a40d0c3c31db28167d6d9aa42f75": "onPointerMove now ignores a pointer over an overlay. The event routes stay the same, and the table hover case still sends the pointer to the page.",
-    "packages/core/src/editor/docx-editor.ts@c126bcfc11c3e882b0e053619edb0e5a8fcf5981": "load keeps the same route. It now shares its check of the source with the constructor, and still reports a handle, an unknown string, and a damaged file. room-document.test.ts and document-open-failure.test.ts check loads in a collaboration room.",
+    "packages/core/src/editor/docx-editor.ts@94f63f634bfe8c56aceccb16ccb834866069d01c": "loadBytes keeps the same route. It now also ends the early first page before it mounts the new file. early-first-page.test.ts checks a second load while the early page shows.",
     "packages/core/src/editor/popup-escape.ts@2d005801f5b7da2c2e3ab093d925d005e38c2159": "A press in the More panel now closes an open picker on its click, not on pointerdown, so the rows do not move under the pointer. A pointercancel or a key ends the press. onFocusIn keeps the picker open during that press. popup-outside-press.test.ts checks each event, and toolbar-overflow-pickers.interaction.spec.ts checks the pickers in a browser.",
     "packages/core/src/editor/inline-image-drag.ts@6071b094a3f5f86f2004189a383d35a5bc98fe0d": "onMove keeps the same route and the same 4 px distance. The check of that distance is now pointerDragStarted, which the picture overlay also uses. inline-image-move.test.ts checks the drag.",
     "packages/core/src/editor/surface-text-drag.ts@5e8370a2237962ea47513e1653e9655adeacee29": "onMove keeps the same route and the same 4 px distance. The check of that distance is now pointerDragStarted, which the picture overlay also uses. surface-text-drag.test.ts checks a drag and a release without a drag."

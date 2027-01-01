@@ -11,6 +11,7 @@ import type { LayoutSteps } from './layout-steps.ts';
 import type { PreparedBlock } from './section-prepass-types.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 import type { PageRecord } from './semantic-records.ts';
+import { planTablePreview, tablePreviewSteps } from './table-edit-preview.ts';
 import type { TableFlowPlacementResult } from './table-flow-cursor.ts';
 import {
   noteRestartFallback,
@@ -55,6 +56,8 @@ export interface TableRestartInput {
   readonly index: number;
   readonly checkpoints: readonly FlowCheckpoint[];
   readonly pages: readonly PageRecord[];
+  /** The document index of the pass's first page. */
+  readonly pageIndexStart: number;
   readonly width: number;
   readonly deps: TableFlowDeps;
   /** The block the previous pass laid out at `index`. */
@@ -108,6 +111,46 @@ export function failTableRestartsForTests(how: 'throw' | 'refuse'): () => void {
   };
 }
 
+/**
+ * No page above the edit stands: show the pages near the screen first, then paginate the table
+ * from its first row (`table-edit-preview.ts`).
+ */
+function previewPass(input: TableRestartInput): TableRestartPass {
+  const before = input.checkpoints[input.index]!;
+  let planned = false;
+  let resume: TableResume | undefined;
+  return {
+    checkpoint: before,
+    takeResume() {
+      const taken = resume;
+      resume = undefined;
+      return { ...(taken ? { resume: taken } : {}), keyBase: 0 };
+    },
+    checkpointAt: (_index, now) => now(),
+    *run(table, index, paginate) {
+      if (index !== input.index || planned) return false;
+      planned = true;
+      const plan = planTablePreview({ ...input, entry: input.prepared[index], before });
+      if (!plan) return false;
+      input.resumeFrom(plan.checkpoint);
+      resume = plan.resume;
+      input.keys.begin();
+      yield* tablePreviewSteps({
+        plan,
+        table,
+        previous: input.pages,
+        paginate,
+        restore: () => {
+          resume = undefined;
+          input.keys.end();
+          input.resumeFrom(before);
+        },
+      });
+      return false;
+    },
+  };
+}
+
 /** A restart of the first changed block of the pass, or null when it paginates as usual. */
 export function planTableRestartPass(input: TableRestartInput): TableRestartPass | null {
   if (input.columnCount !== 1 || !input.sameLead) return null;
@@ -118,7 +161,10 @@ export function planTableRestartPass(input: TableRestartInput): TableRestartPass
     input.pages,
     { width: input.width, deps: input.deps, previous: input.previous }
   );
-  if (!plan) return null;
+  if (!plan)
+    return input.prepared[input.index]?.kind === 'table' && input.checkpoints[input.index]
+      ? previewPass(input)
+      : null;
   input.resumeFrom(plan.checkpoint);
   let pending = true;
   return {

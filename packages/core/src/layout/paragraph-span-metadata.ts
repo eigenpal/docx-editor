@@ -1,3 +1,4 @@
+import { markupMetadata, paragraphMarkOf } from './paragraph-markup-metadata.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
 import { fitTextGroupOf, fitTextSpanMarker } from './fit-text-groups.ts';
@@ -26,12 +27,14 @@ export const paragraphSpanMetadata = (
     piece.fieldAtom === undefined &&
     !piece.noteSeparator &&
     fitTextGroupOf(piece) === undefined &&
-    !isFormFieldPlaceholder(piece)
+    !isFormFieldPlaceholder(piece) &&
+    !paragraphMarkOf(piece)
   )
     return NO_SPAN_METADATA;
   return {
     // A fitted group sets its own spacing; line adjustments read this marker to leave it alone.
     ...fitTextSpanMarker(piece),
+    ...markupMetadata(piece),
     // The placeholder of an empty text form field is not white space at a line end.
     ...formFieldPlaceholderMarker(piece),
     ...(piece.revisions === undefined ? {} : { revisions: piece.revisions }),

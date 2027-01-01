@@ -82,7 +82,8 @@ describe('combined warm derivation gate', () => {
       surface.session.paraIdOf(paragraphId);
       expect(sectionRecorder.rebuilds).toBeGreaterThan(0);
       expect(controlRecorder.rebuilds).toBeGreaterThan(0);
-      expect(nodeRecorder.completeBuilds).toBeGreaterThan(0);
+      // The ids of a parsed part name each parent, so opening builds no complete index.
+      expect(nodeRecorder.completeBuilds).toBe(0);
       nodeRecorder.reset();
       sectionRecorder.reset();
       controlRecorder.reset();

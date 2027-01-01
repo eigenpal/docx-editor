@@ -49,6 +49,8 @@ import {
   copiesIn,
   dependencyRuns,
   distinctIncoming,
+  hideCopied,
+  movedCopiesIn,
   positionsNow,
 } from './paragraph-text-follow-reads.ts';
 import type {
@@ -106,6 +108,8 @@ export class TextFollow {
   private readonly ownChanges = new Set<LogicalId>();
   /** Sources whose placement read what other sources hold (`movedAfter`). */
   private readonly readsOtherSources = new Set<LogicalId>();
+  /** Sources whose placement read the document order (`leadingAnchor`). */
+  private readonly readsOrder = new Set<LogicalId>();
   /** For each live holder read in one `relocate`, the identities its following text shows. */
   private readonly followingIdsOf = new Map<LogicalId, ReadonlySet<Identity>>();
   private readonly joins: TextJoinTargets;
@@ -360,16 +364,11 @@ export class TextFollow {
     // paragraph at once, one into the paragraph before it and one taking in the paragraph
     // after it, leave the only copy in a removed paragraph, and it shows where that one's
     // text follows.
-    if (this.followingCopies.size > 0) {
-      identities.ids.forEach((id, position) => {
-        if (id === null || isCopyAt(identities, position)) return;
-        if (this.followingCopies.has(id)) hidden.add(position);
-      });
-    }
+    hideCopied(identities, hidden, this.followingCopies);
     identities.deleted.forEach((deleted, position) => {
       if (deleted) hidden.add(position);
     });
-    const beside = besideDuplicates(paragraphId, identities, hidden, duplicates);
+    const beside = besideDuplicates(paragraphId, text, identities, hidden, duplicates);
     const distinct = distinctIncoming(
       paragraphId,
       this.incomingOf.get(paragraphId) ?? [],
@@ -450,6 +449,8 @@ export class TextFollow {
         this.pending.add(entry.paragraph);
       }
     }
+    for (const id of this.readsOrder) if (this.sources.has(id)) this.pending.add(id);
+    this.readsOrder.clear();
     return paragraphs;
   }
 
@@ -665,18 +666,10 @@ export class TextFollow {
     let start = 0; // Where the item that holds the position starts.
     this.neighbors.startPass(source);
     const ownCopies = copiesIn(identities);
-    /** Characters this paragraph holds a copy of that a move, not an undo or redo, wrote. */
-    let movedCopies: Set<Identity> | null = null;
-    const movedHere = (id: Identity): boolean => {
-      if (!movedCopies) {
-        movedCopies = new Set();
-        identities.ids.forEach((other, at) => {
-          if (other && identities.moved[at] && !identities.restored[at]) movedCopies!.add(other);
-        });
-      }
-      return movedCopies.has(id);
-    };
+    const movedHere = movedCopiesIn(identities);
+    const live = asLive ?? !this.isDeleted(source);
     for (let position = 0; position < identities.ids.length; position += 1) {
+      if (!live && identities.repeats.has(position)) continue; // The run goes on behind it.
       const id = identities.ids[position] ?? null;
       if (identities.starts[position]) start = position;
       // A character that already has a shown copy shows there, not as following text, and an
@@ -707,13 +700,14 @@ export class TextFollow {
       // A split moves a suffix, so text after a character it moves always moves with it, but
       // text before that character stays where its author saw it. Text typed before a copy
       // follows it only out of a paragraph that is gone, or that a deleted table holds.
-      const live = asLive ?? !this.isDeleted(source);
-      // The rest of an item, and an item typed right after following text, come along. Text
-      // that only may follow (`chain`) does not take along an item with anchors of its own.
+      // The rest of an item, and an item typed after following text, come along. Text that only
+      // may follow (`chain`) takes along no item with anchors of its own.
+      const starts = identities.starts[position];
+      const leads = standsBehindLeft(identities, position, open?.items);
       const adjoins: boolean =
         open !== null &&
-        (!identities.starts[position] ||
-          (standsBehindLeft(identities, position) &&
+        (!starts ||
+          (leads &&
             !(live && this.staysInFront(source, identities.anchors[position])) &&
             !(open.chain && identities.anchors[position])));
       // Behind a picture it was not typed after, it goes along only without a place of its own.
@@ -766,7 +760,7 @@ export class TextFollow {
           ...(placement?.atStart ? { atStart: true as const } : {}),
           ...(placement?.joinRank ? { joinRank: placement.joinRank } : {}),
           ...(chain && !placement ? { chain } : {}),
-          ...(adjoins ? { adjoins } : {}),
+          ...(open && (adjoins || (leads && !live)) ? { adjoins: open.positions.at(-1)! } : {}),
           ...(placement && (placement === behind || placement === beside)
             ? { besideOnly: true as const }
             : {}),
@@ -848,6 +842,12 @@ export class TextFollow {
         const node = live ? this.shownNode(anchor.identity) : null;
         if (node === null) continue;
         return node === source ? undefined : { ...anchor, target: node };
+      }
+      if (anchor.onlyLater) {
+        // An undone join or a split leaves the text in a later paragraph. A character in an
+        // earlier one is on the other side of a split.
+        this.readsOrder.add(source);
+        if (this.holders.compare(target, source, null, null) < 0) return undefined;
       }
       if (target !== source) return anchor;
       if (this.shownMovedCopy(anchor.identity) === source) return undefined;

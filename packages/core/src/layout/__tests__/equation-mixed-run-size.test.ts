@@ -23,6 +23,7 @@ import {
   linesOf,
   type TextMeasurer,
 } from '../index.ts';
+import { equationAtom } from '../equation-piece.ts';
 import { resolveRunStyle } from '../run-style.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -267,4 +268,45 @@ describe('document layout and preserved source', () => {
       glyphs(layoutEquation(projected, measurer, style()).geometry).map((item) => item.fontSizePt)
     ).toEqual([11, 11]);
   });
+});
+
+test('reading pages scale explicit math sizes once and keep measured print geometry separate', () => {
+  const lay = createEquationLayouter(measurer);
+  const reading = { ...style(22), readingScale: 2 };
+  const shared = projection(equation(run('x', 12)));
+  const atom = equationAtom(shared, reading, false);
+  expect(atom.style.fontSizePt).toBe(24);
+  expect(glyphs(lay(shared, atom.style, atom.extras.equationLayout).geometry)[0]!.fontSizePt).toBe(
+    24
+  );
+  const mixed = projection(
+    equation(run('1', 8) + run('2', 12, '<m:rPr><m:nor/></m:rPr>') + run('3'))
+  );
+  const printed = lay(mixed, style(22));
+  expect(glyphs(printed.geometry).map((text) => text.fontSizePt)).toEqual([8, 12, 22]);
+  const shown = lay(mixed, reading);
+  expect(glyphs(shown.geometry).map((text) => text.fontSizePt)).toEqual([16, 24, 22]);
+  expect(lay(mixed, style(22))).toBe(printed);
+  expect(lay(mixed, reading)).toBe(shown);
+});
+
+test('reading pages scale math control properties with their runs', () => {
+  function script(size: number) {
+    return projection(
+      equation(
+        '<m:sSup><m:sSupPr><m:ctrlPr><w:rPr><w:sz w:val="' +
+          size * 4 +
+          '"/></w:rPr></m:ctrlPr></m:sSupPr>' +
+          '<m:e>' +
+          run('x', size) +
+          '</m:e><m:sup>' +
+          run('2', size) +
+          '</m:sup></m:sSup>'
+      )
+    );
+  }
+  const reading = layoutEquation(script(12), measurer, { ...style(22), readingScale: 2 }).geometry;
+  const doubled = layoutEquation(script(24), measurer, style(22)).geometry;
+  expect(reading.box).toEqual(doubled.box);
+  expect(glyphs(reading).map((g) => g.box)).toEqual(glyphs(doubled).map((g) => g.box));
 });

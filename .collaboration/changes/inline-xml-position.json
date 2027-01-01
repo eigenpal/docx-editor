@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Formatting part of a run could move an inline XML reference before intervening text.",
+  "after": "Run fragments retain their child order, and paragraph breaks retain local namespace declarations.",
+  "reason": "Peers use the existing split operations and tree nodes. The text offsets and shared format stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-imports.test.ts",
+    "packages/core/src/editor/__tests__/document-imports.test.ts"
+  ],
+  "changeset": "inline-xml-position",
+  "migration": null
+}

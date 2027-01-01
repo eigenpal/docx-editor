@@ -497,8 +497,7 @@ export class Range extends ModelObject implements PromisedItem {
   }
 
   /**
-   * Write text at or over this range. Answers the range the written text occupies.
-   * Await `context.sync()` before loading or addressing that returned range.
+   * Insert or replace text and return its range. Call `context.sync()` before editing that range.
    *
    * With server `document.changeTrackingMode = 'TrackMineOnly'`, this creates a tracked text
    * edit attributed to the runtime author. Tracked range replacement supports adjacent sibling paragraphs outside collaboration.
@@ -528,16 +527,17 @@ export class Range extends ModelObject implements PromisedItem {
    * after the control, so its breaks are allowed. A write with a break cannot share a sync with
    * another text edit in the same paragraph. `\v` is a manual line break.
    *
-   * `Before`/`Start` and `After`/`End` land at the SAME position here, and the difference Office.js
-   * draws between them — whether the new text becomes part of this range — has no meaning for a
-   * snapshot. Both pairs are accepted because source-compatible code uses all four; what a caller
-   * gets back is a range naming the text that was written, in every case.
+   * `Before` and `Start` share a position, as do `After` and `End`. Each returns the inserted text
+   * as a range. The original snapshot stays unchanged.
    *
    * In a React or Vue host, replace a found match in the editor itself with
    * `editor.exec({ type: 'replaceMatch', match, text })` on a match from `editor.findMatches`.
    * In suggesting mode it records a tracked replacement as the editor's author.
    *
-   * You can load the returned range in the same sync. Editing it needs a sync first.
+   * In a read-only document, an exception for everyone can permit a single-line text edit.
+   * The selection must fit within one eligible paragraph. Tracking remains unavailable.
+   *
+   * You can load the returned range in the same sync.
    * @see {@link https://www.docx-editor.dev/docs/2.x/recipes/tracked-replacement | Replace as a tracked change}
    */
   insertText(
@@ -575,7 +575,7 @@ export class Range extends ModelObject implements PromisedItem {
   }
 
   /**
-   * Delete range content.
+   * Delete range content. Read-only exceptions permit plain text within one granted paragraph.
    *
    * With `TrackMineOnly` or in browser suggesting mode, text becomes deleted runs and each covered
    * paragraph mark becomes a deleted paragraph mark, also in collaboration. Marks that

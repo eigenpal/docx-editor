@@ -7,6 +7,10 @@ order: 61
 
 Content controls mark template content. For runtime setup, see [Runtime and setup](/docs/2.x/editor-api/runtime).
 
+## Read shared prompts
+
+Load `placeholderShown` with `text` to distinguish a prompt from a value. When `w:formsDesign` is on, opening the document updates the matching glossary entry from a displayed plain-text prompt. An empty control that uses the same entry shows the updated prompt. The runtime keeps complex prompts, ambiguous names, and conflicting edits unchanged.
+
 ## Fill a control by tag
 
 The following example fills one eligible text control:

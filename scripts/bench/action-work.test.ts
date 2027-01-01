@@ -40,7 +40,7 @@ import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scop
 import { fixture as freshPart } from './read-scenarios.ts';
 import { checkPictureRange } from './action-picture-range.ts';
 import { verifyPageReads } from './action-pages.ts';
-import { verifyHighlightReads } from './action-highlight-pages.ts';
+import { verifyHighlightReads, verifySearchSelectionReads } from './action-highlight-pages.ts';
 import { verifyLookupWithoutBuild, verifyStoryJump } from './action-story-jump.ts';
 import { checkTextboxOpening } from './action-textbox-opening.ts';
 
@@ -426,6 +426,8 @@ for (const pages of [2, 128]) {
 }
 
 for (const size of [8, 1024]) {
+  test(`Find and highlight selection read limits with ${size} paragraphs`, () =>
+    verifySearchSelectionReads(size, observe(size, 1)));
   test(`selection and bookmark read limits with ${size} paragraphs`, () => {
     const { mount, action, negative, count, watchLists, measure, watchScans, report, groups } =
       observe(size);
@@ -512,7 +514,8 @@ for (const size of [8, 1024]) {
       // A detached recorder looks like a perfect result. Exercise each method directly.
       const part = freshPart(0, 0);
       const control = measure(() => {
-        edit.findNode(part, part.root.id);
+        // The parser gave no facts to a copy of the root, so this lookup builds an index.
+        edit.findNode({ ...part, root: { ...part.root } }, part.root.id);
         stories.mergedFlowBlocks(part.root.children, 'original');
         session.paragraphIds();
         session.paragraphIdsIn();

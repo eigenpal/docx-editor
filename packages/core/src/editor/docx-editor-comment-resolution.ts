@@ -5,10 +5,34 @@ import type {
   SemanticPosition,
 } from '../contracts/editor.ts';
 import type { ExecResult } from '../contracts/types.ts';
-import type { ReviewCommentItem, ReviewItem } from '../layout/index.ts';
+import type { ReviewCommentItem, ReviewItem, SemanticLayout } from '../layout/index.ts';
+import { reviewPosition } from '../layout/review-support.ts';
+import { selectionReviewAnchor } from './docx-editor-anchors.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { reviewWriteRefusal } from './review-write-refusal.ts';
 import { openTextboxParagraphOrder } from './review-story-entry.ts';
+
+/**
+ * Where a comment on `range` would sit in `layout`, or null when no comment can be offered.
+ *
+ * Opening a card can keep a range around its caret, so the offer waits until the reader
+ * changes that selection. Replies still use the range itself, including in headers and notes.
+ */
+export function commentPlacementOf(
+  surface: Pick<PaginatedSurface, 'activatedReviewKey'> | null,
+  range: () => { from: SemanticPosition } | null,
+  layout: () => SemanticLayout | null,
+  anchorIndexOf: Parameters<typeof selectionReviewAnchor>[2]
+): { readonly anchorY: number; readonly pageIndex: number } | null {
+  if (surface && surface.activatedReviewKey() !== null) return null;
+  const from = range()?.from;
+  const pages = from ? layout() : null;
+  if (!from || !pages) return null;
+  const anchor = selectionReviewAnchor(pages, from.paragraphId, anchorIndexOf);
+  if (!anchor) return null;
+  const point = reviewPosition(anchor, from.paragraphId, from.offset);
+  return { pageIndex: point.pageIndex, anchorY: point.y };
+}
 
 interface CommentResolutionDeps {
   readonly reviewEnabled: boolean;

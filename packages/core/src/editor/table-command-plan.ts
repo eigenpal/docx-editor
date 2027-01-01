@@ -32,11 +32,8 @@ import {
   MAX_TABLE_BORDER_SIZE_EIGHTHS,
   MIN_TABLE_BORDER_SIZE_EIGHTHS,
 } from '../store/store/table-constraints.ts';
-import {
-  rowCellAtGridColumn,
-  tableAnchorAt,
-  tableHeaderRowIds,
-} from '../layout/semantic-cell-selection.ts';
+import { rowCellAtGridColumn, tableAnchorAt } from '../layout/semantic-cell-selection.ts';
+import { tableHeaderRowIds } from '../layout/table-caret-context.ts';
 import { findNode } from '../store/index.ts';
 import { paragraphIdsWithin } from '../store/store/tree-op-blocks.ts';
 import type { CellSelection } from '../layout/semantic-cell-selection.ts';

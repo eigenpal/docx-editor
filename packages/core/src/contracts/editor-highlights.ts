@@ -60,6 +60,7 @@ export interface HighlightOptions {
    * issues: the covered text reports `aria-invalid` with that value, browsers with the CSS
    * Custom Highlight API also paint the set as a `spelling-error` or `grammar-error`
    * highlight, and the editor announces a change of the issue count in a polite live region.
+   * A document can hide spelling and grammar marks independently. Hidden ranges count as unavailable.
    * Omit it for marks without a proofing meaning, such as search results. Default: none.
    */
   readonly kind?: HighlightKind;

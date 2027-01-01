@@ -11,6 +11,8 @@ export interface CellPlaceCursor {
   readonly lineIndex: number;
   /** Resume by model position when the next page changes line wrapping. */
   readonly startOffset?: number;
+  /** XML labels already placed at this offset in a split w:tc (CT_Tc, §17.4.65). */
+  readonly placedXml?: number;
   /** The continued paragraph's line break, which the next page indexes instead of re-breaking. */
   readonly heldBreak?: HeldCellBreak;
   /** Continuation of the nested table at blockIndex. */
@@ -60,6 +62,7 @@ export function continuedCellCursor(
   placed: {
     readonly nextLineIndex: number;
     readonly nextStartOffset: number;
+    readonly placedXml?: number;
     readonly heldBreak?: HeldCellBreak;
   },
   paragraphFragmentIndex: number,
@@ -69,6 +72,7 @@ export function continuedCellCursor(
     blockIndex,
     lineIndex: placed.nextLineIndex,
     startOffset: placed.nextStartOffset,
+    ...(placed.placedXml ? { placedXml: placed.placedXml } : {}),
     ...(placed.heldBreak ? { heldBreak: placed.heldBreak } : {}),
     previousSpaceAfter: 0,
     paragraphFragmentIndex: paragraphFragmentIndex + 1,
@@ -81,10 +85,12 @@ export function unplacedHeldBreak(
   cursor: CellPlaceCursor,
   blockIndex: number,
   startOffset: number | undefined
-): { readonly heldBreak?: HeldCellBreak } {
-  return cursor.heldBreak && blockIndex === cursor.blockIndex && startOffset !== undefined
-    ? { heldBreak: cursor.heldBreak }
-    : {};
+): Pick<CellPlaceCursor, 'heldBreak' | 'placedXml'> {
+  if (blockIndex !== cursor.blockIndex || startOffset === undefined) return {};
+  return {
+    ...(cursor.heldBreak ? { heldBreak: cursor.heldBreak } : {}),
+    ...(cursor.placedXml ? { placedXml: cursor.placedXml } : {}),
+  };
 }
 
 /**

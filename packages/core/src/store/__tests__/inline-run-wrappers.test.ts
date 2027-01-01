@@ -9,6 +9,7 @@ import {
 } from '../package/ooxml-tree.ts';
 import { canonicalOoxmlFingerprint, serializeOoxmlPart } from '../package/ooxml-serialize.ts';
 import { diffSemanticDigests, semanticDigest } from '../package/ooxml-digest.ts';
+import { revisionItemsOf } from '../store/review-reads.ts';
 import { isInlineRunContainer } from '../package/ooxml-shared.ts';
 import { applyTreeOp, paragraphTextOf, validateTreeOp, type TreeDocOp } from '../store/tree-ops.ts';
 import {
@@ -742,3 +743,19 @@ test.each(WRAPPERS)('runless atom boundaries inside %s accept insertions', (name
     expect(holder.children.map((node) => node.kind)).toEqual(['generic', 'run', 'generic']);
   }
 });
+
+for (const name of ['ins', 'hyperlink'] as const) {
+  test('an empty formatted run does not keep an emptied ' + name + ' alive', () => {
+    const open =
+      name === 'ins' ? '<w:ins w:id="7" w:author="Reader">' : '<w:hyperlink w:anchor="Day">';
+    const empty = '<w:r w:rsidR="00112233"><w:rPr><w:b/></w:rPr></w:r>';
+    const part = load('<w:p>' + run('a') + open + empty + run('b') + '</w:' + name + '></w:p>');
+    const paragraphId = firstParagraph(part).id;
+    const after = apply(part, { op: 'deleteText', paragraphId, start: 1, end: 2 });
+    const saved = serializeOoxmlPart(after);
+    expect(saved).toContain(empty);
+    expect(saved).not.toContain('<w:' + name + ' ');
+    expect(revisionItemsOf(after)).toEqual([]);
+    expect(paragraphTextOf(after, paragraphId)).toBe('a');
+  });
+}

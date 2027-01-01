@@ -3,6 +3,7 @@
 // selected chart as the snapshot reports it (`EditorSnapshot.chart`) for the chart controls
 // and the Chart pane. The edits themselves are DOM-free (`store/package/chart-edit/`).
 
+import { printedLayoutOf } from './surface-page-view.ts';
 import { createT, en } from '@docx-editor.dev/i18n';
 import type { EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type {
@@ -248,8 +249,8 @@ function insertChart(
     anchor.paragraphId === paragraphId
       ? Math.max(anchor.offset, head.offset)
       : Math.min(head.offset, paragraphLength(paragraph));
-  const fragment = surface
-    .layout()
+  // The saved wp:extent (CT_PositiveSize2D, §20.4.2.7) fits the printed column.
+  const fragment = printedLayoutOf(surface)
     .pages.flatMap((page) => page.fragments)
     .find((f) => f.kind === 'paragraph' && f.paragraphId === paragraphId);
   const width = Math.max(72, Math.min(NEW_CHART_WIDTH, fragment?.box.width ?? NEW_CHART_WIDTH));

@@ -77,13 +77,13 @@ export function clipboardLimits(size: number) {
   // a paragraph on one page needs no page for its field text.
   const copy = { displayIds: 3 };
   // A cut also repaints and publishes the layout after the delete.
-  const cut = { targetReads: 15, perOtherPage: 5, displayIds: 4 };
+  const cut = { targetReads: 14, perOtherPage: 5, displayIds: 4 };
   // A plain paste repaints and publishes, and searches no paragraph order.
   // A paste at a caret that the user placed first checks that caret for a
   // selected drawing on its own page. The caret that the previous edit left
   // (a cut, a typed character, a replaced range) needs no such check.
-  const pasteAtPlacedCaret = { targetReads: 16, perOtherPage: 5 };
-  const pasteAfterEdit = { targetReads: 15, perOtherPage: 5 };
+  const pasteAtPlacedCaret = { targetReads: 15, perOtherPage: 5 };
+  const pasteAfterEdit = { targetReads: 14, perOtherPage: 5 };
   return {
     // A whole-document copy also reads the field text and finds the covered blocks.
     largeCopy: { targetReads: 2, perOtherPage: 2, displayIds: 4 * size + 2 },

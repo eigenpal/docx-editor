@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An undo or redo writes a tab, break or picture again as a new item, with the existing replace mark that names the earlier write. Text that was typed after the earlier write still names it. When that text showed in another paragraph after concurrent joins, a reader took the written embed for an unknown neighbor. The text after it then disappeared for everyone, or showed in front of the embed. Text that one participant typed in a word, after two participants joined the same paragraphs, also hid the rest of the word.",
+  "after": "A reader follows the replace marks of an embed. Text typed right after an earlier write of an embed stands behind the last write of it in the same text, as it stands behind an embed that nobody wrote again. Text typed after a deleted character still follows that character first. When two participants undo at the same time and both write the embed again, a removed paragraph shows one of the two, and the text after it stays behind that one. Where the character in front of the embed moved to another paragraph, the embed follows the character that its first write names. Text that other participants typed in a word stands between the letters, and the letters behind it still show.",
+  "reason": "No stored field, mark, or update meaning changes. Released versions already write the replace mark for such an embed. Only the reader changes, and it reads shared marks alone. A released participant in the same room still shows the old text until it is updated, and its own later edit can store that view, as before.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-typing-after-restored-tab.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-text-marks.test.ts"
+  ],
+  "changeset": "text-after-restored-tab",
+  "migration": null
+}

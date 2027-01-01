@@ -115,7 +115,8 @@ const EACH_ACTION: Limits = {
   'editor/surface-pages.ts placeCaret': { before: 8, after: 4 },
   'editor/content-control-at-selection.ts placeCaret': { after: 4 },
   'editor/surface-caret.ts placeCaret': { after: 2 },
-  'editor/surface-caret-follow.ts placeCaret': { after: 2 },
+  // The caret follower reads through `storyCaretAt`.
+  'editor/surface-story-geometry.ts placeCaret': { after: 2 },
   'editor/surface-range-edit.ts paragraphDeletedRanges': { before: 1 },
   // `textOf` returns its call directly. A proper tail call removes its frame.
   [`editor/${TEXT_SOURCE}.ts contiguousParagraphText`]: { before: 1 },

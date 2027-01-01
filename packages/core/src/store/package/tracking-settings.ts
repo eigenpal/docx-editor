@@ -7,7 +7,7 @@
 //
 // Four settings, and they say different things:
 //
-//   - `w:trackRevisions` (§17.15.1.90): edits SHOULD be tracked. A request, and the thing the
+//   - `w:trackRevisions` (§17.15.1.89): edits SHOULD be tracked. A request, and the thing the
 //     mode control reflects.
 //   - `w:documentProtection/@w:edit="trackedChanges"` (§17.15.1.29): editing is PERMITTED only
 //     as tracked changes. Stronger — the mode cannot be left. Advisory, never a security
@@ -47,7 +47,7 @@ export interface DocumentTrackingSettings {
    * protection stops is making new ones.
    */
   readonly restrictedToForms: boolean;
-  /** `w:documentProtection/@w:edit="readOnly"` enforced — no edit is permitted at all. */
+  /** `w:documentProtection/@w:edit="readOnly"` enforced. Individual edits need a range grant. */
   readonly restrictedToReadOnly: boolean;
   /** `w:documentProtection/@w:edit="comments"` enforced — only comments are permitted. */
   readonly restrictedToComments: boolean;

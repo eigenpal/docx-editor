@@ -1,6 +1,12 @@
-import { openingRow } from './opening-row.ts';
+import { carryBlockFacts } from './block-facts.ts';
+import { knownToOmit, NESTED_PARAGRAPH, PARAGRAPH_ID } from './paragraph-content-flags.ts';
 import { mintStates } from './ooxml-index-storage.ts';
-import { carryReadFacts, hasParsedPaths, isReaderTree } from './ooxml-read-metadata.ts';
+import {
+  carryReadFacts,
+  hasParsedPaths,
+  isReaderTree,
+  readForeignPrefixes,
+} from './ooxml-read-metadata.ts';
 // `w14:paraId` — the stable paragraph identity.
 //
 // Files stamp every `<w:p>` with an 8-hex `w14:paraId` (paired with
@@ -103,8 +109,14 @@ export function mintParaId(seed: string, used: ReadonlySet<string>): string {
   }
 }
 
+interface PartParaIds {
+  readonly ids: ReadonlySet<string>;
+  /** False when two elements share an id, so an id can stay after one of them goes. */
+  readonly unique: boolean;
+}
+
 /** Bounded: the undo history keeps old roots, and each set holds every id of a part. */
-const usedParaIdCache = createRecentRootCache<ReadonlySet<string>>(3);
+const usedParaIdCache = createRecentRootCache<PartParaIds>(3);
 
 /** One shared empty list for the (vast) majority of subtrees that carry no paraId. */
 const EMPTY_PARA_IDS: readonly string[] = Object.freeze([]);
@@ -125,17 +137,11 @@ function subtreeParaIds(node: OoxmlNode): readonly string[] {
   if (node.kind === 'textValue') return EMPTY_PARA_IDS;
   const cached = subtreeParaIdsCache.get(node);
   if (cached) return cached;
-  if (node.kind === 'tableRow') {
-    const row = openingRow(node);
-    if (row) {
-      const ids = row.ids.filter(isValidParaId).map((value) => value.toUpperCase());
-      subtreeParaIdsCache.set(node, ids, ids.length);
-      return ids;
-    }
-  }
   let found: string[] | null = null;
   const value = paraIdOf(node);
   if (value !== null && isValidParaId(value)) (found ??= []).push(value.toUpperCase());
+  // Most paragraphs hold no other w14:paraId, so their own needs neither a walk nor an entry.
+  if (knownToOmit(node, PARAGRAPH_ID)) return found ?? EMPTY_PARA_IDS;
   for (const child of node.children) {
     const ids = subtreeParaIds(child);
     if (ids.length === 0) continue;
@@ -149,13 +155,86 @@ function subtreeParaIds(node: OoxmlNode): readonly string[] {
   return result;
 }
 
+/** An update that reads more nodes than this costs as much as a walk of the changed blocks. */
+const MAX_UPDATE_NODES = 512;
+
+/**
+ * The ids of `after` from the ids of `before`, another root of the same part, or of the
+ * same part in another document: the roots pair by node id. Null when the
+ * two differ in too many nodes, or when an id that went can belong to another element too.
+ *
+ * An edit shares every node that it did not rebuild, so the two roots differ only between the
+ * common first and last children of each rebuilt element. The full walk visits each block of the
+ * story instead, and a list or a chapter has thousands.
+ */
+function updatedParaIds(
+  before: OoxmlElement,
+  known: PartParaIds,
+  after: OoxmlElement
+): PartParaIds | null {
+  const gone: string[] = [];
+  const added: string[] = [];
+  const pairs: [OoxmlNode, OoxmlNode][] = [[before, after]];
+  let left = MAX_UPDATE_NODES;
+  for (let pair = pairs.pop(); pair; pair = pairs.pop()) {
+    const [old, next] = pair;
+    if (old === next) continue;
+    if (--left < 0) return null;
+    const oldChildren = old.kind === 'textValue' ? [] : old.children;
+    const nextChildren = next.kind === 'textValue' ? [] : next.children;
+    const oldId = paraIdOf(old);
+    const nextId = paraIdOf(next);
+    if (oldId !== nextId) {
+      if (oldId !== null && isValidParaId(oldId)) gone.push(oldId.toUpperCase());
+      if (nextId !== null && isValidParaId(nextId)) added.push(nextId.toUpperCase());
+    }
+    let start = 0;
+    let oldEnd = oldChildren.length;
+    let nextEnd = nextChildren.length;
+    const shared = Math.min(oldEnd, nextEnd);
+    while (start < shared && oldChildren[start] === nextChildren[start]) start += 1;
+    while (
+      oldEnd > start &&
+      nextEnd > start &&
+      oldChildren[oldEnd - 1] === nextChildren[nextEnd - 1]
+    ) {
+      oldEnd -= 1;
+      nextEnd -= 1;
+    }
+    left -= oldEnd - start + (nextEnd - start);
+    if (left < 0) return null;
+    if (oldEnd === nextEnd) {
+      for (let index = start; index < nextEnd; index += 1)
+        pairs.push([oldChildren[index]!, nextChildren[index]!]);
+      continue;
+    }
+    for (let index = start; index < oldEnd; index += 1)
+      for (const id of subtreeParaIds(oldChildren[index]!)) gone.push(id);
+    for (let index = start; index < nextEnd; index += 1)
+      for (const id of subtreeParaIds(nextChildren[index]!)) added.push(id);
+  }
+  if (gone.length === 0 && added.length === 0) return known;
+  if (gone.length > 0 && !known.unique) return null;
+  const ids = new Set(known.ids);
+  for (const id of gone) ids.delete(id);
+  const size = ids.size + added.length;
+  for (const id of added) ids.add(id);
+  return { ids, unique: known.unique && ids.size === size };
+}
+
 /** Every valid `w14:paraId` in the tree, uppercased. Memoized per root object. */
 export function usedParaIds(root: OoxmlElement): ReadonlySet<string> {
   const cached = usedParaIdCache.get(root);
-  if (cached) return cached;
-  const used = new Set<string>(subtreeParaIds(root));
-  usedParaIdCache.set(root, used);
-  return used;
+  if (cached) return cached.ids;
+  const recent = usedParaIdCache.latest((other) => (other as OoxmlElement).id === root.id);
+  let known = recent ? updatedParaIds(recent.root as OoxmlElement, recent.value, root) : null;
+  if (!known) {
+    const found = subtreeParaIds(root);
+    const ids = new Set(found);
+    known = { ids, unique: ids.size === found.length };
+  }
+  usedParaIdCache.set(root, known);
+  return known.ids;
 }
 
 // Only the next split needs this membership test. Keep one private set,
@@ -468,7 +547,8 @@ function normalizeUncached(part: OoxmlPart): OoxmlPart {
   const seen = new Set<string>();
   const toMint: OoxmlElement[] = [];
   let keptAny = false;
-  const conflicting = new Set<string>();
+  const foreign = readForeignPrefixes(part.root);
+  const conflicting = new Set(foreign);
   // Every element on the path from the root to a paragraph in `toMint`, that paragraph
   // included. The rebuild descends only into these, so it visits the changed spine and
   // not the whole part a second time.
@@ -476,7 +556,8 @@ function normalizeUncached(part: OoxmlPart): OoxmlPart {
   const path: OoxmlElement[] = [];
   // The same document-order walk as `scanParagraphIdentity`, inlined for opening: it
   // visits every element once, reads each paragraph's attributes once, and skips text
-  // values without a call. Generated documents reach hundreds of thousands of elements.
+  // values without a call. Generated documents reach hundreds of thousands of elements, and
+  // the XML reader knows which blocks hold no paragraph and which prefixes the part binds.
   const visit = (node: OoxmlElement): void => {
     path.push(node);
     const bindings = node.namespaceBindings;
@@ -496,6 +577,10 @@ function normalizeUncached(part: OoxmlPart): OoxmlPart {
         for (let index = path.length - 1; index >= 0 && !spine.has(path[index]!); index -= 1)
           spine.add(path[index]!);
       }
+    }
+    if (foreign && knownToOmit(node, NESTED_PARAGRAPH)) {
+      path.pop();
+      return;
     }
     const children = node.children;
     for (let index = 0; index < children.length; index += 1) {
@@ -545,11 +630,13 @@ function normalizeUncached(part: OoxmlPart): OoxmlPart {
       }
     }
     if (!attributes && !children) return node;
-    return freezeElement({
+    const rebuilt = freezeElement({
       ...node,
       ...(children ? { children } : {}),
       ...(attributes ? { attributes } : {}),
     } as OoxmlElement);
+    carryBlockFacts(node, rebuilt, children ? PARAGRAPH_ID : 0);
+    return rebuilt;
   };
 
   let root = rebuild(part.root) as OoxmlElement;
@@ -578,7 +665,9 @@ function normalizeUncached(part: OoxmlPart): OoxmlPart {
           : attribute
       );
     }
+    const unbound = root;
     root = freezeElement({ ...root, namespaceBindings: bindings, attributes } as OoxmlElement);
+    carryBlockFacts(unbound, root);
     // The input root with only the new binding: same children, same attributes, and the
     // very binding array of the result, so the delta walk below can prune under it.
     baseline = Object.freeze({

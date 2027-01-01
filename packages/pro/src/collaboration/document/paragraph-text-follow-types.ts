@@ -48,8 +48,8 @@ export interface FollowingText extends PlacedText {
  */
 export interface FoundFollowing extends FollowingText {
   readonly chain?: readonly Identity[];
-  /** It stands right behind the run before it (`WaitingPiece.adjoins`). */
-  readonly adjoins?: true;
+  /** Where the run that it stands right behind ends (`WaitingPiece.adjoins`). */
+  readonly adjoins?: number;
 }
 
 /** A found run while the read still adds characters to it. */

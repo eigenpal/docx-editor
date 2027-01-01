@@ -17,8 +17,8 @@ import { createFixedMeasurer } from '../fixed-measurer.ts';
 
 // Opening reads one w:styles (CT_Styles, ECMA-376 Part 1 §17.7.4.18) and one w:numbering
 // (CT_Numbering, §17.9.16) in layout, font discovery and list marker faces. The scope of one
-// view keeps only the last font table. The layout table reads the language
-// and w:settings (CT_Settings, §17.15.1.78). Public builders stay independent.
+// view keeps only the last table, which also reads w:settings (CT_Settings, §17.15.1.78).
+// Public builders stay independent.
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const STYLE_COUNT = 40;
@@ -82,7 +82,7 @@ function documentXml(): string {
 
 const SETTINGS = `<w:settings ${W}><w:defaultTabStop w:val="720"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`;
 
-function docx(): Uint8Array {
+function docx(settings = SETTINGS): Uint8Array {
   const rel = (id: string, type: string, target: string) =>
     `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`;
   const override = (part: string, type: string) =>
@@ -111,12 +111,12 @@ function docx(): Uint8Array {
     'word/document.xml': strToU8(documentXml()),
     'word/styles.xml': strToU8(stylesXml()),
     'word/numbering.xml': strToU8(numberingXml()),
-    'word/settings.xml': strToU8(SETTINGS),
+    'word/settings.xml': strToU8(settings),
   });
 }
 
-function open() {
-  const opened = openHeadlessDocument(docx());
+function open(settings?: string) {
+  const opened = openHeadlessDocument(docx(settings));
   if (!opened.ok) throw new Error(opened.reason);
   return opened.view;
 }
@@ -173,9 +173,8 @@ function countBuilds<T>(read: () => T): { styleReads: number; numberingParses: n
 
 test('one view builds each style table and numbering parse once on opening', () => {
   const view = open();
-  // The layout table reads w:settings; font discovery and marker faces share one without it.
   expect(countBuilds(() => openingReads(view, view, view))).toEqual({
-    styleReads: 2 * STYLE_COUNT,
+    styleReads: STYLE_COUNT,
     numberingParses: 1,
   });
 });
@@ -190,7 +189,7 @@ test('an editor session shares its builds between font discovery, marker faces a
     deps.styleCascade();
     deps.numberingIndex();
   });
-  expect(counts).toEqual({ styleReads: 2 * STYLE_COUNT, numberingParses: 1 });
+  expect(counts).toEqual({ styleReads: STYLE_COUNT, numberingParses: 1 });
 });
 
 test('scoped builds answer as separate builds do', () => {
@@ -245,39 +244,60 @@ test('font reads keep only the latest theme and style definitions', () => {
   const root = view.stylesRoot();
   const theme = view.documentThemeFonts();
   const otherTheme = { ...theme, minor: 'Alternate' };
-  const scope = createStyleBuildScope();
+  const settings = view.settingsRoot();
+  const scope = createStyleBuildScope(view);
   const first = scope.styleCascade(root, theme);
   expect(scope.styleCascade(root, theme)).toBe(first);
   const changed = scope.styleCascade(root, otherTheme);
   expect(changed).not.toBe(first);
-  expect(changed).toEqual(buildStyleCascadeTable(root, otherTheme));
+  expect(changed).toEqual(buildStyleCascadeTable(root, otherTheme, settings));
   const rebuilt = scope.styleCascade(root, theme);
   expect(rebuilt).not.toBe(first);
   expect(rebuilt).toEqual(first);
   const replaced = scope.styleCascade(open().stylesRoot(), theme);
   expect(scope.styleCascade(root, theme)).not.toBe(rebuilt);
-  expect(replaced).toEqual(buildStyleCascadeTable(root, theme));
+  expect(replaced).toEqual(buildStyleCascadeTable(root, theme, settings));
 });
 
-test('layout keeps language and settings variants apart from font discovery', () => {
-  const view = open();
-  const root = view.stylesRoot();
-  const theme = view.documentThemeFonts();
-  const settings = view.settingsRoot();
-  const scope = styleBuildScopeOf(view);
-  const fontTable = scope.styleCascade(root, theme);
-  for (const defaultLanguage of ['en-US', 'de-DE']) {
-    const table = createDocumentStyleDependencies(view, { defaultLanguage }).styleCascade();
-    expect(table).not.toBe(fontTable);
-    expect(table).toEqual(buildStyleCascadeTable(root, theme, settings, defaultLanguage));
+test('font discovery reads the table of the layout, whatever its language', () => {
+  for (const settings of [
+    SETTINGS,
+    // The table holds the default language only with w:autoHyphenation (§17.15.1.10).
+    SETTINGS.replace('<w:compat>', '<w:autoHyphenation/><w:compat>'),
+  ]) {
+    const view = open(settings);
+    const root = view.stylesRoot();
+    const theme = view.documentThemeFonts();
+    const scope = styleBuildScopeOf(view);
+    scope.styleCascade(root, theme);
+    for (const defaultLanguage of ['en-US', 'de-DE']) {
+      const table = createDocumentStyleDependencies(view, { defaultLanguage }).styleCascade();
+      expect(table).toEqual(
+        buildStyleCascadeTable(root, theme, view.settingsRoot(), defaultLanguage)
+      );
+      expect(scope.styleCascade(root, theme)).toBe(table!);
+    }
   }
-  expect(scope.styleCascade(root, theme)).toBe(fontTable);
+});
+
+test('a change of w:settings replaces the shared table', () => {
+  const view = open();
+  const other = open(SETTINGS.replace('w:val="15"', 'w:val="12"'));
+  let settings = view.settingsRoot();
+  const scope = createStyleBuildScope({ settingsRoot: () => settings });
+  const first = scope.styleCascade(view.stylesRoot(), view.documentThemeFonts());
+  settings = other.settingsRoot();
+  const next = scope.styleCascade(view.stylesRoot(), view.documentThemeFonts());
+  expect(next).not.toBe(first);
+  expect(next).toEqual(
+    buildStyleCascadeTable(view.stylesRoot(), view.documentThemeFonts(), settings)
+  );
 });
 
 test('scoped numbering keeps each index object and picture bullet heights', () => {
   const view = open();
   const root = view.numberingRoot();
-  const scope = createStyleBuildScope();
+  const scope = createStyleBuildScope(view);
   const first = scope.numberingIndex(root);
   const second = scope.numberingIndex(root, () => 12);
   expect(second).not.toBe(first);
@@ -295,8 +315,9 @@ test('scoped numbering keeps each index object and picture bullet heights', () =
 });
 
 test('a later index retains the shared definitions after the first index goes away', async () => {
-  const scope = createStyleBuildScope();
-  const root = open().numberingRoot();
+  const view = open();
+  const scope = createStyleBuildScope(view);
+  const root = view.numberingRoot();
   const kept = (() => {
     const first = scope.numberingIndex(root);
     const second = scope.numberingIndex(root);

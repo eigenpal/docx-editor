@@ -16,30 +16,25 @@
 // One deliberate tolerance: a content-type record with malformed MIME syntax is ignored
 // (treated as absent) unless it decides the type of a part the document needs.
 
+import { usedLevelsExportPackage } from './used-levels-export.ts';
 import { contentTypeExportPackage } from './content-type-export.ts';
 import { textboxFallbackExportPackageSteps } from './textbox-fallback-export.ts';
 import { shapeFormatExportPackage } from './shape-format-export.ts';
-import { readOoxmlPartSteps } from './ooxml-part-steps.ts';
+import { readXmlPartsSteps } from './ooxml-package-parts.ts';
 import { transitionalRelationshipType } from './strict-identifiers.ts';
 import { resolvePackageLimits } from './package-limits.ts';
 import {
   readZip,
   readReplicaEntries,
   writeZipSteps,
-  strFromU8,
   type ZipLimits,
   type ZipRejection,
   DEFAULT_ZIP_LIMITS,
 } from './zip.ts';
 import { compoundFileKind } from './compound-file.ts';
-import {
-  readXml,
-  XML_HARD_MAX_BYTES,
-  type XmlLimits,
-  type XmlNode,
-  type XmlRejection,
-} from './xml-reader.ts';
-import { asciiFold, normalizePartName, type NameRejection } from './opc-names.ts';
+import { readXml, type XmlLimits, type XmlNode } from './xml-reader.ts';
+import { decodeXmlBytes } from './xml-bytes.ts';
+import { asciiFold, type NameRejection } from './opc-names.ts';
 import {
   canonicalPartNames,
   relsOwnerOf,
@@ -61,7 +56,7 @@ import {
   type IgnoredContentTypes,
   type OverrideRecord,
 } from './content-types.ts';
-import type { OoxmlPart, OoxmlReadRejection } from './ooxml-tree.ts';
+import type { OoxmlElement, OoxmlPart, OoxmlReadRejection } from './ooxml-tree.ts';
 import { serializeOoxmlPartSteps } from './ooxml-serialize-steps.ts';
 import { captureXmlPartRoot } from './canonical-primitive-lower.ts';
 import { commentExportPackage } from './comment-export-cleanup.ts';
@@ -95,64 +90,6 @@ const PAYLOAD_RELATIONSHIP_TYPES: ReadonlySet<string> = new Set([
 
 /** MIME types read into canonical trees. Anything else stays bytes (media, fonts, ...). */
 const XML_CONTENT_TYPE_RE = /(?:\/xml|\+xml)$/i;
-
-type XmlBytesResult =
-  | { readonly ok: true; readonly xml: string }
-  | { readonly ok: false; readonly reason: XmlRejection };
-
-/**
- * A UTF-16 decoder for one of the WHATWG labels, typed for a build with no DOM.
- *
- * `TextDecoder` is a global in every runtime this ships to, but the neutral lanes compile with
- * the DOM lib deliberately omitted, and there its type comes from Node — whose `Encoding` union
- * is Buffer's (`utf16le`) rather than the WHATWG label set (`utf-16le`, `utf-16be`). The two
- * labels below are the ones an XML processor is required to recognize and the ones both runtimes
- * accept, so what is narrow is the TYPE, not the platform. Nothing about the decode changes:
- * same labels, same `fatal`, same call.
- */
-type Utf16Label = 'utf-16le' | 'utf-16be';
-type Utf16DecoderCtor = new (
-  label: Utf16Label,
-  options: { readonly fatal: true }
-) => { decode(bytes: Uint8Array): string };
-
-function utf16Decoder(label: Utf16Label): { decode(bytes: Uint8Array): string } {
-  return new (TextDecoder as unknown as Utf16DecoderCtor)(label, { fatal: true });
-}
-
-/**
- * Decode the encodings XML processors are required to recognize without an encoding hint.
- * The raw-byte ceiling is checked before decoding so UTF-16 input cannot allocate past the
- * package reader's configured XML budget.
- */
-export function decodeXmlBytes(bytes: Uint8Array, limits?: XmlLimits): XmlBytesResult {
-  const configuredMax = limits?.maxBytes ?? XML_HARD_MAX_BYTES;
-  if (!Number.isFinite(configuredMax) || !Number.isInteger(configuredMax) || configuredMax < 0) {
-    return { ok: false, reason: 'invalid-limits' };
-  }
-  if (bytes.byteLength > Math.min(configuredMax, XML_HARD_MAX_BYTES)) {
-    return { ok: false, reason: 'too-large' };
-  }
-
-  try {
-    if (bytes[0] === 0xff && bytes[1] === 0xfe) {
-      return { ok: true, xml: utf16Decoder('utf-16le').decode(bytes.subarray(2)) };
-    }
-    if (bytes[0] === 0xfe && bytes[1] === 0xff) {
-      return { ok: true, xml: utf16Decoder('utf-16be').decode(bytes.subarray(2)) };
-    }
-    if (bytes[0] === 0x3c && bytes[1] === 0x00 && bytes[2] === 0x3f && bytes[3] === 0x00) {
-      return { ok: true, xml: utf16Decoder('utf-16le').decode(bytes) };
-    }
-    if (bytes[0] === 0x00 && bytes[1] === 0x3c && bytes[2] === 0x00 && bytes[3] === 0x3f) {
-      return { ok: true, xml: utf16Decoder('utf-16be').decode(bytes) };
-    }
-    const offset = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
-    return { ok: true, xml: strFromU8(bytes.subarray(offset)) };
-  } catch {
-    return { ok: false, reason: 'parse-error' };
-  }
-}
 
 /**
  * Caps applied while loading a package: zip, XML, part count and relationship count.
@@ -273,6 +210,12 @@ export type OoxmlPackageResult =
       readonly detail?: string;
       readonly limit?: 'zip.maxTotalBytes' | 'zip.maxRatio';
     };
+
+/**
+ * Told about a package whose main part holds only its first body blocks, while the rest of that
+ * part still reads. Every other part is complete.
+ */
+export type OoxmlPackagePrefixListener = (prefix: OoxmlPackage) => void;
 
 function isElement(node: XmlNode): node is Extract<XmlNode, { type: 'element' }> {
   return node.type === 'element';
@@ -551,13 +494,16 @@ export function readOoxmlPackage(
  * long XML part (see `ooxml-part-steps.ts`). A caller that stops between yields gives the page
  * a turn while a large document reads; the answer is the same either way.
  *
+ * @param onPrefix Told once about the first body blocks of a very long main part, while the
+ * rest of it still reads; see `document-prefix.ts`. Never called for a shorter part.
  * @internal
  */
 export function* readOoxmlPackageSteps(
   bytes: Uint8Array,
-  limits: OoxmlPackageLimits = {}
+  limits: OoxmlPackageLimits = {},
+  onPrefix?: OoxmlPackagePrefixListener
 ): Generator<void, OoxmlPackageResult> {
-  return yield* readPackageSteps({ bytes }, limits);
+  return yield* readPackageSteps({ bytes }, limits, onPrefix);
 }
 
 /** Reopen a collaboration snapshot through the bounded OPC and XML readers. */
@@ -571,7 +517,8 @@ export function readReplicaPackage(
 /** Read DOCX bytes, or a snapshot as {@link readReplicaPackage} does. */
 export function* readPackageSteps(
   source: { bytes: Uint8Array } | { pkg: OoxmlPackage },
-  limits: OoxmlPackageLimits
+  limits: OoxmlPackageLimits,
+  onPrefix?: OoxmlPackagePrefixListener
 ): Generator<void, OoxmlPackageResult> {
   packageReadCount += 1;
   const budgets = resolvePackageLimits(limits);
@@ -743,68 +690,11 @@ export function* readPackageSteps(
     };
   }
 
-  const maxXmlParts = budgets.maxXmlParts ?? DEFAULT_OOXML_PACKAGE_LIMITS.maxXmlParts;
-  const parts = new Map<string, OoxmlPart>();
-  const optional = optionalPartKeys(records);
-  const unreadParts: OoxmlUnreadPart[] = [];
-  /** An optional part that cannot be read stays bytes; any other part refuses the package. */
-  const keepsBytes = (partName: string, reason: OoxmlReadRejection): boolean => {
-    const role = reason === 'invalid-limits' ? undefined : optional.get(asciiFold(partName));
-    if (role === undefined) return false;
-    unreadParts.push(Object.freeze({ partName, reason, role }));
-    return true;
-  };
-  for (const [partName, data] of entries) {
-    if (partName === CONTENT_TYPES_PART) continue;
-    const contentType = parsedXmlContentType(partName, contentTypes);
-    if (contentType === null) continue;
-    // An unread part was a parse attempt too, so it counts against the cap.
-    if (parts.size + unreadParts.length >= maxXmlParts) {
-      return { ok: false, reason: 'too-many-xml-parts' };
-    }
-    // Re-normalize even though `readZip` already did: this is the name that becomes a node
-    // identity prefix, and it must not be reachable through a second, unchecked route.
-    const normalized = normalizePartName(partName);
-    if (!normalized.ok) {
-      return {
-        ok: false,
-        reason: 'bad-relationship-target',
-        detail: `${partName}: ${normalized.reason}`,
-      };
-    }
-    const decoded = decodeXmlBytes(data, budgets.xml);
-    if (!decoded.ok) {
-      if (keepsBytes(normalized.partName, decoded.reason)) continue;
-      return { ok: false, reason: decoded.reason, detail: partName };
-    }
-    const read = yield* readOoxmlPartSteps(
-      decoded.xml,
-      { name: normalized.partName, contentType },
-      budgets.xml
-    );
-    if (!read.ok) {
-      if (keepsBytes(normalized.partName, read.reason)) continue;
-      return { ok: false, reason: read.reason, detail: partName };
-    }
-    parts.set(normalized.partName, read.part);
-  }
-  // A main part not typed as a WordprocessingML document must still be a `w:document`.
-  const mainRoot = parts.get(mainDocumentPart)?.root;
-  if (
-    mainKind === 'other-xml' &&
-    (mainRoot?.localName !== 'document' ||
-      !WORDPROCESSINGML_MAIN_NAMESPACES.has(mainRoot.namespaceUri))
-  ) {
-    return {
-      ok: false,
-      reason: 'not-wordprocessingml',
-      detail: `${mainDocumentPart}: ${mainContentType || 'no content type'}`,
-    };
-  }
-
-  return {
-    ok: true,
-    package: Object.freeze({
+  const packageOf = (
+    parts: ReadonlyMap<string, OoxmlPart>,
+    unreadParts: readonly OoxmlUnreadPart[]
+  ): OoxmlPackage =>
+    Object.freeze({
       parts,
       partBytes: entries,
       relationships: set.byOwner,
@@ -813,8 +703,36 @@ export function* readPackageSteps(
       mainDocumentPart,
       ...(unreadParts.length === 0 ? {} : { unreadParts: Object.freeze(unreadParts) }),
       ...(names.stored.size === 0 ? {} : { storedPartNames: names.stored }),
-    }),
-  };
+    });
+  const isMainRoot = (root: OoxmlElement | undefined): boolean =>
+    root?.localName === 'document' && WORDPROCESSINGML_MAIN_NAMESPACES.has(root.namespaceUri);
+  const read = yield* readXmlPartsSteps({
+    entries,
+    contentTypeOf: (partName) => parsedXmlContentType(partName, contentTypes),
+    optional: optionalPartKeys(records),
+    maxXmlParts: budgets.maxXmlParts ?? DEFAULT_OOXML_PACKAGE_LIMITS.maxXmlParts,
+    xml: budgets.xml,
+    mainDocumentPart,
+    ...(onPrefix
+      ? {
+          onPrefix: (parts, unreadParts) => {
+            if (isMainRoot(parts.get(mainDocumentPart)?.root))
+              onPrefix(packageOf(parts, unreadParts));
+          },
+        }
+      : {}),
+  });
+  if (!read.ok) return read;
+  // A main part not typed as a WordprocessingML document must still be a `w:document`.
+  if (mainKind === 'other-xml' && !isMainRoot(read.parts.get(mainDocumentPart)?.root)) {
+    return {
+      ok: false,
+      reason: 'not-wordprocessingml',
+      detail: `${mainDocumentPart}: ${mainContentType || 'no content type'}`,
+    };
+  }
+
+  return { ok: true, package: packageOf(read.parts, read.unreadParts) };
 }
 
 /**
@@ -882,13 +800,11 @@ function* packageEntries(
   pkg: OoxmlPackage,
   options: { readonly keepRevisionIds?: boolean }
 ): Generator<void, ReadonlyMap<string, Uint8Array>> {
-  // Concurrent note property writes can leave a repeated element in shared state; the saved
-  // file keeps the first copy, which is the one every reader uses.
-  // A room keeps its seeded [Content_Types].xml bytes; the saved file takes its content type
-  // index. Concurrent shape fill writes can leave an empty hidden fill or a disagreeing VML copy.
-  // Concurrent row deletions can leave a table with no rows; the saved file leaves it out.
-  // Replica bytes keep it, so a joining peer loads the shared state as it is.
-  const deduped = withoutDuplicateNoteProperties(pkg);
+  // Use the first note property, the content type index and matching shape fills.
+  // Normal saves also clear tentative flags on used levels and omit rowless tables.
+  // Replica bytes keep those records so joining peers load the shared state.
+  const metadata = options.keepRevisionIds ? pkg : usedLevelsExportPackage(pkg);
+  const deduped = withoutDuplicateNoteProperties(metadata);
   const cleaned = shapeFormatExportPackage(
     commentExportPackage(
       contentTypeExportPackage(options.keepRevisionIds ? deduped : withoutRowlessTables(deduped))
