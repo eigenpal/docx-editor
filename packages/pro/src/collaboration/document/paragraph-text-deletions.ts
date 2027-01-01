@@ -156,6 +156,14 @@ export function withdrawnText(
   return (client, from, to) => coverage.get(client)?.has(from, to) === true;
 }
 
+/** A run of the record `key`. `reach` is the last end of this run and of all before it. */
+interface NamedRun {
+  readonly key: string;
+  readonly from: number;
+  readonly to: number;
+  readonly reach: number;
+}
+
 /** The deletions of one document, indexed for lookup by any identity. */
 export class TextDeletions {
   private readonly byKey = new Map<string, readonly DeletedRun[]>();
@@ -165,6 +173,8 @@ export class TextDeletions {
   private readonly characters = new Map<number, Coverage>();
   /** Clients whose coverage a withdrawn or rewritten record changed, indexed on next read. */
   private readonly stale = new Set<number>();
+  /** The runs that name each client, in the order of `from`, read when `recordsOf` asks. */
+  private readonly namedRuns = new Map<number, readonly NamedRun[]>();
   private readonly listeners = new Set<(runs: readonly DeletedRun[]) => void>();
 
   constructor(
@@ -191,11 +201,19 @@ export class TextDeletions {
 
   /** The keys of the records that delete the identity `client:clock`. */
   recordsOf(client: number, clock: number): string[] {
-    return [...(this.keysByClient.get(client) ?? [])].filter((key) =>
-      this.byKey
-        .get(key)
-        ?.some((run) => run.client === client && clock >= run.from && clock < run.to)
-    );
+    let named = this.namedRuns.get(client);
+    if (!named) this.namedRuns.set(client, (named = this.readNamedRuns(client)));
+    let low = 0;
+    let high = named.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (named[middle]!.from <= clock) low = middle + 1;
+      else high = middle;
+    }
+    const keys = new Set<string>();
+    for (let at = low - 1; at >= 0 && named[at]!.reach > clock; at -= 1)
+      if (named[at]!.to > clock) keys.add(named[at]!.key);
+    return [...keys];
   }
 
   /** The participants whose records delete the identity `client:clock`. */
@@ -294,7 +312,10 @@ export class TextDeletions {
       // that remain, and only those, once, when one of them is next read: a step that
       // withdraws many records costs the records of those clients once.
       const clients = new Set(previous.map((run) => run.client));
-      for (const client of clients) this.keysByClient.get(client)?.delete(key);
+      for (const client of clients) {
+        this.keysByClient.get(client)?.delete(key);
+        this.namedRuns.delete(client);
+      }
       if (valid) this.list(key, parsed.runs);
       for (const run of valid ? parsed.runs : []) clients.add(run.client);
       for (const client of clients) this.stale.add(client);
@@ -315,7 +336,19 @@ export class TextDeletions {
       let keys = this.keysByClient.get(run.client);
       if (!keys) this.keysByClient.set(run.client, (keys = new Set()));
       keys.add(key);
+      this.namedRuns.delete(run.client);
     }
+  }
+
+  private readNamedRuns(client: number): readonly NamedRun[] {
+    const found: { key: string; from: number; to: number; reach: number }[] = [];
+    for (const key of this.keysByClient.get(client) ?? [])
+      for (const { client: named, from, to } of this.byKey.get(key) ?? [])
+        if (named === client) found.push({ key, from, to, reach: to });
+    found.sort((left, right) => left.from - right.from);
+    for (let at = 1; at < found.length; at += 1)
+      found[at]!.reach = Math.max(found[at]!.to, found[at - 1]!.reach);
+    return found;
   }
 
   private reindex(client: number): void {

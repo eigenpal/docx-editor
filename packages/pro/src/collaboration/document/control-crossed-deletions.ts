@@ -38,14 +38,17 @@ import {
   type Place,
 } from './control-partial-deletions.ts';
 import { positionAfter } from './control-decision-return.ts';
+import { ownTextOf } from './control-texts.ts';
 import { rememberPrompt } from './control-value-writes.ts';
 import type { LogicalId } from './identity.ts';
 import {
+  Coverage,
   TEXT_DELETIONS_KEY,
   deletionsChangedIn,
   textDeletionsOf,
+  type DeletedRun,
 } from './paragraph-text-deletions.ts';
-import { tokensOfParagraph, tokensOfText, type Token } from './paragraph-text-diff.ts';
+import { tokensOfParagraph, type Token } from './paragraph-text-diff.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { mapEntry } from './yjs-items.ts';
 
@@ -193,6 +196,47 @@ const isRemovedBy = (transaction: Y.Transaction, { prompt }: PartialDeletion): b
     prompt.some((place) => place.client === client && place.clock >= from && place.clock < to)
   );
 
+/** What changed since the last look at the remembered deletions. */
+interface Changes {
+  readonly texts: Set<unknown>;
+  runs: DeletedRun[];
+  /** There were too many runs to keep: look at every deletion. */
+  all: boolean;
+}
+const changesOf = new WeakMap<Y.Doc, Changes>();
+
+/** The most runs kept between two looks. */
+const MAX_CHANGED_RUNS = 4096;
+
+function noteChanges(doc: Y.Doc, transaction: Y.Transaction): void {
+  let changes = changesOf.get(doc);
+  if (!changes) changesOf.set(doc, (changes = { texts: new Set(), runs: [], all: false }));
+  for (const type of transaction.changed.keys())
+    if ((type as unknown) instanceof Y.Text) changes.texts.add(type);
+  if (changes.all) return;
+  const runs = deletionsChangedIn(transaction);
+  if (changes.runs.length + runs.length <= MAX_CHANGED_RUNS)
+    for (const run of runs) changes.runs.push(run);
+  else Object.assign(changes, { runs: [], all: true });
+}
+
+/** Whether the changes name the text of a remembered deletion, or one of its characters. */
+function changeFinder({ texts, runs, all }: Changes): (entry: PartialDeletion) => boolean {
+  if (all) return () => true;
+  const ranges = new Map<number, DeletedRun[]>();
+  for (const run of runs) {
+    const same = ranges.get(run.client);
+    if (same) same.push(run);
+    else ranges.set(run.client, [run]);
+  }
+  const named = new Map([...ranges].map(([client, same]) => [client, Coverage.of(same)]));
+  const isChangedPlace = ({ client, clock }: Place): boolean =>
+    named.get(client)?.has(clock) === true;
+  return ({ text, deleted, rest }) =>
+    texts.has(text) ||
+    (named.size > 0 && (deleted.some(isChangedPlace) || rest.some(isChangedPlace)));
+}
+
 /**
  * Show the placeholder text of each control that a deletion of this session and one of others
  * emptied. Call it after each transaction from elsewhere, and with null after an undo or redo of
@@ -206,19 +250,26 @@ export function showCrossedPrompts(
 ): void {
   const { doc } = registry;
   const known = partialDeletionsOf(doc);
-  if (transaction?.local || known.size === 0) return;
-  const touched = transaction?.changed as ReadonlyMap<unknown, unknown> | undefined;
-  const all = !touched || touched.has(doc.getMap(TEXT_DELETIONS_KEY));
+  if (known.size === 0) return void changesOf.delete(doc);
+  if (transaction) noteChanges(doc, transaction);
+  const changes = changesOf.get(doc);
+  if (transaction?.local || !changes) return;
+  changesOf.delete(doc);
+  const isChanged = changeFinder(changes);
   const work: { readonly entry: PartialDeletion; readonly step: Step }[] = [];
   for (const [text, entries] of known) {
-    if (!all && !touched?.has(text)) continue;
-    const crossed = [...entries.values()].filter((entry) => isCrossed(registry, entry));
+    const crossed = [...entries.values()].filter(
+      (entry) => isChanged(entry) && isCrossed(registry, entry)
+    );
     if (crossed.length === 0) continue;
     const { paragraph } = crossed[0]!;
     if (registry.inline.textOf(paragraph) !== text || registry.isTombstoned(paragraph)) continue;
     if (text.length > registry.limits.maxTextLength) continue;
-    const { hidden } = registry.inline.viewOf(paragraph).shown(text);
-    const shown = charactersByControl(registry, paragraph, tokensOfText(text, hidden));
+    const shown = charactersByControl(
+      registry,
+      paragraph,
+      ownTextOf(registry, paragraph, text).tokens
+    );
     const empty = crossed.filter(({ control }) => !shown.has(control));
     for (const entry of empty) {
       if (transaction && isRemovedBy(transaction, entry)) {

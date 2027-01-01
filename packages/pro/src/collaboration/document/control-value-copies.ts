@@ -28,13 +28,20 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 import { isBaselineClient } from '../compact/layout.ts';
-import { controlTexts, isSplit, paragraphOfText, type ControlText } from './control-texts.ts';
+import {
+  controlTexts,
+  isSplit,
+  ownTextOf,
+  paragraphOfText,
+  type ControlText,
+} from './control-texts.ts';
 import { rememberWritten } from './control-value-attributes.ts';
 import { hadHere, promptedHere, replacedHere, setHere, writtenAt } from './control-value-writes.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
 import { tokensOfText, type Token } from './paragraph-text-diff.ts';
 import { itemIdentity } from './paragraph-text-identity.ts';
 import {
+  Coverage,
   TEXT_DELETIONS_KEY,
   deletedRunsOf,
   deletionsChangedIn,
@@ -318,6 +325,41 @@ function itemsIn(doc: Y.Doc, runs: readonly DeletedRun[]): ReadonlySet<Y.Item> {
   return found;
 }
 
+/**
+ * Whether an item is a copy of text whose deletion records `runs` name. Somebody can put text
+ * back twice, and the copy that shows can be one that this replica wrote before.
+ */
+function copiesOf(doc: Y.Doc, runs: readonly DeletedRun[]): (item: Y.Item) => boolean {
+  const ranges = new Map<number, DeletedRun[]>();
+  for (const run of runs) {
+    const same = ranges.get(run.client);
+    if (same) same.push(run);
+    else ranges.set(run.client, [run]);
+  }
+  const named = new Map([...ranges].map(([client, same]) => [client, Coverage.of(same)]));
+  const marks = textMarksOf(doc);
+  const known = new Map<Y.Item, boolean>();
+  return (item) => {
+    let found = known.get(item);
+    if (found !== undefined) return found;
+    found = false;
+    const { client, clock } = item.id;
+    const text = item.parent;
+    if (
+      text instanceof Y.Text &&
+      (['move', 'restore', 'replace'] as const).some((kind) =>
+        marks.maybeMarked(kind, client, clock, clock + item.length)
+      )
+    )
+      for (let at = 0; at < item.length && !found; at += 1) {
+        const [from, original] = itemIdentity(text, item, at).split(':').map(Number);
+        found = named.get(from!)?.has(original!) === true;
+      }
+    known.set(item, found);
+    return found;
+  };
+}
+
 const hasArrived = (item: Y.Item, { beforeState }: Y.Transaction): boolean =>
   item.id.clock >= (beforeState.get(item.id.client) ?? 0);
 
@@ -337,10 +379,17 @@ function sawText(text: Y.Text, doc: Y.Doc, cleared: Copy, old: Copy): boolean {
   // The person who cleared the control knows what they had. Only they decide about text that an
   // undo returned for somebody else (`isReturned`). Elsewhere both must reach the same answer.
   const known = cleared.client === doc.clientID && isReturned(text, old);
+  const deletions = textDeletionsOf(doc);
   return old.items.every((item) => {
     const [client, clock] = identityOf(text, item);
     const had = known ? hadHere(text, cleared.text, client, clock) : undefined;
-    return had ?? (isBaselineClient(client) || sawValue(doc, cleared, clock, client) === true);
+    if (had !== undefined) return had;
+    // Placeholder text can also follow crossed deletions: then others deleted the rest.
+    for (let at = 0; at < item.length; at += 1) {
+      const [from, original] = itemIdentity(text, item, at).split(':').map(Number);
+      if (!deletions.deletersOf(from!, original!).has(cleared.client)) return false;
+    }
+    return isBaselineClient(client) || sawValue(doc, cleared, clock, client) === true;
   });
 }
 
@@ -412,10 +461,14 @@ function compare(
  * What becomes of placeholder text of this replica that shows again beside text it typed since:
  * a control has no placeholder text once somebody types in it, so it goes.
  */
-function besideOwnPrompt(text: Y.Text, mine: Copy, theirs: Copy): 'value' | null {
-  if (theirs.revision || mine.empty || mine.revision === 'deleted') return null;
-  if (mine.revision && theirs.struck) return null;
-  return promptedHere(text, theirs.text) && !promptedHere(text, mine.text) ? 'value' : null;
+function besideOwnPrompt(text: Y.Text, mine: Copy, theirs: Copy): 'value' | 'theirs' | null {
+  // The text can show again instead: another participant took their deletion of it back.
+  const shows = promptedHere(text, mine.text);
+  if (shows === promptedHere(text, theirs.text)) return null;
+  const [value, prompt] = shows ? [theirs, mine] : [mine, theirs];
+  if (prompt.revision || value.empty || value.revision === 'deleted') return null;
+  if (value.revision && prompt.struck) return null;
+  return shows ? 'theirs' : 'value';
 }
 
 /** What changed around the values that this replica compares. */
@@ -435,12 +488,15 @@ export function collapseControlValues(
 ): void {
   if (transaction.local || history.undoStack.length === 0) return;
   // An undo can withdraw the deletion of placeholder text that somebody typed beside since.
-  const again = itemsIn(transaction.doc, deletionsChangedIn(transaction));
+  const changed = deletionsChangedIn(transaction);
+  const again = itemsIn(transaction.doc, changed);
+  const isCopy = changed.length > 0 ? copiesOf(transaction.doc, changed) : () => false;
   const texts = new Set<Y.Text>();
   for (const [type] of transaction.changed) if (type instanceof Y.Text) texts.add(type);
   for (const { parent } of again) texts.add(parent as Y.Text);
   const brought = (item: Y.Item): boolean =>
     again.has(item) ||
+    isCopy(item) ||
     (item.id.client !== transaction.doc.clientID && hasArrived(item, transaction));
   collapse({ texts, brought, transaction }, registry, history);
 }
@@ -523,13 +579,14 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
     if (!isShared(type, doc.clientID, brought)) continue;
     const paragraph = paragraphOfText(registry, type);
     if (!paragraph) continue;
-    const { hidden } = registry.inline.viewOf(paragraph).shown(type);
-    const tokens = tokensOfText(type, hidden);
+    const { tokens, hidden } = ownTextOf(registry, paragraph, type);
     const copies = withItems(type, tokens, hidden, controlTexts(registry, paragraph, tokens));
     if (transaction && hidden.size > 0) dropHiddenPrompts(type, copies);
     for (const mine of copies) {
       if (mine.client !== doc.clientID) continue;
-      const step = stepOfCopy(type, mine);
+      const wrote = stepOfCopy(type, mine);
+      // Text that an undo returned can have no step of its own. Its redo removes it once more.
+      const step = wrote ?? againOf(mine);
       if (!step) continue;
       for (const theirs of copies) {
         if (theirs.control !== mine.control || theirs.text === mine.text) continue;
@@ -542,6 +599,7 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
               );
         // Text that several people typed is no choice. It only removes placeholder text.
         if (!outcome || (mine.partial && outcome !== 'value')) continue;
+        if (!wrote && !(outcome === 'value' && isBlank(type, theirs))) continue;
         // A step of this replica decides only about placeholder text, its own one too.
         if (!transaction && outcome !== 'value' && !(outcome === 'theirs' && isBlank(type, mine)))
           continue;
@@ -554,14 +612,15 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
         if (shared) rememberWritten(registry, type, theirs.text, theirs.client, shared);
         if (outcome === 'theirs') {
           // The person who put back text they did not write has no step to delete this one in.
-          if (!isBlank(type, mine) || !isReturned(type, theirs)) continue;
+          const own = theirs.client === mine.client;
+          if (!isBlank(type, mine) || !(own || isReturned(type, theirs))) continue;
           losses.drop(step, type, mine);
           for (const flag of flagsBy(mine.client, shared?.prompts))
             losses.nodes.set(flag, { step });
           continue;
         }
         const blank = isBlank(type, theirs);
-        const again = blank ? againOf(mine) : undefined;
+        const again = blank && wrote ? againOf(mine) : undefined;
         losses.drop(step, type, theirs, again);
         if (outcome === 'choice') losses.choose(step, theirs.client);
         for (const [key, value] of values ?? [])

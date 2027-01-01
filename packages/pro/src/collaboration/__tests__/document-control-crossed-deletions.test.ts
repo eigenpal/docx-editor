@@ -217,6 +217,41 @@ for (const clients of [
       expect(await edit('a', 'redo')).toEqual([TYPED, 1, 1]);
     });
 
+    for (const [alices, bobs] of [
+      [
+        [[2, 3], 'undo', [3, 6]],
+        [0, 3],
+      ],
+      [
+        [[0, 3], 'undo', [3, 6]],
+        [0, 3],
+      ],
+      [
+        [[0, 5], 'undo', [4, 6]],
+        [0, 4],
+      ],
+    ] as const)
+      test(`an undo of ${bobs} that arrives after the deletion, beside ${alices}, shows only its text`, async () => {
+        const { a, b } = await two(control('<w:text/>', run('abcdef')));
+        for (const edit of alices) {
+          setSystemTime(new Date(Date.now() + 2000));
+          if (edit === 'undo') step(a, 'undo');
+          else remove(a, 2 + edit[0], 2 + edit[1]);
+        }
+        remove(b, 2 + bobs[0], 2 + bobs[1]);
+        const send = (): void =>
+          Y.applyUpdate(
+            a.ydoc,
+            Y.encodeStateAsUpdate(b.ydoc, Y.encodeStateVector(a.ydoc)),
+            'relay'
+          );
+        send();
+        step(b, 'undo');
+        send();
+        exchange(a, b);
+        expect(await shown(a, b)).toEqual(['abcdef'.slice(...bobs), 1, 0]);
+      });
+
     test('three people each delete a part', async () => {
       const { a, b } = await two(control('<w:text/>', run('Redwood')));
       const c = await open('Carol', 33, a);
