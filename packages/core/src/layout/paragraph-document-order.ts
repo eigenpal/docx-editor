@@ -14,13 +14,35 @@ const tableParagraphIds = createSubtreeAggregateMemo<{
   readonly ids: readonly string[];
 }>();
 
+/** A top-level block, as section preparation holds it. */
+interface OrderedBlock {
+  readonly kind: 'paragraph' | 'table';
+  readonly paragraph?: OoxmlElement;
+  readonly table?: OoxmlElement;
+}
+
+/**
+ * The order of a whole section, for passes over its first blocks only. The wrap bands of such a
+ * pass can belong to objects after its last block, and only the whole order ranks their anchors.
+ */
+export interface WholeWrapOrder {
+  readonly blocks: readonly OrderedBlock[];
+  ranks?: ReadonlyMap<string, number>;
+}
+
+export function wholeWrapOrder(bodies: readonly OoxmlElement[]): WholeWrapOrder {
+  return {
+    blocks: bodies.map((body) =>
+      body.kind === 'table'
+        ? { kind: 'table', table: body }
+        : { kind: 'paragraph', paragraph: body }
+    ),
+  };
+}
+
 /** Walk top-level prepared blocks and table cell paragraphs in document order. */
 export function paragraphDocumentOrderOf(
-  prepared: readonly {
-    readonly kind: 'paragraph' | 'table';
-    readonly paragraph?: OoxmlElement;
-    readonly table?: OoxmlElement;
-  }[],
+  prepared: readonly OrderedBlock[],
   contentWidth: number,
   styleCascade: StyleCascadeTable | undefined,
   displayMode: RevisionDisplayMode,
@@ -86,7 +108,7 @@ export function paragraphDocumentOrderOf(
  */
 export function paragraphOrderForWrap(
   memo: { ranks?: ReadonlyMap<string, number> },
-  prepared: Parameters<typeof paragraphDocumentOrderOf>[0],
+  prepared: readonly OrderedBlock[],
   contentWidth: number,
   styleCascade: StyleCascadeTable | undefined,
   displayMode: RevisionDisplayMode,

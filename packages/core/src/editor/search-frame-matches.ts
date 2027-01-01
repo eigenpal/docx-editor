@@ -4,6 +4,7 @@
 // a character style with `w:vanish`. Layout is the authority: a text-box match counts only
 // when its drawing has a laid-out record that selecting the match can reveal.
 
+import { fullLayoutOf } from './surface-page-view.ts';
 import type { HighlightRange } from '../contracts/editor-highlights.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { drawingSelectionPosition } from './surface-drawing-selection.ts';
@@ -16,7 +17,7 @@ export function withoutUnplacedFrameMatches<T extends HighlightRange>(
   if (!matches.some((match) => match.scope?.kind === 'frame')) return matches;
   // The published layout: Find must never force a layout pass. While it lags the document,
   // frame matches stay, and selecting one still checks the current layout.
-  const layout = surface.publishedLayout();
+  const layout = fullLayoutOf(surface, surface.publishedLayout());
   if (layout.revision !== surface.session.packageRevision()) return matches;
   const placed = new Map<string, boolean>();
   return matches.filter((match) => {

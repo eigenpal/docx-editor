@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The editor keeps custom XML and proofing markers in the shared document.",
+  "after": "Each editor displays those markers according to the saved settings.",
+  "reason": "The display uses existing model positions. It adds no stored field, operation, or wire value.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/screen-markup.test.ts",
+    "packages/core/src/editor/__tests__/screen-markup.test.ts"
+  ],
+  "changeset": "screen-markup",
+  "migration": null
+}

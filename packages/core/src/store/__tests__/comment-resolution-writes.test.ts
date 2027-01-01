@@ -187,6 +187,46 @@ describe('setCommentResolved walks the whole bounded thread', () => {
     expectDone(store.package, NESTED_PARA, true);
   });
 
+  for (const pair of ['two block ranges', 'a block and an inline range'] as const) {
+    test(`resolve coincident comments with ${pair} as one thread`, () => {
+      const both = pair === 'two block ranges';
+      const first = '<w:commentRangeStart w:id="1" w:displacedByCustomXml="next"/>';
+      const second = '<w:commentRangeStart w:id="2"/>';
+      const end = '<w:commentRangeEnd w:id="2"/>';
+      const text = '<w:r><w:t>Hours</w:t></w:r>';
+      const store = storeOf(
+        loadCommentFixture({
+          body:
+            (both ? '' : `<w:p>${text}</w:p>`) +
+            first +
+            (both ? second : '') +
+            '<w:customXml w:element="hours"><w:p>' +
+            (both ? text : second + text + end) +
+            '</w:p></w:customXml>' +
+            (both ? end : '') +
+            '<w:commentRangeEnd w:id="1" w:displacedByCustomXml="prev"/>' +
+            '<w:p><w:r><w:commentReference w:id="1"/><w:commentReference w:id="2"/></w:r></w:p>',
+          comments: commentsXml(
+            comment('1', '11111111', 'root') + comment('2', '22222222', 'reply')
+          ),
+        })
+      );
+      const items = collectReviewItems({
+        storyPart: store.package.parts.get(store.package.mainDocumentPart)!,
+        commentsPart: store.package.parts.get('/word/comments.xml'),
+      });
+      expect(items.find((item) => item.kind === 'comment' && item.id === '2')).toMatchObject({
+        parentId: '1',
+        orphaned: false,
+      });
+      expect(setCommentResolved(store, '1', true).ok).toBe(true);
+      expectDone(store.package, ['11111111', '22222222'], true);
+      const reopened = readOoxmlPackage(writeOoxmlPackage(store.package));
+      if (!reopened.ok) throw new Error(reopened.reason);
+      expect(doneOf(reopened.package).get('22222222')?.parentParaId).toBe('11111111');
+    });
+  }
+
   test('a comment is not inferred to answer its own reply on the same anchor', () => {
     // Comment 1 answers comment 2 explicitly. Comment 2 has no thread entry and shares the
     // anchor, so inference alone would make it answer comment 1: a cycle.
@@ -594,6 +634,45 @@ describe('setCommentResolved walks the whole bounded thread', () => {
         )
       );
     }
+  });
+
+  test('resolving scans the owner once, including pictures and paragraph ids', () => {
+    const picture =
+      '<w:r><w:pict><v:rect style="width:100pt;height:100pt" stroked="f"/></w:pict></w:r>';
+    const store = storeOf(
+      loadCommentFixture({
+        body:
+          markedComment('hours') +
+          `<w:p xmlns:v="urn:schemas-microsoft-com:vml">${picture.repeat(90)}</w:p>`,
+        comments: commentsXml(comment('1', '11111111', 'root')),
+      })
+    );
+    // The picture runs alone cost 270 visits. The same owner must fit once.
+    const budget = createCommentScanBudget(360);
+    expect(setCommentResolvedWithBudget(store, '1', true, budget)).toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    expect(budget.truncated).toBe(false);
+    expectDone(store.package, ['11111111'], true);
+  });
+
+  test('a missing comment paragraph id cannot take an existing id from the body', () => {
+    const resolve = (body: string) => {
+      const store = storeOf(
+        loadCommentFixture({
+          body,
+          comments: commentsXml('<w:comment w:id="1" w:author="Sam"><w:p/></w:comment>'),
+        })
+      );
+      expect(setCommentResolved(store, '1', true).ok).toBe(true);
+      const id = commentsOfPart(store.package.parts.get('/word/comments.xml')!)[0]!.paraId;
+      if (!id) throw new Error('missing comment paragraph id');
+      return id;
+    };
+    const source = markedComment('hours');
+    const first = resolve(source);
+    expect(resolve(source + `<w:p xmlns:w14="${W14}" w14:paraId="${first}"/>`)).not.toBe(first);
   });
 
   test('a paraId scan that exhausts the shared budget refuses before mutation', () => {

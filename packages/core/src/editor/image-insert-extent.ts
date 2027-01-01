@@ -1,3 +1,4 @@
+import { printedLayoutOf } from './surface-page-view.ts';
 import { geometryOfSection, pageMarginSettingsFrom } from '../layout/index.ts';
 import { verticalMarginInsets } from '../layout/page-body-margins.ts';
 import { lineAtIndexedPosition } from '../layout/paragraph-lines.ts';
@@ -27,7 +28,9 @@ export function fitInsertExtent(
   const contentWidth = geometry.width - geometry.margin.left - geometry.margin.right;
   const margins = verticalMarginInsets(geometry);
   const contentHeight = geometry.height - margins.top - margins.bottom;
-  const line = lineAtIndexedPosition(surface.layout(), paragraphId, offset);
+  // wp:inline (CT_Inline, §20.4.2.8) saves wp:extent (CT_PositiveSize2D, §20.4.2.7)
+  // in the printed column, even on a wider or narrower reading page.
+  const line = lineAtIndexedPosition(printedLayoutOf(surface), paragraphId, offset);
   const flowWidth =
     line && line.box.width > 0 ? Math.min(line.box.width, contentWidth) : contentWidth;
   const scale = Math.min(1, flowWidth / widthPoints, contentHeight / heightPoints);

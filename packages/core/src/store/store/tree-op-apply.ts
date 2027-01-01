@@ -19,6 +19,7 @@ import {
   decodeCheckboxGlyph,
   isInlineControl,
 } from './content-control-checkbox.ts';
+import { propertiesAfterPlaceholder, typingPropertiesAfter } from './tree-op-prompt-bias.ts';
 import { valueContent, withParagraphDiff } from './content-control-value-content.ts';
 import { applyFieldResultOp, isFieldResultOp } from './tree-op-field-results.ts';
 import { removeCoveredTextFormDefinitions } from './text-form-field-deletion.ts';
@@ -37,13 +38,19 @@ import {
   textWithHyphens,
 } from './tree-op-inline-elements.ts';
 import { characterStyleElement, emptyParagraphRunProperties } from './mark-character-style-run.ts';
-import { contains, runElement, splitRunsAt, textKindOfValue } from './tree-op-split-runs.ts';
+import {
+  contains,
+  divideParagraphRun,
+  runElement,
+  runFragment,
+  splitRunsAt,
+  textKindOfValue,
+} from './tree-op-split-runs.ts';
 import {
   insertAfterNoteInRun,
   noteReferenceEndingAt,
   noteTypingProperties,
 } from './note-typing-boundary.ts';
-import { withFreshIds } from '../package/hf-lifecycle-shell.ts';
 import { endsFitTextGroup, insertAfterFitTextGroup } from './fit-text-typing-boundary.ts';
 import {
   isContentRevisionKind,
@@ -234,6 +241,7 @@ import type {
   TreeOpResult,
 } from './tree-op-types.ts';
 import { contentControlAtCaret, validateTreeOp } from './tree-op-validate.ts';
+import { controlTakingText } from './tree-op-validate-controls.ts';
 import { isDrawingTreeDocOp } from './tree-op-drawings.ts';
 import { applyInsertFragment, withParentBindings } from './tree-op-fragment.ts';
 import { applyDrawingContentEdit } from './drawing-content-edit.ts';
@@ -751,10 +759,9 @@ function applyInsertContent(
   }
   // A control struck whole is deleted content (`isStruckControl`): the lanes below put the text
   // beside the deletion, so the control neither replaces its prompt nor unwraps as temporary.
-  const atCaret = contentControlAtCaret(part, paragraph, offset, offset, bias);
+  const atCaret = controlTakingText(part, paragraph, offset, inside, bias);
   const control = atCaret && !isStruckControl(part, atCaret.id) ? atCaret : null;
-  // A named owner keeps the content: a prompt beside it at a shared edge is not replaced.
-  if (control && isShowingPlaceholder(control) && (inside === undefined || inside === control.id)) {
+  if (control && isShowingPlaceholder(control)) {
     return applyPlaceholderReplace(part, control, builders, options);
   }
 
@@ -912,12 +919,13 @@ function applyInsertContent(
       );
       return finishContentEdit(inserted, control, options);
     }
+    const properties = propertiesAfterPlaceholder(part, paragraph, offset, nextId);
     inserted = fromEdit(
       insertChildren(
         part,
         site.holder.id,
         site.holder.children.length,
-        [runElement(nextId, nodes)],
+        [runElement(nextId, [...properties, ...nodes])],
         deferOptions(options, control)
       ),
       effect
@@ -948,9 +956,7 @@ function applyInsertContent(
         : leftRun && leftRun.kind === 'run'
           ? fieldInsertionEndAt(paragraph, offset)
             ? insertedRunProperties(nextId, leftRun)
-            : leftRun.children
-                .filter((child) => child.kind === 'runProperties')
-                .map((child) => withFreshIds(child, nextId))
+            : typingPropertiesAfter(paragraph, leftRun, nextId)
           : emptyParagraphRunProperties(paragraph, nextId);
     inserted = fromEdit(
       insertChildren(
@@ -1409,11 +1415,17 @@ function applyDeleteText(
   // behind would make the next character typed at that offset silently join the dead link.
   const after = findNode(current, paragraph.id);
   if (after && after.kind === 'paragraph') {
+    // w:ins and w:del (CT_RunTrackChange, §§17.13.5.18, 17.13.5.14)
+    // and w:hyperlink (CT_Hyperlink, §17.16.22) release their remaining
+    // markers and formatting when the last content goes.
+    const hasContent = (run: OoxmlNode) =>
+      run.kind === 'run' && run.children.some((item) => !isRunPropertiesNode(item));
+    let sourceRuns: Set<OoxmlNode> | undefined;
     const sweep = (children: readonly OoxmlNode[], depth: number): TreeOpResult | null => {
       if (depth >= MAX_INLINE_CONTAINER_DEPTH) return null;
       for (const child of children) {
         if (child.kind === 'generic' && isInlineRunContainer(child)) {
-          // The generic wrapper is authored structure and survives empty. Its empty runs do not.
+          // Keep the generic wrapper even when the last word goes.
           const nested = sweep(child.children, depth + 1);
           if (nested) return nested;
           continue;
@@ -1422,7 +1434,7 @@ function applyDeleteText(
           const nested = sweep(child.children, depth + 1);
           if (nested) return nested;
           const link = findNode(current, child.id);
-          if (link && link.kind !== 'textValue' && runsUnder(link).length === 0) {
+          if (link && link.kind !== 'textValue' && !runsUnder(link).some(hasContent)) {
             // SPLICE, never remove the subtree. A link emptied of runs can still hold
             // bookmark and comment-range markers, and removing the element took them with
             // it — an anchor other links point at, or a `commentRangeEnd` whose start is
@@ -1448,7 +1460,7 @@ function applyDeleteText(
           const nested = sweep(child.children, depth + 1);
           if (nested) return nested;
           const wrapper = findNode(current, child.id);
-          if (wrapper && wrapper.kind !== 'textValue' && runsUnder(wrapper).length === 0) {
+          if (wrapper && wrapper.kind !== 'textValue' && !runsUnder(wrapper).some(hasContent)) {
             // A revision wrapper is a claim ABOUT content — "these words were inserted",
             // "these were struck". Delete the words untracked and the claim has no subject
             // left, but the empty `w:ins`/`w:del` used to stay: `collectRevisionSites` kept
@@ -1487,10 +1499,12 @@ function applyDeleteText(
           continue;
         }
         if (child.kind !== 'run') continue;
-        // A run's children are elements only, so "content" is simply anything that is not
-        // the run's own property container.
-        const hasContent = child.children.some((grand) => !isRunPropertiesNode(grand));
-        if (hasContent) continue;
+        if (hasContent(child)) continue;
+        // A pre-existing empty w:r (CT_R, §17.3.2.25) can carry formatting
+        // and w:rsidR (ST_LongHexNumber, §17.18.50) outside the permission.
+        // Only a run emptied by this deletion has a different identity.
+        sourceRuns ??= new Set(paragraph.children.flatMap((node) => runsUnder(node)));
+        if (sourceRuns.has(child)) continue;
         const removed = removeNode(current, child.id, editOptions);
         if (!removed.ok) return fromEdit(removed, effect);
         current = removed.part;
@@ -2580,34 +2594,7 @@ function divideInline(
   if (child.kind !== 'run') return { head: child, tail: null };
 
   const runSegments = segments.filter((segment) => segment.runId === child.id);
-  const rPr = runPropertiesNodeOf(child);
-  const headContent: OoxmlNode[] = [];
-  const tailContent: OoxmlNode[] = [];
-  for (const grand of child.children) {
-    if (isRunPropertiesNode(grand)) continue;
-    const segment = runSegments.find((candidate) => contains(grand, candidate.node.id));
-    if (!segment) {
-      headContent.push(grand);
-      continue;
-    }
-    if (segment.end <= offset) headContent.push(grand);
-    else if (segment.start >= offset) tailContent.push(grand);
-    else if (segment.node.kind === 'textValue') {
-      const local = offset - segment.start;
-      const splitKind = textKindOfValue(child, segment.node.id);
-      headContent.push(textElement(nextId, segment.node.value.slice(0, local), splitKind));
-      tailContent.push(textElement(nextId, segment.node.value.slice(local), splitKind));
-    } else headContent.push(grand);
-  }
-  const clonedRpr = rPr ? cloneWithNewIds(rPr, nextId) : null;
-  return {
-    head:
-      headContent.length > 0 ? runElement(nextId, rPr ? [rPr, ...headContent] : headContent) : null,
-    tail:
-      tailContent.length > 0
-        ? runElement(nextId, clonedRpr ? [clonedRpr, ...tailContent] : tailContent)
-        : null,
-  };
+  return divideParagraphRun(child, offset, runSegments, nextId);
 }
 
 /**
@@ -2683,13 +2670,11 @@ function applySplit(
   // always gets a new id. Seeded by (head id, offset) so one
   // `splitParagraphMany` and its equivalent sequence of single splits mint identically.
   const identity = splitIdentityOf(part, paragraph);
+  // A w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) can declare the prefix for
+  // r:id on a w:contentPart (CT_Rel, §17.3.3.2) that moves to the tail.
   const tailParagraph = {
+    ...paragraph,
     id: nextId(),
-    kind: 'paragraph',
-    namespaceUri: WML_NAMESPACE_URI,
-    localName: 'p',
-    prefix: 'w',
-    namespaceBindings: [],
     attributes: identity
       ? mintedParagraphIdentityAttributes(
           identity.prefix,
@@ -2896,24 +2881,26 @@ export function distributeInline(
   }
 
   const runSegments = segments.filter((segment) => segment.runId === child.id);
-  const startPiece = pieceIndexOf(offsets, runSegments[0]?.start ?? 0);
+  // An unmeasured child stays in the last piece we wrote, as in divideRunContent.
+  let piece = pieceIndexOf(offsets, runSegments[0]?.start ?? 0);
   const rPr = runPropertiesNodeOf(child);
   const contentByPiece: OoxmlNode[][] = Array.from({ length: pieceCount }, () => []);
   for (const grand of child.children) {
     if (isRunPropertiesNode(grand)) continue;
     const segment = runSegments.find((candidate) => contains(grand, candidate.node.id));
     if (!segment) {
-      contentByPiece[startPiece]!.push(grand);
+      contentByPiece[piece]!.push(grand);
       continue;
     }
     if (segment.node.kind !== 'textValue') {
-      contentByPiece[pieceIndexOf(offsets, segment.start)]!.push(grand);
+      piece = pieceIndexOf(offsets, segment.start);
+      contentByPiece[piece]!.push(grand);
       continue;
     }
     const from = segment.start;
     const until = segment.end;
     let sliceStart = from;
-    let piece = pieceIndexOf(offsets, from);
+    piece = pieceIndexOf(offsets, from);
     let cut = false;
     // The element the value hangs off, so a split inside a `w:del` keeps writing `w:delText`.
     const segmentOwner = grand;
@@ -2951,8 +2938,10 @@ export function distributeInline(
     const content = contentByPiece[piece]!;
     if (content.length === 0) continue;
     const pieceRpr = rPr ? (keptOriginalRpr ? cloneWithNewIds(rPr, nextId) : rPr) : null;
+    byPiece[piece]!.push(
+      runFragment(nextId, child, pieceRpr ? [pieceRpr, ...content] : content, !keptOriginalRpr)
+    );
     keptOriginalRpr = true;
-    byPiece[piece]!.push(runElement(nextId, pieceRpr ? [pieceRpr, ...content] : content));
   }
   return byPiece;
 }
@@ -3044,12 +3033,8 @@ function applySplitMany(
     const last = piece === pieceCount - 1;
     const source = last ? pPr : strippedPPr;
     tailParagraphs.push({
+      ...paragraph,
       id: nextId(),
-      kind: 'paragraph',
-      namespaceUri: WML_NAMESPACE_URI,
-      localName: 'p',
-      prefix: 'w',
-      namespaceBindings: [],
       attributes: tailIdentityAttributes[piece] ?? [],
       children: source ? [cloneWithNewIds(source, nextId), ...pieces[piece]!] : pieces[piece]!,
     } as unknown as OoxmlNode);

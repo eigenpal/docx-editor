@@ -1,3 +1,4 @@
+import { printedLayoutOf } from './surface-page-view.ts';
 import { drawingPastePoint, drawingReplacedByInsert } from './drawing-paste-target.ts';
 import { fitInsertExtent } from './image-insert-extent.ts';
 import {
@@ -371,7 +372,9 @@ function keepPlaceWhenFloated(
       : record?.drawingNodeId === drawingNodeId
         ? projectDrawingForRecord(surface, record)?.extentEmu
         : undefined;
-  const position = inlineToFloatingPosition(surface.layout(), drawingNodeId, extentEmu);
+  // wp:positionH (CT_PosH, §20.4.2.10) and wp:positionV (CT_PosV, §20.4.2.11)
+  // use the printed paragraph when converting an inline picture to a float.
+  const position = inlineToFloatingPosition(printedLayoutOf(surface), drawingNodeId, extentEmu);
   return position ? [{ op: 'positionDrawing', drawingNodeId, position }] : [];
 }
 

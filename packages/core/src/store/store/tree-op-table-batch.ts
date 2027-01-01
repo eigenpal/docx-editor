@@ -16,7 +16,8 @@ function plan(part: OoxmlPart, op: Op) {
         action.rowCount,
         action.columnCount,
         action.values,
-        op.revision
+        op.revision,
+        action.defaults
       )
     : planTableMutation(reads, action.tableId, action.mutation, op.revision);
 }

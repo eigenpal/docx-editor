@@ -227,7 +227,7 @@ function planReplaceAll(
     if (rangeSkip !== null) {
       // Struck text is not a refusal: there is simply nothing live to replace there.
       if (rangeSkip !== 'deleted') {
-        const reason = writeRejectionReason(rangeSkip, surface.session.settingsRoot());
+        const reason = writeRejectionReason(rangeSkip, surface.session);
         firstRefusal ??= { raw: rangeSkip, reason };
       }
       skipped += 1;

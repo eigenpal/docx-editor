@@ -237,7 +237,7 @@ export {
   type StoryParagraphFragmentContext,
   type TextboxOwnerRecord,
 } from './export-traversal.ts';
-export { lineSegments, type LineSegment } from './line-segments.ts';
+export { lineSegments, lineSegmentsForExport, type LineSegment } from './line-segments.ts';
 export { vectorShapeInkClip } from './vector-shape-ink.ts';
 export {
   groupPictureLayerDrawing,
@@ -438,6 +438,7 @@ export {
   type ResolvedListItem,
 } from './list-resolve.ts';
 export { createFixedMeasurer } from './fixed-measurer.ts';
+export type { RubyRunRecord, RubySpanRecord } from './ruby-layout.ts';
 export type { CjkTypographySettings } from './cjk-typography.ts';
 export {
   layoutEquation,

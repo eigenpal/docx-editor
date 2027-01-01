@@ -1,4 +1,6 @@
 import { findNode, type OoxmlPart } from '@docx-editor.dev/core/store';
+import { geometryOfSection, type SectionProperties } from '../layout/section-properties.ts';
+import { pageMarginSettingsFrom } from '../layout/page-margin-settings.ts';
 import { selectionRects } from '../layout/selection-rects.ts';
 import { rangesForToc, tocControlId } from './surface-toc-ranges.ts';
 // TOC hover geometry for both authored content controls and plain complex fields.
@@ -33,6 +35,17 @@ function boundsForEntries(part: OoxmlPart, toc: DetectedToc, ids: Set<string>): 
   const next: TocPageBounds = { ids, pages: new WeakMap() };
   if (start) boundsByStart.set(start, next);
   return next;
+}
+
+// A margin-relative w:ptab (CT_PTab, §17.3.3.23) becomes a printed w:tab
+// (CT_TabStop, §17.3.1.37) when a TOC level is created or customized. Use
+// the print layout fallback when w:pgMar (CT_PageMar, §17.6.11) consumes the sheet.
+export function printedTocWidth(
+  section: SectionProperties,
+  settings: Parameters<typeof pageMarginSettingsFrom>[0]
+): number {
+  const { width, margin } = geometryOfSection(section, pageMarginSettingsFrom(settings));
+  return width - margin.left - margin.right;
 }
 
 const startPages = new WeakMap<SemanticLayout, Map<string, number | null>>();

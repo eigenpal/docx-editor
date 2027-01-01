@@ -123,6 +123,18 @@ export class TextDecisions {
     return this.indexed().get(revision)?.get(client)?.has(clock) ?? false;
   }
 
+  /** The participants who took the character of item `client:clock` out of `revision`. */
+  decidersOf(revision: string, client: number, clock: number): Set<number> {
+    const deciders = new Set<number>();
+    if (!this.decided(revision, client, clock)) return deciders;
+    for (const record of this.byKey.values()) {
+      if (record.revision !== revision || deciders.has(record.client)) continue;
+      if (record.runs.some((run) => run.client === client && clock >= run.from && clock < run.to))
+        deciders.add(record.client);
+    }
+    return deciders;
+  }
+
   /** Record that this replica took the items `runs` out of `revision`. Returns the keys. */
   record(revision: string, runs: readonly DeletedRun[]): string[] {
     const keys: string[] = [];

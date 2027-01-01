@@ -107,6 +107,8 @@ export class TextFollow {
   private readonly ownChanges = new Set<LogicalId>();
   /** Sources whose placement read what other sources hold (`movedAfter`). */
   private readonly readsOtherSources = new Set<LogicalId>();
+  /** Sources whose placement read the document order (`leadingAnchor`). */
+  private readonly readsOrder = new Set<LogicalId>();
   /** For each live holder read in one `relocate`, the identities its following text shows. */
   private readonly followingIdsOf = new Map<LogicalId, ReadonlySet<Identity>>();
   private readonly joins: TextJoinTargets;
@@ -349,7 +351,7 @@ export class TextFollow {
     identities.deleted.forEach((deleted, position) => {
       if (deleted) hidden.add(position);
     });
-    const beside = besideDuplicates(paragraphId, identities, hidden, duplicates);
+    const beside = besideDuplicates(paragraphId, text, identities, hidden, duplicates);
     const distinct = distinctIncoming(
       paragraphId,
       this.incomingOf.get(paragraphId) ?? [],
@@ -470,6 +472,8 @@ export class TextFollow {
         this.pending.add(entry.paragraph);
       }
     }
+    for (const id of this.readsOrder) if (this.sources.has(id)) this.pending.add(id);
+    this.readsOrder.clear();
     return paragraphs;
   }
 
@@ -883,6 +887,12 @@ export class TextFollow {
       if (anchor.before && live && !this.isGone(source)) continue;
       const target = this.shownCopy(anchor.identity);
       if (target === null) continue;
+      if (anchor.onlyLater) {
+        // An undone join or a split leaves the text in a later paragraph. A character in an
+        // earlier one is on the other side of a split.
+        this.readsOrder.add(source);
+        if (this.holders.compare(target, source, null, null) < 0) return undefined;
+      }
       if (target !== source) return anchor;
       if (this.shownMovedCopy(anchor.identity) === source) return undefined;
     }

@@ -11,7 +11,7 @@
 import type { Editor, TextMatch } from '../contracts/editor.ts';
 import type { ExecResult } from '../contracts/types.ts';
 import { searchResultTruncated } from './document-search-result.ts';
-import { searchWithoutWalk } from './document-search-refresh.ts';
+import { observeContentVisibility, searchWithoutWalk } from './document-search-refresh.ts';
 import { hostElementOfEditor, hostTimers } from './host-realm.ts';
 import { focusedElement } from './surface-selection-owner.ts';
 
@@ -371,9 +371,11 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
     if (early && earlyTimer === undefined) earlyTimer = timers.setTimeout(refreshEarly, 0);
   });
   // The editing mode narrows which stories search can reach, and the review view which text.
+  const visibilityChanged = observeContentVisibility(editor);
   let { editingMode, reviewDisplayMode, hiddenReviewAuthors } = editor.snapshot();
   editor.on('selectionChange', (snapshot) => {
     if (
+      !visibilityChanged() &&
       snapshot.editingMode === editingMode &&
       snapshot.reviewDisplayMode === reviewDisplayMode &&
       snapshot.hiddenReviewAuthors === hiddenReviewAuthors

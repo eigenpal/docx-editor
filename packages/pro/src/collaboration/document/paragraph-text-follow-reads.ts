@@ -67,6 +67,8 @@ export function dependencyRuns(
  * the paragraph's own text comes first, then the copy that `FollowingCopies` chose
  * (`placeOf`), then the pieces in their one order on every replica. A character whose copy
  * shows as following text of another paragraph does not show here.
+ * What a piece holds behind a character left out shows behind the copy that stays: two joins
+ * (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22) can copy one text, with typing only in one copy.
  */
 export function distinctIncoming(
   paragraph: LogicalId,
@@ -81,26 +83,65 @@ export function distinctIncoming(
     if (id !== null && !hidden.has(position)) seen.add(id);
   });
   const distinct: FollowingText[] = [];
-  for (const following of incoming) {
-    const kept = following.positions.flatMap((_, at) => {
-      const id = following.identities[at] ?? null;
-      if (id === null) return [at];
-      if (seen.has(id)) return [];
+  /** The last piece that names each character from behind. */
+  let last: Map<string, number> | null = null;
+  const waiting = new Map<number, FollowingText[]>();
+  /** What someone typed inside a shown copy, by the character in front of it. */
+  const typed = new Map<string, string>();
+  incoming.forEach((following, index) => {
+    const { positions, identities: own, items, source } = following;
+    /** Where the run being read starts, and the characters of it that show here. */
+    let start = 0;
+    let kept: number[] = [];
+    const add = (end: number): void => {
+      const shown = kept;
+      const from = start;
+      start = end + 1;
+      kept = [];
+      if (shown.length === 0) return;
+      if (shown.length === positions.length) {
+        distinct.push(following);
+        return;
+      }
+      const part = {
+        positions: shown.map((at) => positions[at]!),
+        identities: shown.map((at) => own[at] ?? null),
+        items: shown.map((at) => items[at]!),
+      };
+      let after = own[from - 1];
+      if (!after) {
+        distinct.push({ ...following, ...part });
+        return;
+      }
+      last ??= new Map(incoming.flatMap((one, at) => (one.before ? [] : [[one.after, at]])));
+      // What someone typed right behind that character comes first.
+      if (items[shown[0]!] !== own[shown[0]!])
+        for (let next = typed.get(after); next; next = typed.get(next)) after = next;
+      const at = Math.max(index, last.get(after) ?? index);
+      const rest = waiting.get(at);
+      const piece = { source, after, before: false, ...part };
+      if (rest) rest.push(piece);
+      else waiting.set(at, [piece]);
+    };
+    own.forEach((id, at) => {
+      if (id === null) {
+        kept.push(at);
+        return;
+      }
+      if (seen.has(id)) {
+        add(at);
+        return;
+      }
       const place = placeOf(id);
-      if (place && (place.target !== paragraph || place.source !== following.source)) return [];
+      if (place && (place.target !== paragraph || place.source !== following.source)) return;
       seen.add(id);
-      return [at];
+      kept.push(at);
+      const front = at > 0 ? own[at - 1] : null;
+      if (front && items[at] === id) typed.set(front, id);
     });
-    if (kept.length === following.positions.length) distinct.push(following);
-    else if (kept.length > 0) {
-      distinct.push({
-        ...following,
-        positions: kept.map((at) => following.positions[at]!),
-        identities: kept.map((at) => following.identities[at] ?? null),
-        items: kept.map((at) => following.items[at]!),
-      });
-    }
-  }
+    add(positions.length);
+    distinct.push(...(waiting.get(index) ?? []));
+  });
   return distinct;
 }
 

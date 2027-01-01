@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Gallery insertion ignored page boundaries. Form edits left arithmetic results unchanged.",
+  "after": "A gallery pick can insert a page break. Shared text prompts and form calculations use ordinary text nodes.",
+  "reason": "Peers share existing paragraph, break, glossary, and field result nodes. The document and journal formats are unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-form-settings.test.ts",
+    "packages/core/src/editor/__tests__/form-field-options.test.ts",
+    "packages/core/src/editor/__tests__/form-glossary.test.ts"
+  ],
+  "changeset": "form-field-settings",
+  "migration": null
+}

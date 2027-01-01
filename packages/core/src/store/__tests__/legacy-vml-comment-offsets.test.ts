@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
   collectOwnerAnchorStates,
-  collectOwnerCommentSpans,
   createCommentScanBudget,
 } from '../package/comment-lifecycle-scan.ts';
+import { collectOwnerCommentSpans } from '../store/comment-reads.ts';
 import { isLegacyVmlAtom } from '../package/legacy-vml-projection.ts';
 import { canonicalOoxmlFingerprint, readOoxmlPart, type OoxmlNode } from '../package/ooxml-tree.ts';
 import { paragraphOffsetIndex } from '../store/tree-op-segments.ts';

@@ -1,3 +1,4 @@
+import { paragraphCues } from './story-markup.ts';
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '@docx-editor.dev/core/store';
 import { isCellTerminatorMarker, isEmptyCellTerminator } from './story-roots.ts';
 
@@ -42,6 +43,10 @@ export function cellTerminatorCollapses(
   if (!position.inTableCell || !position.last) return false;
   const terminator = position.afterEmittedTable || position.hideEndMark;
   if (!terminator) return false;
+  // w:hideMark (CT_OnOff, §17.4.21) hides the cell glyph. A visible
+  // custom XML prompt or boundary still needs its own line on screen.
+  const cues = paragraphCues(block);
+  if (cues && (cues.before.length || cues.after.length)) return false;
   return isEmptyCellTerminator(block) || (position.afterEmittedTable && holdsNoText(block));
 }
 

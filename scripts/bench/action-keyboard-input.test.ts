@@ -1,4 +1,9 @@
 import { expect, test } from 'bun:test';
+import {
+  field,
+  formDocument,
+  para,
+} from '../../packages/core/src/editor/__tests__/form-settings-fixture.ts';
 import { mountTestSurface } from '../../packages/core/src/editor/__tests__/large-surface-cleanup.ts';
 import {
   docx,
@@ -523,3 +528,84 @@ for (const count of [2, 8])
     },
     30_000
   );
+
+test('form status and keyboard help read limits', () => {
+  const container = document.body.appendChild(document.createElement('div'));
+  const editor = createDocxEditor({
+    container,
+    fonts: [],
+    document: formDocument(
+      para(field()) + para('<w:r><w:br w:type="page"/><w:t>Other page</w:t></w:r>')
+    ),
+  });
+  const surface = editor.surface!;
+  const pages = container.querySelector<HTMLElement>('.docx-pages')!;
+  const status = container.querySelector<HTMLElement>('.docx-text-form-status')!;
+  const position = { paragraphId: surface.session.paragraphIds()[0]!, offset: 1 };
+  const witness = handlerWitness('field guidance');
+  const enter = 'handler:surface-form-guidance.ts:enter';
+  const leave = 'handler:surface-form-guidance.ts:leave';
+  try {
+    surface.setSelection({ anchor: position, head: position });
+    const layout = surface.publishedLayout();
+    expect(layout.pages).toHaveLength(2);
+    function measure<T>(name: string, run: () => T, targetReads = 0) {
+      const watch = monitorPages(
+        'keyboard-input',
+        layout.pages,
+        documentOrder(layout),
+        storyParagraphOrder(surface.session, { kind: 'body' })
+      );
+      try {
+        return watch.measure(name, { targetPage: 0, targetReads }, run).result;
+      } finally {
+        watch.close();
+      }
+    }
+    const part = surface.session.part();
+    const selection = surface.state().selection;
+    const stable = () => {
+      expect(surface.session.part() === part).toBe(true);
+      expect(surface.publishedLayout() === layout).toBe(true);
+      expect(surface.state().selection).toEqual(selection);
+    };
+    expect(status.dataset.fieldGuidance).toBeUndefined();
+    witness.capture(status, 'setAttribute');
+    // Focusing the caret checks its line and cell direction on this page.
+    measure('form focusin', () => pages.focus(), 2);
+    expect(status.textContent).toContain('Enter the volume.');
+    expect(status.textContent).toContain('F1');
+    expect(status.getAttribute('role')).toBe('status');
+    stable();
+    witness.expect('focusin', [enter]);
+    checked('fieldStatusEnter', [enter], witness.proof(enter));
+    witness.restore();
+    const key = (name: string) =>
+      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+    const help = key('F1');
+    witness.capture(help, 'preventDefault');
+    expect(measure('form F1', () => pages.dispatchEvent(help))).toBe(false);
+    expect(status.textContent).toBe('Round to a whole unit.');
+    expect(document.activeElement === pages).toBe(true);
+    stable();
+    witness.expect('F1', [DOWN]);
+    expect(measure('form Escape', () => pages.dispatchEvent(key('Escape')))).toBe(false);
+    expect(status.textContent).toContain('Enter the volume.');
+    expect(document.activeElement === pages).toBe(true);
+    stable();
+    checked('fieldHelp', [DOWN], witness.proof(DOWN));
+    witness.restore();
+    witness.capture(status, 'removeAttribute');
+    measure('form focusout', () => pages.blur());
+    expect(status.textContent).toBe('');
+    expect(status.hasAttribute('role')).toBe(false);
+    stable();
+    witness.expect('focusout', [leave]);
+    checked('fieldStatusLeave', [leave], witness.proof(leave));
+    witness.done();
+  } finally {
+    witness.restore();
+    editor.destroy();
+    container.remove();
+  }
+});

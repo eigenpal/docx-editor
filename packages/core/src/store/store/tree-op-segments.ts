@@ -37,6 +37,7 @@ import {
   contentControlContentOf,
   inlineContainersOf,
   isContentControlNode,
+  isShowingPlaceholder,
 } from './tree-op-nodes.ts';
 import {
   afterTrailingFieldEnd,
@@ -824,7 +825,8 @@ function rawInsertionSite(
   if (last && last.kind !== 'textValue') {
     // A named owner still LEAVES an inner wrapper at its trailing edge: typing after the last
     // character of a hyperlink inside a control stays in the control and out of the link, the
-    // same escape the unowned path makes, bounded to wrappers the owner holds.
+    // same escape the unowned path makes, bounded to wrappers the owner holds. It leaves a
+    // nested placeholder (`w:showingPlcHdr`, §17.5.2.39) too: the owner's text is not a prompt.
     const exited =
       owner === null || offsets.spanOf(last)?.end !== offset
         ? null
@@ -833,9 +835,9 @@ function rawInsertionSite(
               (container) =>
                 container.id !== owner.id &&
                 containsNode(owner, container.id) &&
-                container.kind !== 'contentControl' &&
-                container.kind !== 'contentControlContent' &&
-                isInlineRunContainer(container) &&
+                (container.kind === 'contentControl'
+                  ? isShowingPlaceholder(container)
+                  : isInlineRunContainer(container)) &&
                 offsets.spanOf(container)?.end === offset
             )
             .at(-1);

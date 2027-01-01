@@ -257,7 +257,12 @@ export function headerRepeatLinesOnPage(
   for (const fragment of paragraphFragmentsOf(page, true)) {
     if (fragment.paragraphId !== paragraphId) continue;
     for (const line of fragment.lines)
-      found.push({ line, pageIndex, ...(fragment.clipToBox ? { clipBox: fragment.box } : {}) });
+      found.push({
+        line,
+        pageIndex,
+        contentBox: page.contentBox,
+        ...(fragment.clipToBox ? { clipBox: fragment.box } : {}),
+      });
   }
   return found;
 }

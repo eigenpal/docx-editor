@@ -4,11 +4,10 @@ import { paragraphStyleReference, type ParagraphStyleBase } from './paragraph-st
 
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import type { OoxmlProperty } from '../store/store/tree-op-types.ts';
-import type { NumberingLevelIndent } from './numbering-index.ts';
+import type { ListItemLevel } from './list-item-level.ts';
 import { numberingLevelTiers } from './numbering-level-tier.ts';
 import { resolveParagraphOutlineLevel } from './paragraph-outline-level.ts';
 import { propertiesOf } from './paragraph-flow.ts';
-import type { ResolvedRunStyle } from './run-style.ts';
 import { isBareSectionMark } from './section-mark-break.ts';
 import { paragraphSectionNode } from './section-properties.ts';
 import { cascadeParagraphFormatting, type StyleCascadeTable } from './style-cascade.ts';
@@ -102,10 +101,9 @@ export function readNumPr(
  * edit republishes only the touched paragraphs, yet the resolver walks the WHOLE story per
  * keystroke; without this cache every unchanged paragraph re-ran the full style cascade
  * just to learn (usually) that it has no numbering. Only the counter advance is genuinely
- * sequential. `perLevel` holds level-derived indent/marker work, keyed on the level object
- * (identity-stable because `resolveNumberingStyleLinks` reuses the target's `levels` maps
- * by reference) — a WeakMap, so level objects orphaned by a numbering edit take their
- * entries with them.
+ * sequential. `itemLevel` holds what the paragraph takes from its level. A paragraph counts on
+ * one level, whose object keeps its identity because `resolveNumberingStyleLinks` reuses the
+ * target's `levels` maps by reference; a numbering edit makes a new one, which replaces it.
  */
 export interface ParagraphListPrelude {
   readonly styleCascade: StyleCascadeTable | undefined;
@@ -124,10 +122,8 @@ export interface ParagraphListPrelude {
   readonly paragraphProperties: readonly OoxmlProperty[];
   /** Outline level 0-8 for a heading, null for body text. */
   readonly outlineLevel: number | null;
-  readonly perLevel: WeakMap<
-    object,
-    { indent: NumberingLevelIndent; markerStyle: ResolvedRunStyle }
-  >;
+  /** What the paragraph last took from the level it counts on; see `listItemLevelOf`. */
+  itemLevel?: ListItemLevel;
 }
 const paragraphListPreludes = new WeakMap<OoxmlElement, ParagraphListPrelude>();
 
@@ -215,7 +211,6 @@ export function paragraphListPrelude(
       styleCascade,
       cascaded ? cascaded.styleId : styleIdFromProps(propertiesOf(pPr), 'pStyle')
     ),
-    perLevel: new WeakMap(),
   };
   paragraphListPreludes.set(paragraph, prelude);
   return prelude;

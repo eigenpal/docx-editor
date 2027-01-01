@@ -18,6 +18,29 @@ export interface InsertTableOp {
   readonly cols: number;
   /** Width of every grid column, in twips. The caller divides the content width. */
   readonly columnWidthTwips: number;
+  /** Document defaults resolved at the insertion point. Existing tables do not inherit them. */
+  readonly defaults?: {
+    /** A table style ID from the document's styles part. */
+    readonly styleId?: string;
+    /** One automatic caption. Only its text and cached numbers travel with the operation. */
+    readonly caption?: {
+      readonly name: string;
+      readonly above: boolean;
+      readonly noLabel: boolean;
+      readonly useCaptionStyle: boolean;
+      readonly format: 'Arabic' | 'ROMAN' | 'roman' | 'ALPHABETIC' | 'alphabetic' | 'ArabicDash';
+      /** An unresolved field keeps an empty result until you update fields. */
+      readonly result: string | null;
+      readonly chapter?: {
+        /** A built-in heading level from 1 through 9. */
+        readonly heading: number;
+        /** Use a known alias, or plain text, when another style has the level as its name. */
+        readonly reference?: 'name' | 'id' | 'text';
+        readonly separator: string;
+        readonly number: string;
+      };
+    };
+  };
   /** Propose the complete table through native row and cell insertion revisions. */
   readonly revision?: RevisionAttributionInput;
   /**

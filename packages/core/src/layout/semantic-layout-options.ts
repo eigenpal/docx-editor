@@ -259,6 +259,8 @@ export interface SemanticLayoutOptions {
   readonly drawingExclusionConverged?: boolean;
   /** Internal: exclusion zones from the prior reflow pass, keyed by page index. */
   readonly drawingExclusionZonesByPage?: ReadonlyMap<number, readonly ExclusionZone[]>;
+  /** Internal: the order of the whole section, set on a pass over its first blocks only. */
+  readonly wrapOrder?: import('./paragraph-document-order.ts').WholeWrapOrder;
   /** Canonical drawing traversal order within the owner story part. */
   readonly drawingSourceOrder?: ReadonlyMap<string, number>;
   /**

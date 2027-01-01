@@ -204,7 +204,7 @@ function DocxEditorLoadingImpl({
       <span className="docx-editor-sr-only">{t('loading.label')}</span>
     </>
   );
-  // The first pages show and take input, so the opening state is over; the indicator moves
+  // The first pages show, so the overlay's work is over; the indicator moves
   // below the laid-out pages until the last one is laid out.
   if (below) return createPortal(status, below);
   if (!visible) return null;

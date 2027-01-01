@@ -3,12 +3,13 @@ import {
   moveAncestorIndex,
   dropUniqueSubtree,
   sparseNode,
+  readIndexOf,
   discardLargeIndexForSmallRestore,
   partIndexes,
   mintStates,
   type PartIndex,
 } from './ooxml-index-storage.ts';
-import { hasParsedPaths, namesParent } from './ooxml-read-metadata.ts';
+import { namesParent } from './ooxml-read-metadata.ts';
 import { carryElementTreeKeys } from './subtree-memo-policy.ts';
 import { carryControlsAcrossTextEdit } from './content-control-nodes.ts';
 import type { FieldResultsMode } from './field-result-mode.ts';
@@ -185,6 +186,11 @@ function parentIdOf(index: PartIndex, id: string): string | undefined {
   return indexedNode(index, id) ? derivedParentId(id) : undefined;
 }
 
+/** {@link parentIdOf} for a node known to be in the part, so without a lookup of the node. */
+function heldParentId(index: PartIndex, id: string): string | undefined {
+  return index.parents.get(id) ?? derivedParentId(id);
+}
+
 /** Record `parentId` as `id`'s parent, storing it only when the id does not name it. */
 function setParentId(index: PartIndex, id: string, parentId: string): void {
   if (derivedParentId(id) === parentId) index.parents.delete(id);
@@ -215,7 +221,7 @@ export function nodeIndexTestRecorder(): {
 }
 
 function nodeIndexFor(root: OoxmlElement): PartIndex {
-  const cached = partIndexes.get(root);
+  const cached = partIndexes.get(root) ?? readIndexOf(root);
   if (cached) return cached;
   nodeIndexBuilder(root)(() => false);
   return partIndexes.get(root)!;
@@ -224,10 +230,11 @@ function nodeIndexFor(root: OoxmlElement): PartIndex {
 /**
  * Build `root`'s node index in steps, in document order. A step runs until `stop()` answers
  * true (asked every thousand nodes; the store lane has no clock), and answers true once the
- * index is installed, or when another read installed it first. A long part's index took about
- * a second in one task, so a large open builds it in short ones.
+ * index is installed, or when another read installed it first. A part straight from the reader
+ * needs no walk, so its first step ends the work.
  */
 export function nodeIndexSteps(root: OoxmlElement): (stop: () => boolean) => boolean {
+  if (partIndexes.has(root) || readIndexOf(root)) return () => true;
   const build = nodeIndexBuilder(root);
   return (stop) => partIndexes.has(root) || build(stop);
 }
@@ -236,11 +243,9 @@ function nodeIndexBuilder(root: OoxmlElement): (stop: () => boolean) => boolean 
   const nodes = new Map<string, OoxmlNode>();
   const parents = new Map<string, string>();
   let uniqueIds = true;
-  // An intact parse already gives every node a distinct path. Otherwise
-  // also check ids of leaves read through their parents. They have no
+  // Also check ids of leaves read through their parents. They have no
   // entry in nodes, but another branch can still claim the same id.
-  const paths = hasParsedPaths(root);
-  const omitted = paths ? undefined : new Set<string>();
+  const omitted = new Set<string>();
   // Parallel stacks, children pushed in reverse: the same order a recursive walk visits.
   const pending: OoxmlNode[] = [root];
   const pendingParents: (OoxmlElement | null)[] = [null];
@@ -250,13 +255,13 @@ function nodeIndexBuilder(root: OoxmlElement): (stop: () => boolean) => boolean 
       const node = pending.pop()!;
       const parent = pendingParents.pop()!;
       nodeIndexCompleteVisits += 1;
-      if (omitted && (nodes.has(node.id) || omitted.has(node.id))) uniqueIds = false;
+      if (nodes.has(node.id) || omitted.has(node.id)) uniqueIds = false;
       else {
-        const named = parent && (paths || namesParent(node.id, parent.id));
+        const named = parent && namesParent(node.id, parent.id);
         // Narrow parents answer leaf lookups directly from their children.
         const leaf = node.kind === 'textValue' || node.children.length === 0;
         if (!named || !leaf || parent.children.length >= LEAF_SCAN_WIDTH) nodes.set(node.id, node);
-        else omitted?.add(node.id);
+        else omitted.add(node.id);
         if (parent && !named) parents.set(node.id, parent.id);
       }
       if (node.kind !== 'textValue') {
@@ -267,7 +272,7 @@ function nodeIndexBuilder(root: OoxmlElement): (stop: () => boolean) => boolean 
       }
       if ((++visits & 1023) === 0 && stop()) return false;
     }
-    omitted?.clear();
+    omitted.clear();
     nodeIndexCompleteBuilds += 1;
     const mintState = mintStates.get(root) ?? { frontier: 0 };
     mintStates.set(root, mintState);
@@ -431,7 +436,7 @@ function stealSpinePatchedIndex(
   if (!index) return;
   const parentId = rebuiltAncestors[0]!.id;
   if (replacement) diffPatch(index, replaced, replacement, parentId);
-  else dropUniqueSubtree(index, replaced);
+  else dropUniqueSubtree(index, replaced, parentId);
 }
 
 /**
@@ -472,7 +477,7 @@ function removeIndexedSubtree(
   // earlier branch (a merge carrying a lower cell's paragraph up) is indexed before the sweep
   // reaches its old place, and its subtree stays indexed with it.
   if (index.nodes.get(node.id) === node) {
-    if (parentIdOf(index, node.id) !== parentId) return;
+    if (heldParentId(index, node.id) !== parentId) return;
     index.nodes.delete(node.id);
     index.parents.delete(node.id);
   }
@@ -481,7 +486,11 @@ function removeIndexedSubtree(
 }
 
 function addIndexedSubtree(index: PartIndex, node: OoxmlNode, parentId: string): void {
-  if (index.nodes.has(node.id)) index.uniqueIds = false;
+  // A sparse lookup can already read the node at its new place, so only another node counts.
+  if (index.sparse) {
+    const known = indexedNode(index, node.id);
+    if (known !== undefined && known !== node) index.uniqueIds = false;
+  } else if (index.nodes.has(node.id)) index.uniqueIds = false;
   index.nodes.set(node.id, node);
   setParentId(index, node.id, parentId);
   if (node.kind === 'textValue') return;
@@ -499,7 +508,7 @@ function diffPatch(
     // Identical subtree: every entry inside it is already right. Even its own parent EDGE
     // usually is — the parent kept its id through the rebuild — so only a genuine move to a
     // differently-identified parent writes anything.
-    if (!unchangedEdge && newParentId !== null && parentIdOf(index, newNode.id) !== newParentId) {
+    if (!unchangedEdge && newParentId !== null && heldParentId(index, newNode.id) !== newParentId) {
       setParentId(index, newNode.id, newParentId);
     }
     return;
@@ -510,7 +519,7 @@ function diffPatch(
     return;
   }
   index.nodes.set(newNode.id, newNode);
-  if (!unchangedEdge && newParentId !== null && parentIdOf(index, newNode.id) !== newParentId) {
+  if (!unchangedEdge && newParentId !== null && heldParentId(index, newNode.id) !== newParentId) {
     setParentId(index, newNode.id, newParentId);
   }
   const oldChildren = oldNode.kind === 'textValue' ? [] : oldNode.children;

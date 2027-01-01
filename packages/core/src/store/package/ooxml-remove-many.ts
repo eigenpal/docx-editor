@@ -20,7 +20,7 @@ import type { OoxmlEditResult } from './ooxml-edit.ts';
 
 /**
  * The part without the nodes `nodeIds` names, or null when this path does not apply: an
- * active journal capture, an index with repeated or sparse ids, an unknown or repeated id, a
+ * active journal capture, an index with repeated ids, an unknown or repeated id, a
  * removed root, or a removed node that holds another removed node. Every other node keeps its
  * object identity, and every rebuilt element keeps its id.
  *
@@ -35,7 +35,7 @@ export function removeNodesTogether(
   // The lookup builds the index when the root has none.
   if (!findNode(part, part.root.id)) return null;
   const index = partIndexes.get(part.root);
-  if (!index?.uniqueIds || index.sparse) return null;
+  if (!index?.uniqueIds) return null;
   const removed = new Map<OoxmlElement, Set<OoxmlNode>>();
   const removedNodes = new Set<OoxmlNode>();
   const changed = new Map<OoxmlElement, Set<OoxmlNode>>();
@@ -87,7 +87,8 @@ export function removeNodesTogether(
   if (failed) return null;
   // Carry the index as a spine rebuild does: ids and parents of kept nodes do not change.
   moveAncestorIndex(part.root, root, rebuilt);
-  for (const node of removedNodes) dropUniqueSubtree(index, node);
+  for (const [holder, drops] of removed)
+    for (const node of drops) dropUniqueSubtree(index, node, holder.id);
   const next = Object.freeze({ ...part, root });
   if (options?.deferValidation) return { ok: true, part: next };
   const validation = validateOoxmlPart(next);

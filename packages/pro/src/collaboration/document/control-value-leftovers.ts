@@ -29,10 +29,10 @@ interface Leftovers {
   readonly nodes: readonly LogicalId[];
 }
 
-/** `Leftovers`, and the edit that sets the value, as one that replaces the first value whole. */
+/** `Leftovers`, and the edit that sets the value, as one that replaces the old text whole. */
 interface Found extends Leftovers {
   readonly steps: readonly Step[];
-  /** The characters of the first value, which those steps delete. */
+  /** The characters of the old text, which those steps delete. */
   readonly discarded: readonly number[];
 }
 
@@ -67,7 +67,7 @@ function leftoversOf(
   if (!shownIdentities || !before.some(({ attributes }) => attributes.w?.includes('"sdt"')))
     return null;
   const inserts = steps.some((step) => step.op === 'ins');
-  if (!inserts && steps.some((step) => step.op === 'del')) return null;
+  const onlyDeletes = !inserts && steps.some((step) => step.op === 'del');
   const old = controlTexts(registry, id, before);
   const now = controlTexts(registry, id, after);
   const known = new Set(old.map((copy) => copy.text));
@@ -95,6 +95,10 @@ function leftoversOf(
   const inserted = new Set<number>();
   const discarded = new Set<number>();
   for (const set of now.filter(setsValue)) {
+    // The values can also stand in one element, so that the edit itself takes out all of them. When
+    // the first one is picked again, that edit only deletes. Deleting a value makes no new `w:t`.
+    const values = gone.filter((copy) => copy.control === set.control && isValue(copy));
+    if (onlyDeletes && values.length < 2) continue;
     const others = identities.length + nodes.length;
     for (const copy of old) {
       if (copy.control !== set.control || !kept.has(copy.text) || !isValue(copy)) continue;
@@ -105,14 +109,14 @@ function leftoversOf(
           if (identity) identities.push(identity);
         }
     }
-    if (identities.length + nodes.length === others) continue;
+    if (identities.length + nodes.length === others && values.length < 2) continue;
     for (let at = set.start; at < set.end; at += 1) inserted.add(at);
     for (const copy of gone)
       if (copy.control === set.control && !copy.revision)
         for (let at = copy.start; at < copy.end; at += 1) discarded.add(at);
   }
   if (inserted.size === 0) return null;
-  // The new value keeps no character of the first one. Another participant can delete that one at
+  // The new value keeps no character of an old one. Another participant can delete an old one at
   // the same time, and would take the characters both have in common from the new value.
   const whole = replaceWhole(write, discarded, inserted);
   return { identities, nodes, steps: whole, discarded: [...discarded] };

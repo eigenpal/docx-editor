@@ -1267,6 +1267,9 @@
     "keepLinesTogether": "Keep lines together"
   },
   "image": {
+    "inkAnnotation": "Ink annotation",
+    "omittedContent": "Embedded content not shown",
+    "omittedXml": "XML content not shown",
     "unsupportedFormat": "Unsupported image format ({format})",
     "placeholder": {
       "chart": "Chart not shown",

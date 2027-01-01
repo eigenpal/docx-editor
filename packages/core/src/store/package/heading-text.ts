@@ -9,7 +9,7 @@ import { segmentsOf } from '../store/tree-op-segments.ts';
 import { atomicFieldSpansOf } from './field-nodes.ts';
 import { FieldResultsModeMemo } from './field-result-mode.ts';
 import { fieldResultProjectionsOf, type FieldResultProjection } from './field-result-text.ts';
-import { inlineCharacterTextOf, isSymbolElement, withDisplayedHyphens } from './hyphen-text.ts';
+import { inlineCharacterValueOf, isSymbolElement, withDisplayedHyphens } from './hyphen-text.ts';
 import { MAX_INLINE_CONTAINER_DEPTH, nextInlineContainerDepth } from './ooxml-shared.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlParagraphNode } from './ooxml-tree.ts';
 import type { TocSymbol } from './toc-symbol-text.ts';
@@ -93,7 +93,7 @@ export function headingPiecesOf(paragraph: OoxmlParagraphNode): readonly Heading
       const symbol = symbolOf(node);
       if (symbol) pieces.push({ runId, text: '', symbol });
     } else if (node.kind === 'tab' || node.kind === 'hardBreak') add(runId, ' ');
-    else add(runId, inlineCharacterTextOf(node) ?? '');
+    else add(runId, inlineCharacterValueOf(node) ?? '');
   }
   piecesCache.set(paragraph, pieces);
   return pieces;

@@ -185,6 +185,19 @@ export class FastXmlRead {
     return this.failed || this.root !== null;
   }
 
+  /** The offset this reader has read to. */
+  get position(): number {
+    return this.index;
+  }
+
+  /**
+   * The elements still open, the root first. Their children are the ones read so far and keep
+   * growing, so a caller copies what it keeps.
+   */
+  openElements(): readonly XmlElement[] {
+    return this.stack;
+  }
+
   /** The nodes the bounded reader would return, or null when this reader gave up. */
   result(): readonly XmlNode[] | null {
     return !this.failed && this.root !== null ? [this.root] : null;
@@ -376,19 +389,5 @@ export class FastXmlRead {
 export function fastReadXml(xml: string, maxElements: number): readonly XmlNode[] | null {
   const read = new FastXmlRead(xml, maxElements);
   read.advance(xml.length);
-  return read.result();
-}
-
-/** {@link fastReadXml}, yielding after every `stepChars` characters. */
-export function* fastReadXmlSteps(
-  xml: string,
-  maxElements: number,
-  stepChars: number
-): Generator<void, readonly XmlNode[] | null> {
-  const read = new FastXmlRead(xml, maxElements);
-  for (let until = stepChars; !read.done; until += stepChars) {
-    read.advance(Math.min(until, xml.length + 1));
-    if (!read.done) yield;
-  }
   return read.result();
 }

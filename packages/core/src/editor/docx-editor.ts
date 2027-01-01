@@ -17,7 +17,6 @@ import { moduleOptions, type PaginatedSurfaceRuntimeOptions } from './surface-ru
 import { endEditorPreview, registerEditorPreviewHost } from './editor-preview.ts';
 import { registerRefreshHost, type RefreshHost } from './document-refresh-host.ts';
 import { reviewChangesLocked } from './command-protection.ts';
-import { reviewPosition } from '../layout/review-support.ts';
 import { createPlacementKeeper, createReviewRanker } from './review-ranking.ts';
 import {
   browserFallbackMeasurer,
@@ -56,7 +55,8 @@ import { createTextHighlights } from './text-highlights.ts';
 import { layoutReadingOrder, navigateHighlight } from './highlight-navigation.ts';
 import { createReviewItemsAt } from './review-items-at.ts';
 import { createParagraphTextReads } from './paragraph-text-read.ts';
-import { createReviewQueuePlacer } from './review-placement-cache.ts';
+import { createReviewQueuePlacer, reviewItemActivatableUnder } from './review-placement-cache.ts';
+import { createEarlyFirstPage } from './early-first-page.ts';
 import {
   findReviewPlacement,
   keyUnderQuery,
@@ -94,12 +94,11 @@ import type {
   ReviewItemQuery,
   ReviewRevisionKind,
 } from '../contracts/editor.ts';
-import { resolveEditorModules, type ReviewDisplayMode } from '../contracts/modules.ts';
+import { resolveEditorModules } from '../contracts/modules.ts';
+import { initialReviewMode } from './surface-review-view.ts';
 import { createReviewPaneState } from './review-pane-state.ts';
-import {
-  NO_TRACKING_SETTINGS,
-  type DocumentTrackingSettings,
-} from '../store/package/tracking-settings.ts';
+import { NO_TRACKING_SETTINGS } from '../store/package/tracking-settings.ts';
+import { hasEditingRange } from '../store/store/editing-ranges.ts';
 import {
   furnitureHomeOfItem,
   noteStoryScopeOfItem,
@@ -126,11 +125,7 @@ import {
   fontRequestKey,
   type TextMeasurer,
 } from '@docx-editor.dev/core/layout';
-import {
-  createAnchorIndex,
-  selectionReviewAnchor,
-  warmAnchorsWhenIdle,
-} from './docx-editor-anchors.ts';
+import { createAnchorIndex, warmAnchorsWhenIdle } from './docx-editor-anchors.ts';
 import type { PendingTextFormInput } from './surface-text-form-fields.ts';
 import { registerFinalLayout, saveEditorDocument } from './docx-editor-save.ts';
 import {
@@ -184,7 +179,7 @@ import {
   tableContextOf,
   selectedTableOf,
 } from './docx-editor-derive.ts';
-import { commentTargetRangeOf } from './docx-editor-comment-resolution.ts';
+import { commentPlacementOf, commentTargetRangeOf } from './docx-editor-comment-resolution.ts';
 import { createReviewWrites, type ReviewWriteDeps } from './docx-editor-review-writes.ts';
 import { createDocumentReviewCommands } from './docx-editor-document-review.ts';
 import { registerEditorAutomation } from './editor-automation-registry.ts';
@@ -273,6 +268,7 @@ import {
   refusalOfEditingMode,
   resolveHostEditingMode,
   SUGGESTING_AUTHOR_REASON,
+  surfaceEditingMode,
 } from './opening-editing-mode.ts';
 import { createRevisionStyleState, EMPTY_AUTHOR_SLOTS } from './revision-style-state.ts';
 import { normalizeEditorAuthor } from './docx-editor-author.ts';
@@ -360,7 +356,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   const preparedSessions = preparedOpen.createPreparedOpens(modules, openOptions);
   /** Defers a big document's open behind a painted frame; see `docx-editor-open-scheduler.ts`. */
   const openScheduler = createOpenScheduler({
-    mount: (bytes) => mountBytes(bytes),
+    mount: (bytes) => earlyPage.replaceWith(() => mountBytes(bytes)),
     // Fonts resolved before the mount are laid out once, by the mount; see `preparedOpenHook`.
     prepare: preparedSessions.preparedOpenHook(
       (bytes, session) => {
@@ -369,7 +365,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         openingFonts.begin(session);
         return () => preparedFontSession === session;
       },
-      () => liveFonts.schedule(true)
+      // The early page can have asked for the same fonts already: the mount waits for those too.
+      () => liveFonts.schedule(true) ?? (fontsResolving ? liveFonts.settled() : undefined),
+      (bytes) =>
+        surface || modules.collaboration || refreshHost?.source || deferredRefreshBytes === bytes
+          ? null
+          : earlyPage.show
     ),
     scheduled: () => {
       bump();
@@ -404,12 +405,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    */
   let reviewAuthorSlots: StableReviewAuthorSlots = createStableReviewAuthorSlots();
   /**
-   * True once the reader has moved the mode themselves.
+   * Keep the reader’s choice while document protection temporarily forces viewing.
    *
    * A document reload must not undo their choice: `w:trackRevisions` says what the FILE asks
    * for, and the reader saying otherwise outranks it for the rest of the session.
    */
-  let readerChoseMode = false;
+  let readerMode: DocumentEditingMode | undefined;
   /** True while the editor sits in viewing because a protection put it there, not the reader. */
   let engineAdoptedViewing = false;
   /** A refusal this facade made before the surface could see the request; see `snapshot`. */
@@ -435,7 +436,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   const unsupported = createUnsupportedElementState(config.unsupportedElementRules, () => surface);
   // Host chrome registered before attach, re-applied to every rebuilt surface (see mount).
   let remoteCaretLabelHost: RemoteCaretLabelHost | null = null;
-  const openingIndicator = preparedOpen.openingIndicatorChrome(() => surface);
+  const openingIndicator = preparedOpen.openingIndicatorChrome(
+    () => surface ?? earlyPage.surface()
+  );
   const openFailure = createDocumentOpenFailureState(() => {
     bump();
     emitSelectionChange();
@@ -630,12 +633,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   let cachedVersion = -1;
   /** Closed until a mounted review model confirms that the document has review content. */
   let reviewPaneOpen = false;
-  let reviewDisplayMode: ReviewDisplayMode =
-    config.reviewDisplayMode ?? (reviewEnabled ? 'all-markup' : 'proposed');
-  if (!['all-markup', 'simple-markup', 'proposed', 'original'].includes(reviewDisplayMode))
-    throw new TypeError('Invalid reviewDisplayMode');
-  if (config.reviewDisplayMode && config.reviewDisplayMode !== 'proposed' && !reviewEnabled)
-    throw new TypeError('reviewDisplayMode requires a review module');
+  let reviewOverride = config.reviewDisplayMode;
+  let reviewDisplayMode = initialReviewMode(reviewOverride, reviewEnabled);
   const fieldScope = editorFieldScope(config, modules.collaboration ?? undefined);
   // Closures only: every dependency is read when a command runs, not at construction.
   const protection = createDocumentProtectionCommands({
@@ -708,6 +707,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   let endPreview = (): void => {};
   function teardownSurface(): void {
     endPreview();
+    earlyPage.end();
     reviewDialogs.destroyDialogs();
     unsubscribeSession?.();
     unsubscribeSession = null;
@@ -722,7 +722,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   // container — and a lane handed either directly would go on rescaling the previous one.
   const zoomLane = createZoomLane(config, {
     container: () => container,
-    surface: () => surface,
+    surface: () => surface ?? earlyPage.surface(),
     bump,
     emitSelectionChange,
     reviewPaneScrolls: () => reviewPane.current().overflow === 'scroll',
@@ -774,9 +774,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       unsupportedElementRules: unsupported.current(),
       scale: scaleOf(),
       ...views.snapshot(),
-      // What a run with no authored font is REPORTED as, matching what it is measured
-      // as (`resolveFont`'s fallback below) — so a blank document's font box reads
-      // "Calibri", not an em-dash.
+      // What a run with no authored font is REPORTED as, matching what it is measured as
+      // (`resolveFont`'s fallback below): a blank document's font box reads "Calibri".
       defaultFontFamily: configuredDefaultFontFamily(fontConfiguration()),
       translate: hostConfig.translate(),
       drawingStrings: hostConfig.drawingStrings(),
@@ -799,9 +798,26 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         : {}),
       ...(embeddedFaces || localFonts.bareAlias() ? { fontAlias: paintFontAlias() } : {}),
       ...configSurfaceOptions(config),
+      // A live view and its preview both inherit the file unless the reader chooses a mode.
+      revisionDisplayMode: reviewEnabled ? reviewOverride : 'proposed',
       ...(fieldScope.mode === 'editable' ? { fieldResults: fieldScope.mode } : {}),
     };
   }
+
+  const earlyPage = createEarlyFirstPage({
+    container: () => container,
+    surfaceOptions: () => ({
+      ...displaySurfaceOptions(),
+      editingMode: surfaceEditingMode(editingMode),
+      ...moduleOptions({ ...modules, proofing: null }),
+      reviewAuthorSlots: createStableReviewAuthorSlots(),
+    }),
+    shown(page) {
+      diagnostics.pagePainted(page);
+      openingIndicator.adopt(page);
+      zoomLane.attach();
+    },
+  });
 
   function mountBytesNow(
     bytes: Uint8Array,
@@ -826,24 +842,24 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     diagnostics.openMounting();
     teardownSurface();
     let publishedReviewFilterState = reviewAuthorVisibility.stateKey;
+    let directModeChoice = false;
     const result = mountPaginatedSurface(container, bytes, {
       ...displaySurfaceOptions(),
       ...views.surfaceOptions(),
       initialSelection,
       initialTextFormInput,
-      editingMode:
-        editingMode === 'suggesting' ? 'suggest' : editingMode === 'viewing' ? 'view' : 'edit',
-      // The free engine renders the FINAL-STATE projection ("No Markup"):
-      // insertions applied, deletions hidden, lossless on save. Markup rendering is a
-      // review-module display mode; with one registered the surface keeps the layout
-      // default (`all-markup`), which is what the review rail annotates.
-      revisionDisplayMode: reviewEnabled ? reviewDisplayMode : 'proposed',
+      editingMode: surfaceEditingMode(editingMode),
       ...diagnostics.surfaceHooks(suggesting, () => surface),
       onInputRefusal: (reason) => notices.report(reason),
       tocRefresh: tocTab.options,
       ...preparedSessions.takePreparedOpen(bytes, config, openingFonts),
       ...moduleOptions(modules),
       onHostMoved: followHost,
+      onReviewModeChoice: (mode) => {
+        if (!reviewEnabled || reviewOverride === mode) return;
+        reviewOverride = reviewDisplayMode = mode;
+        directModeChoice = true;
+      },
       // Host listeners hear a commit after it completes, never from inside the store.
       deferHostNotifications: (run) => events.defer(run, true),
       reviewDecisions: events.reviewDecisions,
@@ -865,13 +881,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         // The mount-time render reports before `surface` is assigned; nothing observable
         // has changed at that point, so it is not a selection change.
         if (!surface) return;
-        // A publish can change layout-derived state without moving the selection —
-        // toggling bold moves formatting agreement, not the caret. Worse, a `change`
-        // handler may have read `snapshot()` MID-COMMIT (the session notifies before the
-        // layout publishes) and cached a derivation against the layout this publish just
-        // replaced. Either way the cache is stale: bump unconditionally. A value-equal
-        // re-derivation returns the previous snapshot reference, so a no-op publish costs
-        // one comparison, never a spurious re-render.
+        // A publish can change layout-derived state without moving the selection: toggling bold
+        // moves formatting agreement, not the caret. Worse, a `change` handler may have read
+        // `snapshot()` MID-COMMIT (the session notifies before the layout publishes) and cached a
+        // derivation against the layout this publish just replaced. Either way the cache is stale:
+        // bump unconditionally. A value-equal re-derivation returns the previous snapshot
+        // reference, so a no-op publish costs one comparison, never a spurious re-render.
         bump();
         protection.sync();
         // A fit read the published layout, which may have lagged a page-setup change.
@@ -891,11 +906,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
               anchorIndexOf(published.publishedLayout());
           });
         }
-        const displayModeMoved =
-          reviewEnabled && reviewDisplayMode !== surface.revisionDisplayMode();
-        if (displayModeMoved) reviewDisplayMode = surface.revisionDisplayMode();
         const reviewVisibilityMoved =
-          publishedReviewFilterState !== reviewAuthorVisibility.stateKey || displayModeMoved;
+          publishedReviewFilterState !== reviewAuthorVisibility.stateKey || directModeChoice;
+        directModeChoice = false;
         publishedReviewFilterState = reviewAuthorVisibility.stateKey;
         // The caret is not the only observable thing that moves: an armed typing format, an
         // open furniture story, how a drawing came to be selected and the format painter's
@@ -921,6 +934,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     }
     openFailure.clear();
     surface = result.surface;
+    if (reviewEnabled) reviewDisplayMode = surface.revisionDisplayMode();
     registerFinalLayout(surface, () => !!shapedMeasurer && !fontsResolving && !stillOpening());
     embeddedFaces?.showIn(container.ownerDocument);
     mountedSeq = loadSeq;
@@ -1023,6 +1037,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     // so its remaining opening slices clear the preview and restore pointer input.
     if (!immediate) {
       openScheduler.cancel();
+      earlyPage.end();
       openingRefreshBytes = null;
     }
     // Keep the live font resources intact until a deferred refresh actually mounts.
@@ -1358,7 +1373,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // If the opening request outlasted the mount, wait for a typing pause
       // before registering its faces. A toolbar pick is a separate request.
       const opened = surface;
-      if (preparing && opened?.session === mounted.session && current()) {
+      if (preparing && opened && mountedSeq === seq && current()) {
         await whenEditsPause(() => localEditAt(opened));
         if (supersededNow()) return;
       }
@@ -1615,18 +1630,11 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
   // The surface derives the active card from its caret and explicit selection pin.
   // Sharing that answer keeps card state and painted highlights consistent.
-  /** Shared by the placement flag and activation: an addressable, non-excluded range with a card. */
-  function reviewItemActivatable(item: ReviewItem): boolean {
-    if (firstReviewRange(item) === null || (item.kind === 'custom' && !item.carded)) return false;
-    return !(
-      item.kind === 'revision' &&
-      reviewActivationExclusions !== null &&
-      reviewActivationExclusions.includes(item.revisionKind) &&
-      (item.revisionKind !== 'format' ||
-        reviewActivationFormattingKinds === undefined ||
-        reviewActivationFormattingKinds.includes(item.formattingKind ?? ''))
-    );
-  }
+  const reviewItemActivatable = (item: ReviewItem): boolean =>
+    reviewItemActivatableUnder(item, {
+      exclusions: reviewActivationExclusions,
+      formattingKinds: reviewActivationFormattingKinds,
+    });
   const anchorIndexOf = createAnchorIndex((id) => textboxHostParagraphOf(surface, id));
 
   // Which header, footer, or notes part a card lives in, from the part name its range carries.
@@ -1645,19 +1653,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   }
 
   /** Where a comment on the current selection would sit. */
-  function selectionPlacement(): { readonly anchorY: number; readonly pageIndex: number } | null {
-    // Opening a card can keep a range around its caret. Suppress the
-    // comment button until the reader changes that selection. Replies
-    // still use commentTargetRange, including in headers and notes.
-    if (surface && surface.activatedReviewKey() !== null) return null;
-    const range = commentTargetRange();
-    const layout = range ? reviewLayout() : null;
-    if (!range || !layout) return null;
-    const anchor = selectionReviewAnchor(layout, range.from.paragraphId, anchorIndexOf);
-    if (!anchor) return null;
-    const point = reviewPosition(anchor, range.from.paragraphId, range.from.offset);
-    return { pageIndex: point.pageIndex, anchorY: point.y };
-  }
+  const selectionPlacement = () =>
+    commentPlacementOf(surface, commentTargetRange, reviewLayout, anchorIndexOf);
 
   /** Which item is open, as the SURFACE reports it — it also paints the band. */
   function activeReviewKeyNow(): string | null {
@@ -1701,8 +1698,10 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   }
 
   /** What the OPEN document asks for, or nothing when no document is mounted. */
-  function documentTracking(): DocumentTrackingSettings {
-    return surface?.session.trackingSettings() ?? NO_TRACKING_SETTINGS;
+  function documentTracking() {
+    const tracking = surface?.session.trackingSettings() ?? NO_TRACKING_SETTINGS;
+    if (!surface || !tracking.restrictedToReadOnly || tracking.trackRevisions) return tracking;
+    return { ...tracking, hasEditingRange: hasEditingRange(surface.session.part()) };
   }
 
   /**
@@ -1711,19 +1710,15 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    * is published, lives with the decision: `documentTrackingAdoption` in
    * `opening-editing-mode.ts`.
    */
-  function documentTrackingDecision(currentMode = editingMode, readerChoice = readerChoseMode) {
-    const tracking = documentTracking();
+  function documentTrackingDecision() {
     return documentTrackingAdoption({
       ...suggestingGuards(),
       viewOnly: hostConfig.mode() === 'view',
       hostChoseMode: hostConfig.mode() !== undefined,
-      readerChoseMode: readerChoice,
-      currentMode,
-      trackRevisions: tracking.trackRevisions,
-      restrictedToTrackedChanges: tracking.restrictedToTrackedChanges,
-      restrictedToForms: tracking.restrictedToForms,
-      restrictedToReadOnly: tracking.restrictedToReadOnly,
-      restrictedToComments: tracking.restrictedToComments,
+      readerChoseMode: readerMode !== undefined,
+      requestsSuggestions: (readerMode ?? hostConfig.mode()) === 'suggesting',
+      currentMode: editingMode,
+      ...documentTracking(),
       engineAdoptedViewing,
     });
   }
@@ -1742,7 +1737,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     if (documentRejection !== null) return documentRejection;
     if (editingMode === 'suggesting' && author === undefined) return SUGGESTING_AUTHOR_REASON;
     if (pendingSuggestingRequest) return SUGGESTING_AUTHOR_REASON;
-    return readerChoseMode ? null : hostConfig.openingModeDecision(suggestingGuards()).rejection;
+    return readerMode ? null : hostConfig.openingModeDecision(suggestingGuards()).rejection;
   }
 
   function adoptDocumentTracking(): void {
@@ -1808,7 +1803,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       }
     },
     setDisplayMode: (mode) => {
-      reviewDisplayMode = mode;
+      reviewOverride = reviewDisplayMode = mode;
       surface?.setRevisionDisplayMode(mode);
       bump();
       emitSelectionChange();
@@ -2026,7 +2021,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           }
           return refusal;
         }
-        readerChoseMode = true;
+        readerMode = command.mode;
+        engineAdoptedViewing = false;
         pendingSuggestingRequest = false;
         facadeRejection = null;
         // The surface decides what an op becomes and whether the browser offers edits.
@@ -2281,7 +2277,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         pendingSuggestingRequest = false;
         const pending = completePendingSuggesting(editingModeRefusal('suggesting'));
         if (pending.enter) {
-          readerChoseMode = true;
+          readerMode = 'suggesting';
+          engineAdoptedViewing = false;
           applyEditingMode('suggesting');
         } else {
           facadeRejection = pending.rejection;
@@ -2289,7 +2286,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           emitSelectionChange();
           return;
         }
-      } else if (!readerChoseMode) {
+      } else if (!readerMode) {
         const fallback = pendingHostModeFallback ?? editingMode;
         applyHostModeDecision(hostConfig.mode() === undefined ? fallback : 'editing');
         return;
@@ -2301,7 +2298,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     },
     setMode(nextMode) {
       if (!hostConfig.setMode(nextMode)) return;
-      readerChoseMode = false;
+      readerMode = undefined;
       pendingSuggestingRequest = false;
       applyHostModeDecision();
     },
@@ -2573,6 +2570,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       deferredRefreshBytes = null;
       openingRefreshBytes = null;
       openScheduler.cancel();
+      earlyPage.end();
     },
   });
   diagnostics.attach(editor, suggesting);

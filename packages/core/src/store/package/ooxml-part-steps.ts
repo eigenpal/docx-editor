@@ -8,7 +8,7 @@
 // long table) child by child. Anything unexpected, and every rejection, falls back to the
 // one-shot read, which gives the canonical answer.
 
-import { fastReadXmlSteps } from './xml-fast-read.ts';
+import { FastXmlRead } from './xml-fast-read.ts';
 import {
   checkXmlSize,
   preflightXmlSteps,
@@ -29,6 +29,7 @@ import {
   rootBindings,
   type OoxmlElement,
   type OoxmlNode,
+  type OoxmlPart,
   type OoxmlPartMetadata,
   type OoxmlReadResult,
   type OpenedElement,
@@ -60,6 +61,14 @@ export function setSteppedPartReadForTest(chars: number, fragment = fragmentChar
   };
 }
 
+/** Asks for the first blocks of a long part while the rest reads; see `document-prefix.ts`. */
+export interface PartPrefixRequest {
+  /** The root of a part of the blocks read so far, `'later'` to be asked again, or null. */
+  root(read: FastXmlRead): XmlElement | 'later' | null;
+  /** Told once about the part of that root. It shares no node with the whole part. */
+  read(part: OoxmlPart): void;
+}
+
 /**
  * Read `xml` like {@link readOoxmlPart}, yielding between units of work. Drain the generator
  * to read in one go; a caller that stops between yields gives the page a turn.
@@ -67,14 +76,15 @@ export function setSteppedPartReadForTest(chars: number, fragment = fragmentChar
 export function* readOoxmlPartSteps(
   xml: string,
   metadata: OoxmlPartMetadata,
-  limits?: XmlLimits
+  limits?: XmlLimits,
+  prefix?: PartPrefixRequest
 ): Generator<void, OoxmlReadResult> {
   if (xml.length < steppedPartMinChars) return readOoxmlPart(xml, metadata, limits);
   // The plain subset reads in one pass, a slice per step (`xml-fast-read.ts`). A part outside
   // it, and every refusal, takes the bounded steps below.
   const sized = checkXmlSize(xml, limits);
   if (!sized.ok) return sized;
-  const fast = yield* fastReadXmlSteps(xml, sized.maxElements, fragmentChars);
+  const fast = yield* fastReadSteps(xml, sized.maxElements, metadata, prefix);
   if (fast !== null) return yield* convertRootSteps(fast[0] as XmlElement, metadata);
   const checked = yield* preflightXmlSteps(xml, limits);
   if (!checked.ok) return checked;
@@ -131,6 +141,34 @@ export function* readOoxmlPartSteps(
   return yield* convertRootSteps(root, metadata);
 }
 
+/** One-pass read of `xml` in steps of `fragmentChars`, handing out a wanted prefix once. */
+function* fastReadSteps(
+  xml: string,
+  maxElements: number,
+  metadata: OoxmlPartMetadata,
+  prefix: PartPrefixRequest | undefined
+): Generator<void, readonly XmlNode[] | null> {
+  const read = new FastXmlRead(xml, maxElements);
+  let wanted = prefix;
+  for (let until = fragmentChars; !read.done; until += fragmentChars) {
+    read.advance(Math.min(until, xml.length + 1));
+    if (read.done) break;
+    if (wanted) {
+      const root = wanted.root(read);
+      if (root !== 'later') {
+        const steps = root && convertRootSteps(root, metadata);
+        let next = steps?.next();
+        while (next && !next.done) next = steps!.next();
+        // A prefix that does not convert is not shown; the whole part decides the answer.
+        if (next?.done && next.value.ok) wanted.read(next.value.part);
+        wanted = undefined;
+      }
+    }
+    yield;
+  }
+  return read.result();
+}
+
 /** The part tree of `root`, converting a wide element child by child between yields. */
 function* convertRootSteps(
   root: XmlElement,
@@ -145,6 +183,7 @@ function* convertRootSteps(
       false
     );
     const converted = yield* closeSteps(opened);
+    opened.metadata.blocks.note(converted, 0);
     return {
       ok: true,
       part: Object.freeze({
@@ -165,7 +204,14 @@ function* closeSteps(opened: OpenedElement): Generator<void, OoxmlElement> {
   for (let index = 0; index < opened.retainedChildren.length; index += 1) {
     const child = opened.retainedChildren[index]!;
     if (child.type === 'element' && child.children.length >= WIDE_ELEMENT_CHILDREN) {
-      children.push(yield* closeSteps(openChildOf(opened, child, index)));
+      const { blocks } = opened.metadata;
+      const { flags, fonts, text } = blocks;
+      opened.metadata.nodes += 1;
+      blocks.open();
+      const own = openChildOf(opened, child, index);
+      const element = yield* closeSteps(own);
+      blocks.close(element, own.flags, flags, fonts, text);
+      children.push(element);
     } else {
       // Frozen now, so the final freeze skips it instead of walking the whole tree again.
       children.push(deepFreezeNode(convertChildOf(opened, child, index)));

@@ -8,6 +8,7 @@ import {
   type OoxmlPart,
 } from '../package/index.ts';
 import { applyTreeOp, validateTreeOp } from '../store/tree-ops.ts';
+import { TreeDocumentStore } from '../store/tree-store.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -514,5 +515,31 @@ describe('removeToc', () => {
     const body = part.root.kind === 'textValue' ? [] : part.root.children[0]!;
     const beforeId = 'children' in body ? body.children[0]!.id : '';
     expect(result.effect?.caret).toEqual({ paragraphId: beforeId, offset: 6 });
+  });
+
+  test('text kept from a removed paragraph takes edits and an undo', () => {
+    // The runs around the field move into the paragraph that stays, with their identity.
+    const store = new TreeDocumentStore(
+      load(
+        para(run('Lead ') + BEGIN + run('Alpha 1')) +
+          para(run('Beta 1') + END + run(' trail')) +
+          para(run('After'))
+      )
+    );
+    const toc = detectBodyTocs(store.part)[0]!;
+    const type = (offset: number, text: string) =>
+      store.transact((ctx) =>
+        ctx.apply({ op: 'insertText', paragraphId: toc.beginParagraphId, offset, text })
+      );
+    const text = () => textOf(serializeOoxmlPart(store.part));
+    expect(store.transact((ctx) => ctx.apply({ op: 'removeToc', tocId: toc.id })).ok).toBe(true);
+    expect(text()).toEqual(['Lead  trail', 'After']);
+    expect(type(8, 'X').ok).toBe(true);
+    expect(type(9, 'Y').ok).toBe(true);
+    expect(text()).toEqual(['Lead  trXYail', 'After']);
+    expect(validateOoxmlPart(store.part).ok).toBe(true);
+    store.undo();
+    expect(type(1, 'Z').ok).toBe(true);
+    expect(text()).toEqual(['LZead  trXail', 'After']);
   });
 });

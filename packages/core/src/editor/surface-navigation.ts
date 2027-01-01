@@ -25,7 +25,7 @@ import { isUnsupportedComponentTarget } from '../output/unsupported-elements.ts'
 import { bookmarkNameLookup } from '../store/package/bookmark-names.ts';
 import type { SemanticLayout } from '@docx-editor.dev/core/layout';
 import { focusedElement } from './surface-selection-owner.ts';
-import { storyCaretAt, storyCaretTop } from './surface-story-geometry.ts';
+import { storyCaretAt } from './surface-story-geometry.ts';
 import { sanitizeHref } from '../store/package/sinks.ts';
 import type { BookmarkIndex } from '@docx-editor.dev/core/store';
 import type { SurfaceHyperlink } from './surface-hyperlinks.ts';
@@ -223,16 +223,10 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
       deps.setSelection(position);
       return true;
     }
-    const page = layout.pages[target.caret.pageIndex];
-    if (!page) return false;
-
-    // The caret is published relative to its story's box: the content box for the body, the
-    // header, footer or note box otherwise. The scroll container measures the whole sheet stack.
-    const sheetY = storyCaretTop(page, target);
     if (element) {
       element.scrollTop = jumpScrollTop(
         element,
-        sheetY * deps.scale() + surfaceTopInScroller(deps.container, element),
+        target.top * deps.scale() + surfaceTopInScroller(deps.container, element),
         options?.center === true
       );
       deps.onScrolled?.();

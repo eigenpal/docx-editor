@@ -7,6 +7,7 @@
 // Exhausting a field's node budget returns its atom placeholder. The walk fails soft and
 // never makes a file-sized allocation.
 
+import { isRubyElement } from './ruby-text.ts';
 import { symbolDisplayText } from './symbol-glyph.ts';
 import { isSymbolElement } from './hyphen-text.ts';
 import {
@@ -48,10 +49,18 @@ export interface FieldResultRunBoundary {
   readonly end: number;
 }
 
+// A guide can occur inside an atomic result. A match for one syllable
+// must not select that field, even when it is nested inside another result.
+export interface RubyBaseRange {
+  readonly start: number;
+  readonly end: number;
+}
+
 /** Visible cached result text and its result-run intervals. @internal */
 export interface FieldResultProjection {
   readonly text: string;
   readonly runs: readonly FieldResultRunBoundary[];
+  readonly rubyBases?: readonly RubyBaseRange[];
   /** Offsets in `text` of the symbols (`w:sym`, read as "("), which search never matches. */
   readonly symbols?: readonly number[];
   /** What each of those symbols shows as plain text, in the same order. */
@@ -89,6 +98,7 @@ interface CharacterBudget {
 interface MutableFieldResult {
   readonly out: string[];
   readonly runs: FieldResultRunBoundary[];
+  rubyBases?: RubyBaseRange[];
   readonly symbols: number[];
   readonly symbolDisplays: string[];
   length: number;
@@ -124,6 +134,7 @@ function appendResultText(
   budget.left -= text.length;
   if (text.length > 0) {
     const start = result.length;
+    if (isRubyElement(node)) (result.rubyBases ??= []).push({ start, end: start + text.length });
     if (isSymbolElement(node)) {
       result.symbols.push(start);
       result.symbolDisplays.push(symbolDisplayText(node));
@@ -142,15 +153,21 @@ function appendNestedResult(result: MutableFieldResult, nested: FieldResultProje
   for (const run of nested.runs) {
     appendRunBoundary(result, run.runId, start + run.start, start + run.end);
   }
+  for (const base of nested.rubyBases ?? [])
+    (result.rubyBases ??= []).push({ start: start + base.start, end: start + base.end });
   for (const symbol of nested.symbols ?? []) result.symbols.push(start + symbol);
   for (const display of nested.symbolDisplays ?? []) result.symbolDisplays.push(display);
 }
 
 function finishFieldResult(result: MutableFieldResult): FieldResultProjection {
-  const text = result.out.join('');
-  return result.symbols.length > 0
-    ? { text, runs: result.runs, symbols: result.symbols, symbolDisplays: result.symbolDisplays }
-    : { text, runs: result.runs };
+  return {
+    text: result.out.join(''),
+    runs: result.runs,
+    ...(result.rubyBases ? { rubyBases: result.rubyBases } : {}),
+    ...(result.symbols.length
+      ? { symbols: result.symbols, symbolDisplays: result.symbolDisplays }
+      : {}),
+  };
 }
 
 const EMPTY_FIELD_RESULT: FieldResultProjection = Object.freeze({ text: '', runs: [] });

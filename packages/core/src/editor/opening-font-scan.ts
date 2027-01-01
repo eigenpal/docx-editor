@@ -134,6 +134,8 @@ export function createOpeningFontScan(host: OpeningFontScanHost): OpeningFontSca
       owner = session;
       const first = firstOpeningLimit(session);
       limit = blocks > first ? first : undefined;
+      // The early page of the same document asked for its own blocks, which can be fewer.
+      epoch += 1;
       scanned = queuedTo = limit ?? blocks;
       queue = [];
       wait = null;

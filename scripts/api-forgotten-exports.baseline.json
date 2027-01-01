@@ -320,6 +320,7 @@
       "ThemeFonts",
       "TocLinkRanges",
       "TreeModelChange",
+      "WholeWrapOrder",
       "noteTypeOf",
       "relationshipTargetIn"
     ],

@@ -1,8 +1,9 @@
+import { placedXmlCount } from './paragraph-markup-metadata.ts';
 import { sameBlockList, sectionPrepassInputsMatch } from './section-prepass-inputs.ts';
 import { tableTextFrame } from './framed-table-float.ts';
 import { createSharedFrameFlow } from './framed-table-flow.ts';
 import { tableOpeningPage } from './table-opening-page.ts';
-import { tryUpdateTableSession, reuseUnchangedLayout } from './table-text-session.ts';
+import { tryUpdateTableSessionSteps, reuseUnchangedLayout } from './table-text-session.ts';
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
 import { resolveBodyRefFields } from './style-separator-ref.ts';
 import { styleSeparatorToken } from './style-separator-group.ts';
@@ -119,6 +120,8 @@ import { shiftAnchoredDrawingY } from './drawing-overlap.ts';
 import { createOwnAnchorPageFit, linesWithOwnAnchorNeeds } from './paragraph-own-anchors.ts';
 import {
   collectAnchoredDrawings as collectAnchoredDrawingRecords,
+  markAnchoredDrawings,
+  republishAnchoredDrawings,
   drawingSourceOrder,
 } from './anchored-drawing-collect.ts';
 import { keptFloatAnchor } from './balanced-float-anchors.ts';
@@ -183,6 +186,7 @@ import { controlsForPass } from './content-control-quiet-pass.ts';
 import {
   DEFAULT_SECTION_PROPERTIES,
   enumerateDocumentSectionsFromBlocks,
+  sectionsOfFirstBlocks,
   paragraphSectionNode,
   sectionCharacterGridPt,
   sectionLineGridPt,
@@ -317,7 +321,8 @@ function* layoutInModeSteps(
   // A prefix that cuts nothing IS the document: its page fields and footnote search are final.
   if (options.bodyBlockLimit !== undefined && blocks.length === allBlocks.length)
     options = { ...options, bodyBlockLimit: undefined };
-  const sections = enumerateDocumentSectionsFromBlocks(part, blocks).sections;
+  const allSections = enumerateDocumentSectionsFromBlocks(part, allBlocks).sections;
+  const sections = sectionsOfFirstBlocks(allSections, blocks.length);
   if (blocks.length >= 512) yield;
   const projection = documentProjectionOptions(part, options, displayMode);
   // Full-body list resolve so counters continue across sections and table cells.
@@ -335,12 +340,7 @@ function* layoutInModeSteps(
   // Share the bookmark and numbering context with sections and notes. It is null without REF.
   // NOTEREF uses the same section bounds and note properties as attachNotesToLayout.
   if (blocks.length >= 512) yield;
-  const refFields = resolveBodyRefFields(
-    part,
-    allBlocks,
-    blocks === allBlocks ? sections : enumerateDocumentSectionsFromBlocks(part, allBlocks).sections,
-    optionsWithLists
-  );
+  const refFields = resolveBodyRefFields(part, allBlocks, allSections, optionsWithLists);
   const optionsForBody = refFields === null ? optionsWithLists : { ...optionsWithLists, refFields };
   const check = checkOpeningRefs(part, revision, options, refFields, layoutSemanticDocumentSteps);
   if (check) yield* check;
@@ -484,8 +484,9 @@ function* layoutBlocksPass(
   const pageBottomReserves = options.pageBottomReserves;
   const session = options.session;
   const lineCounterStart = options.lineCounterStart ?? 0;
-  const furniturePageNumberStart =
-    options.furniturePageNumberStart ?? (options.pageIndexStart ?? 0) + 1;
+  // Physical sheet position remains separate from displayed header/footer numbering.
+  const pageIndexStart = options.pageIndexStart ?? 0;
+  const furniturePageNumberStart = options.furniturePageNumberStart ?? pageIndexStart + 1;
   const hostNumber = options.continuedPageFurniture?.pageFieldSource?.pageNumber;
   const furnitureContext =
     furnitureLayoutContext(furniture, headerDistance, footerDistance, options.titlePageIndex) +
@@ -496,8 +497,6 @@ function* layoutBlocksPass(
     geometryOnPage(geometry, (i ? undefined : hostNumber) ?? furniturePageNumberStart + i);
   const flowStartY = options.flowStartY ?? 0;
   const spaceBeforeCarry = options.spaceBeforeCarry ?? 0;
-  // Physical sheet position remains separate from displayed header/footer numbering.
-  const pageIndexStart = options.pageIndexStart ?? 0;
   const insetsFor = createPageContentInsets({
     ...(furniture ? { furniture } : {}),
     pageHeight: geometry.height,
@@ -704,12 +703,8 @@ function* layoutBlocksPass(
             aggregateParagraphTokensForTableBlock(block, options.projectionTokenForParagraph))
           : ''
     }|${options.paragraphLineUnitPt ?? '-'}`;
-    // A TABLE'S LIST STATE IS ITS CELLS'. `listItems` is keyed by PARAGRAPH, and a numbered
-    // list that continues inside a table cell has its markers there — so reading the table's
-    // own id gave an empty token, and a renumbering that left the table's flow key untouched
-    // reused the cell markers verbatim. The drawing token aggregates for the same reason.
-    // The list state of any text-box story this block hosts, for the same reason: its markers
-    // come from `numbering.xml`, and a numbering edit moves nothing else in this block's key.
+    // A table's list state comes from its cells. Include hosted text boxes too.
+    // A numbering change can leave every other part of the block's key intact.
     const hostedListToken = styleSeparatorToken(block, hostedStory?.hostedListTokenForParagraph);
     // Length-framed pair: both sides embed file-influenced marker text (and the table
     // aggregate itself contains NULs), so no separator join stays injective.
@@ -990,8 +985,8 @@ function* layoutBlocksPass(
   if (!prepassValid && bodies.length >= 512) yield;
   const { prepared, keys, keepsNext, terminalTextTables } = prepass;
   const paragraphDocumentOrder = paragraphOrderForWrap(
-    prepass.paragraphDocumentOrder,
-    prepared,
+    options.wrapOrder ?? prepass.paragraphDocumentOrder,
+    options.wrapOrder?.blocks ?? prepared,
     contentWidth,
     styleCascade,
     displayMode,
@@ -1043,9 +1038,7 @@ function* layoutBlocksPass(
   }
   const positionedFlow = tableFloat.positionedTableFlow(positionedTables, flowKeys);
   const positionedByTable = new Map(positionedTables.map((anchor) => [anchor.table.id, anchor]));
-  const earlierLinePush = createEarlierLinePush(paragraphDocumentOrder, (page, anchorId) =>
-    paragraphDrawingWrap.tablePush(page, anchorId)
-  );
+  const earlierLinePush = createEarlierLinePush(paragraphDocumentOrder);
   let pageFragments: BlockFragmentRecord[] = [];
   let columnIndex = 0;
   let regionFragmentStart = 0;
@@ -1136,6 +1129,7 @@ function* layoutBlocksPass(
   const checkpointOwner = new FlowCheckpointOwner({
     textCarry,
     raisedPictures,
+    lineMoves: earlierLinePush.moves,
     paragraphFrames,
     positionedFlow,
     pendingFloatIds,
@@ -1227,14 +1221,15 @@ function* layoutBlocksPass(
 
   const sourceOrderOf = drawingSourceOrder(options.inlineDrawingLayout, options.drawingSourceOrder);
 
+  const anchorCollection = () => ({
+    pending: pendingAnchoredDrawings,
+    deferred: deferredAnchoredDrawings,
+    deferCounts: anchorPageDeferCounts,
+  });
   const collectAnchoredDrawings = (drawings: readonly AnchoredDrawingRecord[]): void =>
     collectAnchoredDrawingRecords(
       drawings,
-      {
-        pending: pendingAnchoredDrawings,
-        deferred: deferredAnchoredDrawings,
-        deferCounts: anchorPageDeferCounts,
-      },
+      anchorCollection(),
       sourceOrderOf,
       options.inlineDrawingLayout ? anchorFrameBase : undefined
     );
@@ -1368,14 +1363,8 @@ function* layoutBlocksPass(
           columnBoxForParagraph: anchorColumnBox,
           onAnchorShift: (paragraphId, dy) =>
             shiftAnchoredDrawingRecords(pendingAnchoredDrawings, paragraphId, dy),
-          onAnchorRepublish: (paragraphId, drawings) => {
-            for (let index = pendingAnchoredDrawings.length - 1; index >= 0; index -= 1) {
-              if (pendingAnchoredDrawings[index]!.anchorParagraphId === paragraphId) {
-                pendingAnchoredDrawings.splice(index, 1);
-              }
-            }
-            pendingAnchoredDrawings.push(...drawings);
-          },
+          onAnchorRepublish: (paragraphId, drawings) =>
+            republishAnchoredDrawings(pendingAnchoredDrawings, paragraphId, drawings),
         }
       : {}),
     ...(options.inlineDrawingLayout || furnitureHasWrap
@@ -1396,7 +1385,7 @@ function* layoutBlocksPass(
     !furnitureHasWrap &&
     // Live zones too: a pass that finds any collects them, and the next pass is not eligible.
     !options.drawingExclusionZonesByPage?.size;
-  const tableUpdate = tryUpdateTableSession({
+  const tableUpdate = yield* tryUpdateTableSessionSteps({
     session,
     previous: prepassMemo,
     prepass,
@@ -1406,11 +1395,11 @@ function* layoutBlocksPass(
     eligible: tablePagesKept,
     flowKeys,
     canRestore: !pageBottomReserves?.size && previous === session?.previous,
-    startPageParity,
     firstChanged,
     commonSuffix,
     deps: tableDeps,
     pageBand: contentHeight,
+    pageIndexStart,
     revision,
     lineCounterStart,
   });
@@ -1432,6 +1421,7 @@ function* layoutBlocksPass(
           index: firstChanged,
           checkpoints: session.checkpoints,
           pages: previous!.pages,
+          pageIndexStart,
           width: columnWidth(),
           deps: tableDeps,
           previous: prepassMemo?.prepared[firstChanged],
@@ -1451,6 +1441,7 @@ function* layoutBlocksPass(
   const { rememberBreakKey, releasePlacedBreaks } = createParagraphBreakRetention(cache, options);
 
   const paragraphDrawingWrap = createParagraphDrawingWrap({
+    moves: earlierLinePush.moves,
     compatibilityMode: options.compatibilityMode,
     displayMode,
     revisionAuthorFilter: authorFilter,
@@ -1544,7 +1535,7 @@ function* layoutBlocksPass(
     const anchorParagraphStartY =
       paragraphStartY - paragraphDrawingWrap.displacement(pages.length, paragraphId);
     const cacheKey =
-      cache && !suppressChrome && !paragraphDrawingWrap.skipsBreakCache()
+      cache && !at.placedXml && !suppressChrome && !paragraphDrawingWrap.skipsBreakCache()
         ? bodyParagraphCacheKey(entry, options.inlineDrawingLayout, {
             exclusionToken,
             paragraphStartY,
@@ -1574,6 +1565,7 @@ function* layoutBlocksPass(
       flow: {
         ...firstLineSlotOf(entry),
         startOffset,
+        placedXml: at.placedXml,
         marginExtent: { left: 0, right: entry.indent.left + available + entry.indent.right },
         ...bodyParagraphOptionFlow(entry.paragraph, options),
         // Body flow: an empty-cache page field paints a placeholder finalize substitutes per page.
@@ -1737,6 +1729,9 @@ function* layoutBlocksPass(
       compatibilityMode: options.compatibilityMode,
       shiftAnchor: (paragraphId, dy) =>
         shiftAnchoredDrawingRecords(pendingAnchoredDrawings, paragraphId, dy),
+      ...(options.inlineDrawingLayout
+        ? { markAnchors: () => markAnchoredDrawings(anchorCollection()) }
+        : {}),
       // Each page gets a new fragment array. Always append to the current one.
       publishFragment: (fragment, wraps) =>
         carry.published(
@@ -2186,6 +2181,7 @@ function* layoutBlocksPass(
       column: () => ({ x: columnLeft(), width: columnWidth() }),
       spaceAfter: () => plainSpaceAfter(prepared, index, styleCascade, edges),
     });
+    let placedXml = 0;
     let keepTailAt = -1; // Where a kept paragraph that splits early breaks; a rebreak clears it.
     const rebreakInCurrentColumn = (at: ParagraphBreakAt = {}): void => {
       const next = prepareBlock(paragraph, columnWidth());
@@ -2649,11 +2645,11 @@ function* layoutBlocksPass(
           priorPageHadExclusions ||
           pageExclusionZones().length > 0
         ) {
-          // The remaining model text sees the new page's bands even when its
-          // column width is unchanged. Old wrap advances and vertical skips are
-          // placement-specific and cannot travel with a pre-broken line.
+          // Rebreak only unplaced text and labels against the new column's bands.
+          if (breakAt > 0) placedXml = placedXmlCount(lines[breakAt - 1]!, nextOffset);
           rebreakInCurrentColumn({
             startOffset: nextOffset,
+            placedXml,
             placedParagraphStartY: cursorY,
             placedSpaceBefore: fragmentBefore,
           });
