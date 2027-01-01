@@ -124,6 +124,20 @@ export function deleteHiddenCopies(
 }
 
 /**
+ * Whether `token`, of the text of `paragraph`, is an embed that another paragraph shows. A write
+ * deletes it, but the participant never saw it there, so nothing they typed replaces it.
+ */
+export function showsInAnother(
+  registry: DocumentRegistry,
+  paragraph: LogicalId,
+  { insert }: Token
+): boolean {
+  if (typeof insert === 'string' || !('n' in insert)) return false;
+  const owner = registry.inline.owner(insert.n);
+  return owner !== null && owner !== paragraph;
+}
+
+/**
  * Delete each embedded object, as a picture, a tab or a break, that a plan's paragraphs showed
  * and that the plan leaves out, as a removed child is deleted. Another paragraph in the document
  * can hold it too, where concurrent splits both took it along: it goes there as well, or it

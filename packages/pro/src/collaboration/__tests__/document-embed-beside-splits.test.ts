@@ -182,6 +182,25 @@ const HISTORIES: readonly {
     ],
     lines,
   })),
+  ...[
+    { name: 'an empty line', first: 'a', split: 0, offset: 0, lines: ['Q', 'ac>d'] },
+    { name: 'the start of a line', first: 'ab', split: 1, offset: 0, lines: ['Qa', 'bc>d'] },
+    { name: 'the end of a line', first: 'ab', split: 1, offset: 1, lines: ['aQ', 'bc>d'] },
+  ].map(({ name, first, split: at, offset, lines }) => ({
+    name: `text typed on ${name} that kept a hidden copy of it, after an undo of other typing there`,
+    paragraphs: [first, 'c>d'],
+    rounds: [
+      ({ alice, carol, join, split }: Room) => {
+        join(alice, 0);
+        split(alice, 0, at);
+        join(carol, 0);
+      },
+      ({ alice, type }: Room) => type(alice, 0, offset, 'E'),
+      ({ alice, step }: Room) => step(alice, 'undo'),
+      ({ bob, type }: Room) => type(bob, 0, offset, 'Q'),
+    ],
+    lines,
+  })),
 ];
 
 for (const { mark, name: embed } of [
