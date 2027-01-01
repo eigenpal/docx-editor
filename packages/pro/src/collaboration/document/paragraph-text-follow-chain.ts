@@ -55,21 +55,26 @@ export interface WaitingPiece {
 export function placeAfterFollowing<Entry extends WaitingPiece>(
   waiting: readonly Entry[],
   incoming: ReadonlyMap<LogicalId, readonly FollowingText[]>,
-  /** The paragraph that shows a character's copy as following text (`FollowingCopies`). */
-  copyTarget: (identity: Identity) => LogicalId | null,
+  reads: {
+    /** The paragraph that shows a character's copy as following text (`FollowingCopies`). */
+    readonly copyTarget: (identity: Identity) => LogicalId | null;
+    /** The identities a piece shows that no paragraph holds in its own text. */
+    readonly identitiesOf: (piece: FollowingText) => readonly (Identity | null)[];
+  },
   place: (entry: Entry, following: FollowingText, target: LogicalId) => void
 ): void {
   if (waiting.length === 0) return;
   const shownIn = new Map<Identity, { readonly target: LogicalId; readonly source: LogicalId }>();
   const note = (target: LogicalId, piece: FollowingText): void => {
-    for (const identity of piece.identities) {
+    for (const identity of reads.identitiesOf(piece)) {
       if (identity === null) continue;
       const shown = shownIn.get(identity);
-      const shows = copyTarget(identity) ?? target;
+      const copyTarget = reads.copyTarget(identity);
+      const shows = copyTarget ?? target;
       if (target !== shows) continue;
       if (
         shown === undefined ||
-        (copyTarget(identity) !== null && shown.target !== shows) ||
+        (copyTarget !== null && shown.target !== shows) ||
         target < shown.target ||
         (target === shown.target && piece.source < shown.source)
       ) {

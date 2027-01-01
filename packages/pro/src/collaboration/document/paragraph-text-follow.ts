@@ -27,7 +27,6 @@ import { IdentityIndex, identityRuns, type IdentityRun } from './paragraph-ident
 import {
   isCopyAt,
   standsBehindLeft,
-  textIdentities,
   typedRightAfter,
   type Identity,
   type TextIdentities,
@@ -43,6 +42,7 @@ import {
   type WaitingPiece,
 } from './paragraph-text-follow-chain.ts';
 import {
+  CachedIdentities,
   byIncomingOrder,
   joinTarget,
   copiesIn,
@@ -59,13 +59,10 @@ import type {
 } from './paragraph-text-follow-types.ts';
 import { copyPlaceOf, FollowingCopies } from './paragraph-text-following-copies.ts';
 import { ShownNeighbors } from './paragraph-text-neighbors.ts';
-import { NodeSides } from './paragraph-text-moved-nodes.ts';
+import { MovedNodes, NodeSides } from './paragraph-text-moved-nodes.ts';
 import { MovePriorities, splitReputCopies } from './paragraph-text-reput.ts';
 
 const EMPTY: ReadonlySet<LogicalId> = new Set();
-
-/** The paragraphs whose identities stay cached after a read. */
-const MAX_CACHED_IDENTITIES = 64;
 
 /** Where following text shows: by an anchor, or in a paragraph that `target` names. */
 type Placement = FollowAnchor & Pick<FollowingText, 'target' | 'atStart' | 'joinRank'>;
@@ -84,6 +81,7 @@ export type { FollowingText, PlacedText, ShownText } from './paragraph-text-foll
 
 export class TextFollow {
   private readonly index = new IdentityIndex();
+  private readonly nodes = new MovedNodes();
   private readonly priorities = new MovePriorities((id) => {
     const text = this.textOf(id);
     return text ? this.identitiesOf(id, text) : null;
@@ -119,9 +117,7 @@ export class TextFollow {
   private readonly typedStale = new Set<LogicalId>();
   private typedBuilt = false;
   /** Keep identities only for sources and recent reads. Writers invalidate changed texts. */
-  private readonly identities = new Map<LogicalId, { text: Y.Text; identities: TextIdentities }>();
-  /** The cached paragraphs that are not sources, read last at the end. */
-  private readonly recent = new Set<LogicalId>();
+  private readonly identities = new CachedIdentities((id) => this.sources.has(id));
 
   constructor(
     private readonly textOf: (paragraphId: LogicalId) => Y.Text | null,
@@ -143,6 +139,7 @@ export class TextFollow {
   private readonly neighbors = new ShownNeighbors({
     textOf: (id) => this.textOf(id),
     shownCopy: (identity) => this.shownCopy(identity),
+    shownNode: (id) => this.holders.lastOf(this.nodes.holdersOf(id), id, false),
     identitiesOf: (id, text) => this.identitiesOf(id, text),
     holdsCopyIn: (client, start, end) => this.holdsCopyIn(client, start, end),
   });
@@ -183,11 +180,12 @@ export class TextFollow {
       !!text && !!identities && (deleted ? text.length > 0 : identities.hasAnchors || leads);
     if (isSource) this.sources.add(paragraphId);
     else this.sources.delete(paragraphId);
-    if (this.identities.has(paragraphId)) this.touch(paragraphId);
+    this.identities.touch(paragraphId);
     // Following text depends on where characters show, so a source that reads a character
     // that came or went places its text again. A source's own change places its own, and a
     // change of its formatting changes what its targets show.
-    for (const run of changed) {
+    const nodes = this.nodes.update(paragraphId, deleted ? null : identities);
+    for (const run of [...changed, ...nodes]) {
       for (const entry of this.dependencies.overlapping(
         'original',
         run.client,
@@ -469,7 +467,7 @@ export class TextFollow {
     const { paragraphs, runs } = this.index.contested();
     // Order decides only between two holders of one copy, so only a source that reads a
     // contested character can place its text elsewhere.
-    for (const run of runs) {
+    for (const run of [...runs, ...this.nodes.contested()]) {
       for (const entry of this.dependencies.overlapping(
         'original',
         run.client,
@@ -502,41 +500,18 @@ export class TextFollow {
   private forgetIdentities(paragraphId: LogicalId): void {
     this.identities.delete(paragraphId);
     this.holders.forget(paragraphId);
-    this.recent.delete(paragraphId);
     this.typedStale.add(paragraphId);
   }
 
   private identitiesOf(paragraphId: LogicalId, text: Y.Text): TextIdentities {
-    const cached = this.identities.get(paragraphId);
-    if (cached?.text === text) {
-      this.touch(paragraphId);
-      return cached.identities;
-    }
-    const identities = textIdentities(text);
-    this.identities.set(paragraphId, { text, identities });
-    this.touch(paragraphId);
-    return identities;
-  }
-
-  /**
-   * Keep a source's identities: placing following text reads every source again. Of the
-   * other paragraphs, keep the ones read last.
-   */
-  private touch(paragraphId: LogicalId): void {
-    this.recent.delete(paragraphId);
-    if (this.sources.has(paragraphId)) return;
-    this.recent.add(paragraphId);
-    if (this.recent.size <= MAX_CACHED_IDENTITIES) return;
-    const oldest = this.recent.values().next().value!;
-    this.recent.delete(oldest);
-    this.identities.delete(oldest);
+    return this.identities.read(paragraphId, text);
   }
 
   clear(): void {
     this.identities.clear();
     this.holders.clear();
-    this.recent.clear();
     this.index.clear();
+    this.nodes.clear();
     this.priorities.clear();
     this.sources.clear();
     this.outgoingOf.clear();
@@ -645,8 +620,11 @@ export class TextFollow {
       }
     }
     // A deleted source passes nothing on (`outgoingOf`). A live one hides what it passes on.
-    const copyTarget = (identity: Identity) => this.followingCopies.targetOf(identity);
-    placeAfterFollowing(waiting, this.incomingOf, copyTarget, (entry, following, target) => {
+    const reads = {
+      copyTarget: (identity: Identity) => this.followingCopies.targetOf(identity),
+      identitiesOf: (piece: FollowingText) => this.nodes.onlyIn(this.textOf(piece.source), piece),
+    };
+    placeAfterFollowing(waiting, this.incomingOf, reads, (entry, following, target) => {
       const { source, identities } = entry;
       place(source, identities, following, target, outgoingBy.get(source)?.outgoing ?? new Map());
     });
@@ -977,6 +955,8 @@ export class TextFollow {
       const target = this.shownCopy(identity);
       if (target !== null && target !== source) return { identity, before: false };
     }
+    const node = this.neighbors.besideNode(source, identities.copiedAfter[start]);
+    if (node) return node;
     // Without such a place, the copy gives way to an original that follows out of another source.
     if (isCopyAt(identities, position)) {
       const originals = this.typedSources().get(id) ?? [];

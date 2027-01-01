@@ -32,7 +32,7 @@ function place(
   placeAfterFollowing(
     waiting,
     new Map(incoming.map(([target, pieces]) => [id(target), pieces])),
-    () => null,
+    { copyTarget: () => null, identitiesOf: (shown) => shown.identities },
     (entry, following, target) => placed.push([entry.following.source, following.after, target])
   );
   return placed;

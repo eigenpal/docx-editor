@@ -91,6 +91,8 @@ export interface TextIdentities {
    * the deleted ones, then the nearest one still in this text. Null everywhere else.
    */
   readonly copiedAfter: readonly (readonly Identity[] | null)[];
+  /** The identity of each node a move wrote here again (`nodeIdentity`), by its position. */
+  readonly nodes: ReadonlyMap<number, Identity>;
 }
 
 /**
@@ -147,6 +149,15 @@ export function nodeIdentity(marks: MarkLookup, client: number, clock: number): 
     client = from.client;
   }
   return `${client}:${clock}`;
+}
+
+/**
+ * The identity of a deleted item's clock, which can have held a character or a node: garbage
+ * collection leaves no trace of which.
+ */
+export function deletedIdentity(marks: MarkLookup, client: number, clock: number): Identity {
+  const identity = identityIn(marks, client, clock);
+  return identity === `${client}:${clock}` ? nodeIdentity(marks, client, clock) : identity;
 }
 
 /** The identity of one character of an item of `text`, deleted or not. */
@@ -426,6 +437,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
   const lefts: (Identity | null)[] = [];
   const leftItems: (string | null)[] = [];
   const copiedAfter: (readonly Identity[] | null)[] = [];
+  const nodes = new Map<number, Identity>();
   let hasAnchors = false;
   let hasLeadingAnchors = false;
   const doc = text.doc;
@@ -532,6 +544,8 @@ export function textIdentities(text: Y.Text): TextIdentities {
       origins.push(previous);
       previous = own;
       if (!isText) {
+        const identity = nodeIdentity(marks, itemClient, clockAt);
+        if (identity !== own) nodes.set(ids.length, identity);
         ids.push(null);
         clients.push(-1);
         clocks.push(-1);
@@ -582,6 +596,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     lefts,
     leftItems,
     copiedAfter,
+    nodes,
   };
 }
 

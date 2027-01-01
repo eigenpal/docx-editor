@@ -11,12 +11,14 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * picture, or a field character. Such a node is no character that typed text can follow.
  * So text a peer typed beside one at the same time looks here for the nearest character that
  * has a copy. The copy of a node names the item it was moved from, so the text shows on the
- * same side of the nodes beside that character (`paragraph-text-moved-nodes.ts`).
+ * same side of the nodes beside that character (`paragraph-text-moved-nodes.ts`). When the
+ * paragraph held no character with a copy, the text shows beside the nearest node that moved.
  */
 import * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
 import type { IdentityRun } from './paragraph-identity-index.ts';
 import {
+  deletedIdentity,
   isCopyAt,
   itemIdentity,
   nodeIdentity,
@@ -88,9 +90,7 @@ function placesHeld(text: Y.Text): ReadonlyMap<Identity, number> {
   for (let item = firstItem(text); item; item = item.right) {
     for (let offset = 0; offset < item.length; offset += 1, place += 1) {
       const clock = item.id.clock + offset;
-      const identity = marks.origin('node', item.id.client, clock)
-        ? nodeIdentity(marks, item.id.client, clock)
-        : itemIdentity(text, item, offset);
+      const identity = deletedIdentity(marks, item.id.client, clock);
       if (!held.has(identity)) held.set(identity, place);
     }
   }
@@ -147,6 +147,8 @@ function neighborIn(places: ShownPlaces, text: Y.Text, itemId: string): FollowAn
 export interface NeighborReads {
   readonly textOf: (paragraphId: LogicalId) => Y.Text | null;
   readonly shownCopy: (identity: Identity) => LogicalId | null;
+  /** The paragraph that shows a node a move wrote again. */
+  readonly shownNode: (identity: Identity) => LogicalId | null;
   readonly identitiesOf: (paragraphId: LogicalId, text: Y.Text) => TextIdentities;
   readonly holdsCopyIn: (client: number, start: number, end: number) => boolean;
 }
@@ -159,6 +161,8 @@ export class ShownNeighbors {
   private readonly found = new Map<LogicalId, IdentityRun[]>();
   /** Set for a source once a near search in it found nothing, so the next ones use it. */
   private readonly places = new Map<LogicalId, ShownPlaces>();
+  /** The moved nodes of a source, for its text that no shown character stands beside. */
+  private readonly nodePlaces = new Map<LogicalId, ShownPlaces>();
   private readonly parts = new Map<LogicalId, SplitParts>();
 
   constructor(private readonly document: NeighborReads) {}
@@ -166,15 +170,19 @@ export class ShownNeighbors {
   /** A read of a source starts. Copies elsewhere can have changed since the last one. */
   startPass(source: LogicalId): void {
     this.places.delete(source);
+    this.nodePlaces.delete(source);
     this.parts.delete(source);
   }
 
-  /** The nearest character beside typed text of a deleted source that shows elsewhere. */
+  /**
+   * The nearest character beside typed text of a deleted source that shows elsewhere, or else
+   * the nearest node, with the paragraph that shows it.
+   */
   beside(
     source: LogicalId,
     identities: TextIdentities,
     position: number
-  ): FollowAnchor | undefined {
+  ): (FollowAnchor & { readonly target?: LogicalId }) | undefined {
     if (isCopyAt(identities, position) && !identities.restored[position]) return undefined;
     const text = this.document.textOf(source);
     if (!text) return undefined;
@@ -192,7 +200,57 @@ export class ShownNeighbors {
       if (near && !near.before) return near;
       this.places.set(source, (places = this.placesIn(source, text, reads)));
     }
-    return neighborIn(places, text, itemId);
+    const beside = neighborIn(places, text, itemId);
+    if (beside) return beside;
+    let nodes = this.nodePlaces.get(source);
+    if (!nodes) this.nodePlaces.set(source, (nodes = this.nodesIn(source, text, reads)));
+    const node = neighborIn(nodes, text, itemId);
+    const target = node && this.document.shownNode(node.identity);
+    return target ? { ...node, target } : undefined;
+  }
+
+  /**
+   * The nearest of `identities`, which joined text went in after, that is a node another
+   * paragraph shows: a join can take in text behind a tab that stood alone.
+   */
+  besideNode(
+    source: LogicalId,
+    identities: readonly Identity[] | null | undefined
+  ): (FollowAnchor & { readonly target: LogicalId }) | undefined {
+    const text = identities?.length ? this.document.textOf(source) : null;
+    if (!text) return undefined;
+    const reads = this.found.get(source) ?? [];
+    this.found.set(source, reads);
+    for (const name of identities!) {
+      const id = parseClientClock(name);
+      if (!id) continue;
+      const identity = deletedIdentity(marksOfText(text), id.client, id.clock);
+      addRead(reads, identity);
+      const target = this.document.shownNode(identity);
+      if (target && target !== source) return { identity, before: false, target };
+    }
+    return undefined;
+  }
+
+  /** Where the nodes of a source stood that show in a paragraph its text can go to. */
+  private nodesIn(source: LogicalId, text: Y.Text, reads: IdentityRun[]): ShownPlaces {
+    const marks = marksOfText(text);
+    const starts = new Map<Y.Item, number>();
+    const shown: { place: number; identity: Identity }[] = [];
+    let start = 0;
+    for (let item = firstItem(text); item; item = item.right) {
+      starts.set(item, start);
+      for (let offset = 0; item.deleted && offset < item.length; offset += 1) {
+        const identity = deletedIdentity(marks, item.id.client, item.id.clock + offset);
+        addRead(reads, identity);
+        const target = this.document.shownNode(identity);
+        if (target === null || target === source) continue;
+        if (this.isSplitOff(source, target, identity, text, reads)) continue;
+        shown.push({ place: start + offset, identity });
+      }
+      start += item.length;
+    }
+    return { starts, shown };
   }
 
   /** What the searches in one read of a source share. */
@@ -257,6 +315,7 @@ export class ShownNeighbors {
       held.ids.forEach((id, at) => {
         if (id !== null && !first.has(id)) first.set(id, at);
       });
+      for (const [at, id] of held.nodes) if (!first.has(id)) first.set(id, at);
       parts.positions.set(target, (positions = first));
     }
     const at = positions.get(identity);

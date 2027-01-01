@@ -15,8 +15,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
+import { IdentityIndex, type IdentityRun } from './paragraph-identity-index.ts';
 import type { Token } from './paragraph-text-diff.ts';
-import type { FollowingText } from './paragraph-text-follow-types.ts';
+import type { FollowingText, PlacedText } from './paragraph-text-follow-types.ts';
 import {
   itemIdentity,
   nodeIdentity,
@@ -44,6 +45,16 @@ export function nodesTakenOut(
   return taken;
 }
 
+/** The identities of what a piece of following text shows, its nodes among them. */
+export function identitiesIn(source: Y.Text, piece: PlacedText): readonly (Identity | null)[] {
+  if (!piece.identities.includes(null)) return piece.identities;
+  const marks = marksOfText(source);
+  return piece.identities.map((identity, at) => {
+    const id = identity === null ? parseClientClock(piece.items[at]!) : null;
+    return id ? nodeIdentity(marks, id.client, id.clock) : identity;
+  });
+}
+
 /** Mark `item`, a node written again, with the item `from` it was taken out of. */
 export function markMovedNode(doc: Y.Doc, item: Y.Item, from: string): void {
   const old = parseClientClock(from);
@@ -51,6 +62,49 @@ export function markMovedNode(doc: Y.Doc, item: Y.Item, from: string): void {
   const marks = textMarksOf(doc);
   const identity = nodeIdentity(marks, old.client, old.clock);
   marks.markCopy('node', item.id.client, item.id.clock, 1, identity);
+}
+
+/** Which live paragraphs hold the nodes that moves wrote again, by the nodes' identities. */
+export class MovedNodes {
+  private readonly index = new IdentityIndex();
+
+  /** Replace what one paragraph holds. Returns the nodes that came or went. */
+  update(paragraph: LogicalId, identities: TextIdentities | null): readonly IdentityRun[] {
+    const runs: IdentityRun[] = [];
+    for (const identity of identities?.nodes.values() ?? []) {
+      const id = parseClientClock(identity);
+      if (id) runs.push({ client: id.client, start: id.clock, end: id.clock + 1, kind: 'move' });
+    }
+    return this.index.update(paragraph, runs).changed;
+  }
+
+  /** The paragraphs that hold a node a move wrote again. */
+  holdersOf(identity: Identity): LogicalId[] {
+    const id = parseClientClock(identity);
+    return id ? this.index.holdersOf('move', id.client, id.clock) : [];
+  }
+
+  /**
+   * What a piece shows, without the nodes that a live paragraph holds too: text that waits
+   * beside such a node goes to that paragraph.
+   */
+  onlyIn(source: Y.Text | null, piece: PlacedText): readonly (Identity | null)[] {
+    if (!source) return piece.identities;
+    return identitiesIn(source, piece).map((identity, at) =>
+      identity !== null && piece.identities[at] === null && this.holdersOf(identity).length > 0
+        ? null
+        : identity
+    );
+  }
+
+  /** The nodes that more than one paragraph holds: document order decides between those. */
+  contested(): readonly IdentityRun[] {
+    return this.index.contested().runs;
+  }
+
+  clear(): void {
+    this.index.clear();
+  }
 }
 
 /**
@@ -65,6 +119,12 @@ export class NodeSides {
     private readonly shownIn: Y.Text,
     private readonly textOf: (paragraphId: LogicalId) => Y.Text | null
   ) {}
+
+  /** What a piece shows here, its nodes among them (`identitiesIn`). */
+  identitiesOf(piece: FollowingText): readonly (Identity | null)[] {
+    const source = this.textOf(piece.source);
+    return source ? identitiesIn(source, piece) : piece.identities;
+  }
 
   /** Whether the node in the item `node` stood between `piece` and what it is placed beside. */
   isBetween(piece: PlacedPiece, node: string): boolean {

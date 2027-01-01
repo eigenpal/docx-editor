@@ -1,0 +1,284 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+
+// A paragraph (`w:p`, CT_P, ECMA-376 Part 1 §17.3.1.22) holds only a tab (`w:tab`, §17.3.3.32),
+// a break (`w:br`, CT_Br, §17.3.3.1), or a picture (`w:drawing`, CT_Drawing, §17.3.3.9). One
+// participant types in it while another joins it to the paragraph before it. No character
+// stands beside the typed text, so it shows beside the node the join moved.
+
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import {
+  readOoxmlPackage,
+  writeOoxmlPackage,
+  type OoxmlElement,
+  type OoxmlPackage,
+  type TreeDocOp,
+} from '@docx-editor.dev/core/store';
+import {
+  BODY,
+  createPeerHarness,
+  nodeText,
+  walk,
+  zipDocument,
+  type Peer,
+} from './document-peer-support.ts';
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  cleanups.splice(0).forEach((cleanup) => cleanup());
+  setSystemTime();
+});
+
+let now = 1_800_000_000_000;
+/** Move past the shared undo manager's capture window, so the next edit is its own step. */
+function later(): void {
+  now += 2_000;
+  setSystemTime(new Date(now));
+}
+
+const ORDERS = [
+  { label: 'alice has the lower client ID', ids: { alice: 10, bob: 20, carol: 30 } },
+  { label: 'alice has the higher client ID', ids: { alice: 20, bob: 10, carol: 30 } },
+] as const;
+
+const text = (value: string) => `<w:r><w:t>${value}</w:t></w:r>`;
+const DRAWINGML = 'http://schemas.openxmlformats.org/drawingml/2006';
+const OFFICE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const PICTURE =
+  `<w:drawing xmlns:wp="${DRAWINGML}/wordprocessingDrawing" xmlns:a="${DRAWINGML}/main" ` +
+  `xmlns:pic="${DRAWINGML}/picture"><wp:inline><wp:extent cx="381000" cy="1143000"/>` +
+  '<wp:docPr id="1" name="Picture"/><wp:cNvGraphicFramePr/>' +
+  `<a:graphic><a:graphicData uri="${DRAWINGML}/picture"><pic:pic>` +
+  '<pic:nvPicPr><pic:cNvPr id="1" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>' +
+  '<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+  '<pic:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
+  '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
+const PARTS = {
+  overrides: '<Default Extension="png" ContentType="image/png"/>',
+  documentRels:
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    `<Relationship Id="rId1" Type="${OFFICE}/image" Target="media/image1.png"/></Relationships>`,
+  extraXml: { 'word/media/image1.png': 'image' },
+};
+const p = (content: string) => `<w:p>${content}</w:p>`;
+/** How each paragraph with a lone node reads: `>` is a tab, `|` a break, `*` a picture. */
+const LONE = {
+  'a tab': { xml: '<w:r><w:tab/></w:r>', line: '>' },
+  'a bold tab': { xml: '<w:r><w:rPr><w:b/></w:rPr><w:tab/></w:r>', line: '>' },
+  'a break': { xml: '<w:r><w:br/></w:r>', line: '|' },
+  'a picture': { xml: `<w:r>${PICTURE}</w:r>`, line: '*' },
+  'a tab in a link': {
+    xml: '<w:hyperlink w:anchor="a"><w:r><w:tab/></w:r></w:hyperlink>',
+    line: '>',
+  },
+  'a tab in a content control': {
+    xml: '<w:sdt><w:sdtPr><w:id w:val="7"/></w:sdtPr><w:sdtContent><w:r><w:tab/></w:r></w:sdtContent></w:sdt>',
+    line: '>',
+  },
+} as const;
+const TAB = LONE['a tab'].xml;
+
+const linesOf = (pkg: OoxmlPackage): string[] => {
+  const lines: string[] = [];
+  walk(pkg.parts.get('/word/document.xml')!.root, (node) => {
+    if (node.kind === 'textValue') return;
+    if (node.localName === 'p') lines.push('');
+    else if (node.localName === 't') lines[lines.length - 1] += nodeText(node);
+    else if (node.localName === 'tab') lines[lines.length - 1] += '>';
+    else if (node.localName === 'br') lines[lines.length - 1] += '|';
+    else if (node.localName === 'drawing') lines[lines.length - 1] += '*';
+  });
+  return lines;
+};
+
+async function openRoom(ids: Readonly<Record<string, number>>, ...paragraphs: string[]) {
+  const harness = createPeerHarness('typing-beside-lone-node', { offlineEditing: true }, ids);
+  cleanups.push(harness.cleanup);
+  const pair = await harness.pair(zipDocument(`${paragraphs.map(p).join('')}<w:sectPr/>`, PARTS));
+  const paragraph = (peer: Peer, index: number): string => {
+    const found: OoxmlElement[] = [];
+    walk(harness.packageOf(peer).parts.get('/word/document.xml')!.root, (node) => {
+      if (node.kind !== 'textValue' && node.localName === 'p') found.push(node);
+    });
+    return found[index]!.id;
+  };
+  const apply = (peer: Peer, op: TreeDocOp): void => {
+    later();
+    harness.apply(peer, [op], BODY);
+  };
+  const type = (peer: Peer, index: number, offset: number, value: string) =>
+    apply(peer, { op: 'insertText', paragraphId: paragraph(peer, index), offset, text: value });
+  const remove = (peer: Peer, index: number, start: number, end: number) =>
+    apply(peer, { op: 'deleteText', paragraphId: paragraph(peer, index), start, end });
+  const split = (peer: Peer, index: number, offset: number) =>
+    apply(peer, { op: 'splitParagraph', paragraphId: paragraph(peer, index), offset });
+  const join = (peer: Peer, index: number) =>
+    apply(peer, {
+      op: 'joinParagraphs',
+      firstId: paragraph(peer, index),
+      secondId: paragraph(peer, index + 1),
+    });
+  const undo = (peer: Peer) => {
+    later();
+    expect(peer.room.session.undo()).toBe(true);
+  };
+  const redo = (peer: Peer) => {
+    later();
+    expect(peer.room.session.redo()).toBe(true);
+  };
+  const expectLines = (lines: readonly string[], ...others: Peer[]): void => {
+    for (const peer of [pair.alice, pair.bob, ...others]) {
+      expect(peer.room.session.status()).toBe('ready');
+      harness.expectConverged(pair.alice, peer);
+      expect(linesOf(harness.packageOf(peer))).toEqual([...lines]);
+      const reopened = readOoxmlPackage(writeOoxmlPackage(harness.packageOf(peer)));
+      if (!reopened.ok) throw new Error(reopened.reason);
+      expect(linesOf(reopened.package)).toEqual([...lines]);
+    }
+  };
+  return { ...pair, harness, type, remove, split, join, undo, redo, expectLines };
+}
+
+for (const { label, ids } of ORDERS) {
+  describe(`typing beside a lone node while another participant joins: ${label}`, () => {
+    for (const [name, { xml, line }] of Object.entries(LONE)) {
+      for (const offset of [0, 1]) {
+        test(`${name}, typing at offset ${offset}`, async () => {
+          const room = await openRoom(ids, text('One'), xml, text('end'));
+          const { alice, bob, type, join, undo, redo, expectLines } = room;
+          const typed = offset ? `${line}QR` : `QR${line}`;
+          room.pause();
+          type(alice, 1, offset, 'Q');
+          type(alice, 1, offset + 1, 'R');
+          join(bob, 0);
+          room.resume();
+          expectLines([`One${typed}`, 'end'], await room.harness.join(bob, 'carol'));
+          undo(bob);
+          expectLines(['One', typed, 'end']);
+          redo(bob);
+          expectLines([`One${typed}`, 'end']);
+          undo(alice);
+          expectLines([`One${typed.replace('R', '')}`, 'end']);
+          undo(alice);
+          expectLines([`One${line}`, 'end']);
+          redo(alice);
+          redo(alice);
+          expectLines([`One${typed}`, 'end']);
+          // The next edit writes the paragraph again.
+          type(bob, 0, 0, 'y');
+          expectLines([`yOne${typed}`, 'end'], await room.harness.join(alice, 'dave'));
+        });
+      }
+    }
+
+    test.each([
+      { offset: 0, line: 'OneQ>>' },
+      { offset: 1, line: 'One>Q>' },
+      { offset: 2, line: 'One>>Q' },
+    ])('typing at offset $offset of a paragraph with two tabs', async ({ offset, line }) => {
+      const room = await openRoom(ids, text('One'), '<w:r><w:tab/><w:tab/></w:r>', text('end'));
+      const { alice, bob, type, join, expectLines } = room;
+      room.pause();
+      type(alice, 1, offset, 'Q');
+      join(bob, 0);
+      room.resume();
+      expectLines([line, 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test('both participants type beside the tab', async () => {
+      const room = await openRoom(ids, text('One'), TAB, text('end'));
+      const { alice, bob, type, join, expectLines } = room;
+      room.pause();
+      type(alice, 1, 1, 'Q');
+      join(bob, 0);
+      type(bob, 0, 4, 'Z');
+      room.resume();
+      expectLines(['One>QZ', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test('the text stays when the tab is deleted after the join', async () => {
+      const room = await openRoom(ids, text('One'), TAB, text('end'));
+      const { alice, bob, type, join, remove, undo, expectLines } = room;
+      room.pause();
+      type(alice, 1, 1, 'Q');
+      join(bob, 0);
+      room.resume();
+      remove(bob, 0, 3, 4);
+      expectLines(['OneQ', 'end'], await room.harness.join(bob, 'carol'));
+      undo(bob);
+      expectLines(['One>Q', 'end']);
+    });
+
+    test('two participants join the paragraph at the same time', async () => {
+      const room = await openRoom(ids, text('One'), TAB, text('end'));
+      const { alice, bob, type, join, expectLines } = room;
+      room.pause();
+      type(alice, 1, 1, 'Q');
+      join(alice, 0);
+      join(bob, 0);
+      room.resume();
+      expectLines(['One>Q', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test('text joined behind the tab stays when the tab moves too', async () => {
+      const room = await openRoom(ids, text('One'), TAB, text('Two'), text('end'));
+      const { alice, bob, type, join, undo, redo, expectLines } = room;
+      room.pause();
+      join(bob, 0);
+      join(alice, 1);
+      room.resume();
+      expectLines(['One>Two', 'end'], await room.harness.join(bob, 'carol'));
+      undo(bob);
+      expectLines(['One', '>Two', 'end']);
+      redo(bob);
+      expectLines(['One>Two', 'end']);
+      undo(alice);
+      expectLines(['One>', 'Two', 'end']);
+      redo(alice);
+      expectLines(['One>Two', 'end']);
+      type(alice, 0, 7, 'Z');
+      expectLines(['One>TwoZ', 'end'], await room.harness.join(bob, 'dave'));
+    });
+
+    test('three joins at the same time', async () => {
+      const room = await openRoom(ids, text('Zero'), text('One'), TAB, text('Two'), text('end'));
+      const { alice, bob, join, expectLines } = room;
+      room.pause();
+      join(alice, 0);
+      join(alice, 1);
+      join(bob, 1);
+      room.resume();
+      expectLines(['ZeroOne>Two', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    // Text that waits beside a tab goes to the live paragraph that holds the tab, not to a
+    // piece of a deleted paragraph that shows the tab too.
+    test('undone joins show every letter once', async () => {
+      const room = await openRoom(ids, text('a'), text('ghij'), `${TAB}${text('mopq')}`);
+      const { alice, bob, type, join, remove, undo, expectLines } = room;
+      room.pause();
+      join(alice, 1);
+      remove(bob, 1, 1, 2);
+      room.resume();
+      expectLines(['a', 'gij>mopq']);
+      room.pause();
+      join(bob, 0);
+      join(alice, 0);
+      room.resume();
+      expectLines(['agij>mopq']);
+      room.pause();
+      undo(bob);
+      undo(bob);
+      type(bob, 0, 3, 'C');
+      undo(alice);
+      undo(alice);
+      room.resume();
+      const shown = linesOf(room.harness.packageOf(alice));
+      expect([...shown.join('')].sort().join('')).toBe('>Caghijmopq');
+      expectLines(shown, await room.harness.join(bob, 'carol'));
+    });
+  });
+}
