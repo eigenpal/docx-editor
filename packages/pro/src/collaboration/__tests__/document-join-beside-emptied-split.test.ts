@@ -101,6 +101,64 @@ const WRITTEN_AGAIN = [
   { at: 1, typed: 'QRS', joined: 'fQRSg', early: false },
 ];
 
+function undo(editor: Room['alice']) {
+  expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+}
+
+function redo(editor: Room['alice']) {
+  expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+}
+
+/** Carol joins the line that shows the typed text while another participant undoes or redoes. */
+const WHILE_ANOTHER_JOINS: readonly {
+  name: string;
+  before: readonly string[];
+  steps: readonly ((r: Room) => void)[];
+  racing: (r: Room) => void;
+  joined: string;
+}[] = [
+  {
+    name: 'undoes a deletion',
+    before: ['abc'],
+    steps: [
+      (r) => backspaceAfter(r.bob, 0),
+      (r) => {
+        const surface = r.alice.surface!;
+        const paragraphId = surface.session.paragraphIds()[1]!;
+        surface.setSelection({
+          anchor: { paragraphId, offset: 0 },
+          head: { paragraphId, offset: 3 },
+        });
+        surface.deleteBackward();
+        expect(lines(r.alice)).toEqual(['abc', '', 'end']);
+      },
+    ],
+    racing: (r) => undo(r.alice),
+    joined: 'abcfQg',
+  },
+  {
+    name: 'undoes an Enter in front of the text',
+    before: ['abc'],
+    steps: [(r) => backspaceAfter(r.bob, 0), (r) => pressEnter(r.alice, 1, 0)],
+    racing: (r) => undo(r.alice),
+    joined: 'abcfQg',
+  },
+  {
+    name: 'redoes the typing, undone after the join',
+    before: ['xy', 'abc'],
+    steps: [(r) => backspaceAfter(r.carol!, 1), (r) => undo(r.bob)],
+    racing: (r) => (backspaceAfter(r.alice, 1), redo(r.bob)),
+    joined: 'xyabcfQg',
+  },
+  {
+    name: 'redoes the typing, undone during the join',
+    before: ['xy', 'abc'],
+    steps: [(r) => (undo(r.bob), backspaceAfter(r.carol!, 1))],
+    racing: (r) => (backspaceAfter(r.alice, 1), redo(r.bob)),
+    joined: 'xyabcfQg',
+  },
+];
+
 for (const order of Object.keys(THREE_PEER_ORDERS) as Order[]) {
   describe(`${order}: joins on both sides of a paragraph that looks empty`, () => {
     for (const { at, text } of [
@@ -117,9 +175,9 @@ for (const order of Object.keys(THREE_PEER_ORDERS) as Order[]) {
           const joined = [`abc${text}`, 'end'];
           await check(r, joined);
           for (const author of [r.alice, r.bob]) {
-            expect(author.exec({ type: 'undo' }).ok).toBe(true);
+            undo(author);
             await check(r, ['abc', text, 'end']);
-            expect(author.exec({ type: 'redo' }).ok).toBe(true);
+            redo(author);
             await check(r, joined);
           }
           typeAt(r.carol!, 0, 3, 'Z');
@@ -185,9 +243,9 @@ for (const order of Object.keys(THREE_PEER_ORDERS) as Order[]) {
           deliver(r);
           if (!early) backspaceAfter(r.carol!, 1);
           deliver(r);
-          expect(r.bob.exec({ type: 'undo' }).ok).toBe(true);
+          undo(r.bob);
           deliver(r);
-          expect(r.bob.exec({ type: 'redo' }).ok).toBe(true);
+          redo(r.bob);
           deliver(r);
           if (early) backspaceAfter(r.carol!, 1);
           await check(r, ['xy', 'abc', joined, 'end']);
@@ -197,6 +255,30 @@ for (const order of Object.keys(THREE_PEER_ORDERS) as Order[]) {
             () => backspaceAfter(r.carol!, 0)
           );
           await check(r, [`xyabc${joined}`, 'end']);
+        } finally {
+          r.close();
+        }
+      });
+
+    for (const { name, before, steps, racing, joined } of WHILE_ANOTHER_JOINS)
+      test(`keep the typed text in its word when another ${name}`, async () => {
+        const r = await room(order, [...before, 'fg', 'end'], true);
+        try {
+          typeAt(r.bob, before.length, 1, 'Q');
+          pressEnter(r.carol!, before.length, 0);
+          for (const step of steps) {
+            deliver(r);
+            r.concurrently(
+              () => step(r),
+              () => {}
+            );
+          }
+          deliver(r);
+          r.concurrently(
+            () => racing(r),
+            () => backspaceAfter(r.carol!, 0)
+          );
+          await check(r, [joined, 'end']);
         } finally {
           r.close();
         }

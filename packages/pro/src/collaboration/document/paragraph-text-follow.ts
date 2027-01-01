@@ -597,8 +597,7 @@ export class TextFollow {
       if (kept.length > 0) this.incomingOf.set(target, kept);
       else this.incomingOf.delete(target);
     }
-    // Whether each identity had a following copy before this placement: only one that gains
-    // its first or loses its last copy changes what its holders show.
+    // Only an identity that gains its first or loses its last following copy changes its holders.
     const hadCopy = new Map<Identity, boolean>();
     const touch = (identity: Identity): void => {
       if (!hadCopy.has(identity)) hadCopy.set(identity, this.followingCopies.has(identity));
@@ -653,16 +652,18 @@ export class TextFollow {
       const found = this.followingOf(source, identities, undefined, into);
       for (const { chain, adjoins, ...following } of found) {
         const target = following.target ?? (chain ? null : this.shownCopy(following.after));
-        if (target !== null) place(source, identities, following, target, outgoing);
+        const at = following.positions[0]!;
+        const copied = identities.copiedAfter[at];
+        const anchors = copied ? null : identities.anchors[at];
+        // `movedAfter` can name an anchor no copy shows. Any shown one goes before a recorded join.
+        const waits = target === null || (following.joinRank && (copied ?? anchors)?.length);
+        if (!waits) place(source, identities, following, target, outgoing);
         else if (this.isDeleted(source)) {
-          // `movedAfter`, for a deleted source, gives an anchor no copy shows.
-          const at = following.positions[0]!;
-          const copied = identities.copiedAfter[at];
-          const anchors = copied ? null : identities.anchors[at];
           const after = copied ?? anchors?.map((anchor) => anchor.identity) ?? [following.after];
           const before = (index: number) => anchors?.[index]?.before === true;
+          const otherwise = target !== null && { otherwise: { following, target } };
           this.readsOtherSources.add(source); // Also when no place shows yet.
-          waiting.push({ source, identities, following, after, before, adjoins });
+          waiting.push({ source, identities, following, after, before, adjoins, ...otherwise });
         } else if (chain) {
           waiting.push({ source, identities, following, after: chain, ownSource: true, adjoins });
         }

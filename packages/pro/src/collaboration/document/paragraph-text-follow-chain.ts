@@ -38,6 +38,8 @@ export interface WaitingPiece {
   readonly before?: (at: number) => boolean;
   /** The piece stands right behind another one of its source, and goes with it at the latest. */
   readonly adjoins?: true;
+  /** Where a recorded join puts the piece while no other piece shows what it went in after. */
+  readonly otherwise?: { readonly following: FollowingText; readonly target: LogicalId };
 }
 
 /**
@@ -48,7 +50,8 @@ export interface WaitingPiece {
  * hold such a character for another piece, so this repeats, at most {@link MAX_FOLLOW_NESTING}
  * times. When two paragraphs show one character, the one with the lower ID takes the piece, and
  * of two sources the one with the lower ID counts, on every replica. A piece none of whose
- * characters shows goes with the one it stands behind (`adjoins`). Any other is not placed: a
+ * characters shows goes where its join put it (`otherwise`), or with the one it stands behind
+ * (`adjoins`). Any other is not placed: a
  * deleted source's shows nowhere, and a live source's stays in its paragraph.
  */
 export function placeAfterFollowing<Entry extends WaitingPiece>(
@@ -86,18 +89,30 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
       const after = entry.after[at];
       if (after === undefined) next.push(entry);
       else {
-        const following = { ...entry.following, after, before: entry.before?.(at) ?? false };
+        const { joinRank: _rank, atStart: _start, target: _target, ...piece } = entry.following;
+        const following = { ...piece, after, before: entry.before?.(at) ?? false };
         placed.push({ entry, following, target: shownIn.get(after)!.target });
       }
     }
-    if (placed.length === 0) break;
+    if (placed.length === 0) {
+      // Each goes where its join put it, and can show what another piece went in after.
+      for (const entry of next) if (entry.otherwise) placed.push({ entry, ...entry.otherwise });
+      if (placed.length === 0) break;
+      left = next.filter((entry) => !entry.otherwise);
+    } else left = next;
     for (const { entry, following, target } of placed) {
       place(entry, following, target);
       note(target, following);
     }
-    left = next;
   }
-  placeBehindNeighbor(left, incoming, place);
+  // Too deep a nesting must not hide text that its join gave a place.
+  for (const entry of left)
+    if (entry.otherwise) place(entry, entry.otherwise.following, entry.otherwise.target);
+  placeBehindNeighbor(
+    left.filter((entry) => !entry.otherwise),
+    incoming,
+    place
+  );
 }
 
 /**
