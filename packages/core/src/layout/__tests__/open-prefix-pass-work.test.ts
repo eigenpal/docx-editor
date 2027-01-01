@@ -119,8 +119,12 @@ test('prefix passes of a multi-section document do not repeat work for earlier b
   }
   expect(passes).toBeGreaterThan(SECTIONS);
   // Each pass adds the same number of blocks. The anchored drawing queries of a pass follow
-  // those new blocks: they do not grow with the blocks that earlier passes placed.
-  expect(Math.max(...queriesPerPass)).toBeLessThanOrEqual(queriesPerPass[0]!);
+  // those new blocks: they do not grow with the blocks that earlier passes placed. A pass that
+  // opens a section also places the end of the section before it again, so the passes of the
+  // first section and the pass that opens the second one give the limit for all later passes.
+  const passesPerSection = PARAGRAPHS_PER_SECTION / 20;
+  const limit = Math.max(...queriesPerPass.slice(0, passesPerSection));
+  expect(Math.max(...queriesPerPass.slice(passesPerSection))).toBeLessThanOrEqual(limit);
   expect(prefix!.pages.length).toBeGreaterThan(1);
   expect(recorder.blockScans).toBe(0);
   expect(recorder.paragraphCompares).toBe(0);

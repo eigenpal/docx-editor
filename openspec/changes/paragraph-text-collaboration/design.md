@@ -160,7 +160,7 @@ A paragraph removed whole also takes the records it embedded, such as a drawing 
 
 Text that would show nowhere, a moved copy in a paragraph that is gone whose neighbors are all deleted or undone, goes back to the paragraph that held its original, when that paragraph is live, and shows at its end. A paragraph's own text, and text a participant deleted, never come back this way.
 
-Text typed in front of a copy, when that copy then hides as a duplicate of another participant's copy, stands in front of the copy that shows. Only an item the writer anchored before that character moves.
+Text typed in front of a copy, when that copy then hides as a duplicate of another participant's copy, stands in front of the copy that shows. Only an item the writer anchored before that character moves. Text behind a hidden copy goes to the copy that shows only when it was written after the hidden copy, or when a move wrote it. Other text keeps its place.
 
 One rule, `placeFollowingText`, places following text for the view and for the write that makes it a paragraph's own text. A piece shows at the first shown character with its anchor. Without one, it shows at the first character of another piece with its anchor, so text typed inside moved text stays inside it. Within that piece, it shows after the characters inserted after its anchor later, as Yjs orders a later insert after one character before the text that followed it. Otherwise, or in a cycle, or below eight levels of nesting, it shows at the end. A write that placed a piece elsewhere than the view read the paragraph reordered, typed the piece again without its identity, and recorded the original as deleted.
 

@@ -18,6 +18,10 @@ import type { EditorModuleRegistry, ProofingModuleContribution } from '../contra
 /** The public mount options plus the engine-internal ones. @internal */
 export type PaginatedSurfaceRuntimeOptions = PaginatedSurfaceOptions & {
   readonly onTrackedChange?: () => void;
+  /** A direct choice can clear a saved category even if the mode name is unchanged. */
+  readonly onReviewModeChoice?: (
+    mode: NonNullable<PaginatedSurfaceOptions['revisionDisplayMode']>
+  ) => void;
   /** Reports accepted and rejected changes, and their undo and redo. */
   readonly reviewDecisions?: ReviewDecisionHook;
   readonly reviewAuthorSlots?: StableReviewAuthorSlots;

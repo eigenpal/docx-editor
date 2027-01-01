@@ -1,4 +1,4 @@
-import { knownOpeningRow } from '../store/package/opening-row.ts';
+import { knownFontDeclarations } from '../store/package/block-facts.ts';
 // Document-derived catalogs: the fonts a document uses and the styles it defines.
 //
 // Both derivations read the CANONICAL TREES — the current main part, the immutable
@@ -13,7 +13,11 @@ import { composeFontSubtrees, elementTreeKey } from '../store/package/subtree-me
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import { runIsDirectlyHidden } from '../store/package/run-hidden.ts';
-import { paragraphContentFlags, SYMBOL } from '../store/package/paragraph-content-flags.ts';
+import {
+  knownToOmit,
+  paragraphContentFlags,
+  SYMBOL,
+} from '../store/package/paragraph-content-flags.ts';
 import { themeFontFamilyOf, type ThemeSchemeFaces } from '../store/package/theme-font-scheme.ts';
 import { symbolFontFamily } from '../store/package/run-defaults.ts';
 import { symbolGlyphOf } from '../store/package/symbol-glyph.ts';
@@ -190,7 +194,9 @@ function subtreeFontsOf(
   ) {
     return cached.byFold;
   }
-  if (composeFontSubtrees(subtree, depth) && subtree.localName !== 'rFonts') {
+  // What the XML reader listed for a block, or for the whole story, needs no memo per child.
+  const listed = knownFontDeclarations(subtree);
+  if (!listed && composeFontSubtrees(subtree, depth) && subtree.localName !== 'rFonts') {
     const merged = composedFonts(subtree, themeFonts, depth);
     subtreeFontsMemos.set(key, {
       major,
@@ -217,12 +223,10 @@ function subtreeFontsOf(
   while (stack.length > 0) {
     const node = stack.pop()!;
     if (!isElement(node)) continue;
-    if (node.kind === 'tableRow') {
-      const row = knownOpeningRow(node);
-      if (row) {
-        for (let i = row.fonts.length - 1; i >= 0; i--) stack.push(row.fonts[i]!);
-        continue;
-      }
+    const declared = node === subtree ? listed : knownFontDeclarations(node);
+    if (declared) {
+      for (let i = declared.length - 1; i >= 0; i--) stack.push(declared[i]!);
+      continue;
     }
     if (node.localName === 'rFonts') {
       for (const attr of RFONTS_FAMILY_ATTRS) {
@@ -325,7 +329,10 @@ function subtreeSymbolFontsOf(subtree: OoxmlElement, depth = 0): SubtreeSymbolFa
   if (cached) return cached;
   // Check before splitting wide w:p elements (CT_P, ECMA-376 Part 1 §17.3.1.22)
   // into runs. Without a w:sym (CT_Sym, §17.3.3.30) no run contributes a symbol face.
-  if (subtree.kind === 'paragraph' && !(paragraphContentFlags(subtree) & SYMBOL)) {
+  if (
+    (subtree.localName !== 'sym' && knownToOmit(subtree, SYMBOL)) ||
+    (subtree.kind === 'paragraph' && !(paragraphContentFlags(subtree) & SYMBOL))
+  ) {
     subtreeSymbolFontsMemos.set(key, NO_SYMBOL_FONTS);
     return NO_SYMBOL_FONTS;
   }

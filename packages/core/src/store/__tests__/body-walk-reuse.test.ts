@@ -7,6 +7,7 @@ import { strToU8, zipSync } from 'fflate';
 import { readOoxmlPackage } from '../package/ooxml-package.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { collectRenderedFontFamilies } from '../package/rendered-fonts.ts';
+import { sharedProfileCountForTest } from '../package/rendered-run-profiles.ts';
 import { detectBodyTocs } from '../package/toc-detect.ts';
 import { collectDocumentFonts } from '../../binding/document-catalog.ts';
 
@@ -108,5 +109,19 @@ describe('body walks after an edit', () => {
     // A paragraph that now ends the field early changes the answer.
     const broken = edited(before, 1, replacementFrom(field('end'), 1));
     expect(detectBodyTocs(broken)).not.toBe(tocs);
+  });
+
+  test('documents with many styles do not stay in memory', () => {
+    const { most } = sharedProfileCountForTest();
+    for (let document = 0; document < 3; document += 1) {
+      const styled = Array.from({ length: most / 2 }, (_, index) =>
+        paragraph(
+          `<w:r><w:rPr><w:rStyle w:val="Style${document}-${index}"/></w:rPr><w:t>text</w:t></w:r>`
+        )
+      );
+      const part = partOf(styled.join(''));
+      expect([...collectRenderedFontFamilies([part.root], null, THEME)]).toContain('Body Face');
+      expect(sharedProfileCountForTest().now).toBeLessThanOrEqual(most);
+    }
   });
 });

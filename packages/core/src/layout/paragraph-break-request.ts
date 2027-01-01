@@ -1,3 +1,4 @@
+import { screenMarkupOf } from './screen-markup.ts';
 import { repeatedParagraphLines } from './paragraph-repeat.ts';
 import {
   editedParagraphLines,
@@ -204,7 +205,7 @@ export interface ParagraphBreakRequest {
     ParagraphFlowOptions,
     'lineSpacing' | 'typography' | 'equationCacheToken' | 'themeFonts' | 'markRunProperties'
   > &
-    Pick<TocParagraphFlowOptions, 'tocLinkStyleRanges'>;
+    Pick<TocParagraphFlowOptions, 'tocLinkStyleRanges' | 'placedXml'>;
 }
 
 let measuredParagraphs: string[] | null = null;
@@ -371,7 +372,9 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         request.flow?.cellAnchorScope?.inTableCell
       ),
       equationCacheToken: request.producer,
-      ...(styleCascade ? { themeFonts: styleCascade.themeFonts } : {}),
+      ...(styleCascade
+        ? { themeFonts: styleCascade.themeFonts, markup: screenMarkupOf(styleCascade) }
+        : {}),
       markRunProperties: formatting.markRunProperties,
       ...(styleCascade?.pageBreakMarkOnNextPage ? { pageBreakMarkOnNextPage: true } : {}),
     }

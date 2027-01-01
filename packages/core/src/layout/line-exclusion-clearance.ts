@@ -743,6 +743,59 @@ function passagesAfterTab(
   );
 }
 
+/** Whether two zone lists hold the same zones in the same order. */
+function sameZones(left: readonly ExclusionZone[], right: readonly ExclusionZone[]): boolean {
+  return (
+    left === right ||
+    (left.length === right.length && left.every((zone, index) => zone === right[index]))
+  );
+}
+
+/** {@link mergeAvailableIntervalsAtY} from `left`, with its last two answers kept. */
+function createLinePassages(left: number) {
+  type Asked = {
+    readonly y: number;
+    readonly zones: readonly ExclusionZone[];
+    readonly right: number;
+    readonly height: number;
+    readonly found: readonly ScanlineInterval[];
+  };
+  let last: Asked | undefined;
+  let earlier: Asked | undefined;
+  const answers = (
+    asked: Asked | undefined,
+    y: number,
+    zones: readonly ExclusionZone[],
+    right: number,
+    height: number
+  ): asked is Asked =>
+    asked !== undefined &&
+    asked.y === y &&
+    asked.right === right &&
+    asked.height === height &&
+    sameZones(asked.zones, zones);
+  return (
+    y: number,
+    zones: readonly ExclusionZone[],
+    right: number,
+    height: number
+  ): readonly ScanlineInterval[] => {
+    if (answers(last, y, zones, right, height)) return last.found;
+    const known = earlier;
+    earlier = last;
+    last = answers(known, y, zones, right, height)
+      ? known
+      : {
+          y,
+          zones,
+          right,
+          height,
+          found: mergeAvailableIntervalsAtY(y, zones, left, right, height),
+        };
+    return last.found;
+  };
+}
+
 /** Keep prospective metrics separate from the line until the candidate is actually placed. */
 export function createLineExclusionProbe(context: {
   line: () => PendingLine;
@@ -794,9 +847,11 @@ export function createLineExclusionProbe(context: {
     }
     return applyLineSpacing(spacing, extent, baseline).height;
   };
+  // Each word of a line asks for the same passages several times, by up to two right edges.
+  const passages = createLinePassages(context.left);
   const narrows = (zones: readonly ExclusionZone[], box?: LineBox): boolean => {
     if (!zones.length) return false;
-    const intervals = mergeAvailableIntervalsAtY(y(), zones, context.left, reach, height(box));
+    const intervals = passages(y(), zones, reach, height(box));
     return (
       intervals.length !== 1 || intervals[0]!.start > context.left || intervals[0]!.end < reach
     );
@@ -849,8 +904,7 @@ export function createLineExclusionProbe(context: {
      * the tab can reach. A pen that is not in the passage has none.
      */
     passageEnd: (zones: readonly ExclusionZone[], penX: number): PassageAtPen | undefined => {
-      const passagesUpTo = (right: number) =>
-        mergeAvailableIntervalsAtY(y(), zones, context.left, right, height());
+      const passagesUpTo = (right: number) => passages(y(), zones, right, height());
       const passage = firstAvailableIntervalAtOrAfter(penX, passagesUpTo(reach));
       if (!passage) return undefined;
       return {
@@ -878,17 +932,13 @@ export function createLineExclusionProbe(context: {
     /** Whether the floating objects leave the line its whole measure from `left`. */
     leavesLineWhole: (zones: readonly ExclusionZone[], left: number) =>
       !zones.length ||
-      coversLine(
-        mergeAvailableIntervalsAtY(y(), zones, context.left, context.right, height()),
-        left,
-        context.right
-      ),
+      coversLine(passages(y(), zones, context.right, height()), left, context.right),
     /** The passages that hold the line's text. After a right `w:ptab`, see `passagesAfterTab`. */
     intervals: (zones: readonly ExclusionZone[]): readonly ScanlineInterval[] => {
       const tabEnd = tabTextEnd();
       const right = Math.max(context.right, tabEnd);
-      const passages = mergeAvailableIntervalsAtY(y(), zones, context.left, right, height());
-      return tabEnd === -Infinity ? passages : passagesAfterTab(passages, tabEnd);
+      const found = passages(y(), zones, right, height());
+      return tabEnd === -Infinity ? found : passagesAfterTab(found, tabEnd);
     },
     relocate: (zones: readonly ExclusionZone[]) =>
       relocateLineForExclusionGrowth(

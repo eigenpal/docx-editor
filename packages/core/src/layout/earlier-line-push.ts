@@ -14,6 +14,7 @@
 // its table to the next page first, so no zone is left behind on this one.
 
 import type { ExclusionZone } from './drawing-exclusion.ts';
+import { EarlierLineMoves, sharedHeight } from './earlier-line-moves.ts';
 import { positionedTablesByAnchor, type PositionedTableAnchor } from './table-float-position.ts';
 import type { LayoutBox } from './semantic-records.ts';
 
@@ -40,23 +41,16 @@ function fallThrough(top: number, height: number, zones: readonly ExclusionZone[
   return y;
 }
 
-/** The push of one anchor on one page: where its pushed line landed, and where it stood. */
-interface AnchorPush {
-  readonly landed: number;
-  /** Per raised table of the anchor, source order first: where the line stood before it. */
-  readonly before: readonly { readonly order: number; readonly y: number }[];
-}
-
 export function createEarlierLinePush(
   /** The document order of each paragraph, by id. */
-  paragraphOrder: Pick<ReadonlyMap<string, number>, 'get'>,
-  /** The lines rising table bands of `anchorId` add by wrap on `page` (`wrapsEarlierLines`). */
-  wrapPush: (page: number, anchorId: string) => number = () => 0
+  paragraphOrder: Pick<ReadonlyMap<string, number>, 'get'>
 ) {
   const orderOf = (paragraphId: string) => paragraphOrder.get(paragraphId);
-  const pushes = new Map<string, AnchorPush>();
-  const key = (page: number, column: number, anchorId: string) => `${page}:${column}:${anchorId}`;
+  const moves = new EarlierLineMoves();
+  const key = (column: number, anchorId: string) => `${column}:${anchorId}`;
   return {
+    /** The moves of the earlier lines, which the paragraph wrap adds to and checkpoints hold. */
+    moves,
     /**
      * Records a line of `paragraphId` that moved from `top` down by `skip` on `page`, when it
      * crossed the band of a raised table anchored after that paragraph, also after an earlier
@@ -96,8 +90,8 @@ export function createEarlierLinePush(
         } else if (anchorOrder <= order || zone.pageFramedBand) others.push(zone);
       }
       for (const [anchorId, own] of raised) {
-        const id = key(page, column, anchorId);
-        if (pushes.has(id)) continue;
+        const id = key(column, anchorId);
+        if (moves.on(page)?.pushes.has(id)) continue;
         own.sort((a, b) => a.sourceOrder - b.sourceOrder);
         // Where the line stands when each table is placed: below the bands before it.
         const before = own.map((zone, index) => ({
@@ -110,7 +104,7 @@ export function createEarlierLinePush(
         );
         const band = pusher < 0 ? undefined : own[pusher]!.verticalBand;
         if (!band || landed < band.y + band.height - EPSILON) continue;
-        pushes.set(id, { landed, before });
+        moves.edit(page).pushes.set(id, { landed, before });
       }
     },
     /**
@@ -119,8 +113,9 @@ export function createEarlierLinePush(
      * the later ones caused.
      */
     of(page: number, column: number, anchorId: string, sourceOrder?: number): number {
-      const wrapped = wrapPush(page, anchorId);
-      const push = pushes.get(key(page, column, anchorId));
+      const onPage = moves.on(page);
+      const wrapped = sharedHeight(onPage?.tables, anchorId);
+      const push = onPage?.pushes.get(key(column, anchorId));
       if (!push) return wrapped;
       const first = push.before[0]?.y ?? push.landed;
       if (sourceOrder === undefined) return push.landed - first + wrapped;

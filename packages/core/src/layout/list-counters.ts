@@ -88,17 +88,40 @@ function restartLevelsOfNum(index: NumberingIndex, numId: string): ReadonlySet<n
 /** The format of a level the definition does not have. */
 const DECIMAL: LevelNumberFormat = { numFmt: 'decimal' };
 
-function levelFormats(
-  index: NumberingIndex,
-  numId: string,
-  starts: readonly number[]
-): { formats: LevelNumberFormat[]; starts: number[] } {
-  const formats: LevelNumberFormat[] = [];
-  for (let ilvl = 0; ilvl <= 8; ilvl += 1) {
-    const resolved = resolveNumberingLevel(index, numId, ilvl);
-    formats.push(resolved?.level ?? DECIMAL);
-  }
-  return { formats, starts: [...starts] };
+/** What every paragraph of one `w:num` (CT_Num, ECMA-376 Part 1, 17.9.15) counts with. */
+interface NumPlan {
+  /** By level index; null for a level the definition does not have. */
+  readonly levels: readonly ReturnType<typeof resolveNumberingLevel>[];
+  readonly formats: readonly LevelNumberFormat[];
+  /** The authored effective starts, by level index. */
+  readonly starts: readonly number[];
+  /** The levels its `w:startOverride` names, or null for none. */
+  readonly restartLevels: ReadonlySet<number> | null;
+  /** By level index: the deeper levels that restart when a paragraph uses it. */
+  readonly resets: readonly (readonly number[])[];
+}
+
+function numPlan(index: NumberingIndex, numId: string): NumPlan {
+  const levels: ReturnType<typeof resolveNumberingLevel>[] = [];
+  for (let ilvl = 0; ilvl <= 8; ilvl += 1) levels.push(resolveNumberingLevel(index, numId, ilvl));
+  // Deeper levels restart per `w:lvlRestart` when a shallower level is used.
+  const resets = levels.map((_, ilvl) => {
+    const deeperLevels: number[] = [];
+    for (let deeper = ilvl + 1; deeper <= 8; deeper += 1) {
+      const deeperLevel = levels[deeper];
+      if (!deeperLevel) continue;
+      const trigger = lvlRestartTriggerIlvl(deeper, deeperLevel.level.lvlRestart);
+      if (trigger !== null && ilvl <= trigger) deeperLevels.push(deeper);
+    }
+    return deeperLevels;
+  });
+  return {
+    levels,
+    formats: levels.map((resolved) => resolved?.level ?? DECIMAL),
+    starts: effectiveStartsForNum(index, numId),
+    restartLevels: restartLevelsOfNum(index, numId),
+    resets,
+  };
 }
 
 /**
@@ -195,17 +218,12 @@ export function createListCounterState(index: NumberingIndex): ListCounterState 
   const byAbstract = new Map<string, number[]>();
   /** abstractNumId → whether each level has emitted at least once since its last restart. */
   const initializedByAbstract = new Map<string, boolean[]>();
-  /** numId → authored effective starts[0..8]. */
-  const startsByNumId = new Map<string, number[]>();
-  /** numId → the levels its `w:startOverride` names, or null for none. */
-  const restartLevelsByNumId = new Map<string, ReadonlySet<number> | null>();
+  /** One plan per numId that a paragraph counted on. */
+  const plans = new Map<string, NumPlan>();
   /** numIds whose one `w:startOverride` restart has applied. */
   const restarted = new Set<string>();
 
-  const ensure = (
-    abstractNumId: string,
-    numId: string
-  ): { counters: number[]; initialized: boolean[]; starts: number[] } => {
+  const ensure = (abstractNumId: string): { counters: number[]; initialized: boolean[] } => {
     let counters = byAbstract.get(abstractNumId);
     if (!counters) {
       counters = [0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -216,48 +234,32 @@ export function createListCounterState(index: NumberingIndex): ListCounterState 
       initialized = [false, false, false, false, false, false, false, false, false];
       initializedByAbstract.set(abstractNumId, initialized);
     }
-    let starts = startsByNumId.get(numId);
-    if (!starts) {
-      starts = effectiveStartsForNum(index, numId);
-      startsByNumId.set(numId, starts);
-    }
-    return { counters, initialized, starts };
+    return { counters, initialized };
   };
 
-  const restartLevelsOf = (numId: string): ReadonlySet<number> | null => {
-    let levels = restartLevelsByNumId.get(numId);
-    if (levels === undefined) {
-      levels = restartLevelsOfNum(index, numId);
-      restartLevelsByNumId.set(numId, levels);
-    }
-    return levels;
+  const planOf = (numId: string): NumPlan => {
+    let plan = plans.get(numId);
+    if (!plan) plans.set(numId, (plan = numPlan(index, numId)));
+    return plan;
   };
 
   const state: ListCounterState = {
     advance(numId, ilvl) {
       if (ilvl < 0 || ilvl > 8) return null;
       if (numId.length === 0 || numId.length > 64) return null;
-      const resolved = resolveNumberingLevel(index, numId, ilvl);
+      const { levels, formats, starts, restartLevels, resets } = planOf(numId);
+      const resolved = levels[ilvl];
       if (!resolved) return null;
 
       const { abstractNumId, level } = resolved;
-      const { counters, initialized, starts } = ensure(abstractNumId, numId);
-      const { formats } = levelFormats(index, numId, starts);
+      const { counters, initialized } = ensure(abstractNumId);
 
-      if (!restarted.has(numId) && restartLevelsOf(numId)?.has(ilvl)) {
+      if (restartLevels?.has(ilvl) && !restarted.has(numId)) {
         initialized[ilvl] = false;
         restarted.add(numId);
       }
 
-      // Deeper levels restart per `w:lvlRestart` when this ilvl is used.
-      for (let deeper = ilvl + 1; deeper <= 8; deeper += 1) {
-        const deeperLevel = resolveNumberingLevel(index, numId, deeper);
-        if (!deeperLevel) continue;
-        const trigger = lvlRestartTriggerIlvl(deeper, deeperLevel.level.lvlRestart);
-        if (trigger !== null && ilvl <= trigger) {
-          initialized[deeper] = false;
-        }
-      }
+      for (const deeper of resets[ilvl]!) initialized[deeper] = false;
 
       countSkippedParents(counters, initialized, ilvl, (parent) => starts[parent] ?? 1);
 

@@ -88,6 +88,12 @@ await runtime.run(async (context) => {
 | Spacing | An insertion lands exactly at the endpoint, so include a trailing space in your search. |
 | Tracked insertion | Content right after your own pending text joins that insertion. Text after a paragraph-ending field starts a separate insertion. |
 
+## Edit protected text
+
+The browser and server runtimes accept plain text edits inside [ranges for everyone](/docs/2.x/guides/document-protection#edit-a-range-for-everyone). Use `Range.insertText()`, `Range.delete()`, or `Range.clear()` within one permitted paragraph. Keep the replacement on one line. The exception cannot authorize a paragraph break or a tracked change.
+
+A protected write outside the range fails at `context.sync()`. For a store refusal, check `GeneralException` and `debugInfo.innerError.code` equal to `edit.protected-content`. The runtime cancels the other writes in the batch. A browser host in viewing mode reports `edit.read-only`.
+
 ## Clear or delete content
 
 | Member | Effect |
@@ -292,7 +298,7 @@ Only `Replace` on `document.body` is supported. Other calls refuse, and nothing 
 | `NotSupported` | `edit.resource-limit` | The file is over 128 MiB |
 | `NotSupported` | `edit.operation-unsupported` | The run joins an editor history group |
 | `InvalidArgument` | None or `edit.invalid-argument` | Empty or invalid base64, an unknown location, or a file that is not a DOCX package |
-| `NotImplemented` | `edit.protected-content` | Enforced document protection permits only comments, form fields, tracked changes, or no edits; or the document holds a locked or data-bound content control |
+| `NotImplemented` | `edit.protected-content` | Document protection forbids whole-document replacement, or a locked or data-bound control prevents replacement |
 | `PreviewActive` | `edit.preview-active` | The browser editor shows a preview |
 | `GeneralException` | `edit.read-only` | The browser editor is open for viewing |
 | `GeneralException` | `edit.collaboration-not-ready` or `edit.refused` | The collaboration session cannot take edits now, or the room refused the edit |

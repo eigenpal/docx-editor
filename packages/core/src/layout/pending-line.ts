@@ -1,3 +1,4 @@
+import { paragraphMarkOf } from './paragraph-markup-metadata.ts';
 import { copyLineHangingPunctuation } from './line-hanging-punctuation.ts';
 import { automaticTextSpacingBefore } from './cjk-automatic-spacing.ts';
 // The broken-but-unplaced line: the record breakParagraph accumulates and pagination
@@ -446,6 +447,7 @@ const SPAN_DECORATION_KEYS = Object.keys(SPAN_DECORATIONS) as readonly (keyof St
  * that path cannot silently return CJK to one span per ideograph.
  */
 function decorationsMatch(previous: StyleSpanRecord, current: StyleSpanRecord): boolean {
+  if (paragraphMarkOf(previous) !== paragraphMarkOf(current)) return false;
   for (const key of SPAN_DECORATION_KEYS) {
     if (previous[key] !== current[key]) return false;
   }

@@ -23,6 +23,7 @@ export interface CellParagraphPlacementOptions {
   readonly anchorDisplacement?: number;
   /** Unplaced model suffix; line indices alone do not survive a changed wrap band. */
   readonly startOffset?: number;
+  readonly placedXml?: number;
   /** The break the cursor carries from the page before; indexed instead of breaking again. */
   readonly heldBreak?: HeldCellBreak;
   readonly fragmentIndex?: number;

@@ -15,6 +15,7 @@ import type {
   HighlightRange,
   HighlightResult,
 } from '../contracts/editor.ts';
+import { observeContentVisibility } from './document-search-refresh.ts';
 import { hostElementOfEditor, hostTimers } from './host-realm.ts';
 
 /**
@@ -114,9 +115,11 @@ export function watchHighlights(
   };
 
   // `findMatches` reads the text that the review view shows.
+  const visibilityChanged = observeContentVisibility(editor);
   let { reviewDisplayMode, hiddenReviewAuthors } = editor.snapshot();
   const offPages = editor.on('selectionChange', (snapshot) => {
     if (
+      visibilityChanged() ||
       snapshot.reviewDisplayMode !== reviewDisplayMode ||
       snapshot.hiddenReviewAuthors !== hiddenReviewAuthors
     ) {

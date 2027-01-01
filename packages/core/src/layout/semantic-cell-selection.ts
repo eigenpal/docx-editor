@@ -13,7 +13,7 @@
 // the rectangle ask for it.
 
 import { paragraphTextFromLayout, type SemanticSelection } from './semantic-interaction.ts';
-import { tableCaretContext } from './table-caret-context.ts';
+import { tableCaretContext, tableCellOfParagraph } from './table-caret-context.ts';
 import { fragmentParagraphs } from './line-segments.ts';
 import { uprightTextboxStoriesOnPage } from './textbox-story-origins.ts';
 import type { TableCellAddress } from './semantic-hit-test.ts';
@@ -835,21 +835,6 @@ export function rowCellAtGridColumn(
   return last;
 }
 
-/**
- * The rows of a table that layout places in its header group (`w:tblHeader`, 17.4.49, from the
- * row, its table style, or a merge from a header row), by row id. Null for an unknown table.
- */
-export function tableHeaderRowIds(
-  layout: SemanticLayout,
-  tableId: string
-): ReadonlySet<string> | null {
-  const table = tableIndex(layout).get(tableId);
-  if (!table) return null;
-  const ids = new Set<string>();
-  for (const entry of table.placed) if (entry.row.isHeaderRow) ids.add(entry.row.id);
-  return ids;
-}
-
 /** Canonical table/row/cell ids for a caret or rectangular cell selection. */
 export function tableAnchorAt(
   layout: SemanticLayout,
@@ -886,29 +871,18 @@ export function tableAnchorAt(
     }
     return null;
   }
-  const ctx = tableContextAt(layout, paragraphId);
-  if (!ctx) return null;
-  const table = tableIndex(layout).get(ctx.tableId);
-  if (!table) return null;
-  // Both indexes number w:tr (CT_Row, ECMA-376 Part 1 §17.4.78) by first
-  // occurrence. Check every fragment of that row, including a split w:tc
-  // (CT_Tc, §17.4.65), without collecting paragraphs from earlier rows.
-  for (const entry of table.placed) {
-    if (entry.isHeaderRepeat || entry.rowIndex !== ctx.rowIndex) continue;
-    const found: string[] = [];
-    for (const block of entry.cell.blocks) collectParagraphs(block, found, new Set());
-    if (!found.includes(paragraphId)) continue;
-    return {
-      tableId: ctx.tableId,
-      rowId: entry.row.id,
-      cellId: entry.cell.id,
-      cellIds: [entry.cell.id],
-      gridColumnIndex: entry.cell.logicalGridColumn ?? entry.cell.gridColumn,
-      ...(entry.cell.gridColumnId ? { gridColumnId: entry.cell.gridColumnId } : {}),
-      isHeaderRepeat: entry.row.isHeaderRepeat,
-    };
-  }
-  return null;
+  const found = tableCellOfParagraph(layout, paragraphId);
+  if (!found) return null;
+  const { tableId, row, cell } = found;
+  return {
+    tableId,
+    rowId: row.id,
+    cellId: cell.id,
+    cellIds: [cell.id],
+    gridColumnIndex: cell.logicalGridColumn ?? cell.gridColumn,
+    ...(cell.gridColumnId ? { gridColumnId: cell.gridColumnId } : {}),
+    isHeaderRepeat: row.isHeaderRepeat,
+  };
 }
 
 const cellAddressIndexCache = new WeakMap<SemanticLayout, ReadonlyMap<string, TableCellAddress>>();

@@ -27,13 +27,15 @@ export const reads = {
     work: 'Up to 256 names per part. Check the requested names before searching for drawings, comment anchors, bound controls, or revisions.',
     test: 'store/__tests__/validation-path-ids.test.ts',
   },
-  'store.openingRow': {
-    question: 'Which row data can opening passes read together?',
-    owner: 'store/package/opening-row.ts#openingRow',
-    inputs: 'One immutable table row',
-    lifetime: 'The row owns the answer. An edit replaces it, even if its ID stays the same.',
-    work: 'At most 4096 nodes. Nested tables, symbols and incomplete reads use the original walks.',
-    test: 'editor/__tests__/opening-row.test.ts',
+  'store.blockFacts': {
+    question: 'Which content, fonts and text does a block hold?',
+    owner: 'store/package/paragraph-content-flags.ts#knownToOmit',
+    inputs:
+      'Each paragraph, table row, table, content control, note and story as the XML reader closes it',
+    lifetime:
+      'The immutable node owns the answer. An edit replaces the nodes above it, and those have no answer: ask their children.',
+    work: 'No walk. Read the answers with knownToOmit, knownFontDeclarations and knownTextLength.',
+    test: 'store/__tests__/block-facts.test.ts',
   },
   'layout.paragraphStyleReference': {
     question: 'Which style applies to this paragraph before direct formatting?',
@@ -98,6 +100,14 @@ export const reads = {
       'Eight recent roots per field mode. A root that only lost pairs of a w:id whose markers alternate and all pair derives its list from the earlier scan.',
     work: 'Complete pair scans, counted by bookmarkPairScanTestRecorder',
     test: 'store/__tests__/bookmark-pair-removal.test.ts',
+  },
+  'store.editingRange': {
+    question: 'Does an exception for everyone cover this text edit?',
+    owner: 'store/store/editing-ranges.ts#editingRange',
+    inputs: 'Main part root, paragraph id, start offset, and end offset',
+    lifetime: 'Four recent immutable roots. Reuse the last selection result for each root.',
+    work: 'One marker walk per root. Documents with fields also use the shared field index. Repeated toolbar queries reuse the same interval.',
+    test: 'store/__tests__/editing-range-reads.test.ts',
   },
   'store.noteDefinitions': {
     question: 'Which footnote or endnote does a reference in a copied or pasted fragment name?',

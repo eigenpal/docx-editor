@@ -139,6 +139,8 @@ export function replacementSearch(surface: PaginatedSurface, settle = true) {
     activeScope: () => surface.activeScope(),
     revisionDisplayMode: () => surface.revisionDisplayMode(),
     filtersRevisions: () => (surface as Partial<RevisionFilterRead>).filtersRevisions?.() ?? false,
+    hidesContentChanges: () =>
+      (surface as Partial<RevisionFilterRead>).hidesContentChanges?.() ?? false,
     remember: (hits: readonly TextMatch[]) => rememberMatches(edit, hits),
     finish: batch.flush,
     select(next: SemanticSelection) {

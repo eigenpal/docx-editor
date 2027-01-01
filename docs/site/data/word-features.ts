@@ -182,7 +182,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      "Browsers and proofing extensions read no-proofing settings, but language support varies by browser. You can undo corrections and share them with collaborators. Text edits mark completed spelling and grammar checks as pending.",
+      'The editor displays saved spelling and grammar marks unless the document hides them. Text edits mark completed checks as pending. Browser checking requires a proofing module and depends on language support.',
     docsLink: '/docs/2.x/pro/spellcheck',
   },
   {
@@ -870,33 +870,29 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'layout.pagination',
     name: 'True pagination (font-metric pages)',
-    category: 'layout',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...layoutSupport('full', 'full', 'full'),
     notes:
       'Insert manual page breaks in separate paragraphs and show their marks, with normal spacing below any line after a break. The paragraph mark sets a lone break’s line height unless a legacy setting moves the mark to the next page. Inserted breaks split tables before the current row, while existing cell breaks start no page.',
   },
   {
+    id: 'layout.reading-view',
+    name: 'Saved page view',
+    ...layoutSupport('none', 'partial', 'full'),
+    notes:
+      'Virtual pages use the saved dimensions and text scale. Print layout can hide headers, footers, and gaps between pages. These settings affect the screen only.',
+    docsLink: '/docs/2.x/docx-fidelity#pages-and-sections',
+  },
+  {
     id: 'layout.sections',
     name: 'Sections (margins, size, orientation, per-section headers)',
-    category: 'layout',
-    editing: 'partial',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...layoutSupport('partial', 'full', 'full'),
     notes:
       'Set page size, orientation, and margins, and edit next-page or continuous section breaks. In mode 15 or later, a continuous section break keeps the space above its empty paragraph after an inline table. You can display odd-page and even-page breaks but cannot insert them.',
   },
   {
     id: 'layout.headers-footers',
     name: 'Headers and footers (edit in place)',
-    category: 'layout',
-    editing: 'partial',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...layoutSupport('partial', 'full', 'full'),
     notes:
       'Both adapters let you edit headers and footers, including tables, pictures, page numbers, and tracked changes. Short labels can align beside centered page numbers, and sections can link headers or footers. Selection and comment highlights display only in the body.',
     docsLink: '/docs/2.x/guides/headers-footers',
@@ -904,11 +900,7 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'layout.watermarks',
     name: 'Watermarks (text & image)',
-    category: 'layout',
-    editing: 'partial',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...layoutSupport('partial', 'full', 'full'),
     notes:
       'Insert text or picture watermarks across the whole document. Watermarks display in the editor and PDF export. Separate watermarks for individual sections are unavailable.',
     docsLink: '/docs/2.x/guides/headers-footers',
@@ -916,11 +908,7 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'layout.footnotes',
     name: 'Footnotes and endnotes',
-    category: 'layout',
-    editing: 'partial',
-    rendering: 'partial',
-    roundTrip: 'full',
-    tier: 'community',
+    ...layoutSupport('partial', 'partial', 'full'),
     notes:
       'Insert, edit, delete, or convert notes, and select across notes of one kind. Text after the number keeps its own formatting, and notes can continue across pages. Automation cannot create notes, and notes in headers and footers are unsupported.',
     docsLink: '/docs/2.x/guides/footnotes-and-endnotes',
@@ -928,76 +916,48 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'layout.columns',
     name: 'Multi-column layout',
-    category: 'layout',
-    editing: 'none',
-    rendering: 'partial',
-    roundTrip: 'full',
-    tier: 'community',
+    ...layoutSupport('none', 'partial', 'full'),
     notes:
       'Sections display equal or unequal columns, gaps, and separators, and spacing can collapse across columns when paragraphs move whole. Columns balance by width before a continuous section, unless older settings disable balancing. After a leading column break, mode 15 omits the page-top gap, and the editor has no column editing controls.',
   },
   {
     id: 'layout.page-borders',
     name: 'Page borders',
-    category: 'layout',
-    editing: 'none',
-    rendering: 'partial',
-    roundTrip: 'full',
-    tier: 'community',
+    ...layoutSupport('none', 'partial', 'full'),
     notes:
       'Existing page borders display with their saved offsets and first-page settings. Art borders do not display. You cannot edit page borders from the interface.',
   },
   {
     id: 'layout.line-numbers',
     name: 'Line numbers (lnNumType)',
-    category: 'layout',
-    editing: 'none',
-    rendering: 'none',
-    roundTrip: 'full',
-    tier: 'community',
+    ...layoutSupport('none', 'none', 'full'),
     notes: 'Line number settings survive saving. Line numbers do not display in the margin.',
   },
   {
     id: 'layout.even-odd-headers',
     name: 'Different even & odd headers',
-    category: 'layout',
-    editing: 'partial',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...layoutSupport('partial', 'full', 'full'),
     notes:
       'Both adapters let you edit separate first-page, even-page, and default headers and footers. Displayed page numbers determine which even or default variant appears. Opening an even variant enables different even and odd pages.',
   },
   {
     id: 'layout.vertical-align',
     name: 'Section vertical alignment (vAlign)',
-    category: 'layout',
-    editing: 'none',
-    rendering: 'partial',
-    roundTrip: 'full',
-    tier: 'community',
+    ...layoutSupport('none', 'partial', 'full'),
     notes:
       'Sections can center text, align it to the bottom, or distribute paragraphs vertically on pages without tables. Centering ignores a leading page break when the paragraph continues. Pages with multiple sections, columns, notes, or floating content stay top-aligned.',
   },
   {
     id: 'layout.background',
     name: 'Page background color/image (w:background)',
-    category: 'layout',
-    editing: 'none',
-    rendering: 'partial',
-    roundTrip: 'preserved',
-    tier: 'community',
+    ...layoutSupport('none', 'partial', 'preserved'),
     notes:
       'Pages show a solid background color when the document turns on background display. Background images, gradients, and patterns do not display, and printing and PDF export keep white paper. Saving preserves the markup, which you cannot edit.',
   },
   {
     id: 'layout.page-num-format',
     name: 'Page number format (pgNumType)',
-    category: 'layout',
-    editing: 'partial',
-    rendering: 'partial',
-    roundTrip: 'full',
-    tier: 'community',
+    ...layoutSupport('partial', 'partial', 'full'),
     notes:
       'Page fields use the section numbering start and format. You can set the start and five common formats per section. Other formats and chapter numbering are kept but cannot be edited.',
   },
@@ -1014,6 +974,18 @@ export const wordFeatures: WordFeature[] = [
     notes:
       'With the EigenPal Pro License, review text, formatting, and supported table suggestions in light or dark mode. Unsupported edits and some collaborative replacements are refused. Compare documents records differences as tracked changes outside collaboration and can keep existing ones.',
     docsLink: '/docs/2.x/pro/tracked-changes',
+  },
+  {
+    id: 'review.opening-view',
+    name: 'Saved revision display',
+    category: 'review',
+    editing: 'none',
+    rendering: 'partial',
+    roundTrip: 'full',
+    tier: 'premium',
+    notes:
+      'With the EigenPal Pro License, documents can hide content or formatting changes when you open them. Your choice of review mode overrides these settings. The editor keeps pending revisions.',
+    docsLink: '/docs/2.x/pro/tracked-changes#switch-the-review-display',
   },
   {
     id: 'review.accept-reject',
@@ -1036,7 +1008,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'The EigenPal Pro License supports comments, replies, and resolutions in body text, headers, footers, and supported text boxes. Edit your own supported body comments and replies as plain text through the interface or API. Cards appear beside their text as pages load and can switch sides to keep the caret visible.',
+      'The EigenPal Pro License supports comments, replies, and resolutions in body text, headers, footers, and supported text boxes. Edit your own supported body comments and replies as plain text through the interface or API. Cards can switch sides and follow their text as pages load, including paragraphs inside custom XML.',
     docsLink: '/docs/2.x/pro/comments',
   },
   {
@@ -1264,7 +1236,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Bound controls show their custom XML values, and edits to text, date, list, and checkbox controls update those values. Bound rich text controls stay read-only. XPath supports child and descendant steps with positions, not predicates or functions.',
+      'Custom XML around runs and blocks supports prompts and boundary labels. Text, date, list, and checkbox controls update their bound values. Bound rich text controls stay read-only, and XPath supports only child and descendant steps with positions.',
     docsLink: '/docs/2.x/guides/content-controls#data-bound-controls',
   },
   {
@@ -1301,7 +1273,7 @@ export const wordFeatures: WordFeature[] = [
     name: 'Embedded document text and XML content',
     ...structureSupport('none', 'partial', 'preserved'),
     notes:
-      'Simple DOCX and XHTML imports show read-only text. Matching paragraph styles use destination formatting unless the import requests source formatting. The screen shows simple ink traces, and other XML content gets a placeholder.',
+      'Simple DOCX and XHTML imports show read-only text with matching destination styles unless the import requests source formatting. The screen shows simple ink traces and placeholders for other XML content. Formatting and paragraph breaks keep inline XML references in order.',
   },
   {
     id: 'structure.macros',
@@ -1327,7 +1299,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/document-protection',
     notes:
-      'Protection settings restrict editing, comments, or form filling according to the document mode. The editor cannot set or verify passwords, and permission exception ranges do not grant access. Remote collaboration updates bypass local protection checks.',
+      'Read-only protection permits plain text edits in supported ranges for everyone, including selected table columns. The editor cannot authenticate named users or set or verify passwords. Remote collaboration updates bypass local protection checks.',
   },
 
   // --- Collaboration, i18n & editing UX ---------------------------------------
@@ -1473,6 +1445,10 @@ export const wordFeatures: WordFeature[] = [
     docsLink: '/docs/2.x/editor-api',
   },
 ];
+
+function layoutSupport(editing: FeatureStatus, rendering: FeatureStatus, roundTrip: FeatureStatus) {
+  return { category: 'layout', editing, rendering, roundTrip, tier: 'community' } as const;
+}
 
 /** Lookup by stable id; used by <FeatureBadge id="..."/>. */
 export const wordFeatureById: Record<string, WordFeature> = Object.fromEntries(

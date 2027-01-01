@@ -734,8 +734,12 @@
       "note": "Whole, Content, Start, and End are supported. After refuses with NotSupported: a range is a snapshot of paragraph identity and offsets that never owns the position after its end, and answering End would place an insertion inside the paragraph instead of after the range."
     },
     {
+      "uid": "Word.Range#insertText / Word.Paragraph#insertText / Word.Body#insertText",
+      "note": "In a read-only document, single-line edits need an explicit range for everyone inside the main story. Named users and other groups get no additional access. Tracked edits and structural edits remain unavailable."
+    },
+    {
       "uid": "Word.Range#delete / Word.Range#clear",
-      "note": "Without change tracking, deleting a whole paragraph with a complete, unlocked plain field preserves the following paragraph's formatting. Incomplete fields keep the paragraph join rules."
+      "note": "In a read-only document, an exception for everyone can permit plain text deletion within one paragraph. Without change tracking, deleting a whole paragraph with a complete, unlocked plain field preserves the following paragraph's formatting. Incomplete fields keep the paragraph join rules."
     },
     {
       "uid": "Word.Range#expandTo",
@@ -755,7 +759,7 @@
     },
     {
       "uid": "Word.Font#bold",
-      "note": "Reads report authored values or null without resolving inherited formatting. Writes honor effective complex-script properties from direct formatting, character styles, paragraph styles, table styles, and document defaults."
+      "note": "Formatting inside a read-only exception requires separate formatting permission. Character formatting leaves the paragraph mark unchanged. Reads report authored values or null without resolving inherited formatting. Writes honor effective complex-script properties from direct formatting, character styles, paragraph styles, table styles, and document defaults."
     },
     {
       "uid": "Word.Font#italic",
@@ -999,7 +1003,7 @@
     },
     {
       "uid": "Word.Field#updateResult",
-      "note": "Computes PAGE/NUMPAGES cached text from actual semantic pagination, including section page numbering formats. Headless runtimes require explicit pagination measurement options; browser runtimes use the current surface layout. Missing pagination, unsupported instructions or non-rewritable results refuse with NotSupported. Multiple result updates can share one sync, including one paragraph; mixing with other writes refuses atomically. Save/reopen retains computed cache text. Synthetic fixed measurers are used only in deterministic tests, not as a default capability claim. A field inside a pending insertion is listed and its code reads, but this write refuses until the insertion is accepted."
+      "note": "Computes PAGE/NUMPAGES cached text from actual semantic pagination, including section page numbering formats. Headless runtimes require explicit pagination measurement options. Browser runtimes use print layout even when the editor shows virtual pages. Missing pagination, unsupported instructions or non-rewritable results refuse with NotSupported. Multiple result updates can share one sync, including one paragraph; mixing with other writes refuses atomically. Save/reopen retains computed cache text. Synthetic fixed measurers are used only in deterministic tests, not as a default capability claim. A field inside a pending insertion is listed and its code reads, but this write refuses until the insertion is accepted."
     },
     {
       "uid": "Word.Field#delete",

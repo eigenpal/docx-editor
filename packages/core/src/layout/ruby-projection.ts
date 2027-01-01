@@ -79,6 +79,9 @@ export function projectRuby(
   const alignment = alignmentOf(value('rubyAlign'));
   const baseSize = fontSizeHalfPoints(value('hpsBaseText'));
   const guideSize = fontSizeHalfPoints(value('hps'));
+  // w:readModeInkLockDown/@w:fontSz (CT_ReadingModeInkLockDown,
+  // §17.15.1.66) scales both levels. Inherited sizes already include it.
+  const scale = themeFonts?.readingScale ?? 1;
   // w:lid (CT_Lang, §17.3.3.14) identifies the pronunciation language.
   // Use the ordinary w:lang parser to validate ST_Lang (§22.9.2.6).
   const lid = value('lid');
@@ -99,14 +102,15 @@ export function projectRuby(
       const directSize = fontSizeHalfPoints(
         direct.find((p) => p.localName === 'sz')?.attributes?.val
       );
-      const size = guide
-        ? (guideSize ?? directSize ?? outer.fontSizePt)
-        : (directSize ?? baseSize ?? style.fontSizePt * 2);
+      const authored = guide ? (guideSize ?? directSize) : (directSize ?? baseSize);
+      const inheritedSize = guide ? outer.fontSizePt / 2 : style.fontSizePt;
+      const size = authored === null ? inheritedSize : (authored / 2) * scale;
+      const fontSizePt = Math.min(819 * scale, size);
       // Vertical guides can require one box per grapheme. Mixed scripts
       // can also split a single source run at every font change.
       length += run.text.length;
       if (guide && alignment === 'rightVertical' && length > 256) return [];
-      addRun(runs, run.text, { ...style, fontSizePt: Math.min(1638, size) / 2 });
+      addRun(runs, run.text, { ...style, fontSizePt });
       if (runs.length > 256) return [];
     }
     return runs;
@@ -119,7 +123,7 @@ export function projectRuby(
     text: base.map((run) => run.text).join(''),
     base,
     guide: level(true),
-    raise: raise !== null && raise <= 32767 ? raise / 2 : base[0]!.style.fontSizePt,
+    raise: raise !== null && raise <= 32767 ? (raise / 2) * scale : base[0]!.style.fontSizePt,
     alignment,
   };
 }

@@ -64,6 +64,8 @@ export function dependencyRuns(
  * The following text a paragraph shows, without characters it already shows. Copies of one
  * character in two deleted paragraphs, or a copy and its original, can follow to one place;
  * the paragraph's own text comes first, then the pieces in their one order on every replica.
+ * What a piece holds behind a character left out shows behind the copy that stays: two joins
+ * (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22) can copy one text, with typing only in one copy.
  */
 export function distinctIncoming(
   incoming: readonly FollowingText[],
@@ -76,23 +78,54 @@ export function distinctIncoming(
     if (id !== null && !hidden.has(position)) seen.add(id);
   });
   const distinct: FollowingText[] = [];
-  for (const following of incoming) {
-    const kept = following.positions.flatMap((_, at) => {
-      const id = following.identities[at] ?? null;
-      if (id !== null && seen.has(id)) return [];
-      if (id !== null) seen.add(id);
-      return [at];
+  /** The last piece that names each character from behind. */
+  let last: Map<string, number> | null = null;
+  const waiting = new Map<number, FollowingText[]>();
+  /** What someone typed inside a shown copy, by the character in front of it. */
+  const typed = new Map<string, string>();
+  incoming.forEach((following, index) => {
+    const { positions, identities: own, items, source } = following;
+    let start = 0;
+    const add = (end: number): void => {
+      if (end === start) return;
+      if (end - start === positions.length) {
+        distinct.push(following);
+        return;
+      }
+      const part = {
+        positions: positions.slice(start, end),
+        identities: own.slice(start, end),
+        items: items.slice(start, end),
+      };
+      let after = own[start - 1];
+      if (!after) {
+        distinct.push({ ...following, ...part });
+        return;
+      }
+      last ??= new Map(incoming.flatMap((one, at) => (one.before ? [] : [[one.after, at]])));
+      // What someone typed right behind that character comes first.
+      if (items[start] !== own[start])
+        for (let next = typed.get(after); next; next = typed.get(next)) after = next;
+      const at = Math.max(index, last.get(after) ?? index);
+      const rest = waiting.get(at);
+      const piece = { source, after, before: false, ...part };
+      if (rest) rest.push(piece);
+      else waiting.set(at, [piece]);
+    };
+    own.forEach((id, at) => {
+      if (id === null) return;
+      if (seen.has(id)) {
+        add(at);
+        start = at + 1;
+        return;
+      }
+      seen.add(id);
+      const front = at > 0 ? own[at - 1] : null;
+      if (front && items[at] === id) typed.set(front, id);
     });
-    if (kept.length === following.positions.length) distinct.push(following);
-    else if (kept.length > 0) {
-      distinct.push({
-        ...following,
-        positions: kept.map((at) => following.positions[at]!),
-        identities: kept.map((at) => following.identities[at] ?? null),
-        items: kept.map((at) => following.items[at]!),
-      });
-    }
-  }
+    add(positions.length);
+    distinct.push(...(waiting.get(index) ?? []));
+  });
   return distinct;
 }
 

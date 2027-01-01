@@ -13,6 +13,7 @@
 // the page, changes nothing. Any other paint queries the spans of the marked paragraphs only,
 // applies the attributes again, and removes them from spans no mark covers now.
 
+import { restoreProofingMark } from '../output/screen-markup.ts';
 import { createT, en } from '@docx-editor.dev/i18n';
 import type { HighlightKind } from '../contracts/editor-highlights.ts';
 import { createEditorAnnouncer } from './editor-announcer.ts';
@@ -197,7 +198,7 @@ export function createHighlightAccessibility(deps: {
     for (const { highlight, range } of owned) highlight.delete(range);
     owned = [];
     for (const [span, before] of marked) {
-      span.removeAttribute('aria-invalid');
+      restoreProofingMark(span);
       if (before === null) span.removeAttribute('aria-describedby');
       else span.setAttribute('aria-describedby', before);
     }
@@ -265,7 +266,8 @@ export function createHighlightAccessibility(deps: {
               if (!(start < mark.end && mark.start < end)) continue;
               const state = states.get(span) ?? { invalid: set.kind, descriptions: [] };
               // One value per span: spelling outranks grammar, as the narrower claim.
-              if (set.kind === 'spelling') state.invalid = 'spelling';
+              if (set.kind === 'spelling' || span.dataset.docxProofError?.includes('spelling'))
+                state.invalid = 'spelling';
               if (mark.description && !state.descriptions.includes(mark.description)) {
                 state.descriptions.push(mark.description);
               }
@@ -296,7 +298,7 @@ export function createHighlightAccessibility(deps: {
       }
       for (const [span, before] of previous) {
         if (marked.has(span)) continue;
-        span.removeAttribute('aria-invalid');
+        restoreProofingMark(span);
         if (before === null) span.removeAttribute('aria-describedby');
         else span.setAttribute('aria-describedby', before);
       }

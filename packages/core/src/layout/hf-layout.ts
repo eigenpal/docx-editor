@@ -248,7 +248,7 @@ export function layoutHeaderFooterStory(
   // received it — a deleted run vanished from a header in `proposed` — while the block list
   // did not, so the paragraph a tracked mark merges away kept its own line, and a paragraph a
   // revision removed entirely kept a blank one. The cache is namespaced by mode below.
-  const blocks = storyBlocks(part, displayMode, revisionAuthorFilter);
+  const blocks = storyBlocks(part, displayMode, revisionAuthorFilter, styleCascade);
   const tableReads = { contentWidth, styleCascade, displayMode, inputs };
   const floatingSplit = splitFloatingStoryTables(blocks, tableReads);
   const framedTable = readHeaderFramedTable(part, blocks, tableReads);

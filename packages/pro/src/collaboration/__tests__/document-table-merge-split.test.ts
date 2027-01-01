@@ -392,31 +392,32 @@ describe('redo a merge that omitted a blank paragraph', () => {
     expectWholeGrid(bob);
   });
 
-  // The table command treats unsupported w:gridSpan values as one column.
-  // Redo must check the same cells even when Undo restores the original value.
-  for (const value of ['abc', '1x', '2.5', '00000002']) {
+  // Redo uses the same widths as the table command after undo restores the raw value.
+  for (const [value, width] of [
+    ['abc', 1],
+    ['1x', 1],
+    ['2.5', 1],
+    ['00000002', 1],
+    [' +0000002 ', 2],
+  ] as const) {
     test(`check the omitted cell when the old grid span is ${value}`, async () => {
       const cell =
         '<w:tc><w:tcPr><w:gridSpan w:val="' + value + '"/></w:tcPr>' + P('a') + '</w:tc>';
-      const { alice, bob } = await ordered.pair(smallTable(ROW(cell, BLANK, CELL('c'))));
+      const rest = width === 1 ? ['c'] : [];
+      const { alice, bob } = await ordered.pair(smallTable(ROW(cell, BLANK, ...rest.map(CELL))));
       const history = alice.room.session;
-      ordered.apply(alice, [
-        merge(alice, [
-          [0, 0],
-          [0, 1],
-        ]),
-      ]);
-      expect(texts(alice)).toEqual([['a', 'c']]);
+      ordered.apply(alice, [merge(alice, firstPair)]);
+      expect(texts(alice)).toEqual([['a', ...rest]]);
       expect(history.undo()).toBe(true);
       ordered.apply(bob, [
         { op: 'insertText', paragraphId: cellParagraph(bob, 0, 1).id, offset: 0, text: 'XY' },
       ]);
       expectBlockedRedo(alice);
-      expect(texts(alice)).toEqual([['a', 'XY', 'c']]);
+      expect(texts(alice)).toEqual([['a', 'XY', ...rest]]);
       ordered.expectConverged(alice, bob);
       expect(bob.room.session.undo()).toBe(true);
       expect(history.redo()).toBe(true);
-      expect(texts(alice)).toEqual([['a', 'c']]);
+      expect(texts(alice)).toEqual([['a', ...rest]]);
       ordered.expectConverged(alice, bob);
       expectWholeGrid(alice);
     });

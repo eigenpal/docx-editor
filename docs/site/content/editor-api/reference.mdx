@@ -42,6 +42,8 @@ The `@docx-editor.dev/editor-api/agent` entry holds helpers that are not Office.
 
 Every model object inherits `ClientObject` members, and every collection exposes read-only `items`.
 
+In read-only documents, check the [limits on range edits](/docs/2.x/editor-api/text-and-ranges#edit-protected-text). A text exception permits only supported edits inside its boundaries.
+
 | Object | Public members beyond inherited members | Guide |
 | --- | --- | --- |
 | `Document` | `compareFromBase64`, `compare` (always refuses with `NotSupported`), `removeDocumentInformation`, `properties`, `body`, `paragraphs`, `sections`, `tablesOfContents`, `contentControls`, `comments`, `revisions`, `footnotes`, `endnotes`, `changeTrackingMode`, `autoHyphenation`, `hyphenateCaps`, `hyphenationZone` (points, rounded to the nearest twip, or 0.05 point), `consecutiveHyphensLimit`, `deleteBookmark`, `getBookmarkRange`, `getBookmarkRangeOrNullObject`, `getStyles`, `getAnnotationById` | [Text and ranges](/docs/2.x/editor-api/text-and-ranges), [Page layout and stories](/docs/2.x/editor-api/page-layout-and-stories), [Tracked changes](/docs/2.x/editor-api/revisions), [Search and navigation](/docs/2.x/editor-api/search-and-navigation), [Hyphenation and language](/docs/2.x/editor-api/formatting#hyphenation-and-language) |
@@ -86,6 +88,8 @@ Font reads return authored values or `null`, not inherited formatting.
 | `ShapeFill`, `ShapeFillType` | Fill `type`, `foregroundColor`, `transparency`, `setSolidColor`, `clear`; fill type values | [Page layout and stories](/docs/2.x/editor-api/page-layout-and-stories#set-a-shape-fill) |
 
 ## Find field, story, and control APIs
+
+The browser uses print pagination for `Field.updateResult()` and `TableOfContents.updatePageNumbers()`, even when the editor displays virtual pages.
 
 Text reads return the base text of a [phonetic guide](/docs/2.x/editor-api/text-and-ranges#search-text-with-phonetic-guides). Search matches must include the complete base.
 

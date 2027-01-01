@@ -71,6 +71,7 @@ import { TAB_LEADER_GLYPH } from '@docx-editor.dev/core/layout';
 import { paintPageFill } from './semantic-paint-page-fill.ts';
 import { markDenseTablePages, pageFrame, updatePageFrame } from './semantic-page-frame.ts';
 import { adoptPaintedTextSheet } from './painted-text-sheet.ts';
+import { paintScreenMarkup } from './screen-markup.ts';
 import { styleForFontSlot } from '../layout/script-itemization.ts';
 import {
   applyAutomaticText,
@@ -664,6 +665,7 @@ function paintSpan(
     element.setAttribute('aria-hidden', 'true');
     element.contentEditable = 'false';
   }
+  if (paintScreenMarkup(element, span, ctx.scale)) return element;
   applyRunProofing(element, span);
   applySyntheticBoldSpacing(element, span, ctx.scale);
   applyFieldShading(element, span, ctx);

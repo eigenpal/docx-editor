@@ -1,6 +1,6 @@
 // The loading indicator below the laid-out pages while a large document lays out the rest.
 //
-// The sliced open shows the first pages, which take input, while the rest are laid out (see
+// The sliced open shows the first pages while the rest are laid out (see
 // `surface-progressive-open.ts`). The indicator is a real element in the band below the last
 // laid-out page, a sibling of the pages layer: the page painter removes children it did not
 // paint, and the element scrolls with the document because it lives in the same container. It

@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Text typed or pasted over content directly before a content control that shows its placeholder was inserted into that control, or into the control before it. Text typed beside a control that touches hidden deleted text named a control that does not contain the caret, and the store refused it.",
+  "after": "The insertText operation uses the existing bias values at these positions: 'preceding' at the start of a placeholder and 'left' between two controls both put the text before the control. The owning control is named only when it contains the caret. Text that replaces a range between a placeholder and another control is inserted before the deletion. An untracked new run beside a placeholder copies that run's properties without the placeholder style. Text for an outer control that ends with a placeholder goes after the placeholder, not in its run, and a temporary control beside the text stays. Text typed at the end of a temporary control stays together after the first edit unwraps that control.",
+  "reason": "The peer that types resolves the position and the run properties, and sends the same node operations as before. Shared data, operation fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/typing-beside-prompt.test.ts",
+    "packages/core/src/editor/__tests__/story-inline-control-typing.test.ts",
+    "packages/core/src/store/__tests__/preceding-bias-insert.test.ts"
+  ],
+  "changeset": "control-edge-typing",
+  "migration": null
+}

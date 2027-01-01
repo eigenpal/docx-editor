@@ -1,3 +1,5 @@
+import { settingsPartOf } from '../store/package/note-properties.ts';
+import { readDocumentProtection } from '../store/package/document-protection.ts';
 import { reconcileBoundStores } from '../store/store/bound-value-write-back.ts';
 import {
   findNode,
@@ -34,7 +36,7 @@ import {
   storeHasUnpublishedEdit,
   type CanonicalPrimitiveJournal,
 } from './primitive-journal.ts';
-import type { TreeModelChange } from '../store/store/tree-store.ts';
+import type { TransactionContext, TreeModelChange } from '../store/store/tree-store.ts';
 
 const BODY: StoryScope = Object.freeze({ kind: 'body' });
 const MAX_COLLABORATIVE_PARAGRAPH_TEXT = 1_000_000;
@@ -194,6 +196,24 @@ export function normalizeCollaborationTextPackage(
   return changed ? withPart(pkg, part) : pkg;
 }
 
+// A read-only exception grants a text interval. Combining adjacent w:t
+// (CT_Text, ECMA-376 Part 1 §17.3.3.31) throughout the paragraph could
+// also change a protected run. Leave those nodes as written and keep
+// generic package edits subject to the document-wide restriction.
+export function stageTextNormalization(
+  ctx: TransactionContext,
+  store: TreePackageStore,
+  ops: readonly TreeDocOp[],
+  partName?: string
+) {
+  const pkg = store.currentPackage();
+  const restriction = readDocumentProtection(settingsPartOf(pkg)?.root);
+  if (restriction.enforced && restriction.edit === 'readOnly') return;
+  ctx.applyPackage((working) =>
+    normalizeCollaborationTextPackage(working, partName ?? working.mainDocumentPart, ops)
+  );
+}
+
 /** Create the narrow collaboration view over one canonical package store. @public */
 export function createCollaborationDocumentPort(
   store: TreePackageStore,
@@ -296,9 +316,7 @@ export function createCollaborationDocumentPort(
       BODY,
       (context) => {
         for (const op of ops) context.apply(op);
-        context.applyPackage((pkg) =>
-          normalizeCollaborationTextPackage(pkg, pkg.mainDocumentPart, ops)
-        );
+        stageTextNormalization(context, store, ops);
       },
       {
         origin: mutation.origin,
