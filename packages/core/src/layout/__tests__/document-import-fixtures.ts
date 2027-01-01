@@ -1,4 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
+import { readXml, type XmlNode } from '../../store/package/xml-reader.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -14,6 +15,18 @@ export const chunk = (property = '') =>
 export const marker = '<w:contentPart r:id="sign"/>';
 export const withMarker = '<w:p><w:r><w:t>Up</w:t>' + marker + '<w:t>hill</w:t></w:r></w:p>';
 export const start = '<w:p><w:r><w:t>Begin</w:t></w:r></w:p>';
+
+// Trace paragraph ends and the inline sign in saved directions, independent of run boundaries.
+export function directionsOrder(xml: string): string {
+  const part = readXml(xml);
+  if (!part.ok) throw new Error(part.reason);
+  function visit(node: XmlNode): string {
+    if (node.type === 'text') return node.value;
+    if (node.name === 'w:contentPart') return node.attributes['r:id'] === 'sign' ? '*' : '?';
+    return node.children.map(visit).join('') + (node.name === 'w:p' ? '|' : '');
+  }
+  return part.nodes.map(visit).join('');
+}
 
 interface Source {
   readonly data: Uint8Array;

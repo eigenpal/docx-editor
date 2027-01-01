@@ -630,6 +630,13 @@ describe('splitParagraphMany equals the sequence of single splits it stands for'
       body: '<w:p><w:r><w:t>ab</w:t><w:tab/><w:t>cd</w:t><w:br/><w:t>ef</w:t></w:r></w:p>',
     },
     {
+      name: 'inline XML before, between, and after text and a tab',
+      body:
+        '<w:p xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        '<w:r><w:contentPart r:id="a"/><w:t>ab</w:t><w:contentPart r:id="b"/>' +
+        '<w:tab/><w:contentPart r:id="c"/><w:t>cde</w:t><w:contentPart r:id="d"/></w:r></w:p>',
+    },
+    {
       // With identity present, BOTH routes mint tail paraIds — the serialized-XML
       // equality below is then the byte-level determinism oracle for the minting
       // scheme, including how a repeated offset's seed collision bumps.
