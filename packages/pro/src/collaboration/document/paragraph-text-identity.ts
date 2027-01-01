@@ -87,6 +87,11 @@ export interface TextIdentities {
    */
   readonly leftItems: readonly (string | null)[];
   /**
+   * The positions of the embeds that undos wrote again although another copy of the same embed
+   * already stands in front. Two participants who undo at the same time each write one.
+   */
+  readonly repeats: ReadonlySet<number>;
+  /**
    * For the first character of each copy, the characters it went in after, nearest first:
    * the deleted ones, then the nearest one still in this text. Null everywhere else.
    */
@@ -310,21 +315,26 @@ function firstWrite(doc: Y.Doc, marks: MarkLookup, item: Y.Item): Y.Item {
 
 /**
  * The position of each embed that an undo or redo put back in a text, by the identity that a
- * walk offers for each earlier write of it (`firstWrite`).
+ * walk offers for each earlier write of it (`firstWrite`). Returns whether another copy of the
+ * same embed was noted before this one.
  */
 function noteEarlierWrites(
   marks: MarkLookup,
   { id }: Y.Item,
   position: number,
   written: Map<Identity, number>
-): void {
+): boolean {
   let at: ItemId = id;
+  let repeats = false;
   for (let steps = 0; steps < MAX_ORIGIN_STEPS; steps += 1) {
     const replaced = marks.origin('replace', at.client, at.clock);
-    if (!replaced) return;
-    written.set(identityIn(marks, replaced.client, replaced.clock), position);
+    if (!replaced) break;
+    const identity = identityIn(marks, replaced.client, replaced.clock);
+    repeats ||= written.has(identity);
+    written.set(identity, position);
     at = replaced;
   }
+  return repeats;
 }
 
 /**
@@ -452,6 +462,14 @@ export function textIdentities(text: Y.Text): TextIdentities {
   let hasAnchors = false;
   let hasLeadingAnchors = false;
   const putBack = new Map<Identity, number>();
+  const repeats = new Set<number>();
+  const inFront = new Set<Identity | null>();
+  let read = 0;
+  /** Whether the text read so far holds `identity`. Only a text with put-back embeds asks. */
+  const standsInFront = (identity: Identity): boolean => {
+    for (; read < ids.length; read += 1) inFront.add(ids[read]!);
+    return inFront.has(identity);
+  };
   const doc = text.doc;
   const identityAt = (item: Y.Item, clock: number): Identity | null =>
     offeredIdentity(marks, item, clock);
@@ -502,8 +520,11 @@ export function textIdentities(text: Y.Text): TextIdentities {
       : original instanceof Y.Item
         ? walkLeftFrom(doc, originOfClock(original, retyped![1]), identityAt)
         : walkLeft(doc, item, identityAt);
-    const walk = endedAtEmbed(found, putBack, items);
-    if (!isText) noteEarlierWrites(marks, item, items.length, putBack);
+    // A second copy of a character goes on behind nothing: the first one shows it.
+    const copyOf = isCopy ? identityIn(marks, item.id.client, item.id.clock) : null;
+    const repeated = copyOf !== null && putBack.size > 0 && standsInFront(copyOf);
+    const walk = repeated ? found : endedAtEmbed(found, putBack, items);
+    if (!isText && noteEarlierWrites(marks, item, items.length, putBack)) repeats.add(items.length);
     // A follow attribute is what the typer meant, so it is the only anchor. Without one, the
     // deleted characters the text was typed after are, nearest first.
     let anchor: FollowAnchor[] | null = null;
@@ -607,6 +628,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     starts,
     lefts,
     leftItems,
+    repeats,
     copiedAfter,
   };
 }

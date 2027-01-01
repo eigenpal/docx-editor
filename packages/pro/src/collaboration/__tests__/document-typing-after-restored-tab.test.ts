@@ -316,5 +316,54 @@ describe('text after a tab or picture that an undo writes again stays in the doc
       exchange();
       expectLines(['cdefF*gh']);
     });
+
+    for (const [lines, joined, typed] of [
+      [['c', 'g', 'h', 'i>l'], 'cghi>l', 'cZghi>l'],
+      [['One', 'Two', 'Role', 'City>Code'], 'OneTwoRoleCity>Code', 'OZneTwoRoleCity>Code'],
+      [['One', 'Two', 'Role', 'City*Code'], 'OneTwoRoleCity*Code', 'OZneTwoRoleCity*Code'],
+    ] as const) {
+      test(`two undos at the same time keep ${joined}, ${order}`, async () => {
+        const { alice, bob, carol, join, type, step, exchange, expectLines } = await open(
+          lines,
+          ids
+        );
+        join(bob, 1);
+        join(carol, 0);
+        join(carol, 1);
+        exchange();
+        expectLines([joined]);
+        type(bob, 0, 0, 'X');
+        step(bob, 'undo');
+        type(carol, 0, 0, 'Y');
+        step(carol, 'undo');
+        exchange();
+        expectLines([joined]);
+        // The next key press writes the joined text into the first paragraph.
+        type(alice, 0, 1, 'Z');
+        exchange();
+        expectLines([typed]);
+      });
+    }
+
+    test(`two undos and a split at the same time show each letter once, ${order}`, async () => {
+      const { alice, bob, carol, join, split, step, exchange } = await open(
+        ['a', 'd', 'f', 'h>', 'kl>'],
+        ids
+      );
+      join(alice, 3);
+      join(alice, 0);
+      join(carol, 3);
+      join(carol, 1);
+      exchange();
+      split(alice, 1, 1);
+      exchange();
+      step(alice, 'undo');
+      step(alice, 'undo');
+      split(bob, 2, 2);
+      join(carol, 0);
+      exchange();
+      const shown = linesOf(alice.store.currentPackage()).join('');
+      expect([...shown.replace(/>/g, '')].sort().join('')).toBe('adfhkl');
+    });
   }
 });

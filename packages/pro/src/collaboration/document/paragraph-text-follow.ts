@@ -745,7 +745,9 @@ export class TextFollow {
       }
       return movedCopies.has(id);
     };
+    const live = asLive ?? !this.isDeleted(source);
     for (let position = 0; position < identities.ids.length; position += 1) {
+      if (!live && identities.repeats.has(position)) continue; // The run goes on behind it.
       const id = identities.ids[position] ?? null;
       // A character that already has a shown copy shows there, not as following text, and an
       // original goes nowhere when this paragraph holds a copy of it, which follows instead.
@@ -774,14 +776,12 @@ export class TextFollow {
       // A split moves a suffix, so text after a character it moves always moves with it, but
       // text before that character stays where its author saw it. Text typed before a copy
       // follows it only out of a paragraph that is gone, or that a deleted table holds.
-      const live = asLive ?? !this.isDeleted(source);
-      // The rest of an item, and an item typed right after following text, come along. Text
-      // that only may follow (`chain`) does not take along an item with anchors of its own.
+      // The rest of an item, and an item typed right after following text, come along. Text that
+      // only may follow (`chain`) takes along no item with anchors of its own.
+      const starts = identities.starts[position];
+      const leads = standsBehindLeft(identities, position);
       const adjoins: boolean =
-        open !== null &&
-        (!identities.starts[position] ||
-          (standsBehindLeft(identities, position) &&
-            !(open.chain && identities.anchors[position])));
+        open !== null && (!starts || (leads && !(open.chain && identities.anchors[position])));
       // Behind a picture it was not typed after, it goes along only without a place of its own.
       const continues: boolean = adjoins && typedRightAfter(identities, position);
       const anchor: Placement | undefined =
