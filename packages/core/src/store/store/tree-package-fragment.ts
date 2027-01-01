@@ -14,6 +14,7 @@ import {
   runObservedStoreTransaction,
 } from '../package/canonical-primitive-capture.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
+import { tableContentChildren } from '../package/content-control-nodes.ts';
 import { readFragmentPackage } from '../package/fragment-package-read.ts';
 import { withoutStoryEndParagraph } from '../package/ooxml-story-end-repair.ts';
 import { textBoxOf } from './clipboard-fragment-extract.ts';
@@ -21,6 +22,8 @@ import { isOwnFragment } from './clipboard-own-fragment.ts';
 import { withinFragmentBudget } from './clipboard-fragment-budget.ts';
 import { mergePasteResources, type FragmentMergeResult } from './clipboard-fragment-merge.ts';
 import { MAX_FRAGMENT_NODES } from './tree-op-fragment.ts';
+import { expandedNameMatches } from './tree-op-table-shared.ts';
+import { rowHidesCellInWrapper, tableHidesRows } from './tree-op-table-vmerge.ts';
 import type {
   OoxmlElement,
   OoxmlNode,
@@ -166,15 +169,22 @@ function tableRowBlocks(blocks: readonly OoxmlNode[]): readonly OoxmlNode[] | nu
   const content = blocks.filter((block) => !isBlankParagraph(block));
   const table = content.length === 1 ? content[0]! : undefined;
   if (!table || table.kind !== 'table') return null;
-  const rows = table.children.filter((child) => child.kind === 'tableRow');
-  // Rows inside a content control do not repeat as rows of another table.
-  if (table.children.some((child) => child.kind === 'contentControl')) return null;
-  const cells = rows.length === 1 ? rows[0]!.children.filter((c) => c.kind === 'tableCell') : [];
-  if (cells.length !== 1) return rows.length > 0 ? [table] : null;
-  const inner = cells[0]!.children.filter(
-    (child) =>
-      child.kind === 'paragraph' || child.kind === 'table' || child.kind === 'contentControl'
-  );
+  const rows = tableContentChildren(table.children).filter((child) => child.kind === 'tableRow');
+  if (rows.length === 0) return null;
+  // A single direct w:tc does not prove that the copied table has only one cell.
+  // Keep the table if unwrapping it would omit a row, cell, or block inside
+  // w:customXml (CT_CustomXmlCell, CT_CustomXmlRow, CT_CustomXmlBlock, §§17.5.1.4–17.5.1.6).
+  if (rows.length !== 1 || tableHidesRows(table) || rowHidesCellInWrapper(rows[0]!)) return [table];
+  const cells = rows[0]!.children.filter((c) => c.kind === 'tableCell');
+  if (cells.length !== 1) return [table];
+  const inner = cells[0]!.children.filter((child) => !expandedNameMatches(child, 'tcPr'));
+  if (
+    inner.some(
+      (child) =>
+        child.kind !== 'paragraph' && child.kind !== 'table' && child.kind !== 'contentControl'
+    )
+  )
+    return [table];
   return inner.length > 0 ? inner : null;
 }
 

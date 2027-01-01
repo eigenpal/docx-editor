@@ -157,6 +157,12 @@ A change from outside the editor, such as a refresh update, an undo on a shared 
 | `revisionMarkupChange` | Local revision markup preferences change. |
 | `hostChange` | The pages move to another document, or detach (`document` is `null`). |
 
+### Target a block in a table
+
+For commands that accept a `DocLocation`, count blocks from zero at each level. A table adds one level. Count its cell blocks in reading order, including rows and cells inside custom XML or content controls.
+
+If the document starts with a table, `{ container: { part: 'body' }, path: [0, 0] }` targets its first cell block. If that block is a content control, use `[0, 0, 0]` for its first paragraph. A custom XML element adds no path level.
+
 ### Find a table cell's grid column
 
 `getSelectedTable()` and `getTableCellSelection()` describe the selected cell. To place a cell without a selection, create an automation host with `createBrowserAutomationHost(editor)` from `./editor` and run `getTableCellProperties` on the cell's handle. The answer includes two grid values:
@@ -372,9 +378,9 @@ If a later command fails, the commands before it stay applied as one undo step. 
 
 A grouped paste joins the group in the body, a table cell, a header, a footer, a note, or a text box. In an editable text box, you can paste formatted text and pictures. A paste that lands nothing leaves the group open.
 
-When the selection holds every cell of one or more table rows, such as after `selectTableRegion` with `region: 'table'` or a drag across whole rows, a pasted table adds its rows above the first selected row. The two tables share one grid, and the pasted table's properties apply. The pasted rows take the direction of the selected table, so rows from a left-to-right table join a right-to-left table. A table with a different table style splits the selected table, and the pasted table goes between the two parts.
+Use `selectTableRegion` with `region: 'row'` or `region: 'table'` to insert pasted rows above a selection. Dragging across the cells selects them for a cell paste. The two tables share one grid, and the pasted table's properties apply. The pasted rows take the direction of the selected table, so rows from a left-to-right table join a right-to-left table. A table with a different table style splits the selected table, and the pasted table goes between the two parts.
 
-Rows copied from a whole-row selection also paste at a caret in a table cell: they go above the caret's row, keep their own row and cell properties, and the caret stays in place. A table from another application pastes into the cell. A cut of whole rows removes them, the same as `deleteRow`. In a header, footer, or note, a cut clears the cells and keeps the rows.
+Rows copied from a whole-row selection also paste at a caret in a table cell: they go above the caret's row, keep their own row and cell properties, and the caret stays in place. A table from another application pastes into the cell. Cut removes whole rows in an ordinary body table. In a header, footer, or note, Cut clears the cells and keeps the rows. See [Copy, cut, and paste table selections](/docs/2.x/customization/menus#copy-cut-and-paste-table-selections) for custom XML and content controls.
 
 Read `result.history?.kind`:
 

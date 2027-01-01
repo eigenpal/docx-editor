@@ -8,7 +8,7 @@ import type { EditorCommand } from '../contracts/editor.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import {
   MAX_CELL_SPLIT_COUNT,
-  readMergeableTable,
+  readTableSelectionGrid,
   visualCellOf,
 } from '../store/store/tree-op-table-cell-shape.ts';
 import type { TreeDocOp, TreeOpRejection } from '../store/store/tree-op-types.ts';
@@ -168,12 +168,12 @@ export function outerRowOfSelection(
   anchor: CellAnchor,
   where: 'above' | 'below'
 ): string | null {
-  const read = readMergeableTable(part, anchor.tableId);
+  const read = readTableSelectionGrid(part, anchor.tableId);
   if (!read.ok) return null;
   let outer: number | null = null;
   for (const id of anchor.cellIds) {
     const entry = read.table.index.byId.get(id);
-    if (!entry) continue;
+    if (!entry) return null;
     const visual = visualCellOf(read.table, entry);
     const row = where === 'above' ? visual.rowFrom : visual.rowTo;
     outer = outer === null ? row : where === 'above' ? Math.min(outer, row) : Math.max(outer, row);
@@ -190,12 +190,12 @@ export function outerColumnOfSelection(
   anchor: CellAnchor,
   where: 'left' | 'right'
 ): string | null {
-  const read = readMergeableTable(part, anchor.tableId);
+  const read = readTableSelectionGrid(part, anchor.tableId);
   if (!read.ok) return null;
   let outer: number | null = null;
   for (const id of anchor.cellIds) {
     const entry = read.table.index.byId.get(id);
-    if (!entry) continue;
+    if (!entry) return null;
     const visual = visualCellOf(read.table, entry);
     const column = where === 'left' ? visual.colFrom : visual.colTo;
     outer =

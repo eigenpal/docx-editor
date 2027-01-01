@@ -268,6 +268,52 @@ describe.each(['deleteTableRow', 'deleteBlock'] as const)('%s across vertical me
     ]);
   });
 
+  test('repairs a vertical merge through custom XML cells without moving their contents', () => {
+    const wrap = (s: string) => `<w:customXml w:element="Gate">${s}</w:customXml>`;
+    const part = load(
+      TABLE(
+        2,
+        HEADER,
+        ROW(wrap(CELL('North', 'restart')), CELL('Morning')),
+        ROW(wrap(CELL('East', 'continue')), CELL('Noon')),
+        ROW(CELL('West', 'continue'), wrap(CELL('Evening')))
+      )
+    );
+    const after = removeRow(part, 1, via);
+    expect(rows(after)).toEqual([
+      ['-:Party', '-:Amount'],
+      ['restart:East', '-:Noon'],
+      ['continue:West', '-:Evening'],
+    ]);
+    expect(serializeOoxmlPart(after).split('w:element="Gate"')).toHaveLength(3);
+  });
+
+  test.each([
+    ['locked', '<w:lock w:val="contentLocked"/>'],
+    [
+      'bound',
+      '<w:dataBinding w:xpath="/entry" w:storeItemID="{00000000-0000-0000-0000-000000000001}"/>',
+    ],
+  ])('refuses to rewrite the merge marker inside a %s control', (reason, properties) => {
+    const inner = `<w:sdt><w:sdtPr>${properties}</w:sdtPr><w:sdtContent>${CELL('East', 'continue')}</w:sdtContent></w:sdt>`;
+    const part = load(
+      TABLE(
+        2,
+        HEADER,
+        ROW(CELL('North', 'restart'), CELL('Morning')),
+        ROW(`<w:customXml w:element="Gate">${inner}</w:customXml>`, CELL('Noon'))
+      )
+    );
+    const op: TreeDocOp =
+      via === 'deleteTableRow'
+        ? { op: 'deleteTableRow', tableId: tableId(part), rowId: rowId(part, 1) }
+        : { op: 'deleteBlock', blockId: rowId(part, 1) };
+    const before = serializeOoxmlPart(part);
+    expect(validateTreeOp(part, op)).toBe(reason);
+    expect(applyTreeOp(part, op)).toMatchObject({ ok: false, reason });
+    expect(serializeOoxmlPart(part)).toBe(before);
+  });
+
   test('reads wrapped cells in other columns', () => {
     const wrapped = (inner: string): string =>
       `<w:sdt><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
@@ -347,7 +393,7 @@ describe.each(['deleteTableRow', 'deleteBlock'] as const)('%s across vertical me
     ]);
   });
 
-  test('a continuation-only row deletes when one of its cells is unreadable', () => {
+  test('a continuation row with a custom XML cell deletes without changing a merge head', () => {
     const part = load(
       TABLE(
         2,
@@ -389,7 +435,7 @@ describe.each(['deleteTableRow', 'deleteBlock'] as const)('%s across vertical me
     ]);
   });
 
-  test('a merge start with an unreadable cell deletes when nothing continues below', () => {
+  test('a merge start with a custom XML cell deletes when nothing continues below', () => {
     const part = load(
       TABLE(
         2,

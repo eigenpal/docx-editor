@@ -20,7 +20,7 @@ afterEach(() => {
   harness.cleanup();
 });
 
-function open(peer: Peer) {
+function open(peer: Peer, index = -1) {
   peer.detach();
   const container = document.createElement('div');
   const editor = createDocxEditor({
@@ -31,7 +31,7 @@ function open(peer: Peer) {
   });
   editors.push(editor);
   const surface = editor.surface!;
-  const paragraphId = surface.session.paragraphIds().at(-1)!;
+  const paragraphId = surface.session.paragraphIds().at(index)!;
   return {
     editor,
     container,
@@ -141,4 +141,70 @@ test('editing the last paragraph updates a block prompt in the first paragraph o
   check('');
   expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
   check('Set');
+});
+
+test('peers edit and reopen the same cell inside an XML row', async () => {
+  const peers = await harness.pair(
+    docx(
+      '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>' +
+        '<w:customXml w:element="hours"><w:tr>' +
+        '<w:customXml w:element="gate"><w:tc><w:p><w:r><w:t>North</w:t></w:r></w:p></w:tc></w:customXml>' +
+        '<w:tc><w:p><w:r><w:t>Noon</w:t></w:r></w:p></w:tc>' +
+        '</w:tr></w:customXml></w:tbl><w:p><w:r><w:t>End</w:t></w:r></w:p>',
+      '<w:showXMLTags/>'
+    )
+  );
+  const a = open(peers.alice, 0);
+  const b = open(peers.bob, 0);
+  const check = async (value: string) => {
+    for (const peer of [peers.alice, peers.bob]) peer.room.session.flushPendingJournals();
+    for (const { surface, editor, container } of [a, b]) {
+      expect(surface.session.bodyText()).toBe(value + '\nNoon\nEnd');
+      expect(container.querySelectorAll('[data-docx-xml]')).toHaveLength(4);
+      const restored = document.createElement('div');
+      const reopened = createDocxEditor({
+        container: restored,
+        document: await editor.save(),
+        fonts: [],
+      });
+      try {
+        expect(reopened.surface!.session.bodyText()).toBe(value + '\nNoon\nEnd');
+        expect(restored.querySelectorAll('[data-docx-xml]')).toHaveLength(4);
+      } finally {
+        reopened.destroy();
+      }
+    }
+  };
+  await check('North');
+  a.select(1, 3);
+  applyAwarenessUpdate(
+    peers.bob.awareness,
+    encodeAwarenessUpdate(peers.alice.awareness, [peers.alice.awareness.clientID]),
+    'test'
+  );
+  const remote = peers.bob.room.session.remoteSelections()[0]!;
+  for (const edge of ['anchor', 'head'] as const) {
+    const expected = caretAt(a.surface.layout(), a.surface.state().selection[edge]);
+    expect(expected).toBeTruthy();
+    expect(remote[edge].nodeId).toBe(b.surface.session.paragraphIds()[0]!);
+    expect(
+      caretAt(b.surface.layout(), {
+        paragraphId: remote[edge].nodeId,
+        offset: remote[edge].offset,
+      })
+    ).toEqual(expected);
+  }
+  peers.pause();
+  a.surface.deleteForward();
+  b.select(5);
+  b.surface.type('!');
+  peers.resume();
+  await check('Nth!');
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  await check('North!');
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  await check('Nth!');
+  const joined = open(await harness.join(peers.alice, 'joined'), 0);
+  expect(joined.surface.session.bodyText()).toBe('Nth!\nNoon\nEnd');
+  expect(joined.container.querySelectorAll('[data-docx-xml]')).toHaveLength(4);
 });

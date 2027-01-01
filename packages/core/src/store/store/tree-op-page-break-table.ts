@@ -20,6 +20,7 @@ import {
 import { withFreshIds } from '../package/hf-lifecycle-shell.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { withVMergeRestarts } from './clipboard-fragment-tables.ts';
+import { isTableWrapper, replaceTableChildren, tableChildren } from './revision-table-children.ts';
 import { BLOCK_CONTAINERS } from './tree-op-insert-table.ts';
 import {
   effectiveContentLockAt,
@@ -40,19 +41,21 @@ export type TableBreakPlace =
     }
   | { readonly ok: false; readonly reason: TreeOpRejection };
 
-const isRowLike = (node: OoxmlNode): boolean =>
-  node.kind === 'tableRow' || (node.kind !== 'textValue' && node.localName === 'sdt');
+// A w:customXml (CT_CustomXmlRow, §17.5.1.5) or w:sdt (CT_SdtRow, §17.5.2.30)
+// can hold several w:tr (CT_Row, §17.4.78). Only its first row starts a movable group.
+function firstRowIn(node: OoxmlNode): OoxmlElement | undefined {
+  if (node.kind === 'tableRow') return node;
+  return isTableWrapper(node) ? tableChildren(node, 'tableRow')[0] : undefined;
+}
 
-/** The nearest table that holds the paragraph, and its child (a row) that holds it. */
-function tableOf(
-  part: OoxmlPart,
-  paragraphId: string
-): { readonly table: OoxmlElement; readonly row: OoxmlNode } | null {
+function tableOf(part: OoxmlPart, paragraphId: string) {
   let child: OoxmlNode | null = findNode(part, paragraphId);
+  let row: OoxmlElement | undefined;
   while (child) {
+    if (child.kind === 'tableRow') row = child;
     const parent = parentOf(part, child.id);
     if (!parent) return null;
-    if (parent.kind === 'table') return { table: parent, row: child };
+    if (parent.kind === 'table') return { table: parent, group: child, row };
     child = parent;
   }
   return null;
@@ -70,26 +73,38 @@ export function placeBreakInTable(
 ): TableBreakPlace | null {
   const found = tableOf(part, paragraphId);
   if (!found) return null;
-  const { table, row } = found;
+  const { table, group, row } = found;
+  if (!row || group.kind === 'textValue' || firstRowIn(group) !== row) {
+    return { ok: false, reason: 'unsupported' };
+  }
   const parent = parentOf(part, table.id);
   if (!parent || !BLOCK_CONTAINERS.has(parent.localName))
     return { ok: false, reason: 'not-a-block' };
   if (isBoundAt(part, table.id)) return { ok: false, reason: 'bound' };
   if (effectiveContentLockAt(part, table.id).content) return { ok: false, reason: 'locked' };
-  const rowIndex = table.children.indexOf(row as never);
-  const firstRow = table.children.findIndex(isRowLike);
-  if (!isRowLike(row) || rowIndex < 0 || firstRow < 0) return { ok: false, reason: 'unsupported' };
+  const rowIndex = table.children.findIndex((node) => node === group);
+  const firstRow = table.children.findIndex((node) => firstRowIn(node) !== undefined);
+  if (rowIndex < 0 || firstRow < 0) return { ok: false, reason: 'unsupported' };
   // In the first row the table stays whole.
   if (rowIndex === firstRow) return { ok: true, part, before: table.id };
   // A split table has no tracked form (§17.13.5): refuse rather than write it untracked.
   if (tracked) return { ok: false, reason: 'unsupported' };
 
+  // A restart changes a cell even when the caret is in its unlocked neighbor.
+  const changedCells = new Set<string>();
+  const head = withVMergeRestarts(row, changedCells);
+  for (const id of changedCells) {
+    if (isBoundAt(part, id)) return { ok: false, reason: 'bound' };
+    if (effectiveContentLockAt(part, id).content) return { ok: false, reason: 'locked' };
+  }
   const nextId = createNodeIdAllocator(part);
-  const properties = table.children.slice(0, firstRow);
+  // Only w:tblPr (CT_TblPr) and w:tblGrid (CT_TblGrid) repeat. Keep range markers once.
+  const properties = table.children
+    .slice(0, firstRow)
+    .filter((node) => node.kind === 'tableProperties' || node.kind === 'tableGrid');
   const kept = table.children.slice(0, rowIndex);
-  const moved = table.children.slice(rowIndex);
-  const [first, ...rest] = moved;
-  const restarted = first!.kind === 'tableRow' ? withVMergeRestarts(first as OoxmlElement) : first!;
+  const rest = table.children.slice(rowIndex + 1);
+  const restarted = group === row ? head : replaceTableChildren(group, new Map([[row.id, head]]));
   const second = {
     ...table,
     id: nextId(),
@@ -121,7 +136,9 @@ export function placeBreakInTable(
 export function pageBreakSplitsTable(part: OoxmlPart, paragraphId: string): boolean {
   const found = tableOf(part, paragraphId);
   if (!found) return false;
-  return (
-    found.table.children.findIndex(isRowLike) !== found.table.children.indexOf(found.row as never)
-  );
+  for (const child of found.table.children) {
+    const row = firstRowIn(child);
+    if (row) return row !== found.row;
+  }
+  return false;
 }

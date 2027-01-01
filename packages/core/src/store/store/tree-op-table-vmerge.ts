@@ -56,6 +56,35 @@ export function rowGrid(row: OoxmlTableRowNode): RowGrid {
   return grid;
 }
 
+/**
+ * A w:vMerge continuation (CT_VMerge, §17.4.84) has a physical paragraph
+ * but no painted caret. Follow the surviving cells above it at the same
+ * grid start, just as layout does. An orphan stays visible in its own row.
+ */
+export function caretCellAfterRowDeletion(
+  rows: EditableTableTopology['rows'],
+  index: number,
+  cellIndex: number,
+  deleted: ReadonlySet<string>
+) {
+  const entry = rows[index];
+  let cell = entry?.cells[cellIndex];
+  if (!entry || !cell) return undefined;
+  const slot = rowGrid(entry.row).slots[cellIndex];
+  if (slot?.vMergeKind !== 'continue') return cell;
+  for (let i = index - 1; i >= 0; i--) {
+    const above = rows[i]!;
+    if (deleted.has(above.row.id)) continue;
+    const { slots } = rowGrid(above.row);
+    const at = slots.findIndex((other) => other.startCol === slot.startCol);
+    const merge = slots[at]?.vMergeKind;
+    if (!merge || merge === 'none') break;
+    cell = above.cells[at]!;
+    if (merge === 'restart') break;
+  }
+  return cell;
+}
+
 /** Grid intervals the row's direct w:tc children occupy, in cell order. */
 export function buildRowGridSlots(row: OoxmlTableRowNode): readonly GridCellSlot[] {
   return rowGrid(row).slots;

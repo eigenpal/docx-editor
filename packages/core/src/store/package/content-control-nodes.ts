@@ -45,7 +45,7 @@ export const MAX_CONTENT_CONTROLS_PER_PART = 10_000;
 /** `CT_SdtPr/w:id` is `ST_DecimalNumber`, kept in the signed 32-bit integer range. */
 export const CONTENT_CONTROL_ID_MAX = 0x7fffffff;
 
-/** `ST_Lock` (§17.5.2.24). An absent `w:lock` is `unlocked`. */
+/** An absent `w:lock` (CT_Lock, §17.5.2.23) defaults to `unlocked` (ST_Lock, §17.18.49). */
 /**
  * `w:lock` — what a control refuses.
  *
@@ -199,64 +199,66 @@ export function isContentControlWrapper(node: OoxmlNode): boolean {
   );
 }
 
-/**
- * The children of a wrapper's `w:sdtContent`, typed or demoted, in order.
- *
- * The one place that knows a control's content is reached through an intermediate element,
- * so the four flattening walks (story blocks, layout, header/footer references, list
- * resolution) ask the same question rather than each re-deriving it.
- */
+/** The contents of each w:sdtContent in a typed or demoted control, in order. */
 export function contentControlContentChildren(wrapper: OoxmlNode): readonly OoxmlNode[] {
   if (wrapper.kind === 'textValue') return [];
   const children: OoxmlNode[] = [];
   for (const child of wrapper.children) {
     if (child.kind === 'textValue') continue;
-    if (child.kind === 'contentControlContent' || child.localName === 'sdtContent') {
-      children.push(...child.children);
-    }
+    if (child.namespaceUri !== WML_NAMESPACE_URI || child.localName !== 'sdtContent') continue;
+    for (const inner of child.children) children.push(inner);
   }
   return children;
 }
 
-/**
- * A container's children with every content-control wrapper flattened away, bounded in depth.
- *
- * ONE unwrap rule, for the places where a control sits between a container and the children that
- * container is defined in terms of. `CT_SdtRow` puts it between `w:tbl` and `w:tr`, `CT_SdtCell`
- * between `w:tr` and `w:tc`, and a walk that filtered on the child's kind dropped the row or cell
- * entirely: not measured, not painted, not addressable. Flattening at the point of the filter
- * means a controlled row is the same row to the grid pass, the pagination pass and the story walk.
- *
- * Returns the SAME array identity when there is nothing to unwrap, so the tables that carry no
- * controls — nearly all of them — allocate nothing and the incremental layout cache still sees
- * its own inputs.
- */
+/** Flatten only controls. Structural edits can still detect an enclosing custom XML element. */
 export function flattenContentControls(
   children: readonly OoxmlNode[],
   maxDepth = MAX_CONTENT_CONTROL_NESTING
 ): readonly OoxmlNode[] {
-  let wrapped = false;
-  for (const child of children) {
-    if (isContentControlWrapper(child)) {
-      wrapped = true;
-      break;
-    }
-  }
-  if (!wrapped) return children;
+  return flattenWrappers(children, maxDepth, false);
+}
+
+function genericWml(node: OoxmlNode, name: string) {
+  return (
+    node.kind === 'generic' && node.namespaceUri === WML_NAMESPACE_URI && node.localName === name
+  );
+}
+
+// w:tbl, w:tr and w:tc (CT_Tbl, CT_Row, CT_Tc, §§17.4.37, 17.4.78, 17.4.65).
+// Either w:customXml (CT_CustomXmlRow, CT_CustomXmlCell, §§17.5.1.5, 17.5.1.4)
+// or w:sdt (CT_SdtRow, CT_SdtCell, §§17.5.2.30, 17.5.2.32) can enclose a row or cell.
+// Use the same row and cell order for layout, reading and text positions.
+/** @internal */
+export function tableContentChildren(children: readonly OoxmlNode[]): readonly OoxmlNode[] {
+  return flattenWrappers(children, MAX_CONTENT_CONTROL_NESTING, true);
+}
+
+function flattenWrappers(children: readonly OoxmlNode[], maxDepth: number, table: boolean) {
+  // Retain the original array for plain rows and tables.
+  if (
+    !children.some(
+      (node) => isContentControlWrapper(node) || (table && genericWml(node, 'customXml'))
+    )
+  )
+    return children;
   const flat: OoxmlNode[] = [];
   const collect = (nodes: readonly OoxmlNode[], depth: number): void => {
     for (const node of nodes) {
-      if (!isContentControlWrapper(node)) {
+      // w:customXmlPr (CT_CustomXmlPr, §17.5.1.7) does not interrupt a vertical merge.
+      if (table && depth > 0 && genericWml(node, 'customXmlPr')) continue;
+      if (depth < maxDepth && isContentControlWrapper(node)) {
+        collect(contentControlContentChildren(node), depth + 1);
+      } else if (
+        table &&
+        depth < maxDepth &&
+        node.kind !== 'textValue' &&
+        genericWml(node, 'customXml')
+      ) {
+        collect(node.children, depth + 1);
+      } else {
         flat.push(node);
-        continue;
       }
-      // Past the bound the wrapper is kept as itself rather than dropped: the caller's own
-      // kind filter then skips it, which is the same answer every other bounded walk gives.
-      if (depth >= maxDepth) {
-        flat.push(node);
-        continue;
-      }
-      collect(contentControlContentChildren(node), depth + 1);
     }
   };
   collect(children, 0);
@@ -550,37 +552,32 @@ function onOffAttribute(element: OoxmlElement, localName: string): boolean | und
 /** Where a control sits, read off what its content holds. */
 export type ContentControlLevel = 'block' | 'inline' | 'row' | 'cell' | 'empty';
 
-/**
- * How deeply a control is nested inside other controls.
- *
- * Bounded by {@link MAX_CONTENT_CONTROL_NESTING}: nesting depth comes from a file and is a
- * recursion bound.
- */
+/** Classify the content through any enclosing controls and custom XML. */
 export function contentControlLevelOf(control: OoxmlNode): ContentControlLevel {
   const content = contentControlContentNodeOf(control);
-  if (!content) return 'empty';
+  return content ? levelOfContent(content.children, 0) : 'empty';
+}
+
+function levelOfContent(children: readonly OoxmlNode[], depth: number): ContentControlLevel {
   let sawInline = false;
-  for (const child of content.children) {
+  for (const child of children) {
     if (child.kind === 'textValue') continue;
     if (child.kind === 'tableRow') return 'row';
     if (child.kind === 'tableCell') return 'cell';
     if (child.kind === 'paragraph' || child.kind === 'table') return 'block';
-    if (child.kind === 'contentControl') {
-      const nested = contentControlLevelOf(child);
-      if (nested !== 'empty') return nested;
-      continue;
-    }
     if (child.kind === 'run' || child.kind === 'fldSimple' || isInlineRunContainer(child)) {
       sawInline = true;
       continue;
     }
-    // A generic child (a drawing, an `mc:AlternateContent`) says nothing about the level
-    // by itself; the level comes from the typed content beside it, if any.
+    if (depth >= MAX_CONTENT_CONTROL_NESTING) continue;
+    const content = genericWml(child, 'customXml') ? child : contentControlContentNodeOf(child);
+    if (!content) continue;
+    const nested = levelOfContent(content.children, depth + 1);
+    if (nested !== 'empty') return nested;
   }
   if (sawInline) return 'inline';
-  // A `w:sdt` whose content holds only generic children is a control the reader could not
-  // classify; treating it as block keeps it flattening the way it did while generic.
-  return content.children.length === 0 ? 'empty' : 'block';
+  // A control with only unrecognized children still participates in block flow.
+  return children.length === 0 ? 'empty' : 'block';
 }
 
 // The transaction and the toolbar read the same w:sdtPr (CT_SdtPr,

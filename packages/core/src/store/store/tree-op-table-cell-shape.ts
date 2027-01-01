@@ -20,7 +20,11 @@ import {
   type OoxmlTableCellNode,
 } from '../package/ooxml-tree.ts';
 import { readTwipsMeasure } from '../units.ts';
-import { resolveTableTopologyLimits, type TableTopologyLimits } from './table-constraints.ts';
+import {
+  DEFAULT_TABLE_TOPOLOGY_LIMITS,
+  resolveTableTopologyLimits,
+  type TableTopologyLimits,
+} from './table-constraints.ts';
 import {
   buildPlacedCellIndex,
   validateVMergeChains,
@@ -30,7 +34,11 @@ import {
 import { patchTcPrChild, removeTcPrChild } from './tree-op-table-properties.ts';
 import { withRecordedProperties } from './tree-op-table-recorded-properties.ts';
 import { isWmlElement, wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
-import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
+import {
+  readEditableTableTopology,
+  readTableContentTopology,
+  type EditableTableTopology,
+} from './tree-op-table-topology.ts';
 import { rowGrid, tableHidesStructure } from './tree-op-table-vmerge.ts';
 import { freshWmlElement, mapTopologyRejection } from './tree-op-tables.ts';
 import type { TreeOpRejection } from './tree-op-types.ts';
@@ -90,7 +98,20 @@ export function readMergeableTable(
   const resolved = resolveTableTopologyLimits(limits);
   const read = readEditableTableTopology(part.root, tableId, resolved);
   if (!read.ok) return { ok: false, reason: mapTopologyRejection(read.reason) };
-  const { topology } = read;
+  return placedTable(read.topology, resolved);
+}
+
+/** Resolve selection edges through wrappers without using their children as splice positions. */
+export function readTableSelectionGrid(part: OoxmlPart, tableId: string): MergeableTableResult {
+  const read = readTableContentTopology(part.root, tableId);
+  if (!read.ok) return { ok: false, reason: mapTopologyRejection(read.reason) };
+  return placedTable(read.topology, DEFAULT_TABLE_TOPOLOGY_LIMITS);
+}
+
+function placedTable(
+  topology: EditableTableTopology,
+  resolved: TableTopologyLimits
+): MergeableTableResult {
   return cachedMergeableTable(topology, topology, resolved, () =>
     readMergeableTopology(topology, resolved)
   );

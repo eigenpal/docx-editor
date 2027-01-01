@@ -377,6 +377,24 @@ describe('refTokenForTableBlock row reuse', () => {
     expect(token).toBe(flatRefToken(tableNode, context));
   });
 
+  test('a REF field in a wrapped row and cell contributes to the table token', () => {
+    const ref =
+      '<w:p><w:fldSimple w:instr=" REF name "><w:r><w:t>Old</w:t></w:r></w:fldSimple></w:p>';
+    const wrap = (inner: string) => `<w:customXml w:element="item">${inner}</w:customXml>`;
+    const blocks = bodyBlocks(
+      '<w:p><w:bookmarkStart w:id="1" w:name="name"/><w:r><w:t>West</w:t></w:r>' +
+        '<w:bookmarkEnd w:id="1"/></w:p>' +
+        table(wrap(row(sdt(wrap(cell(ref))))))
+    );
+    const context = resolveStoryRefFields(blocks, undefined);
+    if (!context) throw new Error('no REF context');
+    const node = blocks.find((block) => block.kind === 'table')!;
+    expect(walkStoryParagraphs([node])).toHaveLength(1);
+    const token = refTokenForTableBlock(node, context);
+    expect(token).not.toBe('');
+    expect(token).toBe(flatRefToken(node, context));
+  });
+
   test('an equal values token carries rows; a moved one re-reads them', () => {
     const before = fixtureTable('');
     const paragraphs = walkStoryParagraphs([before]);

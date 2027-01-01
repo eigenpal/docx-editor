@@ -5,6 +5,7 @@
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
+import { selectedRowsPasteTarget } from '../cell-selection-rows.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { docx, selectCellRectangle } from './paginated-surface-fixtures.ts';
 import { reviewModule } from '../../../../pro/src/review/review-module.ts';
@@ -74,6 +75,63 @@ function outline(xml: string): string[] {
 
 /** Selected as rows, as the row grip and Select row do. */
 const ROWS = { asRows: true };
+
+test('an unavailable row target does not blame a content control', () => {
+  const { surface } = mount();
+  selectCellRectangle(surface, { row: 0, column: 0 }, { row: 0, column: 1 }, ROWS);
+  const cells = surface.state().cellSelection!;
+  const part = surface.session.part();
+  expect(selectedRowsPasteTarget(part, cells)).toMatchObject({ tableId: cells.tableId });
+  expect(selectedRowsPasteTarget(part, { ...cells, tableId: 'missing' })).toBe(
+    'rows cannot be pasted at this selection'
+  );
+});
+
+describe('inserting rows when a table contains a wrapped row', () => {
+  const second = `<w:tr>${cell('b1')}${cell('b2')}</w:tr>`;
+  const cases = [
+    ['custom XML', `<w:customXml w:element="Route">${second}</w:customXml>`],
+    ['a content control', `<w:sdt><w:sdtPr/><w:sdtContent>${second}</w:sdtContent></w:sdt>`],
+  ] as const;
+  for (const [label, wrapped] of cases) {
+    for (const region of ['row', 'table'] as const) {
+      test(`Select ${region} refuses a row insertion before a row inside ${label} without clearing cells`, async () => {
+        const source = mount(body().replace('a1', 'First').replace('b1', 'Last'));
+        selectCellRectangle(source.surface, { row: 0, column: 0 }, { row: 1, column: 1 }, ROWS);
+        const copied = source.surface.copyFlavours();
+        const { editor, surface, saved } = mount(body().replace(second, wrapped));
+        const first = { paragraphId: surface.session.paragraphIds()[1]!, offset: 0 };
+        surface.setSelection({ anchor: first, head: first });
+        expect(editor.exec({ type: 'selectTableRegion', region }).ok).toBe(true);
+        const before = await saved();
+        const selected = surface.state().cellSelection;
+        for (const paste of [copied, { text: 'ha\thb\nhc\thd', html: TWO_BY_TWO }]) {
+          expect(surface.pasteRich(paste.text, paste.html)).toBe(false);
+          expect(surface.state().lastRejection).toContain('rows cannot be pasted');
+          expect(await saved()).toBe(before);
+          expect(surface.state().cellSelection).toEqual(selected);
+        }
+      });
+    }
+    test(`copying a row inside ${label} keeps it above the destination rows`, async () => {
+      const source = mount(body().replace(second, wrapped));
+      selectCellRectangle(source.surface, { row: 1, column: 0 }, { row: 1, column: 1 }, ROWS);
+      const copied = source.surface.copyFlavours();
+      expect(copied.html).toContain('data-docx-fragment-rows="whole"');
+      const { surface, editor, saved } = mount(body().replace('b1', 'First').replace('b2', 'Last'));
+      selectCellRectangle(surface, { row: 0, column: 0 }, { row: 0, column: 1 }, ROWS);
+      const before = await saved();
+      expect(surface.pasteRich(copied.text, copied.html)).toBe(true);
+      const after = await saved();
+      expect(outline(after)).toEqual(['before', 'T[b1|b2]', 'T[a1|a2 / First|Last]', 'after']);
+      expect(after).toContain(label === 'custom XML' ? 'w:element="Route"' : '<w:sdtContent>');
+      expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+      expect(await saved()).toBe(before);
+      expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+      expect(outline(await saved())).toEqual(outline(after));
+    });
+  }
+});
 
 describe('a table pasted over selected rows', () => {
   test('goes above the first selected row, in the same table, and keeps the caret there', async () => {

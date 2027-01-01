@@ -5,6 +5,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
+import { docx } from './replace-all-matches-fixture.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 
 function mounted(author?: string) {
@@ -43,6 +44,38 @@ describe('explicit tracked-change commands', () => {
       expect(xml).toContain('<w:t>X</w:t>');
     } finally {
       dispose();
+    }
+  });
+
+  test('proposeReplacement counts a wrapped cell and its XML block at the same path level', () => {
+    const p = (name: string) => `<w:p><w:r><w:t>${name}</w:t></w:r></w:p>`;
+    const bytes = docx(
+      '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+        '<w:customXml w:element="Routes"><w:tr><w:sdt><w:sdtPr/><w:sdtContent>' +
+        '<w:tc><w:customXml w:element="Gate">' +
+        p('North') +
+        '</w:customXml></w:tc>' +
+        '</w:sdtContent></w:sdt></w:tr></w:customXml>' +
+        '<w:tr><w:tc>' +
+        p('South') +
+        '</w:tc></w:tr></w:tbl>'
+    );
+    const editor = createDocxEditor({ container: document.createElement('div'), document: bytes });
+    try {
+      const command = {
+        type: 'proposeReplacement' as const,
+        target: { container: { part: 'body' as const }, path: [0, 0] },
+        replaceWith: 'East',
+        author: 'Writer',
+      };
+      expect(editor.can(command).ok).toBe(true);
+      expect(editor.exec(command).ok).toBe(true);
+      const xml = xmlOf(editor);
+      expect(xml).toContain('<w:delText>North</w:delText>');
+      expect(xml).toContain('<w:t>East</w:t>');
+      expect(xml).toContain('<w:t>South</w:t>');
+    } finally {
+      editor.destroy();
     }
   });
 

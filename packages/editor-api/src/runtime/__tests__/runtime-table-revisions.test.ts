@@ -185,6 +185,53 @@ test('a tracked deletion refuses a table with a row inside a content control', a
   }
 });
 
+for (const wrapper of ['customXml', 'sdt'] as const) {
+  test(`track changes to a ${wrapper} row beside the author's proposed row`, async () => {
+    const row = `<w:tr><w:tc>${p('Original')}</w:tc></w:tr>`;
+    const existing =
+      wrapper === 'customXml'
+        ? `<w:customXml w:element="item">${row}</w:customXml>`
+        : `<w:sdt><w:sdtPr/><w:sdtContent>${row}</w:sdtContent></w:sdt>`;
+    const proposed =
+      '<w:tr><w:trPr><w:ins w:id="7" w:author="Writer"/></w:trPr>' +
+      `<w:tc>${p('Proposed')}</w:tc></w:tr>`;
+    const body =
+      '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
+      `${existing}${proposed}</w:tbl>${p('Anchor')}`;
+    const runtime = await DocxEditor.createServer(docx(body), { author: 'Writer' });
+    try {
+      await runtime.run(async (c) => {
+        c.document.changeTrackingMode = 'TrackMineOnly';
+        await c.sync();
+      });
+      const before = await documentXml(runtime);
+      await expect(
+        runtime.run(async (c) => {
+          c.document.body.tables.getFirst().delete();
+          await c.sync();
+        })
+      ).rejects.toMatchObject({ code: 'NotSupported' });
+      expect(await documentXml(runtime)).toBe(before);
+      await runtime.run(async (c) => {
+        c.document.body.tables.getFirst().getCell(0, 0).value = 'Replacement';
+        await c.sync();
+      });
+      const tracked = await documentXml(runtime);
+      expect(tracked).toContain('<w:delText>Original</w:delText>');
+      expect(tracked).toContain('<w:t>Replacement</w:t>');
+      const text = (xml: string) => xml.match(/<w:t>[^<]*/g);
+      expect(text(await decided(runtime, 'rejectAll'))).toEqual(['<w:t>Original', '<w:t>Anchor']);
+      expect(text(await decided(runtime, 'acceptAll'))).toEqual([
+        '<w:t>Replacement',
+        '<w:t>Proposed',
+        '<w:t>Anchor',
+      ]);
+    } finally {
+      runtime.dispose();
+    }
+  });
+}
+
 test('a tracked deletion of rows that are partly suggested marks the rest', async () => {
   await withTrackedTable([['One'], ['Two'], ['Three']], async (runtime) => {
     await runtime.run(async (c) => {

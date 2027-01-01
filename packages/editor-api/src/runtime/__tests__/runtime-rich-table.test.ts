@@ -213,3 +213,138 @@ test('a proposed table with another author’s cell revision refuses structural 
     runtime.dispose();
   }
 });
+
+const grid = '<w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="2400"/></w:tblGrid>';
+const cell = (text: string) => `<w:tc>${p(text)}</w:tc>`;
+const north = `<w:customXml w:element="Gate">${cell('North')}</w:customXml>`;
+const hours = `<w:tr>${north}${cell('Noon')}</w:tr>`;
+const west = `<w:tr>${cell('West')}${cell('Dusk')}</w:tr>`;
+const schedule = (rows: string) => docx(`<w:tbl><w:tblPr/>${grid}${rows}</w:tbl>${p('End')}`);
+const wrapped = `<w:customXml w:element="Hours"><w:sdt><w:sdtPr/><w:sdtContent>${hours}</w:sdtContent></w:sdt></w:customXml>`;
+
+test('the first row and cell keep their positions inside custom XML and a content control', async () => {
+  const runtime = await DocxEditor.createServer(schedule(wrapped + west));
+  try {
+    await runtime.run(async (ctx) => {
+      const table = ctx.document.body.tables.getFirst();
+      const first = table.getCell(0, 0);
+      table.load(['rowCount', 'values']);
+      table.rows.load('items');
+      first.load(['value', 'columnWidth']);
+      await ctx.sync();
+      expect(table.rowCount).toBe(2);
+      expect(table.rows.items).toHaveLength(2);
+      expect(table.values).toEqual([
+        ['North', 'Noon'],
+        ['West', 'Dusk'],
+      ]);
+      expect(first.value).toBe('North');
+      expect(first.columnWidth).toBe(60);
+      first.value = 'Lake';
+      await ctx.sync();
+    });
+    const reopened = await DocxEditor.createServer(await runtime.save());
+    try {
+      await reopened.run(async (ctx) => {
+        const table = ctx.document.body.tables.getFirst();
+        table.load('values');
+        await ctx.sync();
+        expect(table.values).toEqual([
+          ['Lake', 'Noon'],
+          ['West', 'Dusk'],
+        ]);
+        table.values = [
+          ['Trail', 'Dawn'],
+          ['South', 'Night'],
+        ];
+        await ctx.sync();
+        table.load('values');
+        await ctx.sync();
+        expect(table.values).toEqual([
+          ['Trail', 'Dawn'],
+          ['South', 'Night'],
+        ]);
+      });
+    } finally {
+      reopened.dispose();
+    }
+  } finally {
+    runtime.dispose();
+  }
+});
+
+test('unsupported structural changes leave all rows and cells unchanged', async () => {
+  const runtime = await DocxEditor.createServer(schedule(wrapped + west));
+  try {
+    for (const change of ['rows', 'columns', 'headers'] as const) {
+      await expect(
+        runtime.run(async (ctx) => {
+          const table = ctx.document.body.tables.getFirst();
+          if (change === 'rows') table.deleteRows(0, 1);
+          else if (change === 'columns') table.deleteColumns(0, 1);
+          else table.headerRowCount = 1;
+          await ctx.sync();
+        })
+      ).rejects.toMatchObject({ code: 'InvalidArgument' });
+    }
+    await runtime.run(async (ctx) => {
+      const table = ctx.document.body.tables.getFirst();
+      table.load(['headerRowCount', 'values']);
+      await ctx.sync();
+      expect(table.headerRowCount).toBe(0);
+      expect(table.values).toEqual([
+        ['North', 'Noon'],
+        ['West', 'Dusk'],
+      ]);
+    });
+  } finally {
+    runtime.dispose();
+  }
+});
+
+test('a cell without a preferred width uses its covered grid columns', async () => {
+  const skip = `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${north}</w:tr>`;
+  const span =
+    '<w:tr><w:customXml w:element="Gate"><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>' +
+    p('Lake') +
+    '</w:tc></w:customXml></w:tr>';
+  const runtime = await DocxEditor.createServer(schedule(skip + span));
+  try {
+    await runtime.run(async (ctx) => {
+      const table = ctx.document.body.tables.getFirst();
+      const second = table.getCell(0, 0);
+      const both = table.getCell(1, 0);
+      second.load('columnWidth');
+      both.load('columnWidth');
+      await ctx.sync();
+      expect(second.columnWidth).toBe(120);
+      expect(both.columnWidth).toBe(180);
+    });
+  } finally {
+    runtime.dispose();
+  }
+});
+
+test('a custom XML cell cannot conceal another row during row deletion', async () => {
+  const alternate =
+    '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
+    'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">' +
+    `<mc:Choice Requires="w14">${west}</mc:Choice><mc:Fallback>${west}</mc:Fallback></mc:AlternateContent>`;
+  const runtime = await DocxEditor.createServer(schedule(hours + alternate));
+  try {
+    await expect(
+      runtime.run(async (ctx) => {
+        ctx.document.body.tables.getFirst().deleteRows(0, 1);
+        await ctx.sync();
+      })
+    ).rejects.toMatchObject({ code: 'InvalidArgument' });
+    await runtime.run(async (ctx) => {
+      const first = ctx.document.body.tables.getFirst().getCell(0, 0);
+      first.load('value');
+      await ctx.sync();
+      expect(first.value).toBe('North');
+    });
+  } finally {
+    runtime.dispose();
+  }
+});

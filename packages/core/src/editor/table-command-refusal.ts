@@ -18,9 +18,12 @@ export interface TableCommandRefusal {
  */
 export const TABLE_LOCKED_REASON = 'a locked content control is in this part of the table';
 
-/** A row-level content control (`CT_SdtRow`, ECMA-376 Part 1 §17.5.2.30) keeps its rows unmarked. */
+// w:sdt or w:customXml can wrap a whole row (CT_SdtRow, CT_CustomXmlRow,
+// §§17.5.2.30, 17.5.1.5) or one cell (CT_SdtCell, CT_CustomXmlCell, §§17.5.2.32, 17.5.1.4).
+export const WRAPPED_TABLE_REASON =
+  'a row or cell inside a content control or custom XML prevents this table change';
 export const SUGGESTING_WRAPPED_ROWS_DELETION =
-  'this table has rows inside a content control, so suggesting cannot delete it';
+  'a row inside a content control or custom XML prevents tracked table deletion';
 
 export function refusal(code: TableCommandRefusal['code'], reason: string): TableCommandRefusal {
   return { ok: false, code, reason };

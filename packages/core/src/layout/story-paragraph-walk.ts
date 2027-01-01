@@ -1,8 +1,5 @@
-import {
-  flattenContentControls,
-  type OoxmlElement,
-  type OoxmlNode,
-} from '@docx-editor.dev/core/store';
+import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
+import { tableContentChildren } from '../store/package/content-control-nodes.ts';
 import {
   paragraphContentFlags,
   FIELD,
@@ -76,7 +73,7 @@ const noReferences: readonly OoxmlElement[] = [];
 export function referenceParagraphs(block: OoxmlElement): readonly OoxmlElement[] {
   if (block.kind !== 'table') return block.kind === 'paragraph' ? [block] : noReferences;
   const result: OoxmlElement[] = [];
-  for (const row of flattenContentControls(block.children)) {
+  for (const row of tableContentChildren(block.children)) {
     if (row.kind !== 'tableRow') continue;
     let found = referenceRows.get(row);
     if (!found) {
@@ -116,7 +113,7 @@ export function* tableParagraphRows(
   skipMergedCells = true
 ) {
   let mergedAbove = NO_COLUMNS;
-  for (const row of flattenContentControls(table.children)) {
+  for (const row of tableContentChildren(table.children)) {
     if (row.kind !== 'tableRow') continue;
     yield paragraphsForRow(row, remaining, mergedAbove, skipMergedCells);
     mergedAbove = skipMergedCells ? rowMergePlan(row).merged : NO_COLUMNS;
@@ -141,7 +138,7 @@ function elementNamed(nodes: readonly OoxmlNode[], localName: string): OoxmlElem
 function rowMergePlan(row: OoxmlElement): RowMergePlan {
   const known = rowMergePlans.get(row);
   if (known) return known;
-  const children = flattenContentControls(row.children);
+  const children = tableContentChildren(row.children);
   const rowProperties = elementNamed(children, 'trPr');
   let column = readGridSkip(rowProperties, 'gridBefore');
   const cells: { cell: OoxmlElement; column: number; continues: boolean }[] = [];

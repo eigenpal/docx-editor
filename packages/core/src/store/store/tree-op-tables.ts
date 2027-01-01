@@ -49,12 +49,18 @@ import { readTwipsMeasure } from '../units.ts';
 import { paragraphIdsWithin } from './tree-op-blocks.ts';
 import { fromEdit, TEXT_DEPS } from './tree-op-nodes.ts';
 import { isWmlElement, wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
-import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
 import {
+  readEditableTableTopology,
+  tableContentOf,
+  type EditableTableTopology,
+} from './tree-op-table-topology.ts';
+import {
+  caretCellAfterRowDeletion,
   cellsFitGrid,
   rowHasVerticalMerge,
   rowHidesCellInWrapper,
   tableHidesRowBetween,
+  tableHidesStructure,
   verticalMergeContinuationCells,
 } from './tree-op-table-vmerge.ts';
 import {
@@ -124,7 +130,7 @@ export type TableRowDocOp =
 
 interface RowInsertionPlan {
   readonly sourceRow: OoxmlTableRowNode;
-  readonly cellCount: number;
+  readonly cells: readonly OoxmlTableCellNode[];
   readonly structureBudget: number;
   /** Source-row cell indexes whose vertical merge continues through the inserted row. */
   readonly continuations: ReadonlySet<number>;
@@ -446,10 +452,12 @@ function planRowInsertion(
   rowIndex: number,
   where: 'above' | 'below'
 ): RowInsertionPlan | null {
-  const sourceRow = topology.rows[rowIndex]!.row;
+  // Copy the cell shapes, never the source XML or control metadata.
+  // Pending w:cellIns and w:cellDel (CT_TrackChange, §§17.13.5.2, 17.13.5.1)
+  // apply to a column only when every row that reaches it carries the mark.
+  const { row: sourceRow, cells } = topology.rows[rowIndex]!;
   const continuations = verticalMergeContinuationCells(topology, rowIndex, where);
   const columnMarks = pendingColumnMarks(topology.rows, rowIndex);
-  const cells = sourceRow.children.filter((child) => child.kind === 'tableCell');
   if (cells.length === 0) return null;
   let structureBudget = 1;
   for (let index = 0; index < cells.length; index += 1) {
@@ -464,7 +472,7 @@ function planRowInsertion(
   const trPr = wmlChildNamed(sourceRow, 'trPr');
   if (trPr) structureBudget += countAllowlistedLeaves(trPr, SAFE_TRPR_LEAVES);
   for (const marks of columnMarks.values()) structureBudget += 1 + marks.length;
-  return { sourceRow, cellCount: cells.length, structureBudget, continuations, columnMarks };
+  return { sourceRow, cells, structureBudget, continuations, columnMarks };
 }
 
 export function emptyParagraph(
@@ -558,8 +566,7 @@ function buildInsertedRow(
   let caretParagraphId: string | undefined;
   if (copiedTrPr) children.push(copiedTrPr);
   let cellIndex = 0;
-  for (const child of sourceRow.children) {
-    if (child.kind !== 'tableCell') continue;
+  for (const child of plan.cells) {
     const continues = plan.continuations.has(cellIndex);
     const built = buildFreshCell(
       child,
@@ -621,7 +628,7 @@ function wrappedShapeRejection(
 }
 
 function validateRowInsertionPlan(
-  _part: OoxmlPart,
+  part: OoxmlPart,
   topology: EditableTableTopology,
   rowIndex: number,
   where: 'above' | 'below',
@@ -630,7 +637,15 @@ function validateRowInsertionPlan(
   if (topology.rows.length >= limits.maxRows) return 'resource-limit';
   const wrapperRejection = wrappedShapeRejection(topology, rowIndex, where);
   if (wrapperRejection) return wrapperRejection;
-  const plan = planRowInsertion(topology, rowIndex, where);
+  const content = tableContentOf(part.root, topology, limits);
+  if (!content.ok) return mapTopologyRejection(content.reason);
+  if (content.topology.rows.length >= limits.maxRows) return 'resource-limit';
+  const at =
+    content.wrapped === 'rows'
+      ? content.topology.rows.findIndex(({ row }) => row.id === topology.rows[rowIndex]!.row.id)
+      : rowIndex;
+  if (at < 0) return 'unknown-row';
+  const plan = planRowInsertion(content.topology, at, where);
   if (plan === null) return 'tree-invariant';
   if (plan.structureBudget > limits.maxTraversalNodes) return 'resource-limit';
   return null;
@@ -654,7 +669,14 @@ export function validateTableRowOp(
 
   if (op.op === 'deleteTableRow') {
     if (op.revision) {
-      const planned = planTrackedRowDeletion(topology.rows, rowIndex, op.revision.author);
+      const content = tableContentOf(part.root, topology, resolved);
+      if (!content.ok) return mapTopologyRejection(content.reason);
+      const planned = planTrackedRowDeletion(
+        topology.rows,
+        rowIndex,
+        op.revision.author,
+        content.topology.rows
+      );
       if (planned.kind === 'refuse') return planned.reason;
       // A marked row stays until the deletion is accepted, so no merge changes here.
       if (planned.kind === 'mark') return null;
@@ -681,10 +703,12 @@ export function applyInsertTableRow(
   if (!topologyResult.ok) return { ok: false, reason: mapTopologyRejection(topologyResult.reason) };
 
   const { topology } = topologyResult;
-  const rowIndex = topology.rows.findIndex((entry) => entry.row.id === op.rowId);
+  const content = tableContentOf(part.root, topology, resolved);
+  if (!content.ok) return { ok: false, reason: mapTopologyRejection(content.reason) };
+  const rowIndex = content.topology.rows.findIndex((entry) => entry.row.id === op.rowId);
   if (rowIndex === -1) return { ok: false, reason: 'unknown-row' };
 
-  const plan = planRowInsertion(topology, rowIndex, op.where);
+  const plan = planRowInsertion(content.topology, rowIndex, op.where);
   if (plan === null) return { ok: false, reason: 'tree-invariant' };
 
   const nextId = createNodeIdAllocator(part);
@@ -725,14 +749,10 @@ export function applyInsertTableRow(
 }
 
 /** The row that takes the caret of `rows[index]`: above it, else below. `CT_Row` can be empty. */
-function nearestRowWithCells(
-  rows: EditableTableTopology['rows'],
-  index: number
-): EditableTableTopology['rows'][number] {
-  for (let at = index - 1; at >= 0; at -= 1) if (rows[at]!.cells.length > 0) return rows[at]!;
-  for (let at = index + 1; at < rows.length; at += 1)
-    if (rows[at]!.cells.length > 0) return rows[at]!;
-  return rows[index]!;
+function nearestRowWithCells(rows: EditableTableTopology['rows'], index: number): number {
+  for (let at = index - 1; at >= 0; at -= 1) if (rows[at]!.cells.length > 0) return at;
+  for (let at = index + 1; at < rows.length; at += 1) if (rows[at]!.cells.length > 0) return at;
+  return index;
 }
 
 export function applyDeleteTableRow(
@@ -744,11 +764,8 @@ export function applyDeleteTableRow(
   const rejection = validateTableRowOp(part, op, limits);
   if (rejection) return { ok: false, reason: rejection };
 
-  const topologyResult = readEditableTableTopology(
-    part.root,
-    op.tableId,
-    resolveTableTopologyLimits(limits)
-  );
+  const resolved = resolveTableTopologyLimits(limits);
+  const topologyResult = readEditableTableTopology(part.root, op.tableId, resolved);
   if (!topologyResult.ok) return { ok: false, reason: mapTopologyRejection(topologyResult.reason) };
 
   const rowIndex = topologyResult.topology.rows.findIndex((entry) => entry.row.id === op.rowId);
@@ -756,20 +773,29 @@ export function applyDeleteTableRow(
   if (!deletedRowEntry) return { ok: false, reason: 'unknown-row' };
   const { row } = deletedRowEntry;
   const { rows, table } = topologyResult.topology;
-  // A suggested deletion of the only row keeps that row, so the caret stays in it.
-  const caretRowEntry = nearestRowWithCells(rows, rowIndex);
-  let caretCell = caretRowEntry.cells[0];
-  if (op.referenceCellId) {
-    const anchorIndex = deletedRowEntry.cells.findIndex((cell) => cell.id === op.referenceCellId);
-    if (anchorIndex >= 0 && caretRowEntry.cells[anchorIndex]) {
-      caretCell = caretRowEntry.cells[anchorIndex]!;
-    }
-  }
+  // The caret and cell revisions use the full cell order. Mark or remove the original
+  // w:tr (CT_Row, §17.4.78) with all its wrappers intact.
+  const content = tableContentOf(part.root, topologyResult.topology, resolved);
+  if (!content.ok) return { ok: false, reason: mapTopologyRejection(content.reason) };
+  const visible = content.topology.rows;
+  const at =
+    content.wrapped === 'rows' ? visible.findIndex((entry) => entry.row.id === op.rowId) : rowIndex;
+  if (at < 0) return { ok: false, reason: 'unknown-row' };
+  const nearest = nearestRowWithCells(visible, at);
+  const anchorIndex = op.referenceCellId
+    ? visible[at]!.cells.findIndex((cell) => cell.id === op.referenceCellId)
+    : 0;
+  const caretCell = caretCellAfterRowDeletion(
+    visible,
+    nearest,
+    visible[nearest]!.cells[anchorIndex] ? anchorIndex : 0,
+    new Set([op.rowId])
+  );
   const caretParagraphId = caretCell ? firstParagraphId(caretCell) : null;
   if (!caretParagraphId) return { ok: false, reason: 'tree-invariant' };
 
   if (op.revision) {
-    const planned = planTrackedRowDeletion(rows, rowIndex, op.revision.author);
+    const planned = planTrackedRowDeletion(rows, rowIndex, op.revision.author, visible);
     if (planned.kind === 'refuse') return { ok: false, reason: planned.reason };
     if (planned.kind === 'mark') {
       const beside = [rows[rowIndex - 1], rows[rowIndex + 1]].flatMap((entry) => entry?.row ?? []);
@@ -886,6 +912,8 @@ export function validateRegularColumnTable(
     }
   }
   if (topology.grid && topology.gridColumns.length !== cellCount) return 'tree-invariant';
+  // A column change must reach every row and every cell at that grid position.
+  if (tableHidesStructure(topology)) return 'row-hides-cell';
   return null;
 }
 

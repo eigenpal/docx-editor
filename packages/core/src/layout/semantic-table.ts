@@ -26,11 +26,8 @@ import { windowedContentRows, withLegacyContentAlignment } from './table-content
 //
 // Width reconciliation lives in `table-widths.ts`: settling one column depends on every cell
 // covering it across every row, not any one node visited here.
-import {
-  flattenContentControls,
-  type OoxmlElement,
-  type OoxmlNode,
-} from '@docx-editor.dev/core/store';
+import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
+import { tableContentChildren } from '../store/package/content-control-nodes.ts';
 import { readFlag } from './table-row-properties.ts';
 import { tableTextFrame } from './framed-table-float.ts';
 import { readTableFloatPosition, type TableFloatPosition } from './table-float-properties.ts';
@@ -578,8 +575,7 @@ function readTableStructureUncached(
 ): SemanticTableStructure | null {
   if (source.kind !== 'table') return null;
   let rows = 0;
-  for (const node of flattenContentControls(source.children))
-    if (node.kind === 'tableRow') rows += 1;
+  for (const node of tableContentChildren(source.children)) if (node.kind === 'tableRow') rows += 1;
   return withTableRowReuseFor(rows, () =>
     drainLayoutSteps(
       readTableRows(

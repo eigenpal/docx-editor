@@ -51,7 +51,9 @@
     "rowsAtBottom": "Sotto la tabella non c'è nulla che le righe possano superare",
     "columnsAtLeft": "Le colonne sono già sul bordo sinistro della tabella",
     "columnsAtRight": "Le colonne sono già sul bordo destro della tabella",
-    "rowsWrapped": "Questa tabella ha righe all’interno di un controllo contenuto, quindi le sue righe non possono essere spostate",
+    "rowsWrapped": "Non puoi spostare le righe in questa tabella. Una riga si trova in un controllo contenuto o in un elemento XML personalizzato.",
+    "tablePartWrapped": "Non puoi apportare questa modifica. Una riga o una cella si trova in un controllo contenuto o in un elemento XML personalizzato.",
+    "rowsPasteUnavailable": "Non puoi incollare righe in questa selezione.",
     "columnsIrregular": "Questa tabella ha righe che non riempiono la griglia delle colonne, quindi le sue colonne non possono essere spostate",
     "columnMoveSuggesting": "Disattiva la modalità suggerimento per spostare una colonna. Lo spostamento di una colonna non può essere suggerito.",
     "rowMoveSuggesting": "Disattiva la modalità suggerimento per spostare queste righe. Le righe con segnalibri, commenti, note, campi, immagini, controlli contenuto, tabelle annidate o revisioni non possono essere spostate come suggerimento.",
@@ -212,8 +214,9 @@
     "untrackablePaste": "Non puoi incollare questa selezione come modifica tracciata. Incollala in modalità Modifica.",
     "drawingPasteFailed": "Non puoi incollare questo disegno qui. Scegli un’altra posizione e incollalo di nuovo.",
     "mergedColumnSuggesting": "Disattiva la modalità suggerimenti per inserire o eliminare una colonna all’interno di una cella unita. Questa modifica non può essere suggerita.",
-    "tableDeleteWrapped": "Disattiva la modalità suggerimenti per eliminare questa tabella. Eliminare righe all’interno di un controllo contenuto non può essere suggerito.",
-    "trackedSimpleField": "Una modifica suggerita non può rimuovere questo campo, perché il suo risultato contiene più del solo testo normale. Passa alla modalità Modifica per cambiarlo."
+    "tableDeleteWrapped": "Non puoi suggerire di eliminare questa tabella. Una riga si trova in un controllo contenuto o in un elemento XML personalizzato.",
+    "trackedSimpleField": "Una modifica suggerita non può rimuovere questo campo, perché il suo risultato contiene più del solo testo normale. Passa alla modalità Modifica per cambiarlo.",
+    "rowsPasteWrapped": "Non puoi incollare righe qui. Una riga si trova in un controllo contenuto o in un elemento XML personalizzato."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

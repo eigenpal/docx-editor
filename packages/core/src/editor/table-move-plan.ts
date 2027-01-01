@@ -16,11 +16,17 @@ import {
   trackingOf,
 } from '../store/store/tree-op-move-table-rows.ts';
 import { rowsOutJoin } from '../store/store/tree-op-move-table-rows-out.ts';
-import { readEditableTableTopology } from '../store/store/tree-op-table-topology.ts';
+import {
+  type EditableTableTopology,
+  readEditableTableTopology,
+  readTableContentTopology,
+} from '../store/store/tree-op-table-topology.ts';
+import { mapTopologyRejection } from '../store/store/tree-op-tables.ts';
 import { buildRowGridSlots } from '../store/store/tree-op-table-vmerge.ts';
 import { applyTreeOp, validateTreeOp, type TreeDocOp } from '../store/store/tree-ops.ts';
 import type { TreeOpRejection } from '../store/store/tree-op-types.ts';
 import type { EditorCommand } from '../contracts/editor.ts';
+import { WRAPPED_TABLE_REASON } from './table-command-refusal.ts';
 import type { ChromeSlotId } from './chrome-controls.ts';
 import { cellAddressAt, cellSelectionBetween } from '../layout/semantic-cell-selection.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
@@ -62,7 +68,7 @@ export const MOVE_COLUMNS_MERGED_TO_EDGE =
 export const MOVE_ROWS_SPLIT_MERGE =
   'these rows share merged cells with rows outside the selection; select all the merged rows to move them';
 export const MOVE_ROWS_WRAPPED =
-  'this table has rows inside a content control, so its rows cannot move';
+  'a row inside a content control or custom XML prevents moving rows in this table';
 export const MOVE_COLUMNS_IRREGULAR =
   'this table has rows that do not fill its column grid, so its columns cannot move';
 export const MOVE_COLUMN_INTO_MERGE = 'a column cannot be dropped inside merged cells';
@@ -231,11 +237,9 @@ export function rowMoveRun(
 }
 
 /** Rows the selection covers: every row holding a selected cell. */
-function selectedRowIds(part: OoxmlPart, anchor: MoveAnchor): readonly string[] {
-  const topology = readEditableTableTopology(part.root, anchor.tableId);
-  if (!topology.ok) return [];
+function selectedRowIds(topology: EditableTableTopology, anchor: MoveAnchor): readonly string[] {
   const selected = new Set(anchor.cellIds);
-  return topology.topology.rows
+  return topology.rows
     .filter((entry) => entry.cells.some((cell) => selected.has(cell.id)))
     .map((entry) => entry.row.id);
 }
@@ -246,7 +250,10 @@ export function planMoveRow(
   direction: 'up' | 'down',
   explicitRowId?: string
 ): MovePlan {
-  const rowIds = explicitRowId ? [explicitRowId] : selectedRowIds(input.part, anchor);
+  const read = readTableContentTopology(input.part.root, anchor.tableId);
+  if (!read.ok) return storeRefusal(mapTopologyRejection(read.reason), 'row');
+  if (read.wrapped === 'rows') return refused('unsupported', MOVE_ROWS_WRAPPED);
+  const rowIds = explicitRowId ? [explicitRowId] : selectedRowIds(read.topology, anchor);
   const run = rowMoveRun(input.part, anchor.tableId, rowIds);
   if (!run) return refused('invalidArgs', 'the table target is no longer valid');
   if (run.widened) return refused('unsupported', MOVE_ROWS_SPLIT_MERGE);
@@ -441,6 +448,9 @@ export function planRowDrop(
   rowId: string,
   boundary: number
 ): MovePlan | null {
+  const read = readTableContentTopology(input.part.root, tableId);
+  if (!read.ok) return storeRefusal(mapTopologyRejection(read.reason), 'row');
+  if (read.wrapped === 'rows') return refused('unsupported', MOVE_ROWS_WRAPPED);
   const run = rowMoveRun(input.part, tableId, [rowId]);
   if (!run) return refused('invalidArgs', 'the table target is no longer valid');
   const { ids, open, start, end } = run;
@@ -497,7 +507,8 @@ export function planMoveColumn(
   explicitGridColumnId?: string
 ): MovePlan {
   if (input.suggestingAuthor) return refused('unsupported', SUGGESTING_COLUMN_MOVE_REFUSAL);
-  const topology = readEditableTableTopology(input.part.root, anchor.tableId);
+  const topology = readTableContentTopology(input.part.root, anchor.tableId);
+  if (topology.ok && topology.wrapped) return refused('unsupported', WRAPPED_TABLE_REASON);
   if (!topology.ok || !topology.topology.grid) {
     return refused('unsupported', MOVE_COLUMNS_IRREGULAR);
   }
@@ -588,7 +599,13 @@ export function planColumnDrop(
 ): MovePlan | null {
   if (input.suggestingAuthor) return refused('unsupported', SUGGESTING_COLUMN_MOVE_REFUSAL);
   const run = columnMoveRun(input.part, tableId, gridColumnId);
-  if (!run) return refused('unsupported', MOVE_COLUMNS_IRREGULAR);
+  if (!run) {
+    const read = readTableContentTopology(input.part.root, tableId);
+    return refused(
+      'unsupported',
+      read.ok && read.wrapped ? WRAPPED_TABLE_REASON : MOVE_COLUMNS_IRREGULAR
+    );
+  }
   const { ids, open, start, end } = run;
   if (boundary >= start && boundary <= end) return null;
   if (!open[boundary]) return refused('unsupported', MOVE_COLUMN_INTO_MERGE);

@@ -1211,7 +1211,9 @@
     "rowsAtBottom": "表格下方没有可供这些行越过的内容",
     "columnsAtLeft": "这些列已位于表格左边缘",
     "columnsAtRight": "这些列已位于表格右边缘",
-    "rowsWrapped": "此表格包含位于内容控件中的行，因此无法移动其行",
+    "rowsWrapped": "无法在此表格中移动行。内容控件或自定义 XML 元素中包含表格行。",
+    "tablePartWrapped": "无法进行此更改。内容控件或自定义 XML 元素中包含表格行或单元格。",
+    "rowsPasteUnavailable": "无法将行粘贴到所选区域。",
     "columnsIrregular": "此表格包含未填满列网格的行，因此无法移动其列",
     "columnMoveSuggesting": "请关闭建议模式以移动列。无法以建议方式移动列。",
     "rowMoveSuggesting": "请关闭建议模式以移动这些行。包含书签、批注、注释、域、图片、内容控件、嵌套表格或修订的行无法以建议方式移动。",
@@ -1390,8 +1392,9 @@
     "untrackablePaste": "无法将所选内容粘贴为修订。请在编辑模式下粘贴。",
     "drawingPasteFailed": "无法在此处粘贴此绘图。请选择其他位置，然后重新粘贴。",
     "mergedColumnSuggesting": "请关闭建议模式以在合并单元格内插入或删除列。此更改无法作为建议。",
-    "tableDeleteWrapped": "请关闭建议模式以删除此表格。删除内容控件中的行无法作为建议。",
-    "trackedSimpleField": "此域的结果包含纯文本以外的内容，因此建议的更改无法移除它。请切换到编辑模式进行更改。"
+    "tableDeleteWrapped": "无法建议删除此表格。内容控件或自定义 XML 元素中包含表格行。",
+    "trackedSimpleField": "此域的结果包含纯文本以外的内容，因此建议的更改无法移除它。请切换到编辑模式进行更改。",
+    "rowsPasteWrapped": "无法在此处粘贴行。内容控件或自定义 XML 元素中包含表格行。"
   },
   "equationPopup": {
     "apply": "应用",

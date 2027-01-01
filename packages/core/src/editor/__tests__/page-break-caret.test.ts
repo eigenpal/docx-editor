@@ -484,6 +484,109 @@ describe('a page break in a table cell', () => {
     expect(serializeOoxmlPart(surface.session.part()).match(/<w:tbl>/g)).toHaveLength(1);
   });
 
+  const wrappedRows = (rows: string) => `<w:customXml w:element="Days">${rows}</w:customXml>`;
+
+  for (const target of ['B', 'C']) {
+    test(`keeps one copy of the preceding XML row when splitting before ${target}`, () => {
+      const surface = mount(
+        '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
+          wrappedRows(row('A')) +
+          row('B') +
+          row('C') +
+          '</w:tbl>' +
+          paragraph('After')
+      );
+      const saved = () => serializeOoxmlPart(surface.session.part());
+      const before = saved();
+      putCaret(surface, 0, surface.session.bodyText().split('\n').indexOf(target));
+      surface.insertPageBreak();
+      const split = saved();
+      expect(split.match(/<w:tbl>/g)).toHaveLength(2);
+      expect(split.match(/<w:tblGrid>/g)).toHaveLength(2);
+      expect(split.match(/<w:customXml /g)).toHaveLength(1);
+      expect(split.match(/<w:t>A<\/w:t>/g)).toHaveLength(1);
+      const at = split.indexOf('<w:br w:type="page"');
+      expect(at).toBeGreaterThan(split.indexOf(target === 'B' ? '>A</w:t>' : '>B</w:t>'));
+      expect(at).toBeLessThan(split.indexOf(`>${target}</w:t>`));
+      surface.undo();
+      expect(saved()).toBe(before);
+      surface.redo();
+      expect(saved()).toBe(split);
+    });
+  }
+
+  test('moves a whole row wrapper and restarts its vertical merge only in the first moved row', () => {
+    const merged = (text: string, start = false) =>
+      '<w:tr><w:tc><w:tcPr>' +
+      (start ? '<w:vMerge w:val="restart"/>' : '<w:vMerge/>') +
+      '</w:tcPr><w:p/></w:tc><w:tc>' +
+      paragraph(text) +
+      '</w:tc></w:tr>';
+    const surface = mount(
+      '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+        merged('A', true) +
+        wrappedRows(merged('B') + merged('C')) +
+        '</w:tbl>' +
+        paragraph('After')
+    );
+    putCaret(surface, 0, surface.session.bodyText().split('\n').indexOf('B'));
+    surface.insertPageBreak();
+    const xml = serializeOoxmlPart(surface.session.part());
+    expect(xml.match(/<w:tbl>/g)).toHaveLength(2);
+    expect(xml.match(/<w:vMerge w:val="restart"\/>/g)).toHaveLength(2);
+    expect(xml.match(/<w:vMerge\/>/g)).toHaveLength(1);
+    expect(xml.indexOf('<w:customXml ')).toBeGreaterThan(xml.indexOf('<w:br '));
+  });
+
+  for (const [label, marker] of [
+    ['current', '<w:vMerge/>'],
+    [
+      'previous',
+      '<w:tcPrChange w:id="7" w:author="Writer"><w:tcPr><w:vMerge/></w:tcPr></w:tcPrChange>',
+    ],
+  ] as const) {
+    test(`a page break cannot restart a ${label} merge in a locked neighboring cell`, () => {
+      const surface = mount(
+        '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+          '<w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc><w:tc>' +
+          paragraph('A') +
+          '</w:tc></w:tr>' +
+          wrappedRows(
+            '<w:tr><w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>' +
+              '<w:tc><w:tcPr>' +
+              marker +
+              '</w:tcPr><w:p/></w:tc></w:sdtContent></w:sdt><w:tc>' +
+              paragraph('B') +
+              '</w:tc></w:tr>'
+          ) +
+          '</w:tbl>' +
+          paragraph('After')
+      );
+      putCaret(surface, 0, surface.session.bodyText().split('\n').indexOf('B'));
+      const before = serializeOoxmlPart(surface.session.part());
+      surface.insertPageBreak();
+      expect(serializeOoxmlPart(surface.session.part())).toBe(before);
+      expect(surface.state().lastRejection).toBeTruthy();
+    });
+  }
+
+  test('refuses to split the rows of one content control across two tables', () => {
+    const surface = mount(
+      '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
+        row('A') +
+        '<w:sdt><w:sdtPr/><w:sdtContent>' +
+        row('B') +
+        row('C') +
+        '</w:sdtContent></w:sdt></w:tbl>' +
+        paragraph('After')
+    );
+    putCaret(surface, 0, surface.session.bodyText().split('\n').indexOf('C'));
+    const before = serializeOoxmlPart(surface.session.part());
+    surface.insertPageBreak();
+    expect(serializeOoxmlPart(surface.session.part())).toBe(before);
+    expect(surface.state().lastRejection).toBeTruthy();
+  });
+
   test('in suggesting mode a split is refused with a reason and writes nothing', () => {
     const container = document.createElement('div');
     document.body.append(container);

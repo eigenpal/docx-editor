@@ -1,9 +1,5 @@
-import {
-  flattenContentControls,
-  healedTableView,
-  type OoxmlElement,
-  type OoxmlNode,
-} from '@docx-editor.dev/core/store';
+import { healedTableView, type OoxmlElement, type OoxmlNode } from '@docx-editor.dev/core/store';
+import { tableContentChildren } from '../store/package/content-control-nodes.ts';
 import {
   WML_NAMESPACE_URI,
   isWmlElement,
@@ -105,11 +101,8 @@ export function planTableFormatting(
   let hasOmittedRows = false;
   let derivedColumns = 1;
   let cellEnd = 0;
-  // A content control may sit between the table and its rows (`CT_SdtRow`) or between a row and
-  // its cells (`CT_SdtCell`). It is a label on that row or cell, not a box around it, so it is
-  // unwrapped HERE — before the kind filter — and the grid pass, the cell pass and pagination all
-  // see the same row and cell lists they would see in a table that carried no controls at all.
-  const rows = flattenContentControls(table.children);
+  // Read through row wrappers before placing cells and resolving vertical merges.
+  const rows = tableContentChildren(table.children);
   const authoredGrid = gridColumnElements(table);
   const gridWidths = gridColumnWidthsPt(authoredGrid);
   // Only a row with a w:vMerge (CT_VMerge, ECMA-376 Part 1 §17.4.84) asks. A table
@@ -295,7 +288,7 @@ function isRevision(node: OoxmlElement): boolean {
 function rowIsPlain(row: OoxmlElement): boolean {
   const trPr = childNamed(row, 'trPr');
   if (trPr && readOnOffChild(trPr, 'hidden')) return false;
-  return flattenContentControls(row.children).every(
+  return tableContentChildren(row.children).every(
     (cell) => cell.kind === 'textValue' || cell.kind === 'tableCell' || !isTableWrapper(cell)
   );
 }
