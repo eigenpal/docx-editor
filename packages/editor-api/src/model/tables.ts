@@ -212,7 +212,10 @@ export class Table extends ModelObject implements PromisedItem {
     );
     return rows;
   }
-  /** Add columns at an edge. Values are row-major; new columns initially copy the nearest edge width. */
+  /**
+   * Add columns at an edge. Values are row-major. New columns copy the nearest edge width.
+   * Insertion cannot change which cells a saved column bookmark or permission covers.
+   */
   addColumns(
     insertLocation: InsertLocation.start | InsertLocation.end | 'Start' | 'End',
     columnCount: number,
@@ -235,6 +238,8 @@ export class Table extends ModelObject implements PromisedItem {
   }
   /**
    * Delete consecutive rows from a zero-based index. Defaults to one row.
+   * Direct deletion keeps column bookmarks on the remaining rows of a plain table.
+   * Deleting only one end of a permission refuses with `InvalidArgument`.
    * With `TrackMineOnly`, each row stays as a suggested deletion, and your own suggested row goes
    * at once. Rows that are all suggested for deletion already, or that hold a pending cell merge,
    * insertion, or deletion outside a suggested column, refuse with `NotImplemented`.
@@ -249,7 +254,10 @@ export class Table extends ModelObject implements PromisedItem {
       mutation: { kind: 'deleteRows', index: rowIndex, count: rowCount },
     }));
   }
-  /** Delete consecutive columns from a zero-based index. Defaults to one column. */
+  /**
+   * Delete consecutive columns from a zero-based index. Defaults to one column.
+   * Deletion cannot move a bookmark or permission to other columns.
+   */
   deleteColumns(columnIndex: number, columnCount?: number): void {
     if (columnCount === undefined) columnCount = 1;
     integer(columnIndex, this.path.label);
@@ -267,7 +275,8 @@ export class Table extends ModelObject implements PromisedItem {
    * cell can lie further left. The rectangle grows to whole merged cells; a cell that crosses
    * its edge, or a rectangle of one cell, refuses with `InvalidArgument` and the diagnostic
    * code `edit.table-merge-not-rectangle`. The merged cell keeps every non-empty cell's content
-   * in reading order. The returned cell's `value`, `shadingColor`, and `verticalAlignment` can
+   * in reading order. Merging across a bookmark or permission boundary refuses with `InvalidArgument`.
+   * The returned cell's `value`, `shadingColor`, and `verticalAlignment` can
    * share the sync; a text edit in the table refuses with `ConflictingChanges` until a sync,
    * because the merge moves paragraphs between cells. With tracking off, a pending cell revision
    * refuses with `NotImplemented`. `TrackMineOnly` merges only inside the author's own
@@ -305,6 +314,7 @@ export class Table extends ModelObject implements PromisedItem {
   }
   /**
    * Delete this table and its contents through the canonical document transaction.
+   * A bookmark or permission that crosses the table boundary prevents deletion.
    * With `TrackMineOnly`, the table stays with every row suggested for deletion, and accepting
    * them removes it. Your own suggested table goes at once.
    */
@@ -501,7 +511,8 @@ export class TableCell extends ModelObject implements PromisedItem {
    * from 1 to 63. A cell merged over several rows splits only into a divisor of them; a
    * one-row cell adds rows to the table. Counts the cell cannot take, such as columns narrower
    * than the minimum width, refuse with `InvalidArgument` and the diagnostic code
-   * `edit.table-split-unsupported`. `TrackMineOnly` splits only inside the author's own
+   * `edit.table-split-unsupported`. Grid cuts cannot change column bookmarks or permissions.
+   * `TrackMineOnly` splits only inside the author's own
    * proposed table, as `Table.mergeCells` does; any other table refuses with `NotSupported`.
    */
   split(rowCount: number, columnCount: number): void {

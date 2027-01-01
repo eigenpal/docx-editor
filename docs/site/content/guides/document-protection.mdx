@@ -74,6 +74,9 @@ The editor skips exceptions in paragraphs with fields, controls, drawings, links
 - Comments and review keep their own [Pro setup](/docs/2.x/pro) requirements.
 - Invalid marker pairs and incomplete column limits give no access. The editor ignores exceptions above 20,000 permission markers.
 - Column permissions require grid spans and skipped column counts of at most seven digits, including leading zeros.
+- Even with protection off, the editor refuses to delete only one end of a table permission.
+- The editor refuses column changes that would transfer a permission to other cells.
+- You cannot move rows or columns, merge cells, or shift cells across a permission boundary.
 - Forms protection permits filling supported legacy text fields, but refuses direct formatting of them.
 
 <Callout type="warn">

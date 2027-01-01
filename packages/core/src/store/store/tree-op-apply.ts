@@ -73,7 +73,6 @@ import {
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import {
-  applyEdits,
   createNodeIdAllocator,
   findNode,
   insertChildren,
@@ -159,11 +158,7 @@ import { isFldSimple } from '../package/field-nodes.ts';
 import { removeAtomNode } from './field-range-markers.ts';
 import { caretAfterBlockRemoval, paragraphIdsWithin } from './tree-op-blocks.ts';
 import { tableAncestorOf } from './tree-op-table-shared.ts';
-import {
-  planVerticalMergeHeadRepairs,
-  verticalMergeHeadRepairDirtyIds,
-  rowRemovalEdits,
-} from './tree-op-table-vmerge-removal.ts';
+import { planTableRowRemoval } from './table-row-removal.ts';
 import {
   PARAGRAPH_VOCABULARY,
   RUN_VOCABULARY,
@@ -3090,13 +3085,10 @@ function applyDeleteBlock(part: OoxmlPart, blockId: string, options?: EditOption
     impact: 'flow-structural',
     caret,
   };
-  const repairs = block.kind === 'tableRow' ? planVerticalMergeHeadRepairs(part, blockId) : null;
-  if (repairs && !repairs.ok) return { ok: false, reason: repairs.reason };
-  if (repairs?.ok && repairs.repairs.length > 0) {
-    // A row taking a merge's `restart` cell with it hands the merge to the row below.
-    const edits = rowRemovalEdits(repairs.repairs, blockId, options);
-    const dirty = verticalMergeHeadRepairDirtyIds(repairs.repairs);
-    return fromEdit(applyEdits(part, edits, options), { ...effect, dirty });
+  if (block.kind === 'tableRow') {
+    const removal = planTableRowRemoval(part, block);
+    if (!removal.ok) return removal;
+    return fromEdit(removal.apply(options), { ...effect, dirty: removal.dirty });
   }
   const removed = removeNode(part, blockId, options);
   if (!removed.ok) return { ok: false, reason: 'unknown-block' };

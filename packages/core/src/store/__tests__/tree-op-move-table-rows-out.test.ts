@@ -156,6 +156,33 @@ describe('moveTableRowsOut', () => {
     expect(tables(moved)[0]!.id).toBe(id);
   });
 
+  test('a row cannot enter a permission on the other side of a paragraph', () => {
+    const first = '<w:permStart w:id="team" w:edGrp="everyone"/>';
+    const last = '<w:permEnd w:id="team"/>';
+    const a = table('RS'),
+      gap = p('Mid'),
+      b = table('XY');
+    for (const [body, way, index] of [
+      [a + gap + first + b + last, 'down', 0],
+      [first + a + last + gap + b, 'up', 1],
+      [
+        a + gap + b.replace('<w:tr>', first + '<w:tr>').replace('</w:tr>', '</w:tr>' + last),
+        'down',
+        0,
+      ],
+    ] as const) {
+      const part = load(body + p('After'));
+      const op = out(part, way, 1, index);
+      expect(validateTreeOp(part, op)).toBe('unsupported');
+      expect(applyTreeOp(part, op)).toMatchObject({ ok: false, reason: 'unsupported' });
+    }
+    const marked = (body: string) =>
+      body.replace('<w:tr>', first + '<w:tr>').replace('</w:tr>', '</w:tr>' + last);
+    const safe = load(marked(a) + gap + b + p('After'));
+    expect(validateTreeOp(safe, out(safe, 'down'))).toBeNull();
+    expect(blocks(apply(safe, out(safe, 'down')))).toContain('T[S1|S2,X1|X2,Y1|Y2]');
+  });
+
   test('rows join a table of the same grid beyond the paragraph', () => {
     const part = load(p('B1') + table('RS') + p('Mid') + table('XY') + p('A1'));
     expect(blocks(apply(part, out(part, 'down')))).toEqual([

@@ -11,7 +11,9 @@
 // joins that insertion. Deleting a column that is only the author's own pending insertion takes
 // the insertion back.
 
-import { containingCell as bookmarkMarkerCell } from '../package/bookmark-columns.ts';
+import { affectsPermissionColumns, affectsCellRanges } from './table-range-markers.ts';
+import { readMergeableTable } from './tree-op-table-cell-shape.ts';
+import { readOmitsElements } from '../package/ooxml-read-metadata.ts';
 import { affectsColumnBookmark } from '../package/bookmark-list.ts';
 import {
   applyEdits,
@@ -184,24 +186,41 @@ function trackedColumnRejection(
   return planned.kind === 'refuse' ? planned.reason : null;
 }
 
-function wouldRetargetBookmark(part: OoxmlPart, op: ColumnOp): boolean {
-  let column: number | undefined;
-  return affectsColumnBookmark(part, op.tableId, (range, pair) => {
-    const { gridColumns, rows } = range.table.topology;
-    column ??=
-      'gridColumnId' in op
-        ? gridColumns.findIndex((entry) => entry.id === op.gridColumnId)
-        : rows[0]!.cells.findIndex((cell) => cell.id === op.referenceCellId);
-    if (column < 0) return false;
-    if (op.op === 'insertTableColumn') return column + (op.where === 'right' ? 1 : 0) <= range.last;
-    return (
-      column <= range.last ||
-      [pair.startNodeId, pair.endNodeId].some((id) => {
-        const cell = bookmarkMarkerCell(part, id, range.table);
-        return !!cell && cell.startCol === column && cell.endCol === column;
-      })
+function wouldChangeTableRange(part: OoxmlPart, op: ColumnOp): boolean {
+  if (readOmitsElements(part.root, ['bookmarkStart', 'bookmarkEnd', 'permStart', 'permEnd']))
+    return false;
+  const read = readEditableTableTopology(part.root, op.tableId);
+  if (!read.ok) return false;
+  const { gridColumns, rows, hasMerge } = read.topology;
+  const column =
+    'gridColumnId' in op
+      ? gridColumns.findIndex((entry) => entry.id === op.gridColumnId)
+      : (rows[0]?.cells.findIndex((cell) => cell.id === op.referenceCellId) ?? -1);
+  if (column < 0) return false;
+  const boundary = column + (op.op === 'insertTableColumn' && op.where === 'right' ? 1 : 0);
+  if (
+    affectsPermissionColumns(part, read.topology, boundary) ||
+    affectsColumnBookmark(part, op.tableId, (range) => boundary <= range.last)
+  )
+    return true;
+  if (op.op !== 'deleteTableColumn') return false;
+  // A span that narrows keeps its content. A one-column cell leaves with
+  // its markers, even when it is outside the saved column bounds.
+  if (!hasMerge)
+    return affectsCellRanges(
+      part,
+      op.tableId,
+      rows.flatMap((row) => row.cells[column] ?? [])
     );
-  });
+  const merged = readMergeableTable(part, op.tableId);
+  if (!merged.ok) return true;
+  return affectsCellRanges(
+    part,
+    op.tableId,
+    merged.table.index.placed
+      .filter((entry) => entry.startCol === column && entry.endCol === column)
+      .map((entry) => entry.cell)
+  );
 }
 
 export function validateColumnOp(part: OoxmlPart, op: ColumnOp): TreeOpRejection | null {
@@ -212,7 +231,7 @@ export function validateColumnOp(part: OoxmlPart, op: ColumnOp): TreeOpRejection
     ? validateMergedColumnOp(part, op)
     : validateTableColumnOp(part, op);
   if (direct) return direct;
-  if (wouldRetargetBookmark(part, op)) return 'unsupported';
+  if (wouldChangeTableRange(part, op)) return 'unsupported';
   if (op.revision === undefined) return null;
   return trackedColumnRejection(part, op, op.revision);
 }
@@ -293,7 +312,7 @@ function applyTrackedDeletion(
 export function applyColumnOp(part: OoxmlPart, op: ColumnOp, options?: EditOptions): TreeOpResult {
   const { revision } = op;
   if (revision === undefined) {
-    if (wouldRetargetBookmark(part, op)) return { ok: false, reason: 'unsupported' };
+    if (wouldChangeTableRange(part, op)) return { ok: false, reason: 'unsupported' };
     return applyDirect(part, op, options);
   }
   const rejection = validateColumnOp(part, op);

@@ -486,3 +486,29 @@ describe('tracked row deletion across vertical merges', () => {
     expect(rows(result.part)).toEqual(rows(part));
   });
 });
+
+test('block and row deletion place a column bookmark in the same surviving paragraph', () => {
+  const start = '<w:bookmarkStart w:id="9" w:name="Place" w:colFirst="0" w:colLast="0"/>';
+  const end = '<w:bookmarkEnd w:id="9"/>';
+  const part = load(
+    TABLE(2, ROW(start, CELL('A'), CELL('B')), ROW(CELL('C'), CELL('D'), end)) + '<w:p/>'
+  );
+  for (const index of [0, 1]) {
+    const row = serializeOoxmlPart(removeRow(part, index, 'deleteTableRow'));
+    const block = serializeOoxmlPart(removeRow(part, index, 'deleteBlock'));
+    expect(block).toBe(row);
+    expect(block.match(/<w:bookmarkStart\b/g)).toHaveLength(1);
+    expect(block.match(/<w:bookmarkEnd\b/g)).toHaveLength(1);
+    expect(block.indexOf('bookmarkStart')).toBeLessThan(block.indexOf('bookmarkEnd'));
+  }
+});
+
+test('removing a table refuses a permission that continues in the next paragraph', () => {
+  const start = '<w:permStart w:id="edit" w:edGrp="everyone"/>';
+  const part = load(
+    TABLE(2, ROW(start, CELL('A'), CELL('B'))) + '<w:p><w:permEnd w:id="edit"/></w:p>'
+  );
+  const op = { op: 'deleteBlock', blockId: tableId(part) } as const;
+  expect(validateTreeOp(part, op)).toBe('unsupported');
+  expect(applyTreeOp(part, op)).toMatchObject({ ok: false, reason: 'unsupported' });
+});
