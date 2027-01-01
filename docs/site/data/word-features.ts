@@ -86,6 +86,14 @@ export const FEATURE_CATEGORY_LABELS: Record<FeatureCategory, string> = {
   collaboration: 'Collaboration, i18n & editing UX',
 };
 
+const fullTextSupport = {
+  category: 'text',
+  editing: 'full',
+  rendering: 'full',
+  roundTrip: 'full',
+  tier: 'community',
+} as const;
+
 export const wordFeatures: WordFeature[] = [
   {
     id: 'export.markdown',
@@ -150,13 +158,9 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'text.basic-formatting',
     name: 'Bold, italic, underline, strikethrough',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
-      'Apply formatting to selected text or the word at the caret. At a word boundary or in an empty paragraph, formatting applies to the next text you type. Latin runs can retain kerning before punctuation, and spacing after the last character can stop at the margin.',
+      'Format selected text, the current word, or subsequent text at a word boundary or in an empty paragraph. Run splits retain editing session identifiers. Latin runs can keep kerning before punctuation and stop character spacing at the margin.',
   },
   {
     id: 'text.input-method',
@@ -178,7 +182,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      "The browser spellchecker and proofing extensions check the pages, with each run's language and no-proofing setting. You can undo corrections and share them during collaborative editing. Each browser decides whether it uses the run language.",
+      "Browsers and proofing extensions read no-proofing settings, but language support varies by browser. You can undo corrections and share them with collaborators. Text edits mark completed spelling and grammar checks as pending.",
     docsLink: '/docs/2.x/pro/spellcheck',
   },
   {
@@ -209,20 +213,12 @@ export const wordFeatures: WordFeature[] = [
     name: 'Subscript & superscript',
     notes:
       'Subscripts and superscripts use the font’s size and offset when available. They keep the original line height. An explicit vertical position can increase automatic and minimum line heights.',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
   },
   {
     id: 'text.fonts',
     name: 'Font family & size',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
       'The editor supports parenthesized font labels, intermediate weights, and proportional resizing, and shows font warnings below the workspace. While you type, the editor groups incoming fonts for one layout. Export waits for fonts and preserves checkbox widths, synthesized bold advances, and recorded selection metrics when available.',
     docsLink: '/docs/2.x/guides/fonts',
@@ -241,33 +237,21 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'text.color',
     name: 'Text color (RGB + theme colors)',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
       'Apply RGB colors or document theme colors to text. Saving preserves theme references so colors can follow the document theme. Automatic text paints white on a dark shading or shape fill and black on a light one.',
   },
   {
     id: 'text.highlight',
     name: 'Highlight & shading',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
       'Apply standard highlight colors or custom shading fills. Shading patterns display as solid colors that approximate their average tone. Formatting stops before the spaces at a line end, except on right-to-left lines and lines with pictures.',
   },
   {
     id: 'text.rtl',
     name: 'Right-to-left text: Arabic, Hebrew, Persian, and Urdu',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
       'Arabic letters join across formatting changes without kerning, and some characters share a caret position. If the italic face lacks Arabic, fallback tries the matching upright face first. PDF readers can copy mixed-direction text or isolated ligatures in different orders.',
     docsLink: '/docs/2.x/guides/right-to-left',
@@ -275,11 +259,7 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'text.cjk',
     name: 'Chinese, Japanese, and Korean text',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
       'Use your input method to insert or replace Chinese, Japanese, and Korean text, including on lines with tab leaders. Backspace clears the last letter of a Korean composition before it deletes preceding text. Vertical text displays only in table cells.',
     docsLink: '/docs/2.x/guides/cjk',
@@ -287,11 +267,7 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'text.indic-southeast-asian',
     name: 'Indic and Southeast Asian scripts',
-    category: 'text',
-    editing: 'full',
-    rendering: 'full',
-    roundTrip: 'full',
-    tier: 'community',
+    ...fullTextSupport,
     notes:
       'Devanagari, Bengali, Tamil, Telugu, Thai, Khmer, Myanmar, and other Brahmic scripts shape with their own script rules. Lines wrap at the painted text width. Accurate wrapping needs the font files.',
     docsLink: '/docs/2.x/docx-fidelity#fonts-and-text-direction',
@@ -351,6 +327,19 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     notes:
       'Insert and delete symbols as single characters. Fallback symbols keep their original width when known, and unmapped symbols can require the original font. You cannot find symbols or edit their formatting.',
+  },
+
+  {
+    id: 'text.phonetic-guides',
+    name: 'Phonetic guides',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'partial',
+    roundTrip: 'full',
+    tier: 'community',
+    notes:
+      'Read phonetic guides above or beside their base text. Select, copy, or delete each pair as one unit. You cannot edit the guide and base separately.',
+    docsLink: '/docs/2.x/guides/cjk#phonetic-guides',
   },
 
   // --- Paragraphs & styles ---------------------------------------------
@@ -513,7 +502,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply styles with custom numbering definitions. PDF export positions list numbers from the paragraph margin. It preserves gaps after left-to-right list markers when you copy text.',
+      'Apply styles with custom numbering definitions. Saving clears the unused flag on list levels that paragraphs use directly or through styles. PDF export measures numbers from the paragraph margin and preserves gaps after left-to-right markers when you copy text.',
   },
   {
     id: 'lists.continuation',
@@ -549,7 +538,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'AutoFit handles percentages, negative indents, shared borders, empty columns, trailing empty paragraphs, overlapping merges, aligned labels, and hinted bullets. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'Inserted tables use the document’s default table style and supported captions above or below the table. AutoFit handles percentages, negative indents, shared borders, empty columns, and overlapping merges. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths.',
   },
   {
     id: 'tables.rtl',

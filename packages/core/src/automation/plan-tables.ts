@@ -1,4 +1,5 @@
 // Table protocol dispatch. Handles never expose canonical node identities.
+import { newTableDefaults } from '../layout/new-table-settings.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { fieldCodeTableRefusal } from './field-code-split-refusal.ts';
 import { revisionDateNow } from './revision-date.ts';
@@ -146,6 +147,12 @@ export function planTableOperation(
       nextParagraphSibling(reads.part, point.paragraphId)
     );
     if (fieldCode) return fieldCode;
+    const defaults = newTableDefaults(
+      packages.package,
+      reads.part,
+      point.paragraphId,
+      point.offset
+    );
     const planned = planInsertTable(
       reads,
       point.paragraphId,
@@ -155,7 +162,8 @@ export function planTableOperation(
       operation.values,
       context.trackingAuthor
         ? { author: context.trackingAuthor, date: revisionDateNow() }
-        : undefined
+        : undefined,
+      defaults
     );
     if (!planned.ok) return refuse('unsupported-content', planned.reason);
     const admission = context.admitWrite(
@@ -178,6 +186,7 @@ export function planTableOperation(
             offset: point.offset,
             rowCount: operation.rowCount,
             columnCount: operation.columnCount,
+            ...(defaults ? { defaults } : {}),
             ...(operation.values ? { values: operation.values } : {}),
           },
           ...(context.trackingAuthor

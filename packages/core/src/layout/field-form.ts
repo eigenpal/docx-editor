@@ -80,13 +80,18 @@ export interface CapturedInstructionSpecs {
   advanceSpec?: AdvanceFieldSpec | null;
 }
 
+// ASK (§17.16.5.3) and SET (§17.16.5.57) store a value in a bookmark.
+export function hidesFieldResult(instruction: string): boolean {
+  return /^\s*(?:ASK|SET)(?:\s|$)/i.test(instruction);
+}
+
 /**
  * Capture every instruction-derived spec at once — at the outermost `separate`, or at the
  * no-separate `end`, while the machine still holds the raw instruction. The instructions are
  * mutually exclusive, so the first recognizer that hits wins and the rest stay null.
  */
 export function captureInstructionSpecs(pending: CapturedInstructionSpecs, raw: string): void {
-  pending.hidesResult = /^\s*(?:ASK|SET)(?:\s|$)/i.test(raw);
+  pending.hidesResult = hidesFieldResult(raw);
   pending.characterStyleSpec = parseCharacterStyleField(raw);
   pending.advanceSpec = parseAdvanceInstruction(raw);
   if (pending.advanceSpec) return;

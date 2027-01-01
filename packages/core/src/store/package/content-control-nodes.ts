@@ -23,7 +23,7 @@
 // zero-click load of a target an untrusted file chose.
 
 import { CONTROL, paragraphContentFlags } from './paragraph-content-flags.ts';
-import { inlineCharacterTextOf } from './hyphen-text.ts';
+import { inlineCharacterValueOf } from './hyphen-text.ts';
 import { hardBreakKind } from './hard-break.ts';
 import { nextStripedDecimalId, resolveAllocationActor } from './actor-scoped-ids.ts';
 import { isInlineRunContainer, W14_NAMESPACE_URI, WML_NAMESPACE_URI } from './ooxml-shared.ts';
@@ -815,7 +815,7 @@ export function contentControlTextOf(control: OoxmlNode, lineBreak?: string): st
         return;
       }
     }
-    const hyphen = inlineCharacterTextOf(node);
+    const hyphen = inlineCharacterValueOf(node);
     if (hyphen !== null) {
       text += hyphen;
       return;

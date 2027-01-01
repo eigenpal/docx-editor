@@ -221,6 +221,8 @@ export interface FieldAwarePiece {
   readonly unsupported?: UnsupportedContentRecord;
   /** Bounded paragraph-level OMML projection occupying one UTF-16 model unit. */
   readonly equation?: OmmlEquationProjection;
+  /** One model character carrying both levels of a phonetic guide. */
+  readonly ruby?: import('./ruby-projection.ts').RubyProjection;
   /** With {@link equation}: the layout inputs that do not live on the shared projection. */
   readonly equationLayout?: EquationLayoutInput;
   /**
@@ -354,6 +356,7 @@ export function projectedPieceFields(extras: PieceEmitExtras | undefined) {
     ...(extras?.inlineDrawing ? { inlineDrawing: extras.inlineDrawing } : {}),
     ...(extras?.anchoredAtom ? { anchoredAtom: true as const } : {}),
     ...(extras?.equation ? { equation: extras.equation } : {}),
+    ...(extras?.ruby ? { ruby: extras.ruby } : {}),
     ...(extras?.equationLayout ? { equationLayout: extras.equationLayout } : {}),
     ...(extras?.unsupported ? { unsupported: extras.unsupported } : {}),
     ...(extras?.resolvedPageNumber ? { resolvedPageNumber: true as const } : {}),
@@ -456,6 +459,7 @@ export interface PieceEmitExtras {
   readonly inlineDrawing?: InlineDrawingLayoutInput;
   readonly anchoredAtom?: true;
   readonly equation?: FieldAwarePiece['equation'];
+  readonly ruby?: FieldAwarePiece['ruby'];
   readonly equationLayout?: FieldAwarePiece['equationLayout'];
   readonly unsupported?: FieldAwarePiece['unsupported'];
   /**
@@ -751,7 +755,7 @@ export function applyEastAsiaFontSlots(
   for (let index = 0; index < pieces.length; index += 1) {
     const piece = pieces[index]!;
     if (piece.positionalTab || piece.breakKind || piece.inlineDrawing) continue;
-    if (piece.anchoredAtom || piece.equation) continue;
+    if (piece.anchoredAtom || piece.equation || piece.ruby) continue;
     if (piece.text.length === 0) continue;
     streamed.push(index);
     segments.push(piece.text);

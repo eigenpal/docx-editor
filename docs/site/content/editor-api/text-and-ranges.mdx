@@ -212,6 +212,12 @@ Some elements read as one character, whatever their glyph:
 
 Each occupies one UTF-16 unit. Search never matches a symbol. A round trip keeps hyphens but not symbols or fields.
 
+### Search text with phonetic guides
+
+`Body.text`, `Paragraph.text`, `Range.text`, and `ContentControl.text` contain each guide’s base text once. They omit the pronunciation.
+
+Search for the complete base text or a phrase that contains it. For example, a guide on `willow` matches `willow` and skips `wil`. Replacing the complete word removes its guide. Replacing adjacent text preserves both parts.
+
 ### Upgrade text processing
 
 Reads in 2.26.0 and earlier report manual line breaks and column breaks as `\n`. Later versions report `\v` and U+000E. Update code that compares or splits lines.

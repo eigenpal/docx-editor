@@ -13,7 +13,7 @@ import {
 } from './paragraph-hanging-punctuation.ts';
 import {
   appendBreakSpan,
-  appendEquation,
+  appendInlineGroup,
   appendUnsupportedContent,
   componentRows,
 } from './unsupported-content-flow.ts';
@@ -133,6 +133,7 @@ import {
 } from './drawing-layout.ts';
 import { nextPassageAfterX, remainingWidthAtX, type ExclusionZone } from './drawing-exclusion.ts';
 import type { ScanlineInterval } from './drawing-wrap.ts';
+import { layoutRuby } from './ruby-layout.ts';
 import { createEquationLayouter } from './equation-layout.ts';
 import { anchorLineStartsByModelOffset } from './anchor-line-probe.ts';
 import * as lineEndSpaces from './line-end-whitespace.ts';
@@ -898,7 +899,8 @@ export function breakParagraph(
       trailingLineBreak = true;
       continue;
     }
-    if (piece.unsupported || piece.equation || piece.inlineDrawing) borders.beforeObject();
+    if (piece.unsupported || piece.equation || piece.ruby || piece.inlineDrawing)
+      borders.beforeObject();
     if (piece.unsupported) {
       for (const row of componentRows(piece, measurer, lineAvailable())) {
         const unsupported = row.unsupported;
@@ -918,20 +920,14 @@ export function breakParagraph(
       }
       continue;
     }
-    if (piece.equation) {
-      const equation = equationLayoutOf(piece)!;
-      const atomWidth = equation.geometry.box.width;
-      if (holdsContent() && line.width + atomWidth > lineAvailable()) closeLine();
-      exclusionProbe.setMetrics(
-        {
-          height: equation.geometry.box.height,
-          baseline: equation.geometry.baseline,
-        },
-        atomWidth
-      );
-      applyInlineObjectSkipIfNeeded(atomWidth, equation.geometry.box.height);
-      if (!ensurePlacementWidth(atomWidth)) continue;
-      appendEquation(line, piece, equation, paragraphId, lineOrigin() + line.width);
+    if (piece.equation || piece.ruby) {
+      const group = piece.ruby ? layoutRuby(piece.ruby, measurer) : equationLayoutOf(piece)!;
+      const { box, baseline } = group.geometry;
+      if (holdsContent() && line.width + box.width > lineAvailable()) closeLine();
+      exclusionProbe.setMetrics({ height: box.height, baseline }, box.width);
+      applyInlineObjectSkipIfNeeded(box.width, box.height);
+      if (!ensurePlacementWidth(box.width)) continue;
+      appendInlineGroup(line, piece, group, paragraphId, lineOrigin() + line.width);
       wordStartSpan = -1;
       lastEmitted = '';
       continue;

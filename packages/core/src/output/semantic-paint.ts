@@ -1,6 +1,6 @@
 import { measureMinimumFont, paragraphPaintFactor } from './browser-font-size.ts';
 import { retainPageTargets, retainedPaints, type RetainedPage } from './semantic-paint-retained.ts';
-import { applyRunFaceStyle, textRunBox } from './semantic-paint-run-face.ts';
+import { applyRunFaceStyle, applyRunProofing, textRunBox } from './semantic-paint-run-face.ts';
 import {
   applySyntheticBoldSpacing,
   fieldAnchorStart,
@@ -71,7 +71,7 @@ import { TAB_LEADER_GLYPH } from '@docx-editor.dev/core/layout';
 import { paintPageFill } from './semantic-paint-page-fill.ts';
 import { markDenseTablePages, pageFrame, updatePageFrame } from './semantic-page-frame.ts';
 import { adoptPaintedTextSheet } from './painted-text-sheet.ts';
-import { spanLanguage, styleForFontSlot } from '../layout/script-itemization.ts';
+import { styleForFontSlot } from '../layout/script-itemization.ts';
 import {
   applyAutomaticText,
   automaticTextCss,
@@ -140,6 +140,7 @@ import {
   captureUnsupportedElementFocus,
   notifyUnsupportedElementsPaint,
 } from './unsupported-elements.ts';
+import { paintRuby } from './semantic-paint-ruby.ts';
 import { mountEquationForSpan } from './semantic-paint-equation.ts';
 import { applyEquationRevision } from './semantic-paint-equation.ts';
 import { prepareTextPaintHost } from './semantic-paint-line-end-whitespace.ts';
@@ -618,18 +619,6 @@ function applyFieldShading(element: HTMLElement, span: StyleSpanRecord, ctx: Pai
   }
 }
 
-/**
- * The run's proofing settings, for the browser's spellchecker and for assistive technology:
- * `w:lang` (ECMA-376 Part 1, 17.3.2.20, `CT_Language`) as `lang`, by the span's script, and
- * `w:noProof` (17.3.2.21, `CT_OnOff`) as `spellcheck="false"`. Both tags are checked short
- * ASCII language tags (`resolveRunStyle`).
- */
-function applyRunProofing(element: HTMLElement, span: StyleSpanRecord): void {
-  const language = spanLanguage(span.style, span.fontSlot, span.text);
-  if (language !== undefined) element.setAttribute('lang', language);
-  if (span.style.noProof) element.setAttribute('spellcheck', 'false');
-}
-
 function paintSpan(
   document: Document,
   span: StyleSpanRecord,
@@ -641,6 +630,7 @@ function paintSpan(
   // run's full resolution for every consumer that reads formatting rather than glyphs.
   const faceStyle = styleForFontSlot(span.style, span.fontSlot);
   if (span.unsupported) return paintUnsupportedContent(document, span, ctx, faceStyle);
+  if (span.ruby) return paintRuby(document, span, ctx);
   if (span.equation) {
     const element = document.createElement('span');
     if (!ctx.unbound) {
@@ -1036,7 +1026,7 @@ function paintLine(
     // run's own box, so its background covers it. On a line with a character fill band the
     // band layer takes the fill (and clears the run background), so it also covers the advance.
     const automaticGap =
-      !owner && next && !span.equation && span.box.width > 0 && lineBlank === 0
+      !owner && next && !span.equation && !span.ruby && span.box.width > 0 && lineBlank === 0
         ? automaticGapFillAfter(span, next, gapAfter)
         : 0;
     fills?.add(painted, span, lineBlank > 0 ? -lineBlank : owner ? gapAfter : automaticGap);
