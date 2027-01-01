@@ -20,6 +20,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * before everything else.
  */
 import { isNextClock } from './identity.ts';
+import type { TextIdentities } from './paragraph-text-identity.ts';
+import type { NodeSides } from './paragraph-text-moved-nodes.ts';
 import type { FollowingText, ShownText } from './paragraph-text-follow.ts';
 
 /** How deep pieces nest inside other pieces. A deeper piece shows at the end. */
@@ -88,12 +90,13 @@ export function placeFollowingText(shown: ShownText): FollowingPlacement {
     }
     return slot;
   };
+  const { identities, hidden, sides } = shown;
   for (const piece of shown.incoming) {
     if (piece.atStart) {
       atStart.push(piece);
       continue;
     }
-    const position = firstShown.get(piece.after);
+    const position = pastNodes(piece, firstShown.get(piece.after), identities, sides, hidden);
     const parent = parentOf.get(piece);
     let slot: MutableSlot | null = null;
     if (position !== undefined) slot = slotIn(atPosition, position);
@@ -103,7 +106,7 @@ export function placeFollowingText(shown: ShownText): FollowingPlacement {
         slots = new Map();
         inside.set(parent.piece, slots);
       }
-      slot = slotIn(slots, parent.index);
+      slot = slotIn(slots, pastNodes(piece, parent.index, idsOf(parent.piece), sides));
     }
     if (!slot) atEnd.push(piece);
     else if (piece.before) slot.before.push(piece);
@@ -111,6 +114,29 @@ export function placeFollowingText(shown: ShownText): FollowingPlacement {
   }
   return { atPosition, inside, atEnd, atStart };
 }
+
+/**
+ * The position beyond the nodes that stood between the text and its anchor, as the tab that
+ * `Q` was typed in front of in `Q>Two`.
+ */
+function pastNodes<At extends number | undefined>(
+  piece: FollowingText,
+  anchor: At,
+  { ids, items }: Pick<TextIdentities, 'ids' | 'items'>,
+  sides: NodeSides | undefined,
+  hidden?: ReadonlySet<number>
+): At | number {
+  if (anchor === undefined || !sides) return anchor;
+  const step = piece.before ? -1 : 1;
+  let found: number = anchor;
+  for (let at = anchor + step; at >= 0 && at < ids.length && ids[at] === null; at += step) {
+    if (!hidden?.has(at) && sides.isBetween(piece, items[at]!)) found = at;
+  }
+  return found;
+}
+
+/** The characters and nodes of a piece, in the order it shows them. */
+const idsOf = ({ identities, items }: FollowingText) => ({ ids: identities, items });
 
 /** The first visible match wins. Incoming text can host only another piece. */
 function findAnchors(shown: ShownText) {

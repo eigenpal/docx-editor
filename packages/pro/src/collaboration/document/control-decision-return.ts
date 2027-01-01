@@ -29,7 +29,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * The same holds when one of them also splits the paragraph while they are apart.
  */
 import * as Y from 'yjs';
-import { controlTexts, type ControlText, type SharedProperties } from './control-texts.ts';
+import {
+  controlTexts,
+  ownTextOf,
+  type ControlText,
+  type SharedProperties,
+} from './control-texts.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
 import { TEXT_DECISIONS_KEY, textDecisionsOf } from './paragraph-text-decisions.ts';
 import {
@@ -38,7 +43,7 @@ import {
   textDeletionsOf,
   type TextDeletions,
 } from './paragraph-text-deletions.ts';
-import { tokensOfText, type Token } from './paragraph-text-diff.ts';
+import type { Token } from './paragraph-text-diff.ts';
 import type { Write } from './paragraph-text-fields.ts';
 import type { TextIdentities } from './paragraph-text-identity.ts';
 import { TEXT_MARKS_KEY } from './paragraph-text-marks.ts';
@@ -237,8 +242,7 @@ interface ShownValues {
 function shownValues(registry: DocumentRegistry, { text, paragraph }: Decided): ShownValues | null {
   if (registry.inline.textOf(paragraph) !== text || registry.isTombstoned(paragraph)) return null;
   if (text.length > registry.limits.maxTextLength) return null;
-  const { hidden, identities } = registry.inline.viewOf(paragraph).shown(text);
-  const tokens = tokensOfText(text, hidden);
+  const { tokens, identities } = ownTextOf(registry, paragraph, text);
   const values = new Map<string, Token[]>();
   for (const [control, positions] of positionsIn(controlTexts(registry, paragraph, tokens)))
     values.set(
@@ -257,7 +261,7 @@ function isAlone(registry: DocumentRegistry, paragraph: LogicalId): boolean {
 }
 
 /** The position in `text` right after the item, also when the item is deleted. */
-function positionAfter(text: Y.Text, client: number, clock: number): number | null {
+export function positionAfter(text: Y.Text, client: number, clock: number): number | null {
   const target = structAt(text.doc!, { client, clock });
   if (!target || target.parent !== text) return null;
   let position = 0;

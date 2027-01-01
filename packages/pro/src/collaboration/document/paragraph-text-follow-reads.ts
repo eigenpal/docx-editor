@@ -216,3 +216,30 @@ export function joinTarget(
     ? { identity, target: original, atStart: true }
     : null;
 }
+
+/** Tells whether this text holds a copy of a character that a move, not an undo or redo, wrote. */
+export function movedCopiesIn(identities: TextIdentities): (id: Identity) => boolean {
+  let moved: Set<Identity> | null = null;
+  return (id) => {
+    if (!moved) {
+      const found = new Set<Identity>();
+      identities.ids.forEach((other, at) => {
+        if (other && identities.moved[at] && !identities.restored[at]) found.add(other);
+      });
+      moved = found;
+    }
+    return moved.has(id);
+  };
+}
+
+/** Hide each original whose copy shows as following text. */
+export function hideCopied(
+  identities: TextIdentities,
+  hidden: Set<number>,
+  following: { readonly size: number; has(id: Identity): boolean }
+): void {
+  if (following.size === 0) return;
+  identities.ids.forEach((id, position) => {
+    if (id !== null && !isCopyAt(identities, position) && following.has(id)) hidden.add(position);
+  });
+}

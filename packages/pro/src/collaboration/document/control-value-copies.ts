@@ -27,14 +27,23 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * placeholder text goes, as it does beside a value.
  */
 import * as Y from 'yjs';
+import { hidePrompt } from './control-hidden-prompts.ts';
 import { isBaselineClient } from '../compact/layout.ts';
-import { controlTexts, isSplit, paragraphOfText, type ControlText } from './control-texts.ts';
+import {
+  controlTexts,
+  isSplit,
+  ownTextOf,
+  paragraphOfText,
+  type ControlText,
+} from './control-texts.ts';
+import { ShownControls } from './control-shown-text.ts';
 import { rememberWritten } from './control-value-attributes.ts';
 import { hadHere, promptedHere, replacedHere, setHere, writtenAt } from './control-value-writes.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
 import { tokensOfText, type Token } from './paragraph-text-diff.ts';
 import { itemIdentity } from './paragraph-text-identity.ts';
 import {
+  Coverage,
   TEXT_DELETIONS_KEY,
   deletedRunsOf,
   deletionsChangedIn,
@@ -76,6 +85,16 @@ function joinSteps({ step, again }: Withdrawal, record: Y.Map<unknown>, field: s
   if (again) joinStep(again, record, field);
 }
 
+/** Whether the undo of these steps already withdraws the entry `key` of `map`. */
+const holdsRecord = ({ step, again }: Withdrawal, map: Y.Map<unknown>, key: string): boolean => {
+  const id = mapEntry(map, key)?.id;
+  return (
+    id !== undefined &&
+    Y.isDeleted(step.insertions, id) &&
+    (!again || Y.isDeleted(again.insertions, id))
+  );
+};
+
 /** What the steps of this replica delete, collected before anything is written. */
 class Losses {
   /** The identities of characters: an undo writes them again as new items (`itemIdentity`). */
@@ -97,8 +116,7 @@ class Losses {
     if (!runs) this.runs.set(step, (runs = []));
     let run = runs.find(({ by }) => by.again === again);
     if (!run) runs.push((run = { by: { step, again }, identities: [] }));
-    for (const item of copy.items)
-      for (let at = 0; at < item.length; at += 1) run.identities.push(itemIdentity(text, item, at));
+    run.identities.push(...identitiesOf(text, copy));
   }
 
   choose(step: Step, client: number): void {
@@ -107,6 +125,11 @@ class Losses {
     clients.add(client);
   }
 }
+
+const identitiesOf = (text: Y.Text, { items }: Copy): string[] =>
+  items.flatMap((item) =>
+    Array.from({ length: item.length }, (_, at) => itemIdentity(text, item, at))
+  );
 
 /** How many entries the search for what a writer had seen passes. */
 const MAX_SEEN = 1024;
@@ -173,13 +196,19 @@ function withItems(
   const marks = text.doc ? textMarksOf(text.doc) : null;
   let position = 0;
   let item = firstItem(text);
+  /** Whether a part of the item at `position` shows from `start` to `end`. */
+  const shows = (length: number, start: number, end: number): boolean => {
+    const last = Math.min(position + length, end);
+    for (let at = Math.max(position, start); at < last; at += 1) if (!hidden.has(at)) return true;
+    return false;
+  };
   for (const found of texts) {
     const items: Y.Item[] = [];
     const start = tokens[found.start]!.position!;
     const end = tokens[found.end - 1]!.position! + 1;
     for (; item && position < end; item = item.right) {
       if (item.deleted || !item.countable) continue;
-      if (position + item.length > start && !hidden.has(position)) items.push(item);
+      if (shows(item.length, start, end)) items.push(item);
       position += item.length;
     }
     const clients = new Set(items.map((part) => part.id.client));
@@ -312,6 +341,41 @@ function itemsIn(doc: Y.Doc, runs: readonly DeletedRun[]): ReadonlySet<Y.Item> {
   return found;
 }
 
+/**
+ * Whether an item is a copy of text whose deletion records `runs` name. Somebody can put text
+ * back twice, and the copy that shows can be one that this replica wrote before.
+ */
+function copiesOf(doc: Y.Doc, runs: readonly DeletedRun[]): (item: Y.Item) => boolean {
+  const ranges = new Map<number, DeletedRun[]>();
+  for (const run of runs) {
+    const same = ranges.get(run.client);
+    if (same) same.push(run);
+    else ranges.set(run.client, [run]);
+  }
+  const named = new Map([...ranges].map(([client, same]) => [client, Coverage.of(same)]));
+  const marks = textMarksOf(doc);
+  const known = new Map<Y.Item, boolean>();
+  return (item) => {
+    let found = known.get(item);
+    if (found !== undefined) return found;
+    found = false;
+    const { client, clock } = item.id;
+    const text = item.parent;
+    if (
+      text instanceof Y.Text &&
+      (['move', 'restore', 'replace'] as const).some((kind) =>
+        marks.maybeMarked(kind, client, clock, clock + item.length)
+      )
+    )
+      for (let at = 0; at < item.length && !found; at += 1) {
+        const [from, original] = itemIdentity(text, item, at).split(':').map(Number);
+        found = named.get(from!)?.has(original!) === true;
+      }
+    known.set(item, found);
+    return found;
+  };
+}
+
 const hasArrived = (item: Y.Item, { beforeState }: Y.Transaction): boolean =>
   item.id.clock >= (beforeState.get(item.id.client) ?? 0);
 
@@ -331,11 +395,17 @@ function sawText(text: Y.Text, doc: Y.Doc, cleared: Copy, old: Copy): boolean {
   // The person who cleared the control knows what they had. Only they decide about text that an
   // undo returned for somebody else (`isReturned`). Elsewhere both must reach the same answer.
   const known = cleared.client === doc.clientID && isReturned(text, old);
+  const deletions = textDeletionsOf(doc);
   return old.items.every((item) => {
     const [client, clock] = identityOf(text, item);
-    if (isBaselineClient(client)) return true;
     const had = known ? hadHere(text, cleared.text, client, clock) : undefined;
-    return had ?? sawValue(doc, cleared, clock, client) === true;
+    if (had === false) return false;
+    // Placeholder text can also follow crossed deletions: then others deleted the rest.
+    for (let at = 0; at < item.length; at += 1) {
+      const [from, original] = itemIdentity(text, item, at).split(':').map(Number);
+      if (!deletions.deletersOf(from!, original!).has(cleared.client)) return false;
+    }
+    return had ?? (isBaselineClient(client) || sawValue(doc, cleared, clock, client) === true);
   });
 }
 
@@ -373,7 +443,8 @@ function compare(
   // The author of a suggestion removes placeholder text that arrives beside it.
   if (mine.revision)
     return !theirs.empty && !theirs.struck && isBlank(text, theirs) ? 'value' : null;
-  if (wasBeside(text, theirs, mine)) return null;
+  // Placeholder text holds no value that returned text can be a part of.
+  if (!isBlank(text, mine) && wasBeside(text, theirs, mine)) return null;
   if (givesWay(text, doc, mine, theirs)) return 'theirs';
   const clock = writtenAt(text, mine.text);
   // Text this replica typed inside the value is no choice, so the value stays with it.
@@ -407,10 +478,23 @@ function compare(
  * What becomes of placeholder text of this replica that shows again beside text it typed since:
  * a control has no placeholder text once somebody types in it, so it goes.
  */
-function besideOwnPrompt(text: Y.Text, mine: Copy, theirs: Copy): 'value' | null {
-  if (theirs.revision || mine.empty || mine.revision === 'deleted') return null;
-  if (mine.revision && theirs.struck) return null;
-  return promptedHere(text, theirs.text) && !promptedHere(text, mine.text) ? 'value' : null;
+function besideOwnPrompt(text: Y.Text, mine: Copy, theirs: Copy): 'value' | 'theirs' | null {
+  // The text can show again instead: another participant took their deletion of it back.
+  const shows = promptedHere(text, mine.text);
+  if (shows === promptedHere(text, theirs.text)) return null;
+  const [value, prompt] = shows ? [theirs, mine] : [mine, theirs];
+  if (prompt.revision || value.empty || value.revision === 'deleted') return null;
+  if (value.revision && prompt.struck) return null;
+  return shows ? 'theirs' : 'value';
+}
+
+/** Placeholder text of this replica beside returned text. */
+interface GivenWay {
+  readonly step: Step;
+  readonly mine: Copy;
+  readonly flags: readonly LogicalId[];
+  readonly text: Y.Text;
+  readonly paragraph: LogicalId;
 }
 
 /** What changed around the values that this replica compares. */
@@ -428,14 +512,17 @@ export function collapseControlValues(
   registry: DocumentRegistry,
   history: Y.UndoManager
 ): void {
-  if (transaction.local || history.undoStack.length === 0) return;
+  if (transaction.local) return;
   // An undo can withdraw the deletion of placeholder text that somebody typed beside since.
-  const again = itemsIn(transaction.doc, deletionsChangedIn(transaction));
+  const changed = deletionsChangedIn(transaction);
+  const again = itemsIn(transaction.doc, changed);
+  const isCopy = changed.length > 0 ? copiesOf(transaction.doc, changed) : () => false;
   const texts = new Set<Y.Text>();
   for (const [type] of transaction.changed) if (type instanceof Y.Text) texts.add(type);
   for (const { parent } of again) texts.add(parent as Y.Text);
   const brought = (item: Y.Item): boolean =>
     again.has(item) ||
+    isCopy(item) ||
     (item.id.client !== transaction.doc.clientID && hasArrived(item, transaction));
   collapse({ texts, brought, transaction }, registry, history);
 }
@@ -476,8 +563,15 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
     putBack
       ? history.redoStack.find((entry) => items.some(({ id }) => Y.isDeleted(entry.insertions, id)))
       : undefined;
+  const noStep = {
+    insertions: Y.createDeleteSet(),
+    deletions: Y.createDeleteSet(),
+    meta: new Map(),
+  };
   /** Copies of a text control that repeats a value: decided once every choice is known. */
   const repeats: { readonly step: Step; readonly text: Y.Text; readonly theirs: Copy }[] = [];
+  /** Placeholder text of this replica beside text that another participant's undo returned. */
+  const givenWay = new Map<string, GivenWay>();
 
   const flagsBy = (client: number, flags: readonly LogicalId[] = []): LogicalId[] =>
     flags.filter((flag) => mapEntry(registry.schema.nodes, flag)?.id.client === client);
@@ -518,13 +612,15 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
     if (!isShared(type, doc.clientID, brought)) continue;
     const paragraph = paragraphOfText(registry, type);
     if (!paragraph) continue;
-    const { hidden } = registry.inline.viewOf(paragraph).shown(type);
-    const tokens = tokensOfText(type, hidden);
+    const { tokens, hidden } = ownTextOf(registry, paragraph, type);
     const copies = withItems(type, tokens, hidden, controlTexts(registry, paragraph, tokens));
     if (transaction && hidden.size > 0) dropHiddenPrompts(type, copies);
     for (const mine of copies) {
       if (mine.client !== doc.clientID) continue;
-      const step = stepOfCopy(type, mine);
+      const wrote = stepOfCopy(type, mine);
+      // Text that an undo returned can have no step of its own. Its redo removes it once more,
+      // and after a new edit there is no redo.
+      const step = wrote ?? againOf(mine) ?? (mine.putBack ? noStep : undefined);
       if (!step) continue;
       for (const theirs of copies) {
         if (theirs.control !== mine.control || theirs.text === mine.text) continue;
@@ -536,7 +632,11 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
                 isSplit(registry, paragraph, tokens, mine.control)
               );
         // Text that several people typed is no choice. It only removes placeholder text.
-        if (!outcome || ((mine.partial || !transaction) && outcome !== 'value')) continue;
+        if (!outcome || (mine.partial && outcome !== 'value')) continue;
+        if (!wrote && !(outcome === 'value' && isBlank(type, theirs))) continue;
+        // A step of this replica decides only about placeholder text, its own one too.
+        if (!transaction && outcome !== 'value' && !(outcome === 'theirs' && isBlank(type, mine)))
+          continue;
         if (outcome === 'repeat') {
           repeats.push({ step, text: type, theirs });
           continue;
@@ -545,15 +645,21 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
         const values = shared && rememberWritten(registry, type, mine.text, mine.client, shared);
         if (shared) rememberWritten(registry, type, theirs.text, theirs.client, shared);
         if (outcome === 'theirs') {
-          // The person who put back text they did not write has no step to delete this one in.
-          if (!isBlank(type, mine) || !isReturned(type, theirs)) continue;
-          losses.drop(step, type, mine);
-          for (const flag of flagsBy(mine.client, shared?.prompts))
-            losses.nodes.set(flag, { step });
+          // The person who put the text back deletes this one, and their redo shows it again. On
+          // an earlier version they do not when they have no step for it, so its author does too.
+          if (!isBlank(type, mine)) continue;
+          if (theirs.client !== mine.client && !isReturned(type, theirs)) continue;
+          const flags = flagsBy(mine.client, shared?.prompts);
+          if (theirs.client === mine.client || isEmbedded(mine)) {
+            losses.drop(step, type, mine);
+            for (const flag of flags) losses.nodes.set(flag, { step });
+          } else if (!mine.empty) {
+            givenWay.set(mine.text, { step, mine, flags, text: type, paragraph });
+          }
           continue;
         }
         const blank = isBlank(type, theirs);
-        const again = blank ? againOf(mine) : undefined;
+        const again = blank && wrote ? againOf(mine) : undefined;
         losses.drop(step, type, theirs, again);
         if (outcome === 'choice') losses.choose(step, theirs.client);
         for (const [key, value] of values ?? [])
@@ -570,8 +676,9 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
   const { attributes } = registry.schema;
   for (const [key, { value }] of losses.attributes)
     if (attributes.get(key) === value) losses.attributes.delete(key);
-  if (losses.runs.size + losses.nodes.size + losses.attributes.size === 0) return;
+  if (losses.runs.size + losses.nodes.size + losses.attributes.size + givenWay.size === 0) return;
 
+  const before = new ShownControls(registry);
   doc.transact(() => {
     for (const [key, { step, value }] of losses.attributes) {
       attributes.set(key, value);
@@ -585,9 +692,25 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
       joinSteps(by, record, NODE_DELETED_FIELD);
     }
     const map = doc.getMap(TEXT_DELETIONS_KEY);
-    for (const { by, identities } of [...losses.runs.values()].flat())
-      for (const key of textDeletionsOf(doc).record(deletedRunsOf(identities)))
-        joinSteps(by, map, key);
+    const deletions = textDeletionsOf(doc);
+    for (const { by, identities } of [...losses.runs.values()].flat()) {
+      // A record that says the same again is news to the others, and their answer is news here.
+      const added = identities.filter((identity) => {
+        const [client, clock] = identity.split(':').map(Number);
+        return !deletions.recordsOf(client!, clock!).some((key) => holdsRecord(by, map, key));
+      });
+      for (const key of deletions.record(deletedRunsOf(added))) joinSteps(by, map, key);
+    }
+    // One record each, so that each can show again without the others.
+    for (const { step, mine, flags, text, paragraph } of givenWay.values())
+      hidePrompt(
+        registry,
+        { text, paragraph, control: mine.control },
+        identitiesOf(text, mine),
+        flags,
+        step,
+        before
+      );
   }, ONE_VALUE);
 }
 

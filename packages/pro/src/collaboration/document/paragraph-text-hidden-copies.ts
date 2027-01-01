@@ -9,7 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * its place.
  */
 import type * as Y from 'yjs';
-import { deletePositions, itemIdsAt, type ItemId } from './yjs-items.ts';
+import { deleteItemIds, deletePositions, itemIdsAt, type ItemId } from './yjs-items.ts';
 import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import type { Step, Token } from './paragraph-text-diff.ts';
@@ -177,11 +177,44 @@ export function embedsAgain<
 }
 
 /**
+ * Characters in their first place that a deleted paragraph's copies hid, kept until the
+ * writes of the same edit show whether those writes copy them again.
+ */
+export type HeldOriginals = readonly {
+  readonly holder: LogicalId;
+  readonly text: Y.Text;
+  readonly items: readonly ItemId[];
+  readonly identities: readonly string[];
+}[];
+
+/**
+ * Delete the held originals that the edit's writes did not copy. An original hides behind a
+ * copy of it wherever the copy is, so one the writes copied again can stay. Deleting it
+ * anyway showed nothing on a replica that receives this edit before the update its copy
+ * depends on: Yjs applies the deletion at once and holds the copy back, so a participant's
+ * own typing vanished there until the missing update arrived.
+ */
+export function deleteHeldOriginals(
+  registry: DocumentRegistry,
+  held: HeldOriginals,
+  copied: ReadonlySet<string>
+): void {
+  for (const { holder, text, items, identities } of held) {
+    const doomed = items.filter((_, at) => goes(identities[at]!, copied));
+    if (doomed.length === 0) continue;
+    deleteItemIds(text, doomed);
+    registry.inline.follow.invalidate(holder);
+    registry.inline.noteDrift();
+  }
+}
+
+/**
  * Delete each embedded object, as a picture, a tab or a break, that a plan's paragraphs showed
- * and that the plan leaves out, as a removed child is deleted. Another paragraph in the document
- * can hold it too, where concurrent splits both took it along: it goes there as well, or it
- * would show there instead. The inline index updates when the transaction ends, so the
- * paragraphs the plan wrote do not count.
+ * and that the plan leaves out, as a removed child is deleted. Another live paragraph can hold
+ * it too, where concurrent splits both took it along: it goes there as well, or it would show
+ * there instead. The inline index updates when the transaction ends, so the paragraphs the plan
+ * wrote do not count. Nor does a removed paragraph: its copy shows only beside the text it
+ * joined, where the edit deleted it.
  */
 export function deleteUnheldNodes(
   registry: DocumentRegistry,
@@ -192,14 +225,12 @@ export function deleteUnheldNodes(
   const inOthers = new Map<LogicalId, Set<string>>();
   for (const id of plan.embedsBefore) {
     if (embedsAfter.has(id) || !registry.hasNode(id) || registry.isTombstoned(id)) continue;
-    const others = [...registry.inline.holdersOf(id)].filter((holder) => !written.has(holder));
-    const live = others.filter((holder) => !registry.inline.isDeletedParagraph(holder));
-    for (const holder of live) {
+    for (const holder of registry.inline.holdersOf(id)) {
+      if (written.has(holder) || registry.inline.isDeletedParagraph(holder)) continue;
       const nodes = inOthers.get(holder);
       if (nodes) nodes.add(id);
       else inOthers.set(holder, new Set([id]));
     }
-    if (others.length > live.length) continue;
     if (registry.listingParents(id).length === 0) registry.tombstone(id);
   }
   for (const [holder, nodes] of inOthers) deleteNodesIn(registry, holder, nodes);
