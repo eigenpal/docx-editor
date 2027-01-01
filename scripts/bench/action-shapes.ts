@@ -104,13 +104,9 @@ export const jumpActions = [
 export const jumpTitle = (size: number, runs: number) =>
   `header jump read limits with ${size} paragraphs and ${runs} runs in each`;
 
-// A complete walk reads w:hdr, and each w:p, w:r, w:t, and text value in it. The first jump can
-// make one walk, and the edit after it none. `target` is the advisory for the first jump: only
-// the root and its w:p children are necessary to find a paragraph.
-export function jumpWork(size: number, runs: number) {
-  const walk = 1 + size * (1 + 3 * runs);
-  return { walk, jump: walk, edit: 0, target: 1 + size };
-}
+// The nodes in the header: w:hdr, and each w:p, w:r, w:t, and text value in it. No jump and no
+// edit after a jump walks them: the id of a parsed node names its place in the story.
+export const jumpWalk = (size: number, runs: number) => 1 + size * (1 + 3 * runs);
 
 /** The offset of the match in the middle header paragraph. */
 export const jumpMatchStart = (runs: number) => runs - 1 + 'a '.length;

@@ -137,7 +137,8 @@ export type DocumentOpenDiagnostic = DiagnosticBase & {
          * laid-out pages. In a visible container, the next frame shows them; a hidden container
          * or a background tab shows them later. The open starts when the editor receives the
          * bytes, or when it mounts bytes that waited for a container. At most `durationMs`.
-         * Absent on a headless host that does not paint.
+         * It includes the read-only first page of a very long document. Absent on a headless
+         * host that does not paint.
          */
         readonly firstPageMs?: number;
       }

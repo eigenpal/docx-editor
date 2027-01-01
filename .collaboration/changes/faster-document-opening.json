@@ -1,0 +1,18 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Opening a long document read every part and block several times before the first page showed. Each edit near floating tables or frames settled the whole document again.",
+  "after": "Opening reuses facts that the reader records for each block, and a very long document can show a read-only first page early outside a room. Edits settle only the pages that floating content can change.",
+  "reason": "The change affects when and how often the editor reads the document. Node IDs, paragraph IDs, operations, stored fields, and saved parts stay the same, and a room does not show the early first page.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-deferred-layout.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-deferred-open.test.ts",
+    "packages/core/src/editor/__tests__/early-first-page.test.ts",
+    "packages/core/src/editor/__tests__/progressive-open.test.ts",
+    "packages/core/src/store/__tests__/block-facts.test.ts",
+    "packages/core/src/store/__tests__/para-id.test.ts",
+    "packages/core/src/layout/__tests__/exclusion-window-settle.test.ts"
+  ],
+  "changeset": "faster-document-opening",
+  "migration": null
+}

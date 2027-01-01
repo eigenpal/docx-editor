@@ -373,3 +373,9 @@ export function resolveHostEditingMode(
     configurationRejection: host.rejection,
   };
 }
+
+/** The mode the pages paint in. */
+export function surfaceEditingMode(mode: DocumentEditingMode): 'edit' | 'suggest' | 'view' {
+  if (mode === 'suggesting') return 'suggest';
+  return mode === 'viewing' ? 'view' : 'edit';
+}

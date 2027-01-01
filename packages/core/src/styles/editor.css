@@ -6770,7 +6770,7 @@ a.docx-hyperlink:focus-visible,
 
 /* Once the opening document has mounted and lays out its remaining pages, the engine marks
    its container for exactly that phase. The overlay steps aside, so the scroll container
-   scrolls and the pages take input. The indicator sits in a band BELOW THE LAST LAID-OUT
+   scrolls and the reader sees the pages. The indicator sits in a band BELOW THE LAST LAID-OUT
    PAGE (`.docx-opening-indicator`), so it scrolls with the document instead of floating
    over it. */
 :where(:has([data-docx-opening-preview])) > .docx-editor__loading--overlay {

@@ -42,6 +42,9 @@ function load(paragraphs: readonly string[], formatted = false): OoxmlPart {
   return result.part;
 }
 
+/** The same tree under a root no reader built, so its first lookup walks the whole part. */
+const unread = (part: OoxmlPart): OoxmlPart => ({ ...part, root: { ...part.root } });
+
 /** Ground truth, computed the slow way every time: a full walk of the actual tree. */
 function walk(part: OoxmlPart): { nodes: Map<string, OoxmlNode>; parents: Map<string, OoxmlNode> } {
   const nodes = new Map<string, OoxmlNode>();
@@ -156,19 +159,26 @@ function randomOp(part: OoxmlPart, random: () => number): TreeDocOp | null {
 }
 
 describe('the patched node index is indistinguishable from a fresh walk', () => {
-  for (const [seed, formatted] of [
-    [1, false],
-    [42, false],
-    [20260730, false],
-    [7, true],
-    [99, true],
+  for (const [seed, formatted, walked, blocks] of [
+    [1, false, true, 4],
+    [42, false, true, 4],
+    [7, true, true, 4],
+    [20260730, false, false, 4],
+    [99, true, false, 4],
+    [3, false, false, 60],
+    [11, true, false, 60],
   ] as const) {
-    test(`400 random ops, seed ${seed}${formatted ? ', property leaves' : ''}`, () => {
+    const index = walked ? 'walked index' : 'reader index';
+    test(`400 random ops, seed ${seed}${formatted ? ', property leaves' : ''}, ${index}, ${blocks} blocks`, () => {
       const random = mulberry32(seed);
-      let part = load(
-        ['alpha bravo charlie', 'delta echo', 'foxtrot golf hotel india', ''],
+      const texts = ['alpha bravo charlie', 'delta echo', 'foxtrot golf hotel india', ''];
+      const read = load(
+        Array.from({ length: blocks }, (_, at) => texts[at % texts.length]!),
         formatted
       );
+      let part = walked ? unread(read) : read;
+      expect(findNode(part, part.root.id)).toBe(part.root);
+      expect(partIndexes.get(part.root)?.sparse === true).toBe(!walked);
       // Prime the index through the public reads, so every later op patches rather than
       // rebuilding — the case under test.
       expectIndexMatchesTree(part, 'initial');
@@ -180,8 +190,13 @@ describe('the patched node index is indistinguishable from a fresh walk', () => 
         if (!result.ok) continue;
         part = result.part;
         applied += 1;
-        expectIndexMatchesTree(part, `seed ${seed} step ${step} op ${op.op}`);
+        // Every id is unique, and the index must know it: the fast edit paths depend on it.
+        expect(partIndexes.get(part.root)?.uniqueIds).toBe(true);
+        // Reading every node keeps every node, so a wide part also runs edits between reads.
+        if (blocks === 4 || step % 7 === 0)
+          expectIndexMatchesTree(part, `seed ${seed} step ${step} op ${op.op}`);
       }
+      expectIndexMatchesTree(part, `seed ${seed} end`);
       // The sequence must have actually exercised the patch, not skipped everything.
       expect(applied).toBeGreaterThan(200);
     });
@@ -231,7 +246,7 @@ test('external root rebuilds retain allocations after a preview steals the index
 
 test('redo of a document replacement rebuilds only the small index and preserves reserved ids', () => {
   const full = load(Array.from({ length: 1_600 }, (_, i) => `Block ${i}`));
-  const short = load(['Replacement']);
+  const short = unread(load(['Replacement']));
   const tailId = paragraphIdsOf(full).at(-1)!;
   const before = createNodeIdAllocator(full)();
   carryIndexToRebuiltRoot(full.root, short.root);
@@ -379,7 +394,7 @@ test('history does not transfer indexes between independently parsed roots', () 
 describe('node index built in steps', () => {
   test('equals the index one walk builds, in the same order', () => {
     const texts = Array.from({ length: 2_000 }, (_, index) => `p${index}`);
-    const stepped = load(texts);
+    const stepped = unread(load(texts));
     const step = nodeIndexSteps(stepped.root);
     let steps = 0;
     while (!step(() => true)) steps += 1;
@@ -394,7 +409,7 @@ describe('node index built in steps', () => {
   });
 
   test('a read in between builds the index at once and ends the steps', () => {
-    const part = load(Array.from({ length: 2_000 }, (_, index) => `p${index}`));
+    const part = unread(load(Array.from({ length: 2_000 }, (_, index) => `p${index}`)));
     const step = nodeIndexSteps(part.root);
     expect(step(() => true)).toBe(false);
     const recorder = nodeIndexTestRecorder();
@@ -404,6 +419,66 @@ describe('node index built in steps', () => {
     expect(recorder.completeBuilds).toBe(1);
     expect(step(() => true)).toBe(true);
     expect(recorder.completeBuilds).toBe(1);
+  });
+});
+
+describe('the index of a part straight from the reader', () => {
+  const recorder = nodeIndexTestRecorder();
+
+  test('reads nodes, parents, and absent ids without a walk', () => {
+    const part = load(
+      Array.from({ length: 500 }, (_, at) => `p${at}`),
+      true
+    );
+    recorder.reset();
+    expect(nodeIndexSteps(part.root)(() => true)).toBe(true);
+    const last = paragraphIdsOf(part).at(-1)!;
+    expect(findNode(part, last)?.id).toBe(last);
+    expect(parentNodeOf(part, last)?.kind).toBe('body');
+    expect(partIndexes.get(part.root)!.nodes.size).toBeLessThan(10);
+    for (const id of [`${last}.99`, `${part.root.id}.0.500`, `${part.name}#new:0`, 'x', ''])
+      expect(findNode(part, id)).toBeNull();
+    expect(recorder.completeVisits).toBe(0);
+    expect(partIndexes.get(part.root)!.readNodes).toBe(walk(part).nodes.size);
+    expectIndexMatchesTree(part, 'reader index');
+  });
+
+  test('finds properties the reader put in schema order', () => {
+    // CT_PPrBase (ECMA-376 Part 1 §17.3.1.26) puts w:spacing before w:jc.
+    const part = load(['First', 'Second'], true);
+    recorder.reset();
+    expectIndexMatchesTree(part, 'reordered properties');
+    expect(recorder.completeBuilds).toBe(0);
+  });
+
+  test('walks a part when a repair added a node its id does not place', () => {
+    // A w:body (CT_Body, §17.2.2) that ends with a table gets a last paragraph.
+    const xml =
+      `<w:document xmlns:w="${W}"><w:body><w:tbl><w:tblPr/><w:tblGrid/><w:tr><w:tc>` +
+      `<w:p/></w:tc></w:tr></w:tbl></w:body></w:document>`;
+    const read = readOoxmlPart(xml, { name: '/word/document.xml', contentType: 'app/xml' });
+    if (!read.ok) throw new Error(read.reason);
+    recorder.reset();
+    expectIndexMatchesTree(read.part, 'repaired body');
+    expect(recorder.completeBuilds).toBe(1);
+  });
+
+  test('an edit near the start of a long body keeps later lookups exact and cheap', () => {
+    let part = load(Array.from({ length: 2_000 }, (_, at) => `p${at}`));
+    const ids = paragraphIdsOf(part);
+    recorder.reset();
+    for (const op of [
+      { op: 'splitParagraph', paragraphId: ids[0]!, offset: 1 },
+      { op: 'joinParagraphs', firstId: ids[1]!, secondId: ids[2]! },
+    ] as const) {
+      const result = applyTreeOp(part, op, { deferValidation: true });
+      if (!result.ok) throw new Error('Expected an edit');
+      part = result.part;
+    }
+    expect(findNode(part, ids[2]!)).toBeNull();
+    for (const id of ids.slice(3)) expect(findNode(part, id)?.id).toBe(id);
+    expect(recorder.completeVisits).toBe(0);
+    expectIndexMatchesTree(part, 'after edits');
   });
 });
 

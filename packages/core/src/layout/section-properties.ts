@@ -683,6 +683,20 @@ export function enumerateDocumentSectionsFromBlocks(
   return result;
 }
 
+/**
+ * `sections` of a document as its first `blockCount` blocks have them. The section the count cuts
+ * keeps its own `w:sectPr` (`CT_PPr`, ECMA-376 Part 1 §17.6.18), which comes after the cut: only
+ * its end moves. The properties at the end of the body (§17.6.17) belong to the last section.
+ */
+export function sectionsOfFirstBlocks(
+  sections: readonly DocumentSection[],
+  blockCount: number
+): readonly DocumentSection[] {
+  if (blockCount >= (sections.at(-1)?.blockEndExclusive ?? 0)) return sections;
+  const cut = sections.findIndex((section) => section.blockEndExclusive >= blockCount);
+  return [...sections.slice(0, cut), { ...sections[cut]!, blockEndExclusive: blockCount }];
+}
+
 // A paragraph w:sectPr (CT_SectPr, ECMA-376 Part 1 §17.6.18) closes
 // its section. The body's w:sectPr (§17.6.17) controls the final section.
 // Check every changed mark and shift bounds only for an interior split.

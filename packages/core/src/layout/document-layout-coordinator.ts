@@ -86,6 +86,7 @@ export const SEMANTIC_LAYOUT_OPTION_ROLES = Object.freeze({
   drawingExclusionPass: 'layout-internal',
   drawingExclusionConverged: 'layout-internal',
   drawingExclusionZonesByPage: 'layout-internal',
+  wrapOrder: 'layout-internal',
   drawingSourceOrder: 'layout-internal',
   tocFieldChromeParagraphIds: 'layout-internal',
   fieldCodeRanges: 'layout-internal',

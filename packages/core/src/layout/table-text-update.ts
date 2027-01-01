@@ -1,6 +1,5 @@
 import { tableInlineEdit } from './table-text-change.ts';
 import { updateFixedCell } from './table-fixed-cell-update.ts';
-import { carryBlockMetadataIdentity } from './block-metadata-identity.ts';
 import { editableTableParagraph } from './table-ordinary-paragraph.ts';
 import {
   firstRowContentDeps,
@@ -23,7 +22,12 @@ import { isOutOfFlowFragment } from './fragment-flow.ts';
 import { sameCellBlocks } from './semantic-fragment-signature.ts';
 import { createRepeatedHeaderPlacements } from './table-header-repeat-reuse.ts';
 import { headerOccurrence } from './table-header-occurrence.ts';
-import { sameRowHeights, updateTableWidths, type TablePageBand } from './table-width-update.ts';
+import { drainLayoutSteps, type LayoutSteps } from './layout-steps.ts';
+import {
+  sameRowHeights,
+  updateTableWidthsSteps,
+  type TablePageBand,
+} from './table-width-update.ts';
 import { finalizedWithHeadroom, withBudgetProof } from './table-budget-proof.ts';
 import { registerEditedTableCellBreakKeys } from './table-cell-break-keys.ts';
 import { keptOpeningLastRow } from './table-row-keeps.ts';
@@ -34,8 +38,40 @@ import type {
 } from './semantic-records.ts';
 import { tableBordersCollapse } from './table-cell-spacing.ts';
 
-/** Re-place an ordinary complete row only when its flow extent stays unchanged. */
+export interface TableTextUpdate {
+  pages: readonly PageRecord[];
+  lineDelta: number;
+  replacements: ReadonlyMap<BlockFragmentRecord, BlockFragmentRecord>;
+  /**
+   * True when a new column width leaves the same paragraphs on every page, false when it does
+   * not. Undefined when the widths stay: that update does not compare the pages.
+   */
+  paragraphPagesUnchanged?: boolean;
+  /** The structure the updated pages now come from, when only one row's text changed. */
+  textStructure?: SemanticTableStructure;
+}
+
+/** {@link updateTableTextSteps} without a pause. */
 export function updateTableText(
+  before: OoxmlElement,
+  after: OoxmlElement,
+  pages: readonly PageRecord[],
+  width: number,
+  deps: TableFlowDeps,
+  pageBand?: TablePageBand,
+  keptOpening?: boolean,
+  pageIndexStart?: number
+): TableTextUpdate | null {
+  return drainLayoutSteps(
+    updateTableTextSteps(before, after, pages, width, deps, pageBand, keptOpening, pageIndexStart)
+  );
+}
+
+/**
+ * Re-place an ordinary complete row only when its flow extent stays unchanged. A change of the
+ * column widths places every page of the table again, with a pause after each one.
+ */
+export function* updateTableTextSteps(
   before: OoxmlElement,
   after: OoxmlElement,
   pages: readonly PageRecord[],
@@ -47,19 +83,10 @@ export function updateTableText(
    * A keep chain before the table reads its opening, so the update must leave the column
    * widths and every row of that opening as they were.
    */
-  keptOpening = false
-): {
-  pages: readonly PageRecord[];
-  lineDelta: number;
-  replacements: ReadonlyMap<BlockFragmentRecord, BlockFragmentRecord>;
-  /**
-   * True when a new column width leaves the same paragraphs on every page, false when it does
-   * not. Undefined when the widths stay: that update does not compare the pages.
-   */
-  paragraphPagesUnchanged?: boolean;
-  /** The structure the updated pages now come from, when only one row's text changed. */
-  textStructure?: SemanticTableStructure;
-} | null {
+  keptOpening = false,
+  /** The document index of the first of `pages`. */
+  pageIndexStart = 0
+): LayoutSteps<TableTextUpdate | null> {
   const edit = tableInlineEdit(before, after);
   if (!edit) return null;
   const structureOf = (table: OoxmlElement) =>
@@ -82,16 +109,13 @@ export function updateTableText(
   const fixedCell = !!structure.float || edit !== 'text';
   if ((keptOpening || fixedCell) && widthsChanged) return null;
   if (widthsChanged) {
-    const update = updateTableWidths(after, oldStructure, structure, pages, width, deps, pageBand);
-    // Carry attribution metadata only when existing text values changed. New revision
-    // wrappers require fresh metadata even when the row keeps its page.
-    if (update && drawingInputsUnchangedByTextEdit(before, after))
-      for (let index = 0; index < pages.length; index++) {
-        const previous = pages[index]!.fragments;
-        const next = update.pages[index]!.fragments;
-        if (previous !== next) carryBlockMetadataIdentity(previous, next);
-      }
-    return update;
+    return yield* updateTableWidthsSteps(after, oldStructure, structure, pages, width, deps, {
+      ...(pageBand ? { pageBand } : {}),
+      pageIndexStart,
+      // Carry attribution metadata only when existing text values changed. New revision
+      // wrappers require fresh metadata even when the row keeps its page.
+      textOnly: drawingInputsUnchangedByTextEdit(before, after),
+    });
   }
   const changed = structure.rows.filter((row, i) => row !== oldStructure.rows[i]);
   if (changed.length !== 1) return null;

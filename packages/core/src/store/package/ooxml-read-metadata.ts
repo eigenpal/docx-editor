@@ -5,6 +5,8 @@ import type {
   OoxmlNamespaceBinding,
   OoxmlNode,
 } from './ooxml-tree.ts';
+import { BlockFactsReader } from './block-facts.ts';
+import { W14_NAMESPACE_URI } from './ooxml-shared.ts';
 
 const EMPTY_ATTRIBUTES: readonly OoxmlAttribute[] = Object.freeze([]);
 export const EMPTY_NAMESPACE_BINDINGS: readonly OoxmlNamespaceBinding[] = Object.freeze([]);
@@ -34,13 +36,35 @@ function attributesKey(attributes: readonly OoxmlAttribute[]): string {
 // root id alone, or carry it across a structural edit.
 interface ReadFacts {
   readonly pathsIntact: boolean;
+  /** Nodes read when each id names the parent that holds the node, else 0. */
+  readonly namedNodes: number;
   readonly dirtyAttribute: boolean;
   readonly names?: ReadonlySet<string>;
+  /** Every prefix a binding ties to a URI other than w14. */
+  readonly foreignPrefixes: ReadonlySet<string>;
 }
 const readFacts = new WeakMap<OoxmlElement, ReadFacts>();
 
 export function hasParsedPaths(root: OoxmlElement): boolean {
   return readFacts.get(root)?.pathsIntact === true;
+}
+
+/**
+ * How many nodes the reader built under `root` when every id is unique and names the parent
+ * that holds the node, or 0. A repair that only reorders children, such as properties put in
+ * schema order, or trims text keeps this fact. Any other repair, and every edit, ends it.
+ */
+export function readNodesNamingParents(root: OoxmlElement): number {
+  return readFacts.get(root)?.namedNodes ?? 0;
+}
+
+/**
+ * Every prefix that a binding under `root` ties to a URI other than w14, when the reader built
+ * each element of `root` from the part. Undefined after an edit or a repair that adds elements.
+ */
+export function readForeignPrefixes(root: OoxmlElement): ReadonlySet<string> | undefined {
+  const facts = readFacts.get(root);
+  return facts?.namedNodes ? facts.foreignPrefixes : undefined;
 }
 
 /**
@@ -76,6 +100,20 @@ export function readOmitsElements(root: OoxmlElement, names: readonly string[]):
   return true;
 }
 
+/** Whether `after` differs from `before` only in the value of text with the same id. */
+function replacesOnlyText(before: readonly OoxmlNode[], after: readonly OoxmlNode[]): boolean {
+  return (
+    before.length === after.length &&
+    before.every((node, index) => {
+      const next = after[index]!;
+      return (
+        node === next ||
+        (node.kind === 'textValue' && next.kind === 'textValue' && node.id === next.id)
+      );
+    })
+  );
+}
+
 /** Shares immutable metadata within one part read, without retaining document nodes. */
 export class OoxmlReadMetadata {
   private names: Set<string> | undefined = new Set();
@@ -87,14 +125,40 @@ export class OoxmlReadMetadata {
     if (name.length > 128 || this.names.add(name).size > 256) this.names = undefined;
   }
 
+  /** What each block holds, for the scans of an opened document. */
+  readonly blocks = new BlockFactsReader();
+
+  private readonly foreignPrefixes = new Set<string>();
+
+  /** Note the bindings of a start tag. A reused start tag has the same ones. */
+  noteBindings(bindings: readonly OoxmlNamespaceBinding[]): void {
+    for (const binding of bindings)
+      if (binding.namespaceUri !== W14_NAMESPACE_URI) this.foreignPrefixes.add(binding.prefix);
+  }
+
   pathsIntact = true;
+  private parentsNamed = true;
+  /** Nodes read so far, the root included. */
+  nodes = 1;
   private dirtyAttribute = false;
+
+  /** Note that a repair changed the children an element was read with. */
+  noteRepair(before: readonly OoxmlNode[], after: readonly OoxmlNode[]): void {
+    this.pathsIntact = false;
+    const removed = new Set(before);
+    const added = after.filter((node) => !removed.delete(node));
+    if (removed.size === 0 && added.length === 0) return;
+    this.parentsNamed &&= replacesOnlyText(before, after);
+    this.blocks.repair([...removed], added);
+  }
 
   finish(root: OoxmlElement): OoxmlElement {
     readFacts.set(root, {
       pathsIntact: this.pathsIntact,
+      namedNodes: this.parentsNamed ? this.nodes : 0,
       dirtyAttribute: this.dirtyAttribute,
       names: this.names,
+      foreignPrefixes: this.foreignPrefixes,
     });
     return root;
   }

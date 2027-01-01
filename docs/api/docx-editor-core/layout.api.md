@@ -4455,6 +4455,7 @@ export interface SemanticLayoutOptions {
     readonly tocFieldChromeParagraphIds?: ReadonlySet<string>;
     // @internal
     readonly tocLinkStyleRanges?: TocLinkRanges;
+    readonly wrapOrder?: WholeWrapOrder;
 }
 
 // @public

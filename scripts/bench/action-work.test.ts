@@ -514,7 +514,8 @@ for (const size of [8, 1024]) {
       // A detached recorder looks like a perfect result. Exercise each method directly.
       const part = freshPart(0, 0);
       const control = measure(() => {
-        edit.findNode(part, part.root.id);
+        // The parser gave no facts to a copy of the root, so this lookup builds an index.
+        edit.findNode({ ...part, root: { ...part.root } }, part.root.id);
         stories.mergedFlowBlocks(part.root.children, 'original');
         session.paragraphIds();
         session.paragraphIdsIn();

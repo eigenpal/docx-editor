@@ -13,6 +13,7 @@ import type { EditorModuleRegistry } from '../contracts/modules.ts';
 import { readDocumentSteps, roomDocument } from './room-document.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import { nodeIndexSteps } from '../store/package/ooxml-edit.ts';
+import type { OoxmlPackage, OoxmlPackagePrefixListener } from '../store/package/ooxml-package.ts';
 import { contentLockPolicyOf } from '../store/store/content-lock-policy.ts';
 import {
   bodyBlocksOf,
@@ -115,15 +116,18 @@ export function createPreparedOpens(
   /**
    * {@link prepareOpen} in steps of about {@link FONT_WARM_STEP_MS}: the package is read in
    * short tasks (a long part reads in many), then the session opens and `then` decides the
-   * steps after it. A large document parsed in one task for seconds.
+   * steps after it. A large document parsed in one task for seconds. `early` hears the first
+   * blocks of a very long document, and its tasks run between those of the read.
    */
   function prepareOpenSteps(
     bytes: Uint8Array,
     options: PreparedOpenOptions,
-    then: (opened: OpenTreeSessionViewResult) => ReturnType<Step>
+    then: (opened: OpenTreeSessionViewResult) => ReturnType<Step>,
+    early?: EarlyPageTasks
   ): Step {
-    const reader = readDocumentSteps(bytes, room, options.limits);
+    const reader = readDocumentSteps(bytes, room, options.limits, early?.onPrefix);
     const step: Step = () => {
+      if (early?.runNext()) return step;
       const deadline = performance.now() + FONT_WARM_STEP_MS;
       for (;;) {
         const next = reader.next();
@@ -132,7 +136,7 @@ export function createPreparedOpens(
           prepared.set(bytes, { opened, options });
           return then(opened);
         }
-        if (performance.now() >= deadline) return step;
+        if (early?.isDue() || performance.now() >= deadline) return step;
       }
     };
     return step;
@@ -169,16 +173,29 @@ export function createPreparedOpens(
   /**
    * The open scheduler's `prepare` hook: read `bytes` in steps, let `adopt` claim the opened
    * session for font work (null declines), then warm fonts and reads while it stays current.
+   * `earlyPage` answers how to show the first page of `bytes` before the whole of it is read,
+   * or null when this open shows none.
    */
   function preparedOpenHook(
     adopt: (bytes: Uint8Array, session: TreeDocxSessionView) => (() => boolean) | null,
-    startFonts: () => void | Promise<unknown>
+    startFonts: () => void | Promise<unknown>,
+    earlyPage?: (bytes: Uint8Array) => ((opened: OpenTreeSessionViewResult) => void) | null
   ): (bytes: Uint8Array) => Step {
-    return (bytes) =>
-      prepareOpenSteps(bytes, sessionOptions(), (opened) => {
-        const current = opened.ok ? adopt(bytes, opened.session) : null;
-        return opened.ok && current ? openSteps(opened.session, current, startFonts) : undefined;
-      });
+    return (bytes) => {
+      const options = sessionOptions();
+      const show = earlyPage?.(bytes);
+      return prepareOpenSteps(
+        bytes,
+        options,
+        (opened) => {
+          const current = opened.ok ? adopt(bytes, opened.session) : null;
+          return opened.ok && current ? openSteps(opened.session, current, startFonts) : undefined;
+        },
+        show
+          ? earlyPageTasks(options, (session) => adopt(bytes, session), startFonts, show)
+          : undefined
+      );
+    };
   }
 
   return {
@@ -208,6 +225,72 @@ export function openingIndicatorChrome(current: () => object | null) {
 
 type Step = () => void | Promise<unknown> | Step;
 
+/** The tasks that show a first page early, run between the steps of the read. */
+interface EarlyPageTasks {
+  readonly onPrefix: OoxmlPackagePrefixListener;
+  /** Whether a task waits, so a read step ends early for it. */
+  isDue(): boolean;
+  /** Run the next task when one is due, and answer whether one ran. */
+  runNext(): boolean;
+}
+
+/**
+ * Open the first blocks as a session, ask for their fonts, and `show` them once the fonts are
+ * in. The read goes on in between. When it ends first, the document itself is the first page:
+ * its session is adopted then, and this one is not current any more.
+ */
+function earlyPageTasks(
+  options: PreparedOpenOptions,
+  adopt: (session: TreeDocxSessionView) => (() => boolean) | null,
+  startFonts: () => void | Promise<unknown>,
+  show: (opened: OpenTreeSessionViewResult) => void
+): EarlyPageTasks {
+  let next: (() => void) | null = null;
+  const open = (prefix: OoxmlPackage): void => {
+    const opened = openTreeSessionViewFromPackage({ ok: true, package: prefix }, options);
+    const current = opened.ok ? adopt(opened.session) : null;
+    if (!opened.ok || !current) return;
+    for (const read of firstFontCalls(opened.session)) read();
+    const ready = (): void => {
+      next = () => {
+        if (current()) show(opened);
+      };
+    };
+    const fonts = startFonts();
+    if (fonts) void fonts.then(ready, ready);
+    else ready();
+  };
+  return {
+    onPrefix: (prefix) => {
+      next = () => open(prefix);
+    },
+    isDue: () => next !== null,
+    runNext() {
+      const task = next;
+      if (!task) return false;
+      next = null;
+      try {
+        task();
+      } catch {
+        // The early page is an extra. The document is still being read, and its mount reports
+        // what cannot be shown.
+      }
+      return true;
+    },
+  };
+}
+
+/** Font work for the blocks the mount lays out, in calls a deadline can fall between. */
+function firstFontCalls(session: TreeDocxSessionView): (() => void)[] {
+  const blocks = bodyBlocksOf(session);
+  return glyphFontWarmCalls(
+    session,
+    blocks,
+    0,
+    Math.min(blocks.length, firstOpeningLimit(session))
+  );
+}
+
 /**
  * Scan fonts for the first blocks in short tasks. Start the font work, then build
  * the node index and review items while fonts load. Stop when a newer open replaces this one.
@@ -217,16 +300,9 @@ export function openSteps(
   current: () => boolean,
   startFonts: () => void | Promise<unknown>
 ): Step {
-  const blocks = bodyBlocksOf(session);
-  // Font work for the blocks the mount lays out, in calls a deadline can fall between. The
-  // later blocks are read by the opening slices, before the pass that lays them out
+  // The later blocks are read by the opening slices, before the pass that lays them out
   // (`opening-font-scan.ts`), so the first page does not wait for the scan of the whole body.
-  const fontCalls = glyphFontWarmCalls(
-    session,
-    blocks,
-    0,
-    Math.min(blocks.length, firstOpeningLimit(session))
-  );
+  const fontCalls = firstFontCalls(session);
   let scanned = 0;
   let fontsStarted = false;
   let fonts: void | Promise<unknown> = undefined;
