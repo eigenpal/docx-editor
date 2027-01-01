@@ -45,6 +45,8 @@ import { TextFollow, type DocumentOrder, type ShownText } from './paragraph-text
 export interface ParagraphView {
   /** The ID a shell shows here. */
   shownId(id: string): string;
+  /** An ID derived from a shown one, made different from any another paragraph shows. */
+  freeId(id: string): string;
   /** Which characters of the paragraph's text show, and what text of others shows here. */
   shown(text: Y.Text, observed?: Map<string | null, string>): ShownText;
   /** Another paragraph's shared text, for text that follows a move into this one. */
@@ -120,6 +122,15 @@ function paragraphTag(paragraphId: string): string {
 }
 
 const TAG = /^\d{10}$/;
+
+/** The ID another one derives from, and what the derivation added, or null for a plain ID. */
+function derivedFrom(id: string): { readonly base: string; readonly part: string } | null {
+  const at = id.endsWith('/value') ? id.length - '/value'.length : id.lastIndexOf('~');
+  return at > 0 ? { base: id.slice(0, at), part: id.slice(at + 1) } : null;
+}
+
+/** How many derivations of a changed ID are read. A peer can write any ID, so there is a limit. */
+const MAX_DERIVATIONS = 64;
 
 /**
  * The paragraphs whose text names one ID, with the first of them by ID at hand. A peer can
@@ -203,6 +214,8 @@ export class InlineIndex {
   private readonly affected = new Set<LogicalId>();
   /** A registry over a document it did not load reads every text on first use. */
   private built = false;
+  /** Each paragraph by its tag, once a text takes or gives up a tagged ID. */
+  private byTag: Map<string, LogicalId> | null = null;
   /** Whether a view read since the last `takeDrift` showed something its text does not say. */
   private drift = false;
   readonly follow: TextFollow;
@@ -329,6 +342,26 @@ export class InlineIndex {
   /** The ID a paragraph shows for a shell ID in its text: tagged unless it holds it first. */
   shownId(paragraphId: LogicalId, id: string): string {
     this.ensureBuilt();
+    return this.freeId(paragraphId, this.taggedId(paragraphId, id));
+  }
+
+  /**
+   * `id`, tagged while another paragraph shows it as its own. A paragraph derives the IDs of its
+   * tagged, repeated, and repaired shells. An edit writes them into its text, and a join or a
+   * move copies them to another paragraph, so the first one could derive the same ID again. The
+   * walk ends, because each step needs a longer ID that the document names.
+   */
+  freeId(paragraphId: LogicalId, id: string): string {
+    this.ensureBuilt();
+    let free = id;
+    for (;;) {
+      const holders = this.holders.get(free);
+      if (!holders || firstHolder(holders) === paragraphId) return free;
+      free = `${free}~${paragraphTag(paragraphId)}`;
+    }
+  }
+
+  private taggedId(paragraphId: LogicalId, id: string): string {
     // A record's ID is taken: only a damaged or hostile text names one for a shell.
     if (this.nodes.has(id)) return `${id}~${paragraphTag(paragraphId)}`;
     const holders = this.holders.get(id);
@@ -336,7 +369,7 @@ export class InlineIndex {
     // can be another paragraph's. It shows as that run's ID shows here.
     const run = holders ? null : repairedTextRun(id);
     if (run !== null && this.holders.has(run))
-      return repairedTextId(this.shownId(paragraphId, run));
+      return repairedTextId(this.taggedId(paragraphId, run));
     // A paragraph can show an ID its own text does not hold: text that follows a move into
     // it carries the IDs of the paragraph it was typed in.
     if (holders && !holders.has(paragraphId)) return `${id}~${paragraphTag(paragraphId)}`;
@@ -349,6 +382,7 @@ export class InlineIndex {
     this.ensureBuilt();
     return {
       shownId: (id) => this.shownId(paragraphId, id),
+      freeId: (id) => this.freeId(paragraphId, id),
       noteDrift: () => this.noteDrift(),
       showsEmbed: (id, holder) => {
         const holders = this.holders.get(id);
@@ -445,6 +479,7 @@ export class InlineIndex {
     this.textChanged(paragraphId);
     // Before the first read, the first read builds from the whole document instead.
     if (!this.built) return;
+    this.byTag?.set(paragraphTag(paragraphId), paragraphId);
     const before = this.idsOf.get(paragraphId) ?? new Set<string>();
     const ids = new Set<string>();
     const embedded = new Set<string>();
@@ -656,7 +691,7 @@ export class InlineIndex {
       if (paragraphId < first) this.affected.add(first);
     }
     const alone = holders.size < 2;
-    if (holders.size === 0) this.repairedTextChanged(id, paragraphId);
+    if (holders.size === 0) this.derivedIdChanged(id, paragraphId);
     holders.add(paragraphId);
     if (alone) this.holdersChanged(holders);
   }
@@ -670,7 +705,7 @@ export class InlineIndex {
     if (holders.size === 0) {
       this.holders.delete(id);
       this.embeds.delete(id);
-      this.repairedTextChanged(id, paragraphId);
+      this.derivedIdChanged(id, paragraphId);
       return;
     }
     // The next holder now shows the ID bare.
@@ -678,14 +713,37 @@ export class InlineIndex {
   }
 
   /**
-   * A text took the ID of a repaired text element, or gave it up (`shownId`). Another paragraph
-   * that holds the run can show a repair of its own by that ID, so it reads again.
+   * A text took a derived ID, or gave it up. Another paragraph can derive the same one (`freeId`):
+   * the paragraph whose tag it has, or one that holds the ID it derives from. It reads again.
    */
-  private repairedTextChanged(id: string, paragraphId: LogicalId): void {
-    const run = repairedTextRun(id);
-    if (run === null) return;
-    for (const holder of this.holders.get(run) ?? [])
-      if (holder !== paragraphId) this.holderAffected(holder);
+  private derivedIdChanged(id: string, paragraphId: LogicalId): void {
+    let derived = derivedFrom(id);
+    for (let depth = 0; derived && depth < MAX_DERIVATIONS; depth += 1) {
+      const { base, part } = derived;
+      if (TAG.test(part)) {
+        const shown = this.paragraphWithTag(part);
+        if (shown !== null && shown !== paragraphId) this.affected.add(shown);
+        return;
+      }
+      const holders = this.holders.get(base);
+      if (holders) {
+        for (const holder of holders) if (holder !== paragraphId) this.holderAffected(holder);
+        return;
+      }
+      derived = derivedFrom(base);
+    }
+  }
+
+  /** The paragraph with this tag. Keeps the tags, because one change can name many of them. */
+  private paragraphWithTag(tag: string): LogicalId | null {
+    if (!this.byTag) {
+      const byTag = new Map<string, LogicalId>();
+      this.nodes.forEach((_record, id) => {
+        if (this.textOf(id)) byTag.set(paragraphTag(id), asLogicalId(id));
+      });
+      this.byTag = byTag;
+    }
+    return this.byTag.get(tag) ?? null;
   }
 
   /**
@@ -717,6 +775,7 @@ export class InlineIndex {
     this.idsOf.clear();
     this.embeds.clear();
     this.listed.clear();
+    this.byTag = null;
     this.nodes.forEach((record, id) => {
       if (isNodeMap(record) && record.get(INLINE_FIELD) instanceof Y.Text) {
         this.paragraphChanged(keyId(id));

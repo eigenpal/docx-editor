@@ -678,12 +678,14 @@ export function decodeItems(
  * Give every inline node one ID. A run, text element or wrapper whose characters a
  * concurrent edit separated appears more than once; later occurrences get a suffix.
  * Embedded registry nodes keep theirs, because their IDs are their shared identity.
- * `shownId` gives the ID a shell shows in this paragraph when other paragraphs hold it too.
+ * `shownId` gives the ID a shell shows in this paragraph when other paragraphs hold it too, and
+ * `freeId` keeps a derived ID apart from the ones they show.
  */
 export function uniqueInlineIds(
   paragraph: OoxmlElement,
   embedded: ReadonlySet<string>,
-  shownId: (id: string) => string = (id) => id
+  shownId: (id: string) => string = (id) => id,
+  freeId: (id: string) => string = (id) => id
 ): OoxmlElement {
   const used = new Set<string>();
   const visit = (node: OoxmlNode, renamed: { from: string; to: string } | null): OoxmlNode => {
@@ -694,14 +696,14 @@ export function uniqueInlineIds(
       node.id.startsWith(renamed.from) &&
       (node.id[renamed.from.length] === '~' || node.id[renamed.from.length] === '/');
     let id = derived
-      ? `${renamed.to}${node.id.slice(renamed.from.length)}`
+      ? freeId(`${renamed.to}${node.id.slice(renamed.from.length)}`)
       : node === paragraph
         ? node.id
         : shownId(node.id);
     if (used.has(id)) {
       let count = 2;
-      while (used.has(`${id}~${count}`)) count += 1;
-      id = `${id}~${count}`;
+      while (used.has(freeId(`${id}~${count}`))) count += 1;
+      id = freeId(`${id}~${count}`);
     }
     used.add(id);
     if (node.kind === 'textValue') return id === node.id ? node : Object.freeze({ ...node, id });

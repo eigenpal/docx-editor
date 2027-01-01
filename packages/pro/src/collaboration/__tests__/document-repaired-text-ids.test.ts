@@ -88,24 +88,22 @@ async function openRoom(ids: Readonly<Record<string, number>>, lines: readonly s
   );
   pair.pause();
   const { alice, bob } = pair;
+  const carol = await harness.joinDetached(alice, 'carol');
+  const peers = [alice, bob, carol];
   const idAt = (peer: Peer, index: number) => paragraphsOf(harness.packageOf(peer))[index]!.id;
   const sync = (): void => {
     for (let round = 0; round < 2; round += 1)
-      for (const [from, to] of [
-        [alice, bob],
-        [bob, alice],
-      ] as const)
-        Y.applyUpdate(
-          to.ydoc,
-          Y.encodeStateAsUpdate(from.ydoc, Y.encodeStateVector(to.ydoc)),
-          'sync'
-        );
+      for (const { ydoc: from } of peers)
+        for (const { ydoc: to } of peers)
+          if (from !== to)
+            Y.applyUpdate(to, Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)), 'sync');
   };
   const type = (peer: Peer, index: number, offset: number, text: string) =>
     harness.apply(peer, [{ op: 'insertText', paragraphId: idAt(peer, index), offset, text }], BODY);
   return {
     alice,
     bob,
+    carol,
     sync,
     type,
     /** Type directly before the first `mark` the participant sees. */
@@ -113,6 +111,12 @@ async function openRoom(ids: Readonly<Record<string, number>>, lines: readonly s
       const seen = linesOf(harness.packageOf(peer));
       const index = seen.findIndex((line) => line.includes(mark));
       type(peer, index, seen[index]!.indexOf(mark), text);
+    },
+    /** Type directly after the first `mark` the participant sees. */
+    typeAfter: (peer: Peer, mark: string, text: string): void => {
+      const seen = linesOf(harness.packageOf(peer));
+      const index = seen.findIndex((line) => line.includes(mark));
+      type(peer, index, seen[index]!.indexOf(mark) + 1, text);
     },
     joinFirst: (peer: Peer) =>
       harness.apply(
@@ -122,9 +126,9 @@ async function openRoom(ids: Readonly<Record<string, number>>, lines: readonly s
       ),
     /** Every participant shows `expected`, also after a save, and a new one can open the room. */
     expectLines: async (expected: readonly string[]): Promise<void> => {
-      for (const peer of [alice, bob]) expect(peer.room.session.status()).toBe('ready');
+      for (const peer of peers) expect(peer.room.session.status()).toBe('ready');
       const late = await harness.join(alice, 'late');
-      for (const peer of [alice, bob, late]) {
+      for (const peer of [...peers, late]) {
         expect(peer.room.session.status()).toBe('ready');
         harness.expectConverged(alice, peer);
         expect(linesOf(harness.packageOf(peer))).toEqual([...expected]);
@@ -179,6 +183,48 @@ for (const { label, ids } of ORDERS) {
       room.sync();
       await room.expectLines(['*B', 'aCA']);
     });
+
+    // The repair is written by the next edit, a second join copies it, and an undo makes it again.
+    describe.each(['a*', 'a>', 'a|'])('a repair that an edit wrote, after %s', (line) => {
+      const openRepaired = async () => {
+        const room = await openRoom(ids, [line, 'b*c']);
+        room.type(room.bob, 1, 2, 'Q');
+        room.joinFirst(room.alice);
+        room.sync();
+        room.typeBefore(room.bob, 'b', 'R');
+        room.sync();
+        room.alice.room.session.undo();
+        room.sync();
+        return room;
+      };
+
+      test('two participants', async () => {
+        const room = await openRepaired();
+        room.typeBefore(room.bob, 'Q', 'E');
+        room.sync();
+        room.typeAfter(room.alice, 'Q', 'B');
+        room.joinFirst(room.bob);
+        room.sync();
+        room.typeAfter(room.alice, 'Q', 'C');
+        room.sync();
+        room.bob.room.session.undo();
+        room.sync();
+        await room.expectLines([`${line}B`, 'b*Cc']);
+      });
+
+      test('three participants and two undos', async () => {
+        const room = await openRepaired();
+        room.typeAfter(room.carol, 'Q', 'E');
+        room.joinFirst(room.alice);
+        room.sync();
+        room.typeAfter(room.carol, 'Q', 'B');
+        room.bob.room.session.undo();
+        room.sync();
+        room.alice.room.session.undo();
+        room.sync();
+        await room.expectLines([`${line}E`, 'b*Bc']);
+      });
+    });
   });
 }
 
@@ -225,5 +271,31 @@ describe('the ID a repaired text element shows', () => {
     index.paragraphChanged(second);
     expect(index.takeAffected().has(first)).toBe(true);
     expect(index.shownId(first, 'R~t')).toBe('R~t');
+  });
+
+  test('stays apart from the same derived ID in the text of another paragraph', () => {
+    const { index, texts } = openIndex();
+    const derived = index.shownId(second, 'R~t');
+    index.takeAffected();
+    texts.first.format(0, 1, { t: JSON.stringify({ i: derived }) });
+    index.paragraphChanged(first);
+    expect(index.takeAffected().has(second)).toBe(true);
+    expect(index.shownId(first, derived)).toBe(derived);
+    expect(index.shownId(second, 'R~t')).not.toBe(derived);
+    expect(index.freeId(second, derived)).not.toBe(derived);
+    expect(index.owner(index.shownId(second, 'R~t'))).toBe(second);
+    texts.first.format(0, 1, { t: null });
+    index.paragraphChanged(first);
+    expect(index.takeAffected().has(second)).toBe(true);
+    expect(index.shownId(second, 'R~t')).toBe(derived);
+  });
+
+  test('stays apart when another text names many IDs that the paragraph would take', () => {
+    const { index, texts } = openIndex();
+    const tag = index.shownId(second, 'R').slice('R'.length);
+    const names = Array.from({ length: 200 }, (_, depth) => `Q${tag.repeat(depth)}`);
+    for (const name of names) texts.first.insert(0, 'a', { r: JSON.stringify({ i: name }) });
+    index.paragraphChanged(first);
+    expect(names).not.toContain(index.freeId(second, 'Q'));
   });
 });
