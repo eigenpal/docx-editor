@@ -115,6 +115,64 @@ const THREE_BY_THREE = TABLE(
 );
 
 describe('mergeTableCells', () => {
+  // A w:tr (CT_Row, §17.4.78) can hold a w:bookmarkStart (CT_Bookmark,
+  // §17.13.6.2) and w:bookmarkEnd (CT_MarkupRange, §17.13.6.1) between cells.
+  test.each([1, 2])(
+    'keeps both bookmark markers after column %i when it drops a blank cell',
+    (last) => {
+      const start = '<w:bookmarkStart w:id="1" w:name="Spot"/>';
+      const end = '<w:bookmarkEnd w:id="1"/>';
+      const row =
+        last === 1
+          ? ROW(CELL('a'), start, CELL(''), end, CELL(''))
+          : ROW(CELL('a'), CELL(''), start, CELL(''), end);
+      const part = load(TABLE(GRID(1000, 1000, 1000), row));
+      const ids = cellIds(part)[0]!;
+      const merged = reopen(
+        apply(part, {
+          op: 'mergeTableCells',
+          tableId: tableId(part),
+          cellIds: [ids[0]!, ids[last]!],
+        })
+      );
+      expect(shape(merged)).toEqual([last === 1 ? 'a/2 _' : 'a/3']);
+      const xml = serializeOoxmlPart(merged);
+      expect(xml).toContain(`</w:tc>${start}${end}`);
+    }
+  );
+
+  test('refuses to move text over a bookmark or merge blank cells across permissions', () => {
+    const start = '<w:bookmarkStart w:id="1" w:name="Spot"/>';
+    const end = '<w:bookmarkEnd w:id="1"/>';
+    for (const row of [
+      ROW(
+        CELL('a'),
+        start.replace('/>', ' w:colFirst="1" w:colLast="1"/>'),
+        CELL(''),
+        end,
+        CELL('')
+      ),
+      ROW(CELL('a'), start, CELL('b'), end, CELL('')),
+      ROW(CELL('a'), start, CELL(''), CELL('c'), end),
+      ROW(
+        CELL('a'),
+        '<w:permStart w:id="1" w:edGrp="everyone"/>',
+        CELL(''),
+        '<w:permEnd w:id="1"/>',
+        CELL('')
+      ),
+    ]) {
+      const part = load(TABLE(GRID(1000, 1000, 1000), row));
+      expect(
+        applyTreeOp(part, {
+          op: 'mergeTableCells',
+          tableId: tableId(part),
+          cellIds: cellIds(part)[0]!,
+        })
+      ).toEqual({ ok: false, reason: 'unsupported' });
+    }
+  });
+
   test('merges a row into one spanning cell, content in reading order', () => {
     const part = load(THREE_BY_THREE);
     const ids = cellIds(part);

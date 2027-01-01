@@ -1070,7 +1070,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/bookmarks',
     notes:
-      'Add, find, select, and delete bookmarks through the editor or document API. Table bookmarks select only the specified columns. The editor refuses a selection that cuts through a merged cell.',
+      'Add, find, select, and delete bookmarks through the editor or document API. Table bookmarks select the specified columns and follow remaining rows after a direct deletion in a plain table. The editor refuses a selection that cuts through a merged cell.',
   },
   {
     id: 'fields.page-numbers',
@@ -1311,7 +1311,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/document-protection',
     notes:
-      'Read-only protection permits plain text edits in supported ranges for everyone, including selected table columns. The editor cannot authenticate named users or set or verify passwords. Remote collaboration updates bypass local protection checks.',
+      'Read-only protection permits plain text edits in supported ranges for everyone, including selected table columns. The editor prevents column changes that transfer permissions, but cannot authenticate users or set or verify passwords. Remote collaboration updates bypass local protection checks.',
   },
 
   // --- Collaboration, i18n & editing UX ---------------------------------------

@@ -15,7 +15,8 @@ import { storyParagraphs } from '../package/story-blocks.ts';
 import { isWmlNamed, removalEndsStoryWithTable } from '../package/ooxml-story-end-repair.ts';
 import { noteKindOf } from '../package/note-nodes.ts';
 import { namedChild, paragraphPropertiesNodeOf } from './tree-op-nodes.ts';
-import { planVerticalMergeHeadRepairs } from './tree-op-table-vmerge-removal.ts';
+import { cutsTableRange } from './table-range-markers.ts';
+import { planTableRowRemoval } from './table-row-removal.ts';
 import { removalLeavesCellWithoutParagraph } from './tree-op-required-paragraph.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import type { TreeOpRejection } from './tree-op-validate.ts';
@@ -185,8 +186,10 @@ export function validateDeleteBlock(part: OoxmlPart, blockId: string): TreeOpRej
     return 'block-required';
   }
   if (block.kind === 'tableRow') {
-    const repairs = planVerticalMergeHeadRepairs(part, blockId);
-    if (!repairs.ok) return repairs.reason;
+    const removal = planTableRowRemoval(part, block);
+    if (!removal.ok) return removal.reason;
+  } else if (block.kind === 'table' && cutsTableRange(part, [block])) {
+    return 'unsupported';
   }
 
   // A table nested in a cell is the cell's content; taking it out must still leave the

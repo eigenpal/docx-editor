@@ -85,6 +85,9 @@ await runtime.run(async (context) => {
 | `Table.delete()` | Deletes the table, including merged tables. |
 
 - Deleting every row or column removes the table when the operation is supported.
+- In a plain table, deleting a boundary row keeps the column bookmark on the remaining rows.
+- A deletion that would orphan a bookmark or permission marker returns `InvalidArgument`.
+- Column changes that would assign a saved permission to different cells also return `InvalidArgument`.
 - A cell can extend past the saved grid. In that case, deleting every listed column returns `InvalidArgument`.
 - Column deletion requires a known position for each cell. Compatibility markup can hide a cell position.
 - If custom XML or a content control encloses a row, row insertion, deletion, and header count changes are unavailable.
@@ -121,6 +124,8 @@ await runtime.run(async (context) => {
 | `TableCell.split(rowCount, columnCount)` | Splits a cell into equal rows and columns, 1 through 63 each. Returns `void`. The first new cell keeps the content; the others start empty. |
 
 The merged cell keeps each nonempty cell's content as one paragraph. In the merge sync, only `value`, `shadingColor`, and `verticalAlignment` writes on the merged cell work. Other edits in the table refuse with `ConflictingChanges` until you sync.
+
+The editor refuses a merge that crosses a bookmark or permission boundary. A merge that overlaps a saved column range also returns `InvalidArgument`. A split cannot add a grid column that changes the cells in a saved range.
 
 | Refusal | `innerError.code` | Cause |
 | --- | --- | --- |

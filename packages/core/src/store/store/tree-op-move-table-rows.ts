@@ -12,6 +12,11 @@
 // boundaries it covers are not places where columns can part. The planner widens the
 // selection to whole merge groups; the store refuses anything that still cuts one.
 
+import {
+  affectsPermissionColumns,
+  mayHaveTableMarkers,
+  reordersTableRange,
+} from './table-range-markers.ts';
 import { affectsColumnBookmark } from '../package/bookmark-list.ts';
 import {
   applyEdits,
@@ -169,6 +174,19 @@ function resolveRowMove(
   const open = openRowBoundaries(result.topology);
   if (!open[from] || !open[to + 1] || !open[before]) return { rejection: 'table-has-merge' };
   const moved = rows.slice(from, to + 1).map((entry) => entry.row);
+  // Moving past an edge changes the rows inside the range even when
+  // the moved rows carry no markers themselves.
+  if (mayHaveTableMarkers(part, table)) {
+    const displaced = (before < from ? rows.slice(before, from) : rows.slice(to + 1, before)).map(
+      ({ row }) => row
+    );
+    if (
+      before < from
+        ? reordersTableRange(part, table, displaced, moved)
+        : reordersTableRange(part, table, moved, displaced)
+    )
+      return { rejection: 'unsupported' };
+  }
   let tracking = trackingOf(moved, op.revision);
   const arrivedEnd =
     tracking === 'unsupported-revision' && op.revision
@@ -363,6 +381,7 @@ function resolveColumnMove(
   if (!open) return { rejection: 'row-hides-cell' };
   if (!open[from] || !open[to + 1] || !open[before]) return { rejection: 'table-has-merge' };
   if (
+    affectsPermissionColumns(part, topology, Math.min(from, before), Math.max(to, before - 1)) ||
     affectsColumnBookmark(
       part,
       op.tableId,
@@ -370,6 +389,26 @@ function resolveColumnMove(
     )
   )
     return { rejection: 'unsupported' };
+  // Check linear ranges too. A moved or displaced cell can carry an
+  // end of a bookmark or permission even without saved grid limits.
+  if (mayHaveTableMarkers(part, table)) {
+    const left = Math.min(from, before),
+      middle = before < from ? from : to + 1,
+      right = Math.max(to + 1, before);
+    for (const { row, cells } of topology.rows) {
+      if (!mayHaveTableMarkers(part, row)) continue;
+      const slots = buildRowGridSlots(row);
+      const at = (column: number) =>
+        column === columns.length
+          ? cells.length
+          : slots.findIndex((slot) => slot.startCol === column);
+      const pivot = at(middle);
+      if (
+        reordersTableRange(part, row, cells.slice(at(left), pivot), cells.slice(pivot, at(right)))
+      )
+        return { rejection: 'unsupported' };
+    }
+  }
   return { topology, gridId: grid.id, from, to, before };
 }
 
