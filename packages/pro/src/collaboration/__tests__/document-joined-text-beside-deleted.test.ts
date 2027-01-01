@@ -111,6 +111,27 @@ async function openRoom(ids: Readonly<Record<string, number>>, ...paragraphs: st
         firstId: paragraph(peer, index),
         secondId: paragraph(peer, index + 1),
       }),
+    /** Type over a selection from `start` of one paragraph to `end` of the next one. */
+    typeOver: (peer: Peer, index: number, start: number, end: number, text: string) => {
+      later();
+      const firstId = paragraph(peer, index);
+      const secondId = paragraph(peer, index + 1);
+      const length = linesOf(harness.packageOf(peer))[index]!.length;
+      harness.apply(
+        peer,
+        [
+          ...(start < length
+            ? [{ op: 'deleteText' as const, paragraphId: firstId, start, end: length }]
+            : []),
+          ...(end > 0 ? [{ op: 'deleteText' as const, paragraphId: secondId, start: 0, end }] : []),
+          { op: 'joinParagraphs', firstId, secondId },
+          ...(text
+            ? [{ op: 'insertText' as const, paragraphId: firstId, offset: start, text }]
+            : []),
+        ],
+        BODY
+      );
+    },
     undo: (peer: Peer) => {
       later();
       expect(peer.room.session.undo()).toBe(true);
@@ -391,6 +412,17 @@ for (const { label, ids } of ORDERS) {
   });
 }
 
+/** Send every edit to everyone. Twice: a participant can write a repair when it receives one. */
+function exchange(peers: readonly Peer[]): void {
+  for (let round = 0; round < 2; round += 1)
+    for (const from of peers)
+      for (const to of peers) {
+        if (from === to) continue;
+        const missing = Y.encodeStateAsUpdate(from.ydoc, Y.encodeStateVector(to.ydoc));
+        Y.applyUpdate(to.ydoc, missing, 'relay');
+      }
+}
+
 /** Every order of three client IDs: readers use them to order concurrent edits. */
 const THREE_ORDERS = [
   { alice: 10, bob: 20, carol: 30 },
@@ -406,7 +438,7 @@ const THREE: readonly {
   readonly name: string;
   readonly paragraphs: readonly string[];
   readonly edit: (room: Room, carol: Peer) => void;
-  readonly then?: (room: Room) => void;
+  readonly then?: (room: Room, carol: Peer) => void;
   readonly lines: readonly (readonly string[])[];
 }[] = [
   {
@@ -497,6 +529,75 @@ const THREE: readonly {
     },
     lines: [['E', 'end']],
   },
+  {
+    name: 'a typed letter that only its own deleted paragraph leads to',
+    paragraphs: ['One', 'Two', 'Three words', 'end'],
+    edit: ({ alice, join, typeOver }, carol) => {
+      join(alice, 0);
+      typeOver(alice, 1, 5, 0, 'D');
+      typeOver(carol, 1, 3, 11, '');
+      join(carol, 1);
+    },
+    lines: [['OneTwoDend']],
+  },
+  {
+    name: 'a letter typed by a participant who joins no other paragraph',
+    paragraphs: ['One', 'Two', 'Three words', 'end'],
+    edit: ({ bob, alice, join, remove, typeOver }, carol) => {
+      join(alice, 0);
+      typeOver(bob, 2, 5, 0, 'D');
+      join(carol, 1);
+      remove(carol, 1, 3, 14);
+      join(carol, 1);
+    },
+    lines: [['OneTwoDend']],
+  },
+  ...[
+    {
+      name: 'two participants type at the start of text that both show in another order',
+      then: ({ alice, type }: Room, carol: Peer) => {
+        type(alice, 0, 0, 'E');
+        type(carol, 0, 0, 'G');
+      },
+      lines: [['EGWorldHello'], ['GEWorldHello']],
+    },
+    {
+      name: 'one participant types behind text that another one deletes',
+      then: ({ alice, bob, type, remove }: Room) => {
+        type(alice, 0, 10, 'E');
+        remove(bob, 0, 0, 10);
+      },
+      lines: [['E']],
+    },
+  ].map((end) => ({
+    ...end,
+    paragraphs: ['One', 'Two', 'Three', 'Four'],
+    edit: ({ alice, bob, type, remove, join, removeParagraph, typeOver }: Room, carol: Peer) => {
+      type(alice, 0, 1, 'Hello');
+      remove(bob, 0, 0, 3);
+      join(bob, 1);
+      join(bob, 0);
+      typeOver(carol, 2, 0, 4, 'World');
+      removeParagraph(carol, 1);
+    },
+  })),
+  {
+    name: 'one participant types in front of text that another one deletes',
+    paragraphs: ['a', 'bcd', 'ef', 'end'],
+    edit: ({ alice, bob, type, join, remove }, carol) => {
+      join(alice, 0);
+      remove(alice, 0, 0, 4);
+      join(alice, 0);
+      type(bob, 0, 1, 'A');
+      type(bob, 1, 2, 'D');
+      remove(carol, 2, 0, 2);
+    },
+    then: ({ alice, bob, type, remove }) => {
+      type(alice, 0, 0, 'Z');
+      remove(bob, 0, 0, 2);
+    },
+    lines: [['Z', 'end']],
+  },
 ];
 
 describe('text beside deleted joined characters: three participants', () => {
@@ -508,26 +609,72 @@ describe('text beside deleted joined characters: three participants', () => {
         const carol = await harness.joinDetached(alice, 'carol');
         const peers = [alice, bob, carol];
         room.pause();
-        // Twice: a participant can write a repair when it receives an edit.
-        const exchange = () => {
-          for (let round = 0; round < 2; round += 1)
-            for (const from of peers)
-              for (const to of peers) {
-                if (from === to) continue;
-                const missing = Y.encodeStateAsUpdate(from.ydoc, Y.encodeStateVector(to.ydoc));
-                Y.applyUpdate(to.ydoc, missing, 'relay');
-              }
-        };
         edit(room, carol);
-        exchange();
+        exchange(peers);
         if (then) {
-          then(room);
-          exchange();
+          then(room, carol);
+          exchange(peers);
         }
         const shown = linesOf(harness.packageOf(alice));
         expect(lines).toContainEqual(shown);
         room.expectLines(shown, carol, await harness.join(bob, 'dave'));
       });
     }
+  }
+});
+
+/** A repeatable random number below `limit`. */
+function randomFrom(seed: number): (limit: number) => number {
+  let state = seed;
+  return (limit) => {
+    state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0;
+    return Math.floor((state / 2 ** 32) * limit);
+  };
+}
+
+describe('two participants type after everyone got the joins and deletions', () => {
+  // Every typed letter is unique, so a letter that shows twice is a copy written as new text.
+  // In the last three seeds, one key press alone once wrote shown letters a second time.
+  const seeds = [...Array.from({ length: 60 }, (_, index) => index + 1), 221, 1005, 2391];
+  for (const seed of seeds) {
+    test(`no letter shows twice: seed ${seed}`, async () => {
+      const random = randomFrom(seed);
+      const ids = THREE_ORDERS[seed % THREE_ORDERS.length]!;
+      const room = await openRoom({ ...ids, dave: 40 }, 'abc', 'de', 'fgh', 'ij');
+      const { alice, bob, harness } = room;
+      const carol = await harness.joinDetached(alice, 'carol');
+      const peers = [alice, bob, carol];
+      room.pause();
+      let letter = 0x400;
+      const word = (length: number): string =>
+        String.fromCharCode(...Array.from({ length }, () => letter++));
+      const lines = (peer: Peer): string[] => linesOf(harness.packageOf(peer));
+      const type = (peer: Peer): void => {
+        const index = random(lines(peer).length);
+        const offset = random(2) * random(lines(peer)[index]!.length + 1);
+        room.type(peer, index, offset, word(1 + random(4)));
+      };
+      const joinOrDelete = (peer: Peer): void => {
+        const shown = lines(peer);
+        const index = random(shown.length);
+        const { length } = shown[index]!;
+        if (random(2) === 0 && length > 0) {
+          const start = random(length);
+          room.remove(peer, index, start, start + 1 + random(length - start));
+        } else if (index + 1 < shown.length) room.join(peer, index);
+      };
+      for (let round = 0; round < 3; round += 1) {
+        for (const peer of peers) {
+          if (random(2) === 0) type(peer);
+          if (round < 2) for (let count = random(3); count >= 0; count -= 1) joinOrDelete(peer);
+        }
+        type(peers[round]!);
+        type(peers[(round + 1) % 3]!);
+        exchange(peers);
+        const shown = [...lines(alice).join('')];
+        expect(shown.filter((char, at) => shown.indexOf(char) !== at)).toEqual([]);
+      }
+      room.expectLines(lines(alice), carol, await harness.join(bob, 'dave'));
+    });
   }
 });

@@ -91,6 +91,11 @@ export interface TextIdentities {
    * the deleted ones, then the nearest one still in this text. Null everywhere else.
    */
   readonly copiedAfter: readonly (readonly Identity[] | null)[];
+  /**
+   * The character each copy stood in front of when its author wrote it (a `^` mark), by the
+   * position of the copy's first character.
+   */
+  readonly copiedBefore: ReadonlyMap<number, Identity>;
   /** The identity of each node a move wrote here again (`nodeIdentity`), by its position. */
   readonly nodes: ReadonlyMap<number, Identity>;
 }
@@ -437,6 +442,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
   const lefts: (Identity | null)[] = [];
   const leftItems: (string | null)[] = [];
   const copiedAfter: (readonly Identity[] | null)[] = [];
+  const copiedBefore = new Map<number, Identity>();
   const nodes = new Map<number, Identity>();
   let hasAnchors = false;
   let hasLeadingAnchors = false;
@@ -528,6 +534,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     }
     // Out of a deleted paragraph, a copy goes where the typing it copies went as one insert.
     const after = isCopy ? copiedAfterOf(marks, insertFollow, walk) : null;
+    if (adopted && follow?.before) copiedBefore.set(ids.length, follow.identity);
     // Most inserts carry no copy or restore mark. Their characters are then their own
     // identities, so the per-clock mark reads below would all answer null.
     const { client: itemClient, clock: itemClock } = item.id;
@@ -596,6 +603,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     lefts,
     leftItems,
     copiedAfter,
+    copiedBefore,
     nodes,
   };
 }

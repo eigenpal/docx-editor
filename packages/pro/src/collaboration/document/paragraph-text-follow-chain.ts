@@ -62,6 +62,8 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
     readonly copyTarget: (identity: Identity) => LogicalId | null;
     /** The identities a piece shows that no paragraph holds in its own text. */
     readonly identitiesOf: (piece: FollowingText) => readonly (Identity | null)[];
+    /** The paragraph that shows a copy of the character, or null. */
+    readonly shownCopy: (identity: Identity) => LogicalId | null;
   },
   place: (entry: Entry, following: FollowingText, target: LogicalId) => void,
   /** Where a piece goes that no shown character leads to (`DeletedCopies`). */
@@ -87,6 +89,8 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
     }
   };
   for (const [target, pieces] of incoming) for (const piece of pieces) note(target, piece);
+  const isHomeless = (id: Identity | null): boolean =>
+    id !== null && !shownIn.has(id) && reads.shownCopy(id) === null;
   const placeChains = (pieces: readonly Entry[]): readonly Entry[] => {
     let left = pieces;
     for (let depth = 0; depth < MAX_FOLLOW_NESTING && left.length > 0; depth += 1) {
@@ -96,8 +100,10 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
         const { source, identities } = entry.following;
         const at = entry.after.findIndex((identity, index) => {
           const shown = shownIn.get(identity);
-          // Another copy of the piece itself says nothing of the text around it.
-          if (shown === undefined || identities.includes(identity)) return false;
+          if (shown === undefined) return false;
+          // Another copy of the piece itself says nothing of the text around it. A piece that
+          // also holds text without another place goes where that copy is.
+          if (identities.includes(identity) && !identities.some(isHomeless)) return false;
           return entry.ownSource === true || shown.source !== source || !!entry.before?.(index);
         });
         const after = entry.after[at];

@@ -598,6 +598,7 @@ export class TextFollow {
     }
     // A deleted source passes nothing on (`outgoingOf`). A live one hides what it passes on.
     const reads = {
+      shownCopy: (identity: Identity) => this.shownCopy(identity),
       copyTarget: (identity: Identity) => this.followingCopies.targetOf(identity),
       identitiesOf: (piece: FollowingText) => this.nodes.onlyIn(this.textOf(piece.source), piece),
     };

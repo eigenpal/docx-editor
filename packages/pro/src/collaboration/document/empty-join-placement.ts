@@ -56,6 +56,31 @@ function continuesLeft(
 }
 
 /**
+ * The characters of copies that stood in front of typing here (`^` marks). They stay there:
+ * text joined behind the typing names the character it follows instead.
+ */
+function leadingCopies(text: TextIdentities, moved: (at: number) => boolean): ReadonlySet<string> {
+  const { ids, starts, copiedAfter, copiedBefore } = text;
+  const leads = new Set<string>();
+  if (copiedBefore.size === 0) return leads;
+  const typed = new Set(ids.filter((id, at) => id && !moved(at) && !text.deleted[at]));
+  const addRun = (at: number): void => {
+    for (let next = at; next < ids.length && (next === at || !starts[next]); next += 1)
+      if (ids[next]) leads.add(ids[next]!);
+  };
+  // Read right to left: a copy can stand in front of another leading copy.
+  for (const [at, front] of [...copiedBefore].reverse())
+    if (moved(at) && (typed.has(front) || leads.has(front))) addRun(at);
+  // The next run of one piece names the last character of the run in front of it.
+  for (let at = 1; leads.size > 0 && at < ids.length; at += 1) {
+    const prior = ids[at - 1];
+    if (!prior || !leads.has(prior) || !starts[at] || !moved(at)) continue;
+    if (copiedAfter[at]?.[0] === prior) addRun(at);
+  }
+  return leads;
+}
+
+/**
  * When one writer removes a break (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22),
  * concurrent typing to its left precedes typing to its right. Text copied from
  * a subsequent join follows both. Yjs can put a copy first when two inserts
@@ -88,7 +113,9 @@ export function atEmptyJoin(
     const id = text.ids[at];
     if (id && !text.moved[at] && !text.deleted[at]) local.add(id);
   }
-  const moved = (at: number) => text.moved[at] && !local.has(text.ids[at]!);
+  const isCopy = (at: number): boolean => text.moved[at] === true && !local.has(text.ids[at]!);
+  const leads = leadingCopies(text, isCopy);
+  const moved = (at: number) => isCopy(at) && !leads.has(text.ids[at]!);
 
   // A before anchor can name a moved character, or a peer's original typing.
   // Read right to left so a prefix of a prefix follows the same group.
@@ -96,7 +123,11 @@ export function atEmptyJoin(
   if (suffix)
     for (let at = text.ids.length - 1; at >= 0; at--) {
       const id = text.ids[at];
-      if (id && (moved(at) || text.anchors[at]?.some((a) => a.before && suffix.has(a.identity))))
+      if (
+        id &&
+        ((moved(at) && !text.deleted[at]) ||
+          text.anchors[at]?.some((a) => a.before && suffix.has(a.identity)))
+      )
         suffix.add(id);
     }
 
@@ -144,7 +175,7 @@ export function atEmptyJoin(
       reorder = false;
       continue;
     }
-    if (anchor === undefined) continue;
+    if (anchor === undefined || (id && leads.has(id))) continue;
     if (moved(at)) {
       native = false;
     } else if (text.starts[at] && continuesLeft(text, at, anchor, left)) {

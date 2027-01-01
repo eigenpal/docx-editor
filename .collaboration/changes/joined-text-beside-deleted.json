@@ -1,14 +1,15 @@
 {
   "impact": "compatible",
   "fields": [],
-  "before": "Text that one participant typed in a paragraph, or joined behind it, showed nowhere after another participant joined that paragraph to the one before it and deleted every character beside the text. Text typed in place of deleted characters, or in the empty half of a split paragraph, disappeared after such a join too.",
-  "after": "Such text shows where the deleted characters stood in the joined paragraph: after the nearest character, tab, break, or picture that still shows in front of it. Text in a paragraph that was deleted as a whole still goes with it.",
-  "reason": "The view reads the marks a join already writes for its copies (`dx:tm`) and the records of deleted text (`dx:td`). It writes nothing new. In a room with mixed versions, an older version still hides the text until it is updated, and shared state keeps it. The older version loses no text that it showed before.",
+  "before": "Text that one participant typed in a paragraph, or joined behind it, showed nowhere after another participant joined that paragraph to the one before it and deleted every character beside the text. Text typed in place of deleted characters, or in the empty half of a split paragraph, disappeared after such a join too. An edit in a paragraph whose text other participants had joined could also write shown text again as new text, so the text appeared twice when two participants typed at the same time.",
+  "after": "Such text shows where the deleted characters stood in the joined paragraph: after the nearest character, tab, break, or picture that still shows in front of it. Text in a paragraph that was deleted as a whole still goes with it. An edit there keeps the identity of all shown text, so each character appears once.",
+  "reason": "The view reads the marks a join already writes for its copies (`dx:tm`) and the records of deleted text (`dx:td`). An edit that moves shown text writes the same origin marks as a join, which released versions read in the same way. There is no new field or kind of mark. In a room with mixed versions, an older version still hides the text until it is updated, and shared state keeps it. The older version loses no text that it showed before.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-joined-text-beside-deleted.test.ts",
     "packages/pro/src/collaboration/__tests__/document-paste-undo-cycle-fuzz.test.ts",
     "packages/pro/src/collaboration/__tests__/paragraph-text-marks.test.ts",
-    "packages/pro/src/collaboration/__tests__/paragraph-text-follow-chain.test.ts"
+    "packages/pro/src/collaboration/__tests__/paragraph-text-follow-chain.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-text-adopted-order.test.ts"
   ],
   "changeset": "joined-text-beside-deleted",
   "migration": null

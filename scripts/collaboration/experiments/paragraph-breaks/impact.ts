@@ -68,6 +68,7 @@ const bodyJoin = {
       document + 'paragraph-text-writer.ts',
       document + 'paragraph-text-typing.ts',
       document + 'paragraph-text-apply.ts',
+      document + 'paragraph-text-blocks.ts',
       document + 'schema.ts',
     ],
     placement: [
@@ -100,6 +101,7 @@ const bodyJoin = {
       document + 'paragraph-text-typed-originals.ts',
       document + 'paragraph-text-deleted-copies.ts',
       document + 'paragraph-text-placement.ts',
+      document + 'paragraph-text-adopted-order.ts',
     ],
     invalidation: [
       document + 'registry.ts',
@@ -239,6 +241,7 @@ const bodyJoin = {
     pro + '__tests__/document-cell-rectangle-typing.test.ts',
     pro + '__tests__/document-blank-cell-history.test.ts',
     pro + '__tests__/paragraph-text-placement.test.ts',
+    pro + '__tests__/paragraph-text-adopted-order.test.ts',
     pro + '__tests__/document-delayed-undo.test.ts',
     pro + '__tests__/document-restored-text-view.test.ts',
     pro + '__tests__/document-undo-own-delete-joined.test.ts',

@@ -34,6 +34,8 @@ import { deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
 import { asLogicalId, isNextClock, type LogicalId } from './identity.ts';
 import { rejectDangerousKey } from './limits.ts';
 import { isRecord } from './paragraph-text-codec.ts';
+import { keepShownOrder, shownOrder } from './paragraph-text-adopted-order.ts';
+import { blocksOf, groups } from './paragraph-text-blocks.ts';
 import { spliceStartIn } from './paragraph-text-splice.ts';
 import type { DocumentRegistry } from './registry.ts';
 import {
@@ -53,7 +55,7 @@ import {
 import { deleteLeftovers, leftoverValues } from './control-value-leftovers.ts';
 import { endValues, lostValues, replaceValues } from './control-value-writes.ts';
 import { recordSplitPoints } from './split-points.ts';
-import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
+import { diffSplits, type OldPlace, type SplitCut } from './paragraph-text-split-diff.ts';
 import {
   deletedIdentities,
   deleteHiddenCopies,
@@ -87,38 +89,6 @@ import { positionsNow, type FollowingText } from './paragraph-text-follow.ts';
 import { placeFollowingText } from './paragraph-text-placement.ts';
 import type { InlinePlan } from './paragraph-text-writer.ts';
 import { recordStrikesSeen, sharedDelta, withoutStrikesSeen } from './paragraph-text-strikes.ts';
-
-interface Block {
-  /** Equal tokens, or a run of deletions and insertions. */
-  readonly kind: 'eq' | 'change';
-  readonly steps: Step[];
-  /** The shared text position after the last equal token before this block, or 0. */
-  readonly after: number;
-}
-
-function blocksOf(before: readonly Token[], steps: readonly Step[]): Block[] {
-  const blocks: Block[] = [];
-  let after = 0;
-  for (const step of steps) {
-    const kind = step.op === 'eq' ? 'eq' : 'change';
-    const last = blocks[blocks.length - 1];
-    if (last && last.kind === kind) last.steps.push(step);
-    else blocks.push({ kind, steps: [step], after });
-    if (step.op === 'eq') after = before[step.before]!.position! + 1;
-  }
-  return blocks;
-}
-
-/** Group consecutive values with one key. */
-function groups<T>(items: readonly T[], key: (item: T) => string): T[][] {
-  const out: T[][] = [];
-  for (const item of items) {
-    const last = out[out.length - 1];
-    if (last && key(last[last.length - 1]!) === key(item)) last.push(item);
-    else out.push([item]);
-  }
-  return out;
-}
 
 /**
  * The follow attribute for text typed at `position`: the copy right before it, or at the
@@ -860,6 +830,13 @@ export function applyInlinePlan(
       ? splitJoinedEdit(registry, plan, encoded)
       : undefined;
   const adopted = new Set<LogicalId>();
+  /** The order each paragraph showed its text in, where text that follows is adopted. */
+  const orders = new Map<LogicalId, readonly string[]>();
+  for (const { id } of routed || cuts.length > 0 || pastedCut ? [] : plan.paragraphs) {
+    const text = registry.inline.textOf(id);
+    const shown = text && registry.inline.viewOf(id).shown(text);
+    if (shown && shown.incoming.length > 0) orders.set(id, shownOrder(shown));
+  }
   for (let pass = 0, again = !routed; again && pass <= plan.paragraphs.length; pass += 1) {
     again = false;
     for (const { id } of plan.paragraphs) {
@@ -873,6 +850,9 @@ export function applyInlinePlan(
       }
     }
   }
+  /** Shown characters that stand elsewhere after the adoption. */
+  const reordered: OldPlace[] = [];
+  const keptHere = new Set<string>();
   for (const paragraph of routed ?? plan.paragraphs) {
     const { id, after } = paragraph;
     const record = registry.schema.nodes.get(id);
@@ -892,21 +872,30 @@ export function applyInlinePlan(
     const before = text
       ? tokensOfText(text, shown?.hidden, { limits: registry.limits, paragraphId: id })
       : [];
-    const steps = diffTokens(
-      before,
-      tokens,
-      true,
-      'offset' in paragraph ? paragraph.offset : splice && spliceStartIn(paragraph.after, splice)
-    );
+    const identities = shown?.identities.ids ?? [];
+    const order = orders.get(id);
+    const kept =
+      text && order && keepShownOrder(order, before, tokensOfText(text), identities, tokens);
+    for (const index of kept?.left ?? []) reordered.push({ paragraph: writes.length, index });
+    for (const identity of kept?.copied ?? []) keptHere.add(identity);
+    const written = kept?.after ?? tokens;
+    const steps =
+      kept?.steps.slice() ??
+      diffTokens(
+        before,
+        tokens,
+        true,
+        'offset' in paragraph ? paragraph.offset : splice && spliceStartIn(paragraph.after, splice)
+      );
     writes.push({
       id,
       record,
       text,
       before,
       // Preserve the inline w:sdt (CT_SdtRun, ECMA-376 Part 1 §17.5.2.31) across the splice.
-      after: keepStoredWrappers(before, tokens, steps, registry.limits, id),
+      after: keepStoredWrappers(before, written, steps, registry.limits, id),
       steps,
-      identities: shown?.identities.ids ?? [],
+      identities,
       shownIdentities: shown?.identities ?? null,
       hidden: shown?.hidden ?? new Set(),
     });
@@ -933,7 +922,8 @@ export function applyInlinePlan(
     holderOf,
     scopeOf,
     split.pairs,
-    split.deleted.concat(discarded)
+    split.deleted.concat(discarded, reordered),
+    keptHere
   );
   // A paste of a cut moves the cut text: what this edit did not move otherwise.
   const pastedCopies =
