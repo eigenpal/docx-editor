@@ -15,8 +15,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
+import { IdentityIndex, type IdentityRun } from './paragraph-identity-index.ts';
 import type { Token } from './paragraph-text-diff.ts';
-import type { FollowingText } from './paragraph-text-follow-types.ts';
+import type { FollowingText, PlacedText } from './paragraph-text-follow-types.ts';
 import {
   itemIdentity,
   nodeIdentity,
@@ -44,6 +45,16 @@ export function nodesTakenOut(
   return taken;
 }
 
+/** The identities of what a piece of following text shows, its nodes among them. */
+export function identitiesIn(source: Y.Text, piece: PlacedText): readonly (Identity | null)[] {
+  if (!piece.identities.includes(null)) return piece.identities;
+  const marks = marksOfText(source);
+  return piece.identities.map((identity, at) => {
+    const id = identity === null ? parseClientClock(piece.items[at]!) : null;
+    return id ? nodeIdentity(marks, id.client, id.clock) : identity;
+  });
+}
+
 /** Mark `item`, a node written again, with the item `from` it was taken out of. */
 export function markMovedNode(doc: Y.Doc, item: Y.Item, from: string): void {
   const old = parseClientClock(from);
@@ -53,6 +64,49 @@ export function markMovedNode(doc: Y.Doc, item: Y.Item, from: string): void {
   marks.markCopy('node', item.id.client, item.id.clock, 1, identity);
 }
 
+/** Which live paragraphs hold the nodes that moves wrote again, by the nodes' identities. */
+export class MovedNodes {
+  private readonly index = new IdentityIndex();
+
+  /** Replace what one paragraph holds. Returns the nodes that came or went. */
+  update(paragraph: LogicalId, identities: TextIdentities | null): readonly IdentityRun[] {
+    const runs: IdentityRun[] = [];
+    for (const identity of identities?.nodes.values() ?? []) {
+      const id = parseClientClock(identity);
+      if (id) runs.push({ client: id.client, start: id.clock, end: id.clock + 1, kind: 'move' });
+    }
+    return this.index.update(paragraph, runs).changed;
+  }
+
+  /** The paragraphs that hold a node a move wrote again. */
+  holdersOf(identity: Identity): LogicalId[] {
+    const id = parseClientClock(identity);
+    return id ? this.index.holdersOf('move', id.client, id.clock) : [];
+  }
+
+  /**
+   * What a piece shows, without the nodes that a live paragraph holds too: text that waits
+   * beside such a node goes to that paragraph.
+   */
+  onlyIn(source: Y.Text | null, piece: PlacedText): readonly (Identity | null)[] {
+    if (!source) return piece.identities;
+    return identitiesIn(source, piece).map((identity, at) =>
+      identity !== null && piece.identities[at] === null && this.holdersOf(identity).length > 0
+        ? null
+        : identity
+    );
+  }
+
+  /** The nodes that more than one paragraph holds: document order decides between those. */
+  contested(): readonly IdentityRun[] {
+    return this.index.contested().runs;
+  }
+
+  clear(): void {
+    this.index.clear();
+  }
+}
+
 /**
  * On which side of a moved node, as the tab in `Name>12`, text stood in the paragraph it was
  * typed in. One paragraph's read shares it, so each source is read once.
@@ -60,11 +114,19 @@ export function markMovedNode(doc: Y.Doc, item: Y.Item, from: string): void {
 export class NodeSides {
   /** Where each character and node of a source stands, by identity and by item ID. */
   private readonly places = new Map<LogicalId, ReadonlyMap<Identity, number>>();
+  /** What each piece was typed beside, read once for all the nodes it can stand past. */
+  private readonly edges = new Map<PlacedPiece, TypedBeside | null>();
 
   constructor(
     private readonly shownIn: Y.Text,
     private readonly textOf: (paragraphId: LogicalId) => Y.Text | null
   ) {}
+
+  /** What a piece shows here, its nodes among them (`identitiesIn`). */
+  identitiesOf(piece: FollowingText): readonly (Identity | null)[] {
+    const source = this.textOf(piece.source);
+    return source ? identitiesIn(source, piece) : piece.identities;
+  }
 
   /** Whether the node in the item `node` stood between `piece` and what it is placed beside. */
   isBetween(piece: PlacedPiece, node: string): boolean {
@@ -75,8 +137,10 @@ export class NodeSides {
     const places = this.placesIn(piece.source, source);
     const at = places.get(origin);
     if (at === undefined) return false;
-    const beside = typedBeside(source, piece, origin);
-    const edge = beside === null ? undefined : places.get(beside);
+    let beside = this.edges.get(piece);
+    if (beside === undefined) this.edges.set(piece, (beside = typedBeside(source, piece)));
+    if (!beside) return false;
+    const edge = places.get(beside.own.get(origin) ?? beside.item);
     if (edge === undefined) return false;
     // A node on the far side of the character the text is placed beside was not between them:
     // the tab in `>dX` stands in front of `d`, and `X` behind it.
@@ -109,36 +173,45 @@ export class NodeSides {
 /** How many characters and markers of its own author a piece can stand behind. */
 const MAX_OWN = 64;
 
+/** What a piece was typed beside. */
+interface TypedBeside {
+  /** The item in front of it, or after it for a piece placed before its anchor. */
+  readonly item: string;
+  /** The nodes among the typist's own items passed on the way, by identity, with their items. */
+  readonly own: ReadonlyMap<Identity, string>;
+}
+
 /**
  * The item that stood in front of a piece when it was typed, or after it for one placed before
  * its anchor. What stands between the two came at the same time or later, as the copies of a
  * join that a peer made: the text was not typed on the far side of those.
  */
-function typedBeside(
-  source: Y.Text,
-  { items, before }: PlacedPiece,
-  node: Identity
-): string | null {
+function typedBeside(source: Y.Text, { items, before }: PlacedPiece): TypedBeside | null {
   const id = parseClientClock(items[before ? items.length - 1 : 0]!);
   const item = id && source.doc ? structAt(source.doc, id) : null;
   if (!id || !item) return null;
   const { client, clock } = id;
-  if (before && clock < item.lastId.clock) return `${client}:${clock + 1}`;
-  if (!before && clock > item.id.clock) return `${client}:${clock - 1}`;
+  if (before && clock < item.lastId.clock) return besideOnly({ client, clock: clock + 1 });
+  if (!before && clock > item.id.clock) return besideOnly({ client, clock: clock - 1 });
   const beside = before ? item.rightOrigin : item.origin;
   if (!beside) return null;
-  const front = before ? beside : behindOwn(source, beside, client, node);
-  return front && `${front.client}:${front.clock}`;
+  return before ? besideOnly(beside) : behindOwn(source, beside, client);
 }
+
+const besideOnly = ({ client, clock }: Y.ID): TypedBeside => ({
+  item: `${client}:${clock}`,
+  own: new Map(),
+});
 
 /**
  * What stands in front of the items `client` wrote right before it typed. Typing in an empty
  * paragraph writes its formatting first, and an undone word stays in front of the next one as
- * deleted text. Neither is what the text was typed beside, but `node` is, also when it is the
+ * deleted text. Neither is what the text was typed beside, but a node is, also when it is the
  * typist's own and a peer's join took it away.
  */
-function behindOwn(source: Y.Text, from: Y.ID, client: number, node: Identity): Y.ID | null {
+function behindOwn(source: Y.Text, from: Y.ID, client: number): TypedBeside {
   const marks = marksOfText(source);
+  const own = new Map<Identity, string>();
   let beside: Y.ID | null = from;
   let left = MAX_OWN;
   while (beside?.client === client) {
@@ -146,13 +219,14 @@ function behindOwn(source: Y.Text, from: Y.ID, client: number, node: Identity): 
     if (!item || !(item.deleted || item.content instanceof Y.ContentFormat)) break;
     // Collection merges deleted items on some replicas, so count and compare each clock.
     for (let clock = beside.clock; clock >= item.id.clock; clock -= 1) {
-      if (nodeIdentity(marks, client, clock) === node) return { client, clock };
+      const identity = nodeIdentity(marks, client, clock);
+      if (!own.has(identity)) own.set(identity, `${client}:${clock}`);
       left -= 1;
-      if (left < 0) return from;
+      if (left < 0) return { ...besideOnly(from), own };
     }
     beside = item.origin;
   }
-  return beside;
+  return { item: beside ? `${beside.client}:${beside.clock}` : '', own };
 }
 
 /** What {@link NodeSides} reads of following text. */

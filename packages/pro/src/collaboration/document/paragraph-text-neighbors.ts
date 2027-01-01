@@ -11,12 +11,14 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * picture, or a field character. Such a node is no character that typed text can follow.
  * So text a peer typed beside one at the same time looks here for the nearest character that
  * has a copy. The copy of a node names the item it was moved from, so the text shows on the
- * same side of the nodes beside that character (`paragraph-text-moved-nodes.ts`).
+ * same side of the nodes beside that character (`paragraph-text-moved-nodes.ts`). When the
+ * paragraph held no character with a copy, the text shows beside the nearest node that moved.
  */
 import * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
 import type { IdentityRun } from './paragraph-identity-index.ts';
 import {
+  deletedIdentity,
   isCopyAt,
   itemIdentity,
   nodeIdentity,
@@ -88,9 +90,7 @@ function placesHeld(text: Y.Text): ReadonlyMap<Identity, number> {
   for (let item = firstItem(text); item; item = item.right) {
     for (let offset = 0; offset < item.length; offset += 1, place += 1) {
       const clock = item.id.clock + offset;
-      const identity = marks.origin('node', item.id.client, clock)
-        ? nodeIdentity(marks, item.id.client, clock)
-        : itemIdentity(text, item, offset);
+      const identity = deletedIdentity(marks, item.id.client, clock);
       if (!held.has(identity)) held.set(identity, place);
     }
   }
@@ -105,11 +105,20 @@ interface SplitParts {
   readonly positions: Map<LogicalId, ReadonlyMap<Identity, number>>;
   /** Whether the copies an item holds came with a split (`isSplitOff`). */
   readonly splitOff: Map<Y.Item, boolean>;
+  /** What stands behind each item, for the items of one chain (`firstCopyBehind`). */
+  readonly behind: Map<Y.Item, FirstCopy>;
   /** The last answer. The rest of the same item has the same one. */
   last?: { readonly target: LogicalId; readonly at: number; readonly splitOff: boolean };
 }
 
-const newSplitParts = (): SplitParts => ({ positions: new Map(), splitOff: new Map() });
+const newSplitParts = (): SplitParts => ({
+  positions: new Map(),
+  splitOff: new Map(),
+  behind: new Map(),
+});
+
+/** The first copy in a chain of items, `none` without one, or null behind other text. */
+type FirstCopy = Identity | 'none' | null;
 
 /** Where the characters of one text that show elsewhere stand, counted from its start. */
 interface ShownPlaces {
@@ -147,6 +156,8 @@ function neighborIn(places: ShownPlaces, text: Y.Text, itemId: string): FollowAn
 export interface NeighborReads {
   readonly textOf: (paragraphId: LogicalId) => Y.Text | null;
   readonly shownCopy: (identity: Identity) => LogicalId | null;
+  /** The paragraph that shows a node a move wrote again. */
+  readonly shownNode: (identity: Identity) => LogicalId | null;
   readonly identitiesOf: (paragraphId: LogicalId, text: Y.Text) => TextIdentities;
   readonly holdsCopyIn: (client: number, start: number, end: number) => boolean;
 }
@@ -159,22 +170,56 @@ export class ShownNeighbors {
   private readonly found = new Map<LogicalId, IdentityRun[]>();
   /** Set for a source once a near search in it found nothing, so the next ones use it. */
   private readonly places = new Map<LogicalId, ShownPlaces>();
+  /** The moved nodes of a source, for its text that no shown character stands beside. */
+  private readonly nodePlaces = new Map<LogicalId, ShownPlaces>();
   private readonly parts = new Map<LogicalId, SplitParts>();
+  /** The live letters and nodes an answer rests on, by text and clock, with their readers. */
+  private readonly liveReads = new Map<Y.Text, Map<string, Set<LogicalId>>>();
 
   constructor(private readonly document: NeighborReads) {}
 
   /** A read of a source starts. Copies elsewhere can have changed since the last one. */
   startPass(source: LogicalId): void {
     this.places.delete(source);
+    this.nodePlaces.delete(source);
     this.parts.delete(source);
   }
 
-  /** The nearest character beside typed text of a deleted source that shows elsewhere. */
+  /** Take the sources that read content of `text` as live, when it is deleted now. */
+  deletedIn(text: Y.Text): LogicalId[] {
+    const sources: LogicalId[] = [];
+    const live = this.liveReads.get(text);
+    if (!live || !text.doc) return sources;
+    for (const [id, readers] of live) {
+      if (structAt(text.doc, parseClientClock(id)!)?.deleted === false) continue;
+      sources.push(...readers);
+      live.delete(id);
+    }
+    if (live.size === 0) this.liveReads.delete(text);
+    return sources;
+  }
+
+  private readAsLive(text: Y.Text, id: string, source: LogicalId): void {
+    let live = this.liveReads.get(text);
+    if (!live) this.liveReads.set(text, (live = new Map()));
+    live.set(id, (live.get(id) ?? new Set()).add(source));
+  }
+
+  /** Forget everything: another document is read next. */
+  clear(): void {
+    this.liveReads.clear();
+    for (const read of [this.found, this.places, this.nodePlaces, this.parts]) read.clear();
+  }
+
+  /**
+   * The nearest character beside typed text of a deleted source that shows elsewhere, or else
+   * the nearest node, with the paragraph that shows it.
+   */
   beside(
     source: LogicalId,
     identities: TextIdentities,
     position: number
-  ): FollowAnchor | undefined {
+  ): (FollowAnchor & { readonly target?: LogicalId }) | undefined {
     if (isCopyAt(identities, position) && !identities.restored[position]) return undefined;
     const text = this.document.textOf(source);
     if (!text) return undefined;
@@ -192,7 +237,57 @@ export class ShownNeighbors {
       if (near && !near.before) return near;
       this.places.set(source, (places = this.placesIn(source, text, reads)));
     }
-    return neighborIn(places, text, itemId);
+    const beside = neighborIn(places, text, itemId);
+    if (beside) return beside;
+    let nodes = this.nodePlaces.get(source);
+    if (!nodes) this.nodePlaces.set(source, (nodes = this.nodesIn(source, text, reads)));
+    const node = neighborIn(nodes, text, itemId);
+    const target = node && this.document.shownNode(node.identity);
+    return target ? { ...node, target } : undefined;
+  }
+
+  /**
+   * The nearest of `identities`, which joined text went in after, that is a node another
+   * paragraph shows: a join can take in text behind a tab that stood alone.
+   */
+  besideNode(
+    source: LogicalId,
+    identities: readonly Identity[] | null | undefined
+  ): (FollowAnchor & { readonly target: LogicalId }) | undefined {
+    const text = identities?.length ? this.document.textOf(source) : null;
+    if (!text) return undefined;
+    const reads = this.found.get(source) ?? [];
+    this.found.set(source, reads);
+    for (const name of identities!) {
+      const id = parseClientClock(name);
+      if (!id) continue;
+      const identity = deletedIdentity(marksOfText(text), id.client, id.clock);
+      addRead(reads, identity);
+      const target = this.document.shownNode(identity);
+      if (target && target !== source) return { identity, before: false, target };
+    }
+    return undefined;
+  }
+
+  /** Where the nodes of a source stood that show in a paragraph its text can go to. */
+  private nodesIn(source: LogicalId, text: Y.Text, reads: IdentityRun[]): ShownPlaces {
+    const marks = marksOfText(text);
+    const starts = new Map<Y.Item, number>();
+    const shown: { place: number; identity: Identity }[] = [];
+    let start = 0;
+    for (let item = firstItem(text); item; item = item.right) {
+      starts.set(item, start);
+      for (let offset = 0; item.deleted && offset < item.length; offset += 1) {
+        const identity = deletedIdentity(marks, item.id.client, item.id.clock + offset);
+        addRead(reads, identity);
+        const target = this.document.shownNode(identity);
+        if (target === null || target === source) continue;
+        if (this.isSplitOff(source, target, identity, text, reads)) continue;
+        shown.push({ place: start + offset, identity });
+      }
+      start += item.length;
+    }
+    return { starts, shown };
   }
 
   /** What the searches in one read of a source share. */
@@ -257,6 +352,7 @@ export class ShownNeighbors {
       held.ids.forEach((id, at) => {
         if (id !== null && !first.has(id)) first.set(id, at);
       });
+      for (const [at, id] of held.nodes) if (!first.has(id)) first.set(id, at);
       parts.positions.set(target, (positions = first));
     }
     const at = positions.get(identity);
@@ -269,9 +365,14 @@ export class ShownNeighbors {
     const itemId = held.items[at]!;
     const item = structAt(text.doc, parseClientClock(itemId)!);
     if (!item) return false;
+    // A split writes the paragraph and its copies together, so copies that a move by another
+    // participant wrote joined. An undo can write copies in a paragraph of anyone.
+    const { client, clock } = parseClientClock(itemId)!;
+    const moved = marksOfText(text).origin('move', client, clock);
+    if (moved && text._item && text._item.id.client !== client) return false;
     let splitOff = parts.splitOff.get(item);
     if (splitOff === undefined) {
-      const first = this.firstCopyBehind(text, itemId, reads);
+      const first = this.firstCopyBehind(source, text, itemId, reads, parts.behind);
       const places = (parts.held ??= placesHeld(sourceText));
       // A split takes the text behind one point. Text that stood in front of it came by a join.
       const from = first === null ? undefined : places.get(first);
@@ -283,37 +384,75 @@ export class ShownNeighbors {
   }
 
   /**
-   * The first copy in the chain of characters an item was written behind, or null when the
-   * paragraph had text in front of it. That text counts the same live, deleted, and moved
-   * away, so later edits of it change nothing here.
+   * The first copy in the chain of characters and nodes an item was written behind, or null
+   * when the paragraph had something of its own in front of it. That counts the same live,
+   * deleted, and moved away, so later edits of it change nothing here. `known` keeps the
+   * answer for each item, so a paragraph of many tabs walks its chain once.
    */
-  private firstCopyBehind(text: Y.Text, itemId: string, reads: IdentityRun[]): Identity | null {
+  private firstCopyBehind(
+    source: LogicalId,
+    text: Y.Text,
+    itemId: string,
+    reads: IdentityRun[],
+    known: Map<Y.Item, FirstCopy>
+  ): Identity | null {
     const doc = text.doc;
     const marks = marksOfText(text);
-    let id = parseClientClock(itemId);
-    let first: Identity | null = null;
-    while (id && doc) {
+    const passed: { readonly item: Y.Item; readonly from: number }[] = [];
+    let found: FirstCopy = 'none';
+    for (let id = parseClientClock(itemId); id && doc;) {
       const item = structAt(doc, id);
       if (!item) break;
-      const { client, clock: start } = item.id;
-      reads.push({ client, start, end: id.clock + 1, kind: 'original' });
-      // Collection merges deleted items, so an item says nothing of its characters together.
-      for (let clock = id.clock; clock >= start; clock -= 1) {
-        if (marks.origin('move', client, clock) ?? marks.origin('restore', client, clock)) {
-          first = itemIdentity(text, item, clock - start);
-        } else if (marks.origin('node', client, clock)) {
-          first = nodeIdentity(marks, client, clock);
-        } else if (
-          item.content instanceof Y.ContentString ||
-          this.document.holdsCopyIn(client, clock, clock + 1) ||
-          (item.deleted && textDeletionsOf(doc).isDeleted(client, clock))
-        ) {
-          return null;
-        }
+      const last = id.clock === item.lastId.clock;
+      const answer: FirstCopy | undefined = last ? known.get(item) : undefined;
+      if (answer !== undefined) {
+        found = answer;
+        break;
       }
+      passed.push({ item, from: id.clock });
       id = item.origin;
     }
-    return first;
+    // From the start of the chain, so each item adds to what stands behind it.
+    for (const { item, from } of passed.reverse()) {
+      const { client, clock: start } = item.id;
+      reads.push({ client, start, end: from + 1, kind: 'original' });
+      // Collection merges deleted items, so an item says nothing of its characters together.
+      for (let clock = start; clock <= from && found !== null; clock += 1) {
+        const copy = this.copyAt(source, text, item, clock, marks);
+        if (copy === null) found = null;
+        else if (copy !== undefined && found === 'none') found = copy;
+      }
+      if (from === item.lastId.clock) known.set(item, found);
+    }
+    return found === 'none' ? null : found;
+  }
+
+  /** The copy at one clock, null for a paragraph's own text or node, undefined for neither. */
+  private copyAt(
+    source: LogicalId,
+    text: Y.Text,
+    item: Y.Item,
+    clock: number,
+    marks: ReturnType<typeof marksOfText>
+  ): Identity | null | undefined {
+    const { client } = item.id;
+    if (marks.origin('move', client, clock) ?? marks.origin('restore', client, clock))
+      return itemIdentity(text, item, clock - item.id.clock);
+    const own = `${client}:${clock}`;
+    const node = nodeIdentity(marks, client, clock);
+    if (node !== own) return node;
+    // Collection takes the content of a deleted item on some replicas, so only live content
+    // counts. It can be deleted later: `deletedIn` tells its readers.
+    const { content, deleted } = item;
+    if (!deleted && (content instanceof Y.ContentString || content instanceof Y.ContentEmbed)) {
+      this.readAsLive(text, own, source);
+      return null;
+    }
+    return this.document.holdsCopyIn(client, clock, clock + 1) ||
+      this.document.shownNode(own) !== null ||
+      (deleted && textDeletionsOf(text.doc!).isDeleted(client, clock))
+      ? null
+      : undefined;
   }
 
   /**

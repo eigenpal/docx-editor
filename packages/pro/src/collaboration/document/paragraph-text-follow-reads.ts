@@ -4,11 +4,61 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 /** What `paragraph-text-follow.ts` reads from one text's identities. */
+import type * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
 import { identityRuns, type IdentityRun } from './paragraph-identity-index.ts';
-import { isCopyAt, type Identity, type TextIdentities } from './paragraph-text-identity.ts';
+import {
+  isCopyAt,
+  textIdentities,
+  type Identity,
+  type TextIdentities,
+} from './paragraph-text-identity.ts';
 import type { CopyPlace } from './paragraph-text-following-copies.ts';
 import type { FollowingText, PlacedText } from './paragraph-text-follow.ts';
+
+/** The paragraphs whose identities stay cached after a read. */
+const MAX_CACHED_IDENTITIES = 64;
+
+/**
+ * The identities of the texts read last. A source's stay: placing following text reads every
+ * source again.
+ */
+export class CachedIdentities {
+  private readonly cached = new Map<LogicalId, { text: Y.Text; identities: TextIdentities }>();
+  /** The cached paragraphs that are not sources, read last at the end. */
+  private readonly recent = new Set<LogicalId>();
+
+  constructor(private readonly isSource: (paragraphId: LogicalId) => boolean) {}
+
+  read(paragraphId: LogicalId, text: Y.Text): TextIdentities {
+    let entry = this.cached.get(paragraphId);
+    if (entry?.text !== text) {
+      entry = { text, identities: textIdentities(text) };
+      this.cached.set(paragraphId, entry);
+    }
+    this.touch(paragraphId);
+    return entry.identities;
+  }
+
+  /** A paragraph was read, or became a source, or is one no longer. */
+  touch(paragraphId: LogicalId): void {
+    this.recent.delete(paragraphId);
+    if (!this.cached.has(paragraphId) || this.isSource(paragraphId)) return;
+    this.recent.add(paragraphId);
+    if (this.recent.size <= MAX_CACHED_IDENTITIES) return;
+    this.delete(this.recent.values().next().value!);
+  }
+
+  delete(paragraphId: LogicalId): void {
+    this.cached.delete(paragraphId);
+    this.recent.delete(paragraphId);
+  }
+
+  clear(): void {
+    this.cached.clear();
+    this.recent.clear();
+  }
+}
 
 /** A move, a move put back by undo or redo, or a copy without a live move. */
 type CopyKind = 'move' | 'reput' | 'other';

@@ -17,7 +17,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * it, after the characters of that piece inserted after the anchor: a later insert after one
  * character shows before what followed that character, as it did to its typist. A piece whose
  * anchor shows nowhere here shows at the end, and a piece an undo joins in at the start shows
- * before everything else.
+ * before everything else. An anchor can also name a node a move wrote here again.
  */
 import { isNextClock } from './identity.ts';
 import type { TextIdentities } from './paragraph-text-identity.ts';
@@ -148,7 +148,12 @@ function findAnchors(shown: ShownText) {
   const missing = new Set<string>();
   for (const piece of shown.incoming) missing.add(piece.after);
 
-  const { ids } = shown.identities;
+  const { ids, nodes } = shown.identities;
+  for (const [position, identity] of nodes) {
+    if (shown.hidden.has(position) || !missing.delete(identity)) continue;
+    firstShown.set(identity, position);
+  }
+  if (!missing.size) return result;
   for (let position = 0; position < ids.length; position += 1) {
     const identity = ids[position];
     if (!identity || !missing.has(identity) || shown.hidden.has(position)) continue;
@@ -161,7 +166,7 @@ function findAnchors(shown: ShownText) {
   // paragraph can have thousands of incoming characters and one anchor.
   if (shown.incoming.length === 1) return result;
   for (const piece of shown.incoming) {
-    const { identities } = piece;
+    const identities = shown.sides?.identitiesOf(piece) ?? piece.identities;
     for (let index = 0; index < identities.length; index += 1) {
       const identity = identities[index];
       if (!identity || !missing.delete(identity)) continue;

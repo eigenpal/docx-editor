@@ -99,6 +99,7 @@ const bodyJoin = {
       document + 'paragraph-text-split-diff.ts',
       document + 'paragraph-text-neighbors.ts',
       document + 'paragraph-text-moved-nodes.ts',
+      document + 'paragraph-text-typed-originals.ts',
       document + 'paragraph-text-placement.ts',
     ],
     invalidation: [
