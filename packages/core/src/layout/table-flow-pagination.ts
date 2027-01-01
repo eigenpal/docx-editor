@@ -48,7 +48,11 @@ import type { CellContentInsets } from './table-cell-geometry.ts';
 import { admitVMergeSpansAt, type RowVMergeLayoutOptions } from './table-vmerge-heights.ts';
 import type { HeaderGroupPlan } from './table-header-vmerge.ts';
 import { createFlowHeaderReuse } from './table-header-flow-reuse.ts';
-import { headerGroupStart, keepsHeaderWhole, leadingHeaderRows } from './table-header-group-start.ts';
+import {
+  headerGroupStart,
+  keepsHeaderWhole,
+  leadingHeaderRows,
+} from './table-header-group-start.ts';
 import { createMergedTextCarry, deferMergedTextPastHeadRow } from './table-vmerge-boundary.ts';
 import {
   createVMergeFragmentCarry,
