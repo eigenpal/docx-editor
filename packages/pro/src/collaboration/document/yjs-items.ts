@@ -131,8 +131,19 @@ function insertMarker(
   key: string,
   value: unknown
 ): Y.Item {
+  // Yjs types a format value as an object, but text and null are values too.
+  return insertItem(transaction, text, left, right, new Y.ContentFormat(key, value as object));
+}
+
+function insertItem(
+  transaction: Y.Transaction,
+  text: Y.Text,
+  left: Y.Item | null,
+  right: Y.Item | null,
+  content: Y.ContentFormat | Y.ContentString | Y.ContentEmbed
+): Y.Item {
   const { clientID, store } = transaction.doc;
-  const marker = new Y.Item(
+  const item = new Y.Item(
     Y.createID(clientID, Y.getState(store, clientID)),
     left,
     left && left.lastId,
@@ -140,11 +151,10 @@ function insertMarker(
     right && right.id,
     text,
     null,
-    // Yjs types a format value as an object, but text and null are values too.
-    new Y.ContentFormat(key, value as object)
+    content
   );
-  marker.integrate(transaction, 0);
-  return marker;
+  item.integrate(transaction, 0);
+  return item;
 }
 
 /**
@@ -474,12 +484,102 @@ export function insertAndFind(
 ): Y.Item | null {
   const doc = text.doc;
   const from = doc ? Y.getState(doc.store, doc.clientID) : 0;
+  const wraps = attributes[KEY_WRAP];
+  const first = doc && wraps ? insideWrapperStart(text, position, wraps) : null;
+  if (doc && first) return insertInsideWrapper(doc, text, first, content, attributes);
   if (typeof content === 'string') text.insert(position, content, { ...attributes });
   else text.insertEmbed(position, content, { ...attributes });
   if (!doc) return null;
   return typeof content === 'string'
     ? firstStringWrittenSince(doc, from)
     : firstEmbedWrittenSince(doc, from);
+}
+
+/**
+ * The identities of the wrappers in a `w` attribute, as one string, or null. The attribute also
+ * holds their properties, which change with the value of a content control.
+ */
+function wrapperIds(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const wrappers: unknown = JSON.parse(value);
+    if (!Array.isArray(wrappers) || wrappers.length === 0) return null;
+    return JSON.stringify(wrappers.map((wrapper: { i?: unknown } | null) => wrapper?.i ?? null));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The first item, live or deleted, inside the wrappers `wraps` that start at `position`, and the
+ * attributes that it reads. Null when the text before is already in them, or none start there.
+ */
+function insideWrapperStart(
+  text: Y.Text,
+  position: number,
+  wraps: string
+): { item: Y.Item; held: ReadonlyMap<string, unknown> } | null {
+  const wanted = wrapperIds(wraps);
+  if (!wanted) return null;
+  const held = new Map<string, unknown>();
+  let heldWraps: unknown = null;
+  let inside = false;
+  const isInside = (): boolean => {
+    const value = held.get(KEY_WRAP) ?? null;
+    if (value !== heldWraps) inside = wrapperIds((heldWraps = value)) === wanted;
+    return inside;
+  };
+  let left = position;
+  for (let item = text._start; item; item = item.right) {
+    const live = !item.deleted && item.countable;
+    if (!item.deleted && item.content instanceof Y.ContentFormat) {
+      held.set(item.content.key, item.content.value);
+    } else if (left === 0) {
+      if (isInside()) return { item, held };
+      if (live) return null;
+    } else if (live) {
+      if (item.length > left) return null;
+      left -= item.length;
+      if (left === 0 && isInside()) return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Insert at the start of a wrapper, after the markers that start it, and return the item.
+ *
+ * Yjs puts content with other attributes in front of those markers, directly behind the text
+ * before the wrapper. Text that a peer types there at the same time then has the same origin, so
+ * the client order alone decided whether it stands before or after a content control (`w:sdt`,
+ * ECMA-376 Part 1 §17.5.2.31) that it was typed in front of.
+ */
+function insertInsideWrapper(
+  doc: Y.Doc,
+  text: Y.Text,
+  { item, held }: { item: Y.Item; held: ReadonlyMap<string, unknown> },
+  content: string | object,
+  attributes: Readonly<Record<string, string>>
+): Y.Item {
+  const inserted = Y.transact(doc, (transaction) => {
+    const changed: [key: string, value: unknown, before: unknown][] = [];
+    for (const key of new Set([...held.keys(), ...Object.keys(attributes)])) {
+      const value = attributes[key] ?? null;
+      const before = held.get(key) ?? null;
+      if (value !== before) changed.push([key, value, before]);
+    }
+    for (const [key, value] of changed)
+      insertMarker(transaction, text, item.left, item, key, value);
+    const value =
+      typeof content === 'string' ? new Y.ContentString(content) : new Y.ContentEmbed(content);
+    const written = insertItem(transaction, text, item.left, item, value);
+    for (const [key, , before] of changed)
+      insertMarker(transaction, text, item.left, item, key, before);
+    return written;
+  });
+  // Yjs caches index positions while it edits a text; this insert bypassed that bookkeeping.
+  if (text._searchMarker) text._searchMarker.length = 0;
+  return inserted;
 }
 
 /** The first embed this replica wrote since its clock stood at `from`, or null. */
