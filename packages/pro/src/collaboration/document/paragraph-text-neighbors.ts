@@ -108,6 +108,11 @@ interface SplitParts {
   readonly splitOff: Map<Y.Item, boolean>;
   /** What stands behind each item, for the items of one chain (`firstCopyBehind`). */
   readonly behind: Map<Y.Item, FirstCopy>;
+  /** The answer of `lastNodeOf`, which reads a whole paragraph. */
+  lastNode?: {
+    readonly from: LogicalId;
+    readonly place: (FollowAnchor & { readonly target: LogicalId }) | undefined;
+  };
   /** The last answer. The rest of the same item has the same one. */
   last?: { readonly target: LogicalId; readonly at: number; readonly splitOff: boolean };
 }
@@ -269,6 +274,31 @@ export class ShownNeighbors {
       if (target && target !== source) return { identity, before: false, target };
     }
     return undefined;
+  }
+
+  /**
+   * The last node of the removed paragraph `from` that another paragraph shows. Text that a join
+   * sent behind everything in `from` follows it.
+   */
+  lastNodeOf(
+    source: LogicalId,
+    from: LogicalId
+  ): (FollowAnchor & { readonly target: LogicalId }) | undefined {
+    const text = this.document.textOf(from);
+    if (!text) return undefined;
+    const parts = this.partsOf(source);
+    if (parts.lastNode?.from === from) return parts.lastNode.place;
+    const reads = this.found.get(source) ?? [];
+    this.found.set(source, reads);
+    const { shown } = this.nodesIn(from, text, reads);
+    const identity = shown.at(-1)?.identity;
+    const target = identity === undefined ? null : this.document.shownNode(identity);
+    const place =
+      identity !== undefined && target !== null && target !== source
+        ? { identity, before: false, target }
+        : undefined;
+    parts.lastNode = { from, place };
+    return place;
   }
 
   /** Where the nodes of a source stood that show in a paragraph its text can go to. */

@@ -91,6 +91,24 @@ export class TextJoinTargets {
     return this.read(source, true);
   }
 
+  /**
+   * The removed paragraph that the joins of `source` end in, when no join recorded where that
+   * one went: it held a node, as a tab, and no character, so its join moved that node.
+   */
+  movedBy(source: LogicalId): Pick<TextJoinTarget, 'paragraph' | 'joinRank'> | null {
+    const seen = new Set<LogicalId>([source]);
+    const ranks: (readonly number[])[] = [];
+    for (let edge = this.direct(source); edge && seen.size <= MAX_JOIN_DEPTH; ) {
+      const { paragraph, joinRank } = edge;
+      if (!edge.atStart || !joinRank || seen.has(paragraph) || !this.deleted(paragraph)) break;
+      seen.add(paragraph);
+      ranks.push(joinRank);
+      edge = this.direct(paragraph);
+      if (!edge) return { paragraph, joinRank: ranks.reverse().flat() };
+    }
+    return null;
+  }
+
   /** Resolve a proposed join without installing dependencies or writing shared keys. */
   canPlace(
     source: LogicalId,

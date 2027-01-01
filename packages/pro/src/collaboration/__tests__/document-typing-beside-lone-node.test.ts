@@ -452,3 +452,69 @@ describe('a deleted node in front of joined ones', () => {
     });
   }
 });
+
+for (const { label, ids } of ORDERS) {
+  describe(`typing in an emptied paragraph that is joined behind a lone node: ${label}`, () => {
+    for (const [name, { xml, line }] of Object.entries(LONE)) {
+      // A content control that loses its tab shows a placeholder instead of an empty paragraph.
+      if (name === 'a tab in a content control') continue;
+      test(name, async () => {
+        const room = await openRoom(ids, text('One'), xml, xml, text('end'));
+        const { alice, bob, type, remove, join, expectLines } = room;
+        room.pause();
+        remove(alice, 2, 0, 1);
+        join(alice, 1);
+        type(bob, 2, 1, 'Q');
+        join(bob, 0);
+        room.resume();
+        expectLines([`One${line}Q`, 'end'], await room.harness.join(bob, 'carol'));
+        // The next edit writes the paragraph again.
+        type(bob, 0, 0, 'y');
+        expectLines([`yOne${line}Q`, 'end'], await room.harness.join(alice, 'dave'));
+      });
+    }
+
+    test('an undo of the join gives the text its paragraph back', async () => {
+      const room = await openRoom(ids, text('One'), TAB, TAB, text('end'));
+      const { alice, bob, type, remove, join, undo, expectLines } = room;
+      room.pause();
+      remove(alice, 2, 0, 1);
+      join(alice, 1);
+      type(bob, 2, 1, 'Q');
+      join(bob, 0);
+      room.resume();
+      undo(alice);
+      expectLines(['One>', 'Q', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test('two emptied paragraphs keep their order', async () => {
+      const room = await openRoom(ids, text('One'), TAB, TAB, TAB, text('end'));
+      const { alice, bob, type, remove, join, expectLines } = room;
+      room.pause();
+      remove(alice, 2, 0, 1);
+      remove(alice, 3, 0, 1);
+      join(alice, 1);
+      join(alice, 1);
+      type(bob, 2, 1, 'Q');
+      type(bob, 3, 1, 'R');
+      join(bob, 0);
+      room.resume();
+      expectLines(['One>QR', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test('the tab is deleted later', async () => {
+      const room = await openRoom(ids, text('One'), TAB, TAB, text('end'));
+      const { alice, bob, type, remove, join, undo, expectLines } = room;
+      room.pause();
+      remove(alice, 2, 0, 1);
+      join(alice, 1);
+      type(bob, 2, 1, 'Q');
+      join(bob, 0);
+      room.resume();
+      remove(alice, 0, 3, 4);
+      expectLines(['OneQ', 'end'], await room.harness.join(bob, 'carol'));
+      undo(alice);
+      expectLines(['One>Q', 'end']);
+    });
+  });
+}

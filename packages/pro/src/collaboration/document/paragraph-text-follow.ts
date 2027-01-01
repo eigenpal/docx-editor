@@ -861,6 +861,7 @@ export class TextFollow {
   /**
    * Last, text in a deleted paragraph goes beside a node it was typed beside and a move took.
    * Typed after a node that a recorded join took `into` a paragraph, it goes there first.
+   * Joined behind a paragraph that held only such nodes, it goes behind the last of them.
    */
   private nodeAnchor(
     source: LogicalId,
@@ -872,7 +873,9 @@ export class TextFollow {
       if (target !== null && target !== source && target === (into ?? target))
         return { ...anchor, target };
     }
-    return undefined;
+    const from = into ? null : this.joins.movedBy(source);
+    const node = from && this.neighbors.lastNodeOf(source, from.paragraph);
+    return node ? { ...node, joinRank: from!.joinRank } : undefined;
   }
 
   /** Whether the nearest anchor with a shown copy shows a copy a move wrote in `source`. */
