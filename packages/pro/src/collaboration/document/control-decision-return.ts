@@ -22,10 +22,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * it. The accepted text is then written again in the same way.
  *
  * Apart from that undo, only a recorded decision of another participant
- * (`paragraph-text-decisions.ts`) about text that this one deleted counts. Text that anyone else deleted (`paragraph-text-deletions.ts`),
- * or that a participant deleted after they kept it, stays deleted. The question is answered
- * once, when the control first shows that both decisions met: a later deletion of the control
- * or of its value brings nothing back.
+ * (`paragraph-text-decisions.ts`) about text that this one deleted counts. Text that anyone else
+ * deleted (`paragraph-text-deletions.ts`), or that a participant deleted after they kept it,
+ * stays deleted. The question is answered once, when the control first shows that both decisions
+ * met: a later deletion of the control or of its value brings nothing back.
  *
  * The decisions live in this session. Two participants who both close the document before their
  * decisions meet get no value back. A control around several paragraphs gets none either.
