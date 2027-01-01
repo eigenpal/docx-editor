@@ -76,3 +76,26 @@ describe('an undo of one of two joins keeps the joined tab or picture', () => {
       room.expectLines(['>', 'end']);
     });
 });
+
+describe('a picture deleted after a repeated join goes away and no text shows twice', () => {
+  for (const ids of ORDERS)
+    test(`client IDs ${Object.values(ids).join(', ')}`, async () => {
+      const room = await openRoom('picture-after-repeated-join', ['a*b*', 'c*d', 'end'], ids);
+      const { alice, bob, carol } = room;
+      const then = (act: () => void, lines: readonly string[]): void => {
+        act();
+        room.exchange();
+        room.expectLines([...lines, 'end']);
+      };
+      then(() => room.join(alice, 0), ['a*b*c*d']);
+      then(() => room.type(bob, 0, 5, 'A'), ['a*b*cA*d']);
+      then(() => room.step(alice, 'undo'), ['a*b*', 'cA*d']);
+      then(() => room.join(alice, 0), ['a*b*cA*d']);
+      then(() => room.step(alice, 'undo'), ['a*b*', 'cA*d']);
+      then(() => room.type(carol, 1, 0, 'B'), ['a*b*', 'BcA*d']);
+      then(() => room.split(carol, 1, 1), ['a*b*', 'B', 'cA*d']);
+      then(() => room.step(alice, 'redo'), ['a*b*', 'BcA*d']);
+      then(() => room.type(carol, 0, 3, 'C'), ['a*bC*', 'BcA*d']);
+      then(() => room.remove(carol, 1, 3, 4), ['a*bC*', 'BcAd']);
+    });
+});
