@@ -33,8 +33,14 @@ export type * from './editor-selection-range.ts';
 export type * from './editor-highlights.ts';
 import type { EditorParagraphText, ReplaceAcceptedTextCommand } from './editor-paragraph-text.ts';
 export type * from './editor-paragraph-text.ts';
-import type { PageSetup, SectionBreakKind } from './editor-read-models.ts';
-export type { HyperlinkInfo, PageSetup, SectionBreakKind } from './editor-read-models.ts';
+import type { DocumentStyleEntry, PageSetup, SectionBreakKind } from './editor-read-models.ts';
+export type {
+  DocumentStyleEntry,
+  DocumentStylePreview,
+  HyperlinkInfo,
+  PageSetup,
+  SectionBreakKind,
+} from './editor-read-models.ts';
 import type { ActiveNoteScope, EditorNoteReads } from './editor-note-reads.ts';
 export type { ActiveNoteScope, EditorNoteReads } from './editor-note-reads.ts';
 import type { EditorReviewHits } from './editor-review-hits.ts';
@@ -330,38 +336,14 @@ export interface Editor
   // nothing — see the `isActive` note above.
 
   /**
-   * Paragraph/character styles defined by the document, for the style picker.
+   * All style definitions. Use stylePickerState for a filtered, localized list.
    *
    * In style list order: the default paragraph style, then the quick styles (`w:qFormat`,
    * §17.7.4.14) by `w:uiPriority` (§17.7.4.19), then the other styles, then the styles marked
    * `w:semiHidden` (§17.7.4.16) or `w:hidden` (§17.7.4.4). A style with no `w:uiPriority` takes
-   * the priority of the `w:lsdException` (§17.7.4.8) of the same name. A picker leaves out
-   * `hidden` and `semiHidden` styles that the selection does not use.
+   * the priority of the `w:lsdException` (§17.7.4.8) of the same name.
    */
-  getDocumentStyles(): readonly {
-    readonly styleId: string;
-    readonly name: string;
-    readonly type: string;
-    /** `w:qFormat`: a primary style of the document. */
-    readonly quickStyle?: boolean;
-    /** `w:uiPriority`: the sort order. Absent sorts last. */
-    readonly uiPriority?: number;
-    /** `w:semiHidden`: hidden from the main style list. */
-    readonly semiHidden?: boolean;
-    /** `w:hidden`: hidden from every style list. */
-    readonly hidden?: boolean;
-    /**
-     * How the style looks, so a picker can show each entry in its own face rather than a
-     * list of identical rows. Presentation only, and already bounded for a CSS sink.
-     */
-    readonly preview: {
-      readonly fontFamily: string | null;
-      readonly fontSizePt: number | null;
-      readonly bold: boolean;
-      readonly italic: boolean;
-      readonly color: string | null;
-    };
-  }[];
+  getDocumentStyles(): readonly DocumentStyleEntry[];
 
   /** Font families the document actually uses, for the font picker. */
   getDocumentFonts(): readonly string[];
