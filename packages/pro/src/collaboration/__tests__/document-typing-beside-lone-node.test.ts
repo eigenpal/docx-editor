@@ -520,6 +520,45 @@ for (const { label, ids } of ORDERS) {
   });
 }
 
+describe('a tab deleted in the paragraph that two joins reach', () => {
+  const IDS = [
+    [10, 20, 30],
+    [10, 30, 20],
+    [20, 10, 30],
+    [20, 30, 10],
+    [30, 10, 20],
+    [30, 20, 10],
+  ] as const;
+  for (const [alice, bob, carol] of IDS) {
+    for (const last of ['alice', 'bob', 'carol'] as const) {
+      test(`client IDs ${alice}, ${bob}, ${carol}, updates of ${last} arrive last`, async () => {
+        const room = await openRoom({ alice, bob, carol, dave: 5 }, TAB, TAB, TAB, text('d'));
+        const third = await room.harness.joinDetached(room.alice, 'carol');
+        const peers = { alice: room.alice, bob: room.bob, carol: third };
+        room.pause();
+        room.type(room.bob, 2, 0, 'Q');
+        room.remove(room.alice, 2, 0, 1);
+        room.join(room.bob, 0);
+        room.join(room.alice, 1);
+        room.remove(third, 0, 0, 1);
+        const order = [...Object.values(peers).filter((peer) => peer !== peers[last]), peers[last]];
+        for (let round = 0; round < 2; round += 1) {
+          for (const from of order) {
+            for (const to of order) {
+              if (from !== to) Y.applyUpdate(to.ydoc, Y.encodeStateAsUpdate(from.ydoc), 'relay');
+            }
+          }
+        }
+        // A participant who joins later reads the shared state alone.
+        const late = await room.harness.join(room.alice, 'dave');
+        const lines = linesOf(room.harness.packageOf(late));
+        expect(lines.at(-1)).toBe('d');
+        for (const peer of order) expect(linesOf(room.harness.packageOf(peer))).toEqual(lines);
+      });
+    }
+  }
+});
+
 test('many emptied paragraphs read the deleted letters beside the tab once', async () => {
   const letters = 4000;
   /** How many marks Bob reads while `count` emptied paragraphs are joined behind the tab. */

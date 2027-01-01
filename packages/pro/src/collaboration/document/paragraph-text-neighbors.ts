@@ -189,6 +189,14 @@ function neighborIn(places: ShownPlaces, text: Y.Text, itemId: string): FollowAn
 interface LastNode {
   readonly place: (FollowAnchor & { readonly target: LogicalId }) | undefined;
   readonly reads: readonly IdentityRun[];
+  /** The live letters and nodes it rests on: every source that uses it waits on them. */
+  readonly live: readonly LiveRead[];
+}
+
+/** A letter or node that a search read while it was live. */
+interface LiveRead {
+  readonly text: Y.Text;
+  readonly id: string;
 }
 
 /** What the searches read of the document. */
@@ -222,6 +230,8 @@ export class ShownNeighbors {
   private deletedPlaces = new WeakMap<Y.Text, DeletedPlaces>();
   /** The live letters and nodes an answer rests on, by text and clock, with their readers. */
   private readonly liveReads = new Map<Y.Text, Map<string, Set<LogicalId>>>();
+  /** Takes the live reads of an answer that sources share, while it is searched for. */
+  private sharedLive: LiveRead[] | null = null;
 
   constructor(private readonly document: NeighborReads) {}
 
@@ -256,6 +266,7 @@ export class ShownNeighbors {
   }
 
   private readAsLive(text: Y.Text, id: string, source: LogicalId): void {
+    this.sharedLive?.push({ text, id });
     let live = this.liveReads.get(text);
     if (!live) this.liveReads.set(text, (live = new Map()));
     live.set(id, (live.get(id) ?? new Set()).add(source));
@@ -337,17 +348,31 @@ export class ShownNeighbors {
     from: LogicalId
   ): (FollowAnchor & { readonly target: LogicalId }) | undefined {
     let last = this.lastNodes.get(from);
-    if (!last) this.lastNodes.set(from, (last = this.readLastNode(from)));
+    if (!last) this.lastNodes.set(from, (last = this.searchLastNode(from)));
     const parts = this.partsOf(source);
     if (parts.lastNodeFrom !== from) {
       parts.lastNodeFrom = from;
       this.found.set(source, [...(this.found.get(source) ?? []), ...last.reads]);
+      for (const { text, id } of last.live) this.readAsLive(text, id, source);
     }
     return last.place?.target === source ? undefined : last.place;
   }
 
+  /** Searches with nothing kept from a read of `from` itself, so the answer names all it read. */
+  private searchLastNode(from: LogicalId): LastNode {
+    const live: LiveRead[] = [];
+    this.parts.delete(from);
+    this.sharedLive = live;
+    try {
+      return { ...this.readLastNode(from), live };
+    } finally {
+      this.sharedLive = null;
+      this.parts.delete(from);
+    }
+  }
+
   /** Looks up the nodes that moved, not each deleted letter: a paragraph can hold many. */
-  private readLastNode(from: LogicalId): LastNode {
+  private readLastNode(from: LogicalId): Omit<LastNode, 'live'> {
     const text = this.document.textOf(from);
     if (!text) return { place: undefined, reads: [] };
     let deleted = this.deletedPlaces.get(text);
