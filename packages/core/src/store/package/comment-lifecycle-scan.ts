@@ -475,78 +475,16 @@ export function collectOwnerAnchorStates(
   return { states, truncated: !finished || budget.truncated };
 }
 
-/** Exact start/end of one comment's range markers under an owner root. */
-export interface CommentMarkerSpan {
-  readonly startParagraphId: string;
-  readonly startOffset: number;
-  readonly endParagraphId: string;
-  readonly endOffset: number;
+// The bounded range reader already visited every node of this owner, including
+// unselected compatibility branches. Reuse its ids only for that same root.
+export interface ScannedOwnerIds {
+  readonly root: OoxmlNode;
+  readonly values: ReadonlySet<string>;
 }
 
-/**
- * Paragraph-local start/end of each comment range under `root`.
- *
- * Same charged walk as {@link collectOwnerAnchorStates}: one owner story, never the whole
- * package. Last complete pair wins when a comment is marked more than once in the story.
- */
-export function collectOwnerCommentSpans(
-  root: OoxmlNode,
-  budget: CommentScanBudget
-): { readonly spans: Map<string, CommentMarkerSpan>; readonly truncated: boolean } {
-  const spans = new Map<string, CommentMarkerSpan>();
-  const open = new Map<string, { readonly paragraphId: string; readonly offset: number }>();
-  let paragraphId: string | null = null;
-  let offset = 0;
-  const finished = walkCharged(
-    root,
-    budget,
-    (node) => {
-      if (node.kind === 'paragraph') {
-        paragraphId = node.id;
-        offset = 0;
-        return false;
-      }
-      if (node.kind === 'commentRangeStart') {
-        const id = attribute(node, WML_NAMESPACE_URI, 'id');
-        if (id !== undefined && paragraphId !== null) open.set(id, { paragraphId, offset });
-        return true;
-      }
-      if (node.kind === 'commentRangeEnd') {
-        const id = attribute(node, WML_NAMESPACE_URI, 'id');
-        if (id !== undefined && paragraphId !== null) {
-          const start = open.get(id);
-          open.delete(id);
-          if (start !== undefined) {
-            spans.set(id, {
-              startParagraphId: start.paragraphId,
-              startOffset: start.offset,
-              endParagraphId: paragraphId,
-              endOffset: offset,
-            });
-          }
-        }
-        return true;
-      }
-      if (node.kind === 'commentReference') return true;
-      if (
-        node.kind === 'tab' ||
-        node.kind === 'hardBreak' ||
-        node.kind === 'noteReference' ||
-        node.kind === 'drawing' ||
-        isLegacyVmlAtom(node) ||
-        inlineCharacterTextOf(node) !== null
-      ) {
-        offset += 1;
-        return true;
-      }
-      return false;
-    },
-    0,
-    (value) => {
-      offset += value.length;
-    }
-  );
-  return { spans, truncated: !finished || budget.truncated };
+export function recordParaId(node: OoxmlElement, used: Set<string>): void {
+  const value = attribute(node, W14_NAMESPACE_URI, 'paraId');
+  if (value !== undefined && isValidParaId(value)) used.add(value.toUpperCase());
 }
 
 /**
@@ -557,18 +495,22 @@ export function collectOwnerCommentSpans(
  */
 export function collectUsedParaIds(
   pkg: OoxmlPackage,
-  budget: CommentScanBudget
+  budget: CommentScanBudget,
+  owner?: ScannedOwnerIds
 ): { readonly used: Set<string>; readonly truncated: boolean } {
   const used = new Set<string>();
   for (const part of pkg.parts.values()) {
     if (!part.name.endsWith('.xml')) continue;
-    if (!chargePart(budget)) return { used, truncated: true };
-    const finished = walkCharged(part.root, budget, (node) => {
-      const value = attribute(node, W14_NAMESPACE_URI, 'paraId');
-      if (value !== undefined && isValidParaId(value)) used.add(value.toUpperCase());
-      return false;
-    });
-    if (!finished) return { used, truncated: true };
+    if (owner && owner.root === part.root) {
+      for (const id of owner.values) used.add(id);
+    } else {
+      if (!chargePart(budget)) return { used, truncated: true };
+      const finished = walkCharged(part.root, budget, (node) => {
+        recordParaId(node, used);
+        return false;
+      });
+      if (!finished) return { used, truncated: true };
+    }
     // A thread entry can name a paraId that no paragraph holds; a mint must not take it.
     for (const value of threadEntryParaIds(part.root)) used.add(value);
   }
