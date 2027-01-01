@@ -608,11 +608,15 @@ export class TextFollow {
           // `movedAfter`, for a deleted source, gives an anchor no copy shows.
           const at = following.positions[0]!;
           const copied = identities.copiedAfter[at];
-          const anchors: readonly FollowAnchor[] = copied
-            ? []
-            : (identities.anchors[at] ?? []).concat(this.neighbors.around(source, identities, at));
+          const typed = identities.anchors[at];
+          // Text that names nothing waits only for a deleted character beside it (`placeOf`).
+          const names = typed !== null || identities.moved[at];
+          const anchors: readonly FollowAnchor[] =
+            copied || !names
+              ? []
+              : (typed ?? []).concat(this.neighbors.around(source, identities, at));
           const beside = anchors.map((anchor) => anchor.identity);
-          const after = copied ?? (beside.length > 0 ? beside : [following.after]);
+          const after = copied ?? (!names || beside.length > 0 ? beside : [following.after]);
           this.readsOtherSources.add(source); // Also when no place shows yet.
           waiting.push({
             source,
@@ -771,7 +775,13 @@ export class TextFollow {
         (live && !continues && !chain && !this.staysBeside(source, anchors)
           ? this.leadingAnchor(source, live, identities.behind[position])
           : undefined) ??
-        (live || continues ? undefined : this.nodeAnchor(source, anchors));
+        (live || continues
+          ? undefined
+          : (this.nodeAnchor(source, anchors) ??
+            // Typing that names nothing waits for the characters beside it (`deletedCopies`).
+            (id === null || isCopy || into || chain
+              ? undefined
+              : { identity: id, before: false })));
       if (placement || chain) {
         open = {
           source,
@@ -809,8 +819,10 @@ export class TextFollow {
   followingIds(source: LogicalId, live: boolean): (Identity | null)[] {
     const text = this.textOf(source);
     const runs = text ? this.followingOf(source, this.identitiesOf(source, text), live) : [];
-    // Text of a deleted paragraph that only may follow (`chain`) is deleted with it.
-    return runs.flatMap((run) => (run.chain && !live ? [] : run.identities));
+    // Text of a deleted paragraph that only may follow (`chain`), or waits for a place, is
+    // deleted with it.
+    const waits = (run: OpenFollowing) => !run.target && run.after === run.identities[0];
+    return runs.flatMap((run) => (!live && (run.chain || waits(run)) ? [] : run.identities));
   }
 
   /** Whether an original typed in `source` follows by one of its anchors, as `followingOf` reads them. */

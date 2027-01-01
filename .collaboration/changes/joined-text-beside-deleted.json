@@ -1,7 +1,7 @@
 {
   "impact": "compatible",
   "fields": [],
-  "before": "Text that one participant typed in a paragraph, or joined behind it, showed nowhere after another participant joined that paragraph to the one before it and deleted every character beside the text.",
+  "before": "Text that one participant typed in a paragraph, or joined behind it, showed nowhere after another participant joined that paragraph to the one before it and deleted every character beside the text. Text typed in place of deleted characters, or in the empty half of a split paragraph, disappeared after such a join too.",
   "after": "Such text shows where the deleted characters stood in the joined paragraph: after the nearest character, tab, break, or picture that still shows in front of it. Text in a paragraph that was deleted as a whole still goes with it.",
   "reason": "The view reads the marks a join already writes for its copies (`dx:tm`) and the records of deleted text (`dx:td`). It writes nothing new. In a room with mixed versions, an older version still hides the text until it is updated, and shared state keeps it. The older version loses no text that it showed before.",
   "tests": [

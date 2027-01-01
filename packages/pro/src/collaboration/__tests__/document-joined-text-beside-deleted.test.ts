@@ -222,6 +222,88 @@ const CASES: readonly {
     },
     lines: ['One', 'end'],
   },
+  {
+    name: 'the rest of a paragraph joined to a moved one stays when its first letters are deleted',
+    paragraphs: ['ab', 'ij', 'lmo', 'end'],
+    edit: ({ alice, bob, join, remove }) => {
+      join(alice, 1);
+      join(bob, 0);
+      remove(bob, 1, 0, 2);
+    },
+    lines: ['abijo', 'end'],
+  },
+  {
+    name: 'letters deleted before the join stay deleted',
+    paragraphs: ['ab', 'ij', 'lmo', 'end'],
+    edit: ({ alice, bob, join, remove }) => {
+      join(alice, 1);
+      remove(bob, 2, 0, 2);
+      join(bob, 0);
+    },
+    lines: ['abijo', 'end'],
+  },
+  {
+    name: 'text typed in place of a deleted letter stays when its paragraph is joined on both sides',
+    paragraphs: ['abc', 'f', 'gh', 'end'],
+    edit: ({ alice, bob, type, join, remove }) => {
+      join(alice, 0);
+      remove(bob, 1, 0, 1);
+      type(bob, 1, 0, 'A');
+      join(bob, 1);
+    },
+    lines: ['abcAgh', 'end'],
+  },
+  {
+    name: 'text typed in place of a deleted letter stays when its paragraph is joined',
+    paragraphs: ['ab', 'c', 'fg', 'end'],
+    edit: ({ alice, bob, type, join, remove }) => {
+      join(alice, 0);
+      remove(bob, 1, 0, 1);
+      type(bob, 1, 0, 'C');
+    },
+    lines: ['abC', 'fg', 'end'],
+  },
+  {
+    name: 'text typed in an emptied paragraph stays when its paragraph is joined',
+    paragraphs: ['ab', 'hi', 'jk', 'end'],
+    edit: ({ alice, bob, type, join, remove }) => {
+      remove(alice, 1, 0, 2);
+      type(alice, 1, 0, 'A');
+      join(bob, 0);
+    },
+    lines: ['abA', 'jk', 'end'],
+  },
+  {
+    name: 'text typed in the empty half of a split stays when the paragraph is joined',
+    paragraphs: ['a', 'bc', 'ij', 'end'],
+    edit: ({ alice, bob, type, join, split }) => {
+      split(alice, 1, 0);
+      type(alice, 1, 0, 'A');
+      join(bob, 0);
+    },
+    lines: ['aA', 'bc', 'ij', 'end'],
+  },
+  {
+    name: 'text typed in the empty half of a split follows two joins',
+    paragraphs: ['ab', 'ij', 'mo', 'end'],
+    edit: ({ alice, bob, type, join, split }) => {
+      join(alice, 1);
+      join(alice, 0);
+      split(bob, 2, 0);
+      type(bob, 2, 0, 'B');
+    },
+    lines: ['abijB', 'mo', 'end'],
+  },
+  {
+    name: 'text typed in place of a deleted word is deleted with its paragraph',
+    paragraphs: ['One', 'xy', 'end'],
+    edit: ({ alice, bob, type, remove, removeParagraph }) => {
+      remove(alice, 1, 0, 2);
+      type(alice, 1, 0, 'Q');
+      removeParagraph(bob, 1);
+    },
+    lines: ['One', 'end'],
+  },
 ];
 
 for (const { label, ids } of ORDERS) {
@@ -272,6 +354,23 @@ for (const { label, ids } of ORDERS) {
       join(alice, 0);
       room.resume();
       expectLines(['One Cat six', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test('a split-off paragraph goes back with its text, or is deleted with it', async () => {
+      for (const deleted of [false, true]) {
+        const room = await openRoom(ids, 'One', 'xy', 'end');
+        const { alice, bob, type, join, remove, split, removeParagraph, expectLines } = room;
+        join(alice, 0);
+        split(bob, 0, 3);
+        expectLines(['One', 'xy', 'end']);
+        room.pause();
+        remove(bob, 1, 0, 2);
+        type(bob, 1, 0, 'Q');
+        if (deleted) removeParagraph(alice, 1);
+        else join(alice, 0);
+        room.resume();
+        expectLines([deleted ? 'One' : 'OneQ', 'end'], await room.harness.join(bob, 'carol'));
+      }
     });
 
     test('an emptied paragraph that both see, then two joins', async () => {

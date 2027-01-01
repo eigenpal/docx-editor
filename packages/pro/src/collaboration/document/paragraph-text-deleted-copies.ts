@@ -60,6 +60,8 @@ export class DeletedCopies {
   private readonly readers = new Map<LogicalId, Set<LogicalId>>();
   /** The paragraphs the searches of a source read. */
   private readonly readBy = new Map<LogicalId, Set<LogicalId>>();
+  /** The sources where a search of the whole text found no place: none of their text has one. */
+  private readonly without = new Set<LogicalId>();
   /** The copies the last searches could find (`TextMarks.copies`). */
   private copies = -1;
 
@@ -67,6 +69,7 @@ export class DeletedCopies {
 
   /** A source is placed again: what its searches read counts no longer. */
   forget(source: LogicalId): void {
+    this.without.delete(source);
     for (const paragraph of this.readBy.get(source) ?? []) {
       const readers = this.readers.get(paragraph);
       readers?.delete(source);
@@ -76,6 +79,7 @@ export class DeletedCopies {
   }
 
   clear(): void {
+    this.without.clear();
     this.readers.clear();
     this.readBy.clear();
   }
@@ -93,11 +97,12 @@ export class DeletedCopies {
   placeOf(source: LogicalId, item: Identity): DeletedCopyPlace | undefined {
     const doc = this.document.textOf(source)?.doc;
     const at = parseClientClock(item);
-    if (!doc || !at) return undefined;
+    if (!doc || !at || this.without.has(source)) return undefined;
     const marks = textMarksOf(doc);
     this.copies = marks.copies;
     const search: Search = { left: MAX_VISITED, marks, read: new Set([source]) };
     const place = this.followCopies(doc, source, at, search, 0);
+    if (!place && search.left > 0) this.without.add(source);
     const read = this.readBy.get(source) ?? new Set();
     this.readBy.set(source, read);
     for (const paragraph of search.read) {
@@ -123,7 +128,7 @@ export class DeletedCopies {
       // Behind the first join, a character can show where a later join took it.
       const shown = depth > 0 ? this.document.shownCopy(identity) : null;
       if (shown !== null && shown !== paragraph) return { identity, before, target: shown };
-      const place = this.atCopyOf(doc, paragraph, identity, search, depth);
+      const place = this.atCopyOf(doc, paragraph, { identity, before }, search, depth);
       if (place) return place;
     }
     return undefined;
@@ -133,29 +138,35 @@ export class DeletedCopies {
   private atCopyOf(
     doc: Y.Doc,
     paragraph: LogicalId,
-    identity: Identity,
+    { identity, before }: { readonly identity: Identity; readonly before: boolean },
     search: Search,
     depth: number
   ): DeletedCopyPlace | undefined {
     const id = parseClientClock(identity);
-    if (!id || !textDeletionsOf(doc).isDeleted(id.client, id.clock)) return undefined;
+    const shown = this.document.shownCopy(identity);
+    // A character that shows nowhere and was not deleted as text went with its paragraph.
+    if (!id || (shown === null && !textDeletionsOf(doc).isDeleted(id.client, id.clock)))
+      return undefined;
     const copies = search.marks.copiesOf(id).map((copy) => ({
       copy,
       target: this.document.paragraphOf(`${copy.client}:${copy.clock}`),
     }));
-    // An undo of the join put the character back here: only a copy written after that counts.
-    const back = copies.filter(
-      ({ copy, target }) =>
-        target === paragraph && search.marks.origin('restore', copy.client, copy.clock)
-    );
+    // An undo of the join, or a split, put the character back in this paragraph. A copy it
+    // took away counts only when it was written after that.
+    const back = copies.filter(({ target }) => target === paragraph);
     const found: { target: LogicalId; copy: ItemId; live: boolean }[] = [];
     for (const { copy, target } of copies) {
       if (target === null || search.read.has(target)) continue;
-      if (back.some(({ copy: { client, clock } }) => client !== copy.client || clock > copy.clock))
-        continue;
+      const tookAway = back.some(
+        ({ copy: { client, clock } }) => client !== copy.client || clock > copy.clock
+      );
+      if (tookAway && structAt(doc, copy)?.deleted !== false) continue;
       if (this.document.isSplitOff(paragraph, target, copy)) continue;
       found.push({ target, copy, live: !this.document.isDeleted(target) });
     }
+    // The character itself can show there: deleted ones stood between it and the text.
+    if (shown !== null && found.some(({ target }) => target === shown))
+      return { identity, before, target: shown };
     // Of two copies, the later one of the same participant is where the character went last.
     found.sort(
       (a, b) =>
