@@ -131,7 +131,8 @@ export function reordersTableRange(
 export function crossesCellGaps(
   part: OoxmlPart,
   topology: EditableTableTopology,
-  moving: readonly PlacedCell[]
+  moving: readonly PlacedCell[],
+  firstOmitted = moving.length
 ): boolean {
   if (moving.length < 2 || !mayHaveTableMarkers(part, topology.table)) return false;
   const { table, rows } = topology;
@@ -151,7 +152,21 @@ export function crossesCellGaps(
         if (next > 0) gap.push(node);
         continue;
       }
-      if (gap.length && cutsTableRange(part, gap)) return true;
+      if (gap.length) {
+        const edges = crossingEdges(part, gap);
+        // Only a plain bookmark can stay between omitted blank cells.
+        // Cell boundaries still matter for permissions and column limits.
+        if (
+          !edges ||
+          edges.some(
+            (edge) =>
+              next < firstOmitted ||
+              (edge.kind !== 'bookmarkStart' && edge.kind !== 'bookmarkEnd') ||
+              hasColumnLimits(edge)
+          )
+        )
+          return true;
+      }
       gap.length = 0;
       if (++next === moving.length) return false;
     }

@@ -144,13 +144,20 @@ function planMerge(
   // across a marker or merge cells across a saved column boundary.
   if (mayHaveTableMarkers(part, table.topology.table)) {
     const moving = rows.flat();
+    // A horizontal merge drops trailing blank paragraphs. No text
+    // crosses a bookmark before those cells. A blank between filled
+    // cells still lies on the path into the first cell.
+    let firstOmitted = moving.length;
+    if (rows.length === 1) {
+      while (firstOmitted > 1 && cellIsBlank(moving[firstOmitted - 1]!.cell)) firstOmitted--;
+    }
     if (
       affectsCellRanges(
         part,
         op.tableId,
         moving.map(({ cell }) => cell)
       ) ||
-      crossesCellGaps(part, table.topology, moving) ||
+      crossesCellGaps(part, table.topology, moving, firstOmitted) ||
       affectsPermissionColumns(part, table.topology, colFrom, colTo, {
         firstRow: rowFrom,
         lastRow: rowTo,
