@@ -5,7 +5,7 @@ import type { PasteTableRowsOp } from './tree-op-paste-table-rows.ts';
 import type { InsertComplexFieldOp, InsertPageFieldOp } from './tree-op-field-insert.ts';
 import type { SetFieldResultOp } from './tree-op-field-result-write.ts';
 import type { InsertEquationOp } from './tree-op-equation-insert.ts';
-import type { InsertTextOp, DeleteTextOp } from './text-edit-op-types.ts';
+import type { DeleteTextOp, InlineInsertionBias, InsertTextOp } from './text-edit-op-types.ts';
 import type { SetTextFormFieldDefaultOp, CommitTextFormFieldOp } from './text-form-fields.ts';
 import type { SetLegacyCheckboxOp } from './legacy-checkbox-fields.ts';
 import type { InsertBuildingBlockOp } from './building-block-insert.ts';
@@ -342,8 +342,8 @@ export type TreeDocOp =
       readonly op: 'insertTab';
       readonly paragraphId: string;
       readonly offset: number;
-      /** Explicit left bias keeps a leading prompt outside the insertion. */
-      readonly bias?: 'left' | 'right';
+      /** `'left'` keeps a leading prompt outside the insertion, `{ before }` the named control. */
+      readonly bias?: InlineInsertionBias;
       /** Write this as a TRACKED insertion, on the same terms as `insertText`. */
       readonly revision?: RevisionAttributionInput;
     }
@@ -351,8 +351,8 @@ export type TreeDocOp =
       readonly op: 'insertHardBreak';
       readonly paragraphId: string;
       readonly offset: number;
-      /** Explicit left bias keeps a leading prompt outside the insertion. */
-      readonly bias?: 'left' | 'right';
+      /** `'left'` keeps a leading prompt outside the insertion, `{ before }` the named control. */
+      readonly bias?: InlineInsertionBias;
       /** Write this as a TRACKED insertion, on the same terms as `insertText`. */
       readonly revision?: RevisionAttributionInput;
     }
@@ -360,8 +360,8 @@ export type TreeDocOp =
       readonly op: 'insertPageBreak';
       readonly paragraphId: string;
       readonly offset: number;
-      /** Explicit left bias keeps a leading prompt outside the insertion. */
-      readonly bias?: 'left' | 'right';
+      /** `'left'` keeps a leading prompt outside the insertion, `{ before }` the named control. */
+      readonly bias?: InlineInsertionBias;
       /** Write this as a TRACKED insertion, on the same terms as `insertText`. */
       readonly revision?: RevisionAttributionInput;
       /**

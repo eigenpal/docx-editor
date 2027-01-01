@@ -53,11 +53,6 @@ export function trailingInsertionDestination(
   return { holderId: site.holder.id, path: destination.path };
 }
 
-/** Whether a value is one of the {@link TextInsertionBias} names. */
-export function isTextInsertionBias(value: unknown): value is TextInsertionBias {
-  return value === 'left' || value === 'right' || value === 'preceding';
-}
-
 /** `bias` as the appliers read it: `'preceding'` only when a run can take the text. */
 export function effectiveTextBias(
   paragraph: OoxmlParagraphNode,

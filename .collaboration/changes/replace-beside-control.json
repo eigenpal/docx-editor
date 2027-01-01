@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Text, tabs, and breaks that replaced a selection directly before a content control with a value were inserted into that control in some cases. A placeholder control inside the replaced selection stayed empty. Text typed in a control at the edge of a tracked deletion was inserted into the deleted run.",
+  "after": "The local insertText, insertTab, insertHardBreak, and insertPageBreak operations accept a bias that names the control that the content goes before. Content that replaces the selection is inserted before that control. A placeholder control past the start of the replaced selection is removed with it. Text that a control owns is inserted beside a tracked deletion in that control.",
+  "reason": "The bias is an argument of a local operation. The peer that types resolves the position and sends the same node changes as before. Shared data, shared operation fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-replacement-beside-control.test.ts",
+    "packages/core/src/editor/__tests__/replacement-beside-control.test.ts",
+    "packages/core/src/editor/__tests__/enter-over-emptied-range.test.ts",
+    "packages/core/src/editor/__tests__/control-deletion-edge-typing.test.ts",
+    "packages/core/src/store/__tests__/before-control-bias.test.ts"
+  ],
+  "changeset": "replace-beside-control",
+  "migration": null
+}

@@ -352,6 +352,12 @@ export function fragmentCoverageOf(
 const NO_REWRITES: ReadonlyMap<string, string> = new Map();
 
 /**
+ * Whether new content takes the place of the range. With `'keep-locks'`, a `contentLocked`
+ * control (`w:lock`, ECMA-376 §17.5.2.23) in the range keeps its refusal, as for Enter.
+ */
+export type RangeReplacement = boolean | 'keep-locks';
+
+/**
  * The plan that removes a document-ordered range, or an empty one when it is collapsed.
  *
  * A selection spanning paragraphs is trimmed at both ends and then JOINED back into one,
@@ -384,9 +390,10 @@ export function planRangeDeletion(
   removal = false,
   /**
    * The gesture types or pastes over the range. A `contentLocked` control whose whole content
-   * the range holds is then unwrapped first, and its text replaced in its place.
+   * the range holds is then unwrapped first, and its text replaced in its place. Enter keeps
+   * that refusal (`'keep-locks'`).
    */
-  replacement = false
+  replacement: RangeReplacement = false
 ): RangeDeletionPlan {
   const tracked = trackedAuthor !== undefined;
   // The control check, visible range and last painted offset all read
@@ -401,7 +408,7 @@ export function planRangeDeletion(
   };
   // A replacement unwraps each `contentLocked` control whose whole content it holds, then
   // replaces the range as plain text (`locked-control-replacement.ts`).
-  if (replacement && !removal && !tracked) {
+  if (replacement === true && !removal && !tracked) {
     const held = lockedControlsReplacedWhole(
       part,
       from,
@@ -423,6 +430,8 @@ export function planRangeDeletion(
   // the text around it goes as text (`covered-control-delete.ts`). A tracked deletion is
   // planned as text: the store strikes a control whole when the deletion reaches past both of
   // its boundaries, so each piece says whether the deletion goes on across a paragraph mark.
+  // Text that replaces a whole prompt and the text before it takes its control too.
+  const prompts = replacement && !removal ? 'replace' : 'skip';
   const trimmed = (
     paragraphId: string,
     start: number,
@@ -433,7 +442,7 @@ export function planRangeDeletion(
     if (!tracked) {
       const piece = { paragraphId, start, end, continuesBefore, continuesAfter };
       return (
-        coveredControlDeleteOps(part, piece, { lockedSelection: removal }) ?? [
+        coveredControlDeleteOps(part, piece, { lockedSelection: removal, prompts }) ?? [
           { op: 'deleteText', paragraphId, start, end },
         ]
       );

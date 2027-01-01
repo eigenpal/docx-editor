@@ -1,3 +1,4 @@
+import { siteBeforeControl } from './tree-op-before-control.ts';
 import { leadingControlSite, siteLandingNodeId } from './tree-op-leading-prompt-site.ts';
 // UTF-16 paragraph segmentation for tree ops (tree-ops seam).
 //
@@ -46,6 +47,7 @@ import {
 } from './tree-op-field-end-site.ts';
 import { continuedRevisionRun } from './same-revision.ts';
 import { siteBeforeFieldBegin } from './tree-op-field-edge.ts';
+import { siteBesideOwnedDeletion } from './tree-op-struck-boundary.ts';
 import { continuedSite, type TextInsertionBias } from './tree-op-trailing-edge-site.ts';
 import {
   besideRestrictedControl,
@@ -563,7 +565,13 @@ export type InsertionSite =
   /** Between run children, after zero-width field chrome. */
   | { readonly kind: 'atRunIndex'; readonly run: OoxmlElement; readonly index: number }
   /** No run in scope holds the offset: a run is minted in this node at `index`. */
-  | { readonly kind: 'newRun'; readonly holder: OoxmlElement; readonly index?: number };
+  | {
+      readonly kind: 'newRun';
+      readonly holder: OoxmlElement;
+      readonly index?: number;
+      /** The run whose look the new run takes, when the rule for the offset finds another. */
+      readonly formattingRunId?: string;
+    };
 
 /**
  * Resolve {@link InsertionSite} for an offset, optionally narrowed to one owner's own content.
@@ -581,10 +589,12 @@ export function insertionSite(
   const before =
     owner === null && bias === 'left'
       ? leadingControlSite(paragraph, offset, paragraphOffsetIndex(paragraph))
-      : null;
+      : owner === null
+        ? siteBeforeControl(paragraph, offset, bias)
+        : null;
   const resolved = before ?? rawInsertionSite(paragraph, offset, owner, bias);
   const raw = siteBeforeFieldBegin(paragraph, offset, owner, resolved); // tree-op-field-edge.ts
-  if (owner !== null) return raw;
+  if (owner !== null) return siteBesideOwnedDeletion(paragraph, offset, owner, raw) ?? raw;
   // Beside a control typing cannot enter, then out of a deletion around wherever that is.
   const site = besideRestrictedControlAt(paragraph, offset, raw) ?? raw;
   if (site.kind !== 'newRun' && site.kind !== 'atRunIndex') return site;
@@ -695,7 +705,7 @@ function rawInsertionSite(
   owner: OoxmlNode | null,
   preferred: TextInsertionBias = 'left'
 ): InsertionSite {
-  const bias = preferred === 'preceding' ? 'left' : preferred;
+  const bias = preferred === 'right' ? 'right' : 'left';
   const offsets = paragraphOffsetIndex(paragraph);
   const all = offsets.segments;
   const segments =

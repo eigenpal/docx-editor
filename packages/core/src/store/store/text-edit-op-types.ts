@@ -49,12 +49,27 @@ export type InsertTextOp = {
    * that run is struck or ends in field chrome, `'preceding'` acts as the default rule.
    * The run's revision wrappers come with it: untracked text that joins another author's
    * pending insertion (`w:ins`, §17.13.5.18) becomes part of that insertion.
+   *
+   * {@link BeforeControlBias} puts the text directly before the named control. The store refuses
+   * the operation when that control does not start at the offset (`offset-out-of-range`), when the
+   * operation also names `inside` (`invalidArgs`), and when the id names no node
+   * (`unknown-content-control`) or another kind of node (`not-a-content-control`).
    */
   readonly bias?: TextInsertionBias;
 };
 
 /** Which run an `insertText` at a run boundary joins; see {@link InsertTextOp.bias}. */
-export type TextInsertionBias = 'left' | 'right' | 'preceding';
+export type TextInsertionBias = 'left' | 'right' | 'preceding' | BeforeControlBias;
+
+/**
+ * Puts an insertion before the content control (`w:sdt`, `CT_SdtRun`, ECMA-376 Part 1 §17.5.2.31)
+ * with this id, and outside it. A rich text control takes an insertion at its start with
+ * `bias: 'left'`, so this name is the only one that keeps each kind of control unchanged.
+ */
+export type BeforeControlBias = { readonly before: string };
+
+/** Which side an inserted tab or break (`w:tab`, `w:br`) takes at a control's edge. */
+export type InlineInsertionBias = 'left' | 'right' | BeforeControlBias;
 
 export type DeleteTextOp = {
   readonly op: 'deleteText';

@@ -62,17 +62,20 @@ import {
 } from './content-control-prompt-landing.ts';
 import {
   createTypingPromptBoundary,
-  promptAfterRange,
+  rangeComposesAsTyping,
+  withCutPrompt,
+  withNextControl,
+  type BesidePlan,
   type TypingPromptBoundary,
 } from './typing-prompt-boundary.ts';
 import type { TypingContinuation } from './surface-typing-continuation.ts';
-import { rangeHoldsInlineDrawing } from './selected-drawing-record.ts';
 import { removedBlockIds } from './range-block-removal.ts';
 import {
   orderedRangeOf,
   planRangeDeletion,
   selectionMarkOf,
   type RangeDeletionPlan,
+  type RangeReplacement,
 } from './surface-selection-ops.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import {
@@ -169,12 +172,7 @@ export interface SurfaceRangeEditOps extends TypingPromptBoundary {
    * says a composition there must commit through typing: past such a prompt, or at the start of
    * a field's result side, where the insert lands at the end of the first side instead.
    */
-  typingSelectionPlan(options?: {
-    /** Clear every selected cell, not only the first one, and name where a paste fills each. */
-    readonly everyCell?: boolean;
-    /** The replacement is one line of text, which a suggestion can put in a prompt's control. */
-    readonly text?: boolean;
-  }): TypingSelectionPlan;
+  typingSelectionPlan(options?: TypingPlanOptions): TypingSelectionPlan;
   deleteSelectionOps(): readonly TreeDocOp[];
   /** The plan for an explicit range of the active story; the selection does not move. */
   deleteRangePlan(range: SemanticSelection): {
@@ -184,22 +182,31 @@ export interface SurfaceRangeEditOps extends TypingPromptBoundary {
   replacementOffset(from: SemanticPosition, to: SemanticPosition, trackedAuthor?: string): number;
 }
 
+/** What replaces the selection that a typing plan clears. */
+export interface TypingPlanOptions {
+  /** Clear every selected cell, not only the first one, and name where a paste fills each. */
+  readonly everyCell?: boolean;
+  /** The replacement is one line of text, which a suggestion can put in a prompt's control. */
+  readonly text?: boolean;
+  /** The replacement is a tab or a line break, which stays in the paragraph. */
+  readonly inline?: boolean;
+  /** Enter replaces the selection, but a `contentLocked` control in it refuses the edit. */
+  readonly keepLocks?: boolean;
+}
+
 /** {@link SurfaceRangeEditOps.typingSelectionPlan}'s answer. */
-export type TypingSelectionPlan = RangeDeletionPlan & {
-  readonly outsidePromptId?: string;
-  /** The prompt the range ends at. Its caret stays outside, so later letters keep the prompt. */
-  readonly nextPromptId?: string;
-  /** The control the text belongs in, when the plan knows it (`content-control-prompt-landing.ts`). */
-  readonly textOwnerId?: string;
-  /** Where that text starts after the edit, when the strike moves it from `collapseTo`. */
-  readonly landsAt?: number;
-  readonly composesAsTyping?: true;
-  /**
-   * With `everyCell` over a cell rectangle: every selected cell, its place in the rectangle,
-   * and where text that replaces its content goes once `ops` apply.
-   */
-  readonly cellLandings?: readonly CellLanding[];
-};
+export type TypingSelectionPlan = RangeDeletionPlan &
+  BesidePlan & {
+    /** The control the text belongs in, when the plan knows it (`content-control-prompt-landing.ts`). */
+    readonly textOwnerId?: string;
+    /** Where that text starts after the edit, when the strike moves it from `collapseTo`. */
+    readonly landsAt?: number;
+    /**
+     * With `everyCell` over a cell rectangle: every selected cell, its place in the rectangle,
+     * and where text that replaces its content goes once `ops` apply.
+     */
+    readonly cellLandings?: readonly CellLanding[];
+  };
 
 export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRangeEditOps {
   const { session } = deps;
@@ -219,7 +226,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
    */
   let rangeOverride: SemanticSelection | null = null;
   /** Set while typing or paste plans its replacement of the selection. */
-  let replacingText = false;
+  let replacingText: RangeReplacement = false;
   const planSelection = (): SemanticSelection => rangeOverride ?? deps.selection();
   const planCells = (): CellSelection | null => (rangeOverride ? null : deps.cellSelection());
   /** Set only inside a typing plan over a rectangle: clear the first cell, not every cell. */
@@ -519,10 +526,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
 
   const boundary = createTypingPromptBoundary(deps);
 
-  function typingSelectionPlan(options?: {
-    readonly everyCell?: boolean;
-    readonly text?: boolean;
-  }): TypingSelectionPlan {
+  function typingSelectionPlan(options?: TypingPlanOptions): TypingSelectionPlan {
     const author = options?.text ? deps.trackedAuthorOrNone() : undefined;
     if (options?.text && !planCells() && !boundary.promptBoundary()) {
       const plan = promptTextPlan(planSelection(), session, author, deps.insertOwner);
@@ -537,18 +541,19 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     // Typing and paste replace a `contentLocked` control whose whole content the selection
     // holds (`locked-control-replacement.ts`); other insertions keep the lock's refusal.
     const outer = replacingText;
-    replacingText = true;
+    replacingText = options?.keepLocks ? 'keep-locks' : true;
     let plan: TypingSelectionPlan;
     try {
-      plan = promptTypingPlan(options?.everyCell === true);
+      plan = promptTypingPlan(options);
     } finally {
       replacingText = outer;
     }
     const rectangle = options?.everyCell ? planCells() : null;
     // Read NOW, from the layout before the ops apply: the landings name pre-edit offsets.
     if (rectangle) Object.assign(plan, { cellLandings: cellLandingsOf(rectangle) });
-    // Text before `nextPromptId` lands in the control that holds both; a named owner fills the prompt.
-    const owner = plan.nextPromptId ? undefined : textOwnerId;
+    // Text before the next control lands in the control that holds both; a named owner fills a prompt.
+    const nextId = plan.nextPromptId ?? (author ? undefined : plan.nextControlId);
+    const owner = nextId ? undefined : textOwnerId;
     if (owner) Object.assign(plan, { textOwnerId: owner, composesAsTyping: true });
     const { anchor, head } = deps.selection();
     const collapsed = anchor.paragraphId === head.paragraphId && anchor.offset === head.offset;
@@ -557,17 +562,17 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     if (
       plan.outsidePromptId !== undefined ||
       plan.nextPromptId !== undefined ||
+      plan.nextControlId !== undefined ||
       boundary.controlBoundary() !== undefined ||
       landed ||
-      (!collapsed && rangeHoldsInlineDrawing(deps.layout(), deps.selection()))
+      rangeComposesAsTyping(session, deps.layout(), deps.selection())
     )
       Object.assign(plan, { composesAsTyping: true });
     return plan;
   }
 
-  function promptTypingPlan(
-    everyCell: boolean
-  ): RangeDeletionPlan & Pick<TypingSelectionPlan, 'outsidePromptId' | 'nextPromptId'> {
+  function promptTypingPlan(options?: TypingPlanOptions): RangeDeletionPlan & BesidePlan {
+    const { everyCell, text = false, inline = text } = options ?? {};
     const { from, to } = orderedRange();
     if (planCells() && !everyCell) {
       // Typed text replaces the FIRST selected cell only; the other cells keep their content.
@@ -585,24 +590,20 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     const prompt = promptsIn(part, to.paragraphId).find(
       (item) => to.offset > item.start && to.offset < item.end
     );
-    if (!prompt && !deps.trackedAuthorOrNone()) {
-      const nextPromptId = promptAfterRange(session, from, to);
-      return Object.assign(deleteSelectionPlan(), nextPromptId ? { nextPromptId } : {});
+    const insertion = { author: deps.trackedAuthorOrNone(), text, inline };
+    if (!prompt) {
+      return withNextControl(session, deleteSelectionPlan(), from, to, insertion);
     }
-    if (!prompt || prompt.locked || prompt.struck) return deleteSelectionPlan();
+    if (prompt.locked || prompt.struck) return deleteSelectionPlan();
     if (from.paragraphId === to.paragraphId && from.offset >= prompt.start) {
       return deleteSelectionPlan();
     }
     // Keep the prompt outside the replacement and retain that side for later keystrokes.
     const outer = rangeOverride;
-    rangeOverride = { anchor: from, head: { ...to, offset: prompt.start } };
+    const edge = { ...to, offset: prompt.start };
+    rangeOverride = { anchor: from, head: edge };
     try {
-      const plan = deleteSelectionPlan();
-      return {
-        ...plan,
-        replaceAt: plan.replaceAt ?? plan.collapseTo,
-        outsidePromptId: prompt.control.id,
-      };
+      return withCutPrompt(session, deleteSelectionPlan(), from, edge, prompt, insertion);
     } finally {
       rangeOverride = outer;
     }
@@ -676,7 +677,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
       trackedAuthor,
       texts,
       removal,
-      replacingText && !removal
+      !removal && replacingText
     );
   }
 
