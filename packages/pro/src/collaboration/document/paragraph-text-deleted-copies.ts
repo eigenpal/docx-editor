@@ -99,18 +99,20 @@ export class DeletedCopies {
   placeOf(source: LogicalId, item: Identity): DeletedCopyPlace | undefined {
     const doc = this.document.textOf(source)?.doc;
     const at = parseClientClock(item);
-    if (!doc || !at || this.without.get(source)?.has(at.client)) return undefined;
+    if (!doc || !at) return undefined;
     const marks = textMarksOf(doc);
+    const author = firstWriteOf(marks, at).client;
+    if (this.without.get(source)?.has(author)) return undefined;
     this.copies = marks.copies;
     const search: Search = {
       left: MAX_VISITED,
       marks,
       read: new Set([source]),
-      author: at.client,
+      author,
     };
     const place = this.followCopies(doc, source, at, search, 0);
     if (!place && search.left > 0)
-      this.without.set(source, (this.without.get(source) ?? new Set()).add(at.client));
+      this.without.set(source, (this.without.get(source) ?? new Set()).add(author));
     const read = this.readBy.get(source) ?? new Set();
     this.readBy.set(source, read);
     for (const paragraph of search.read) {
@@ -207,7 +209,8 @@ export class DeletedCopies {
     for (const { item, clock, before } of beside(doc, at, search)) {
       if (item.deleted) continue;
       // What the same participant wrote later, where the deleted character stood, goes behind it.
-      if (!before && item.id.client === at.client && clock > at.clock) continue;
+      const written = firstWriteOf(search.marks, { client: item.id.client, clock });
+      if (!before && written.client === at.client && written.clock > at.clock) continue;
       if (item.content instanceof Y.ContentEmbed) nodes.add(before);
       const identity = offeredIdentity(search.marks, item, clock);
       const id = identity === null ? null : parseClientClock(identity);
@@ -223,6 +226,17 @@ export class DeletedCopies {
     const identity = deletedIdentity(search.marks, at.client, at.clock);
     return { identity, before: false, target, ...(nodes.has(false) ? {} : { atStart: true }) };
   }
+}
+
+/**
+ * The item whose text an item holds: an undo writes the text of its original again, and says
+ * nothing new of who typed it, or when.
+ */
+function firstWriteOf(marks: TextMarks, item: ItemId): ItemId {
+  const isPutBack =
+    marks.origin('restore', item.client, item.clock) !== null ||
+    marks.origin('replace', item.client, item.clock) !== null;
+  return isPutBack ? parseClientClock(deletedIdentity(marks, item.client, item.clock))! : item;
 }
 
 /** The clocks beside one, nearest first: all those in front of it, and then those behind it. */

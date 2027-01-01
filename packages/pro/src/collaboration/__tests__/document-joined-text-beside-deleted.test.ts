@@ -108,6 +108,8 @@ async function openRoom(ids: Readonly<Record<string, number>>, ...paragraphs: st
     expectLines,
     type: (peer: Peer, index: number, offset: number, text: string) =>
       apply(peer, { op: 'insertText', paragraphId: paragraph(peer, index), offset, text }),
+    tab: (peer: Peer, index: number, offset: number) =>
+      apply(peer, { op: 'insertTab', paragraphId: paragraph(peer, index), offset }),
     remove: (peer: Peer, index: number, start: number, end: number) =>
       apply(peer, { op: 'deleteText', paragraphId: paragraph(peer, index), start, end }),
     removeParagraph: (peer: Peer, index: number) =>
@@ -442,12 +444,15 @@ const THREE_ORDERS = [
   { alice: 30, bob: 20, carol: 10 },
 ];
 
+type Step = (room: Room, carol: Peer) => void;
+
 /** The same for three participants. `lines` are the results that an order of IDs can give. */
 const THREE: readonly {
   readonly name: string;
   readonly paragraphs: readonly string[];
   readonly edit: (room: Room, carol: Peer) => void;
-  readonly then?: (room: Room, carol: Peer) => void;
+  /** One step, or several that everyone gets one by one. */
+  readonly then?: Step | readonly Step[];
   readonly lines: readonly (readonly string[])[];
 }[] = [
   {
@@ -688,6 +693,142 @@ const THREE: readonly {
     then: ({ alice, type }) => type(alice, 0, 0, 'Z'),
     lines: [['ZdGK', 'end']],
   },
+  {
+    name: 'text typed behind joined words stays there when a later split is undone',
+    paragraphs: ['', 'One', 'Two', 'end'],
+    edit: ({ alice, bob, type, join, remove }, carol) => {
+      join(alice, 1);
+      type(bob, 1, 0, 'Red');
+      join(bob, 0);
+      type(bob, 0, 3, 'Blue');
+      join(carol, 0);
+      remove(carol, 0, 0, 3);
+    },
+    then: [
+      ({ bob, type }) => type(bob, 0, 10, 'Q'),
+      ({ alice, split }) => split(alice, 0, 2),
+      ({ alice, undo }) => undo(alice),
+    ],
+    lines: [['TwoRedBlueQ', 'end']],
+  },
+  ...[2, 4].map((offset) => ({
+    name: `words typed beside deleted ones keep their order when a split at ${offset} is undone`,
+    paragraphs: ['', 'Two', 'Three', 'Four', 'end'],
+    edit: ({ alice, bob, type, join, remove, typeOver }: Room, carol: Peer) => {
+      type(alice, 2, 2, 'Red');
+      type(bob, 1, 1, 'Blue');
+      typeOver(carol, 2, 1, 0, '');
+      join(carol, 1);
+      remove(carol, 1, 0, 8);
+    },
+    then: [
+      ({ split }: Room, carol: Peer) => split(carol, 1, offset),
+      ({ undo }: Room, carol: Peer) => undo(carol),
+    ],
+    lines: [['', 'BlueRed', 'end']],
+  })),
+  {
+    name: 'words typed beside deleted ones keep their order when a deletion is undone',
+    paragraphs: ['Two', 'Three', 'end'],
+    edit: ({ alice, bob, type, join, remove }, carol) => {
+      type(alice, 1, 2, 'Red');
+      type(bob, 0, 1, 'Blue');
+      join(carol, 0);
+      remove(carol, 0, 0, 8);
+    },
+    then: [({ bob, remove }) => remove(bob, 0, 2, 4), ({ bob, undo }) => undo(bob)],
+    lines: [['BlueRed', 'end']],
+  },
+  {
+    name: 'text typed after an undo beside a deleted paragraph stays in front of the tab',
+    paragraphs: ['One', 'Two', 'Three', 'end'],
+    edit: ({ alice, bob, join, removeParagraph, tab }, carol) => {
+      join(alice, 0);
+      removeParagraph(bob, 1);
+      tab(carol, 1, 1);
+    },
+    then: [
+      ({ alice, type }) => type(alice, 0, 1, 'Q'),
+      ({ alice, undo }) => undo(alice),
+      ({ bob, type }) => type(bob, 0, 0, 'Z'),
+    ],
+    lines: [['ZOne>', 'Three', 'end']],
+  },
+  {
+    name: 'a tab typed in joined text leaves the words in front of a picture there',
+    paragraphs: ['abc', '*', 'gh', 'end'],
+    edit: ({ alice, bob, type, join, remove, tab, typeOver }, carol) => {
+      type(alice, 1, 0, 'A');
+      type(alice, 0, 2, 'BCD');
+      tab(alice, 2, 2);
+      join(alice, 1);
+      typeOver(bob, 0, 1, 0, '');
+      remove(bob, 1, 0, 2);
+      join(bob, 0);
+      type(carol, 0, 1, 'E');
+      type(carol, 1, 0, 'FGH');
+      remove(carol, 2, 0, 2);
+    },
+    then: (room, carol) => room.tab(carol, 0, 9),
+    // The order of the concurrent words follows the client IDs.
+    lines: [
+      ['aAFGH*>EB>CD', 'end'],
+      ['aEFGHA*>B>CD', 'end'],
+      ['aEAFGH*>B>CD', 'end'],
+      ['aFGHA*>EB>CD', 'end'],
+    ],
+  },
+  ...[
+    { what: 'picture', mark: '*' },
+    { what: 'tab', mark: '>' },
+  ].flatMap(({ what, mark }) => [
+    {
+      name: `a ${what} deleted after two people joined its paragraph is gone`,
+      paragraphs: ['ab', 'cd', `${mark}ef`, 'end'],
+      edit: ({ alice, join }: Room, carol: Peer) => {
+        join(alice, 1);
+        join(carol, 0);
+        join(carol, 0);
+      },
+      then: ({ remove }: Room, carol: Peer) => remove(carol, 0, 3, 6),
+      lines: [['abcf', 'end']],
+    },
+    {
+      name: `the undo of that deletion returns the ${what}`,
+      paragraphs: ['ab', 'cd', `${mark}ef`, 'end'],
+      edit: ({ alice, join }: Room, carol: Peer) => {
+        join(alice, 1);
+        join(carol, 0);
+        join(carol, 0);
+      },
+      then: [
+        ({ remove }: Room, carol: Peer) => remove(carol, 0, 3, 6),
+        ({ undo }: Room, carol: Peer) => undo(carol),
+      ],
+      lines: [[`abcd${mark}ef`, 'end']],
+    },
+  ]),
+  {
+    name: 'a letter typed in a paragraph whose split is undone stays there when another person types',
+    paragraphs: ['a', 'bcd', 'end'],
+    edit: ({ alice, bob, type, join, remove }, carol) => {
+      type(alice, 0, 0, 'B');
+      remove(bob, 0, 0, 1);
+      join(bob, 0);
+      type(carol, 0, 0, 'C');
+    },
+    then: [
+      ({ split }, carol) => split(carol, 0, 0),
+      ({ bob, type }) => type(bob, 1, 1, 'E'),
+      ({ undo }, carol) => undo(carol),
+      ({ alice, type }) => type(alice, 0, 4, 'Z'),
+    ],
+    // The order of the concurrent letters follows the client IDs.
+    lines: [
+      ['BECbZcd', 'end'],
+      ['CEBbZcd', 'end'],
+    ],
+  },
 ];
 
 describe('text beside deleted joined characters: three participants', () => {
@@ -701,8 +842,8 @@ describe('text beside deleted joined characters: three participants', () => {
         room.pause();
         edit(room, carol);
         exchange(peers);
-        if (then) {
-          then(room, carol);
+        for (const step of then ? [then].flat() : []) {
+          step(room, carol);
           exchange(peers);
         }
         const shown = linesOf(harness.packageOf(alice));

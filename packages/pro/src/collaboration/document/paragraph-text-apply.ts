@@ -34,7 +34,12 @@ import { deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
 import { asLogicalId, isNextClock, type LogicalId } from './identity.ts';
 import { rejectDangerousKey } from './limits.ts';
 import { isRecord } from './paragraph-text-codec.ts';
-import { keepShownOrder, shownBeside, shownOrder } from './paragraph-text-adopted-order.ts';
+import {
+  keepShownOrder,
+  markInFront,
+  shownBeside,
+  shownOrder,
+} from './paragraph-text-adopted-order.ts';
 import { blocksOf, groups } from './paragraph-text-blocks.ts';
 import { spliceStartIn } from './paragraph-text-splice.ts';
 import type { DocumentRegistry } from './registry.ts';
@@ -47,6 +52,7 @@ import {
   type Token,
 } from './paragraph-text-diff.ts';
 import {
+  attributesByPosition,
   attributeSignature,
   decodeAttributes,
   encodeAttributes,
@@ -182,22 +188,6 @@ export function insertFollowing(
 ): void {
   const item = insertAndFind(text, position, value, attributes);
   if (item) textMarksOf(text.doc!).markFollow(item.id.client, item.id.clock, value.length, anchor);
-}
-
-/**
- * The attributes of each position of a shared text, hidden positions too, as Yjs stores them:
- * an insert compares its attributes with these and writes a marker for each that differs. A
- * strike a character is left out of (`sharedDelta`) still counts here, so an insert after it
- * carries the strike on in `b` and writes no marker that a peer's decision would not reach.
- */
-function attributesByPosition(text: Y.Text): InlineAttributes[] {
-  const out: InlineAttributes[] = [];
-  for (const op of text.toDelta() as { insert: unknown; attributes?: InlineAttributes }[]) {
-    const attributes = op.attributes ?? {};
-    const length = typeof op.insert === 'string' ? op.insert.length : 1;
-    for (let at = 0; at < length; at += 1) out.push(attributes);
-  }
-  return out;
 }
 
 /** How one attributes object changes into another, and what it changes from. */
@@ -968,6 +958,7 @@ export function applyInlinePlan(
       lost,
       takenOut
     );
+    markInFront(text, keptHere);
     endValues(registry, text);
     registry.inline.follow.invalidate(write.id);
   }

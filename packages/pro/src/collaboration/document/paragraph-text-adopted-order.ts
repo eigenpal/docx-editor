@@ -18,6 +18,8 @@ import { asLogicalId, isNextClock, type LogicalId } from './identity.ts';
 import type { FollowingText, ShownText } from './paragraph-text-follow.ts';
 import { placeFollowingText, type FollowingSlot } from './paragraph-text-placement.ts';
 import type { Step, Token } from './paragraph-text-diff.ts';
+import { textIdentities } from './paragraph-text-identity.ts';
+import { textMarksOf } from './paragraph-text-marks.ts';
 import { ORIGIN_KEY } from './paragraph-text-moves.ts';
 import { attributeSignature } from './paragraph-text.ts';
 import { embedItemAt } from './yjs-items.ts';
@@ -191,6 +193,33 @@ export function keepShownOrder(
     previous = { at: pair.after, identity };
   }
   return { steps, after: tokens, copied, left };
+}
+
+/**
+ * Mark each of the `copied` characters that stands in front of typing in `text`, as an undo
+ * marks its copies (`^`). Text joined at the start of the paragraph names what it follows, so
+ * a reader takes an unmarked copy there as joined text and shows it behind the typing.
+ */
+export function markInFront(text: Y.Text, copied: ReadonlySet<string>): void {
+  if (copied.size === 0) return;
+  const { ids, items, moved, deleted, starts } = textIdentities(text);
+  /** The nearest shown character on the right, when a copy in front of it stays there. */
+  let front: string | null = null;
+  let length = 0;
+  for (let at = ids.length - 1; at >= 0; at -= 1) {
+    if (deleted[at]) continue;
+    const id = ids[at] ?? null;
+    if (!moved[at]) front = id;
+    else if (!id || !copied.has(id)) front = null;
+    else {
+      length += 1;
+      if (!starts[at] && !deleted[at - 1]) continue;
+      const [client, clock] = items[at]!.split(':').map(Number);
+      if (front) textMarksOf(text.doc!).markFollow(client!, clock!, length, `^${front}`);
+      if (front) front = id;
+    }
+    length = 0;
+  }
 }
 
 /** The indexes of a longest strictly increasing subsequence, in order. */

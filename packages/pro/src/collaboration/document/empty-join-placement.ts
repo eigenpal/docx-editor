@@ -41,14 +41,29 @@ function continuationsFirst(
   return [...first, ...incoming.filter((piece) => !first.has(piece))];
 }
 
+/**
+ * What the character at `at` stood behind: its live left neighbor, or the nearest deleted one
+ * that shows again in front of it (`inFront`), as after an undo of a split.
+ */
+function leftOf(
+  text: TextIdentities,
+  at: number,
+  inFront: ReadonlySet<string | null>
+): string | null {
+  const live = text.lefts[at] ?? null;
+  const deleted = live === null ? text.behindDeleted.get(at) : undefined;
+  return deleted?.find((identity) => inFront.has(identity)) ?? live;
+}
+
 /** A restored character can refer to an earlier neighbor without a live left origin. */
 function continuesLeft(
   text: TextIdentities,
   at: number,
   anchor: string | null,
-  left: ReadonlySet<string> | undefined
+  left: ReadonlySet<string> | undefined,
+  inFront: ReadonlySet<string | null>
 ) {
-  const prior = text.lefts[at];
+  const prior = leftOf(text, at, inFront);
   if (prior === anchor || (prior && left?.has(prior))) return true;
   return text.anchors[at]?.some(
     (a) => !a.before && (left?.has(a.identity) || (prior === null && a.identity === anchor))
@@ -56,14 +71,17 @@ function continuesLeft(
 }
 
 /**
- * The characters of copies that stood in front of typing here (`^` marks). They stay there:
- * text joined behind the typing names the character it follows instead.
+ * The characters of copies that stood in front of typing, or of a picture, a tab or a break,
+ * here (`^` marks). They stay there: text joined behind it names the character it follows.
  */
 function leadingCopies(text: TextIdentities, moved: (at: number) => boolean): ReadonlySet<string> {
-  const { ids, starts, copiedAfter, copiedBefore } = text;
+  const { ids, items, nodes, starts, copiedAfter, copiedBefore } = text;
   const leads = new Set<string>();
   if (copiedBefore.size === 0) return leads;
-  const typed = new Set(ids.filter((id, at) => id && !moved(at) && !text.deleted[at]));
+  const typed = new Set<string | null>();
+  ids.forEach((id, at) => {
+    if (!moved(at) && !text.deleted[at]) typed.add(id ?? nodes.get(at) ?? items[at]!);
+  });
   const addRun = (at: number): void => {
     for (let next = at; next < ids.length && (next === at || !starts[next]); next += 1)
       if (ids[next]) leads.add(ids[next]!);
@@ -162,7 +180,9 @@ export function atEmptyJoin(
       items: right.map((at) => text.items[at]!),
     });
   };
+  const inFront = new Set<string | null>();
   for (let at = 0; at < text.ids.length; at++) {
+    if (at > 0) inFront.add(text.ids[at - 1]!);
     if (hidden.has(at)) continue;
     const id = text.ids[at];
     if (id && !moved(at) && (anchors.delete(id) || recorded?.has(id))) {
@@ -178,7 +198,7 @@ export function atEmptyJoin(
     if (anchor === undefined || (id && leads.has(id))) continue;
     if (moved(at)) {
       native = false;
-    } else if (text.starts[at] && continuesLeft(text, at, anchor, left)) {
+    } else if (text.starts[at] && continuesLeft(text, at, anchor, left, inFront)) {
       native =
         !suffix || (!suffix.has(id!) && !text.anchors[at]?.some((a) => suffix.has(a.identity)));
     }
