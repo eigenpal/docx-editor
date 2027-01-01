@@ -37,6 +37,7 @@ function shown(
       items: own.items ?? [],
       origins: own.origins ?? [],
       nodes: new Map(),
+      typedBefore: new Map(),
     } as unknown as TextIdentities,
     hidden: new Set(hidden),
     incoming,
