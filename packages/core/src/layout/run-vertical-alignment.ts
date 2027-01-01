@@ -184,7 +184,7 @@ export function centerLineRuns(
   if (centersInExactLine(line, flow)) return markerAscent;
   // Spaces move with the text around them, but only the text sets the line's extent.
   const placed = line.spans.flatMap((span, index) =>
-    span.text.length === 0 || span.equation
+    span.text.length === 0 || span.equation || span.ruby
       ? []
       : [{ index, band: glyphBand(measurer, span), sizes: !isHeightlessSpan(span) }]
   );

@@ -314,8 +314,10 @@ Style the default menus with the `docx-content-control-menu`, `docx-content-cont
 - In suggesting mode, a deletion across paragraphs proposes an unlocked inline control as one tracked deletion when it reaches past both ends of the control. A deletion from the start of a paragraph through its paragraph mark reaches past a control at that start. Accept then removes the control. A control that the deletion does not reach past, or that holds another pending change or an equation, keeps its place, and Accept leaves its prompt.
 - Text that you type over the start or end of a control's or a hyperlink's text stays inside it, letter by letter. A caret that you place at a hyperlink's end types after the hyperlink.
 - Repeating sections round-trip without item add, remove, or configuration edits.
-- Building block galleries list only blocks in the document's own glossary part.
-- An inline control accepts only a one-paragraph building block. A block with several paragraphs or a table needs a block-level control.
+- Building block galleries use the document's glossary. A gallery hides entries with a decorated name. A placeholder can still reference one.
+- A block-level control keeps separate paragraphs and adds a page break before an entry that requests a new page.
+- An inline control accepts one paragraph without a paragraph or page placement request.
+- With `w:formsDesign`, opening the file updates a matching glossary prompt from a control that displays edited placeholder text. Empty controls can then use that prompt. The editor preserves entries with ambiguous names, conflicting prompts, hidden text, revisions, or complex content.
 - A gallery pick supports self-contained text, direct formatting, math, tables, and unbound nested controls. A block that references styles, numbering, media, relationships, bookmarks, notes, fields, or revisions returns `unsupported`, even when the main document has a style with the same name.
 - Forms protection permits edits inside unlocked controls. Read-only and comments-only protection refuse control writes.
 - For legacy form fields, see [Legacy text form fields](/docs/2.x/guides/fields#legacy-text-form-fields).

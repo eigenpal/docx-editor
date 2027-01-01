@@ -227,6 +227,82 @@ const EDITED_BETWEEN: readonly {
     ],
     lines: ['QBlueRed'],
   },
+  {
+    name: 'a letter typed behind one whose author takes it back',
+    paragraphs: ['One', 'Two', 'Three'],
+    rounds: [
+      ({ alice, carol, join, replaceAcross, type }) => {
+        type(alice, 1, 3, 'Blue');
+        join(carol, 0);
+        replaceAcross(carol, 0, 3, 1, 'Red');
+      },
+      ({ carol, type }) => type(carol, 0, 11, 'Z'),
+      ({ bob, type }) => type(bob, 0, 12, 'Q'),
+      ({ carol, undo }) => undo(carol),
+    ],
+    lines: ['OneBlueRedhQree'],
+  },
+  {
+    name: 'a letter typed behind one whose author takes it back and writes it again',
+    paragraphs: ['One', 'Two', 'Three'],
+    rounds: [
+      ({ alice, carol, join, replaceAcross, type }) => {
+        type(alice, 1, 3, 'Blue');
+        join(carol, 0);
+        replaceAcross(carol, 0, 3, 1, 'Red');
+      },
+      ({ carol, type }) => type(carol, 0, 11, 'Z'),
+      ({ bob, type }) => type(bob, 0, 12, 'Q'),
+      ({ carol, undo }) => undo(carol),
+      ({ carol, redo }) => redo(carol),
+    ],
+    lines: ['OneBlueRedhZQree'],
+  },
+  {
+    name: 'a letter deleted again beside a word in front of split text',
+    paragraphs: ['One', 'Two'],
+    rounds: [
+      ({ alice, bob, carol, join, split, type }) => {
+        split(alice, 1, 0);
+        type(bob, 1, 0, 'Red');
+        join(carol, 0);
+      },
+      ({ bob, type }) => type(bob, 1, 3, 'Z'),
+      ({ bob, undo }) => undo(bob),
+    ],
+    lines: ['One', 'RedTwo'],
+  },
+  {
+    name: 'a word written again in front of split text',
+    paragraphs: ['One', 'Two'],
+    rounds: [
+      ({ alice, bob, carol, join, split, type }) => {
+        split(alice, 1, 0);
+        type(bob, 1, 0, 'Red');
+        join(carol, 0);
+      },
+      ({ bob, type }) => type(bob, 1, 3, 'Z'),
+      ({ bob, undo }) => undo(bob),
+      ({ bob, redo }) => redo(bob),
+    ],
+    lines: ['One', 'RedZTwo'],
+  },
+  {
+    name: 'a letter written again in a word that was split after a join took it',
+    paragraphs: ['One', 'Two'],
+    rounds: [
+      ({ bob, carol, join, remove, split, type }) => {
+        remove(bob, 1, 0, 1);
+        join(bob, 0);
+        type(carol, 1, 1, 'Red');
+        split(carol, 1, 3);
+      },
+      ({ carol, type }) => type(carol, 0, 4, 'Z'),
+      ({ carol, undo }) => undo(carol),
+      ({ carol, redo }) => redo(carol),
+    ],
+    lines: ['OneRZewo', 'd'],
+  },
 ];
 
 describe('an undo keeps what another participant typed after the edit in its place', () => {

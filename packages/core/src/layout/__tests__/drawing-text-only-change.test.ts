@@ -15,6 +15,10 @@ function load(body: string) {
   return read.part;
 }
 const paragraph = '<w:p><w:r><w:t>Text</w:t></w:r></w:p>';
+// Deeper than the drawing scan goes. The reader reports blocks without a drawing, so only a
+// block that holds one reaches the scan bound.
+const deepDrawing =
+  '<x:box>'.repeat(70) + '<w:p><w:r><w:drawing/></w:r></w:p>' + '</x:box>'.repeat(70);
 function changeText(node: OoxmlNode): OoxmlNode {
   return node.kind === 'textValue'
     ? { ...node, value: node.value + 'X' }
@@ -57,7 +61,7 @@ for (const body of [
   });
 
 test('bounded drawing-order fallback reuses its result only for proven text edits', () => {
-  const part = load(paragraph + '<x:box>'.repeat(70) + '</x:box>'.repeat(70));
+  const part = load(paragraph + deepDrawing);
   expect(drawingAtomIdentities(part)).toBeNull();
   const context: InlineDrawingLayoutContext = {
     ownerPartName: part.name,
@@ -82,7 +86,7 @@ test('bounded drawing-order fallback reuses its result only for proven text edit
 });
 
 test('restoring a cached drawing order resets the text-edit comparison root', () => {
-  const part = load(paragraph + '<x:box>'.repeat(70) + '</x:box>'.repeat(70));
+  const part = load(paragraph + deepDrawing);
   const context: InlineDrawingLayoutContext = {
     ownerPartName: part.name,
     project: () => null,

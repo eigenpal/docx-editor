@@ -13,7 +13,8 @@
 // visible/addressable so content never disappears.
 
 import { FIELD, paragraphContentFlags } from './paragraph-content-flags.ts';
-import { inlineCharacterTextOf } from './hyphen-text.ts';
+import { isRubyElement } from './ruby-text.ts';
+import { inlineCharacterValueOf } from './hyphen-text.ts';
 import { currentFieldResultsMode, type FieldResultsMode } from './field-result-mode.ts';
 import {
   contentControlContentChildren,
@@ -434,8 +435,8 @@ export interface FieldRunChildRef {
 /** Text contributed by one supported field-result inline node. @internal */
 export function fieldResultInlineTextOf(node: OoxmlNode): string {
   if (node.kind === 'textValue') return node.value;
-  const hyphen = inlineCharacterTextOf(node);
-  if (hyphen !== null) return hyphen;
+  const value = inlineCharacterValueOf(node);
+  if (value !== null) return value;
   if (node.kind === 'tab') return '\t';
   if (node.kind === 'hardBreak') return hardBreakText(node);
   if (node.kind !== 'text' && node.kind !== 'deletedText') return '';
@@ -727,7 +728,7 @@ export function parsedFieldScanOf(
   const simpleHoldsText = (simple: OoxmlNode): boolean => {
     if (simple.kind === 'textValue') return false;
     const visit = (node: OoxmlNode, depth: number): boolean =>
-      ((node.kind === 'text' || node.kind === 'deletedText') &&
+      ((node.kind === 'text' || node.kind === 'deletedText' || isRubyElement(node)) &&
         fieldResultInlineTextOf(node).length > 0) ||
       node.kind === 'tab' ||
       node.kind === 'hardBreak' ||
@@ -873,7 +874,8 @@ export function parsedFieldScanOf(
             node.kind === 'deletedText' ||
             node.kind === 'tab' ||
             node.kind === 'hardBreak' ||
-            node.kind === 'textValue'
+            node.kind === 'textValue' ||
+            isRubyElement(node)
           ) {
             removeIds.push(node.id);
             if (nesting === 1 && fieldResultInlineTextOf(node).length > 0) resultHasText = true;

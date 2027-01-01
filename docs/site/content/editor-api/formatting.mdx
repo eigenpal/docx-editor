@@ -56,6 +56,8 @@ await runtime.run(async (context) => {
 
 `UnderlineType` provides the enum values.
 
+In a read-only document, select text inside a [range for everyone](/docs/2.x/guides/document-protection#edit-a-range-for-everyone). Font writes affect only the selected characters. A separate formatting restriction blocks these writes.
+
 ### Clear highlighting
 
 The Office.js reference documents `null` for clearing highlights, but the setter declares `string`. Use an explicit annotation:

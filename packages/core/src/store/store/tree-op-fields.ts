@@ -136,21 +136,27 @@ export function complexFieldContentBuilders(
 }
 
 /**
- * The same field as complete runs — `begin`, instruction, `separate`, one empty result run,
- * `end` — the shape the field readers list, refresh, and delete as one field. The empty result
+ * The same field as complete runs — `begin`, instruction, `separate`, one result run,
+ * `end` — the shape the field readers list, refresh, and delete as one field. The result
  * run is what a result write or `updateResult` rewrites. Each run carries its own copy of
  * `properties` (fresh `w:rPr` nodes), so the field takes the formatting of the text beside it.
  */
 export function complexFieldRuns(
   mint: () => string,
   instruction: string,
-  options: { readonly dirty?: boolean; readonly properties?: () => readonly OoxmlNode[] } = {}
+  options: {
+    readonly dirty?: boolean;
+    readonly result?: string | null;
+    readonly properties?: () => readonly OoxmlNode[];
+  } = {}
 ): OoxmlNode[] {
   const [begin, code, separate, end] = complexFieldContentBuilders(
     instruction,
     options.dirty === true
   );
-  return [begin!, code!, separate!, emptyText, end!].map(
+  const result = options.result;
+  const cached = result ? (mint: () => string) => textElement(mint, result) : emptyText;
+  return [begin!, code!, separate!, cached, end!].map(
     (build) =>
       ({
         id: mint(),

@@ -86,6 +86,18 @@ For Simplified Chinese, use `zhCN` with `locale="zh-CN"`. In composed editors, p
 
 Browser font configuration does not configure the PDF server. Install `@docx-editor.dev/fonts-cjk` on the server or supply server fonts. For setup, see [Add Chinese, Japanese, and Korean text to PDF export](/docs/2.x/export/pdf/fonts#add-chinese-japanese-and-korean-text).
 
+## Phonetic guides
+
+A phonetic guide gives the pronunciation of a word. For example, a guide can show かわ above 川.
+
+Use the arrow keys to move across the base text and its guide in one step. Press Backspace after the pair to delete both. Undo restores both.
+
+In editing mode, select the pair and add a link. Keep the display text unchanged to retain the guide. Suggesting mode cannot add a link over a guide.
+
+Copying as plain text gives you the base text. Pasting a rich selection between editors keeps both parts. PDF output places the guide above the base or to its right. Markdown puts the pronunciation in parentheses after the base.
+
+A font size on a base run overrides the base size in the guide settings. The guide size controls the pronunciation even when its run specifies a different size. Each level reads direct text runs. A field that displays its saved result as one unit shows the base text alone.
+
 ## Line breaking
 
 When a paragraph turns off word wrapping (`w:wordWrap`), lines break at any character (ECMA-376 Part 1 §17.3.1.45). The editor lays out such paragraphs as follows:

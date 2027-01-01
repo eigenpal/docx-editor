@@ -55,7 +55,17 @@ import { enclosedBookmarkDeletionsByIndex } from '../store/store/tree-op-bookmar
 import { fieldCodeInsertLanding, type RevisionView } from './hidden-mark-joins.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
-import { pendingValueOwner, trackedPromptPlan } from './content-control-prompt-landing.ts';
+import {
+  pendingValueOwner,
+  promptTextPlan,
+  valueAfterPromptOwner,
+} from './content-control-prompt-landing.ts';
+import {
+  createTypingPromptBoundary,
+  promptAfterRange,
+  type TypingPromptBoundary,
+} from './typing-prompt-boundary.ts';
+import type { TypingContinuation } from './surface-typing-continuation.ts';
 import { rangeHoldsInlineDrawing } from './selected-drawing-record.ts';
 import { removedBlockIds } from './range-block-removal.ts';
 import {
@@ -71,7 +81,6 @@ import {
   type InlineControlBesideCaret,
 } from './surface-locked-control-delete.ts';
 import {
-  forgetEmptiedPrompt,
   keepPromptsWhole,
   reachedPromptPress,
   promptRemoval,
@@ -112,6 +121,7 @@ export interface SurfaceRangeEditDeps {
   wholeReplacement?(): RangeDeletionPlan | null;
   /** The control that owns text typed at the selection, as `insertOwnerOf` names it. */
   insertOwner?(): string | undefined;
+  typingContinuation?: Pick<TypingContinuation, 'reselected' | 'staysBeside'>;
   /** The author a tracked edit is attributed to, or undefined when the edit lands direct. */
   trackedAuthorOrNone(): string | undefined;
   /** `w:next` lane: whether an offset sits at the end of a paragraph's MODEL text. */
@@ -120,7 +130,7 @@ export interface SurfaceRangeEditDeps {
   revisionView(): RevisionView;
 }
 
-export interface SurfaceRangeEditOps {
+export interface SurfaceRangeEditOps extends TypingPromptBoundary {
   /** The current selection as a history mark — one paragraph or nothing. */
   selectionMark(): { paragraphId: string; start: number; end: number } | null;
   /** The selection in DOCUMENT order, whichever way the user dragged it. */
@@ -165,9 +175,6 @@ export interface SurfaceRangeEditOps {
     /** The replacement is one line of text, which a suggestion can put in a prompt's control. */
     readonly text?: boolean;
   }): TypingSelectionPlan;
-  retainPromptBoundary(controlId?: string): void;
-  clearPromptBoundary(): void;
-  promptBoundary(): string | undefined;
   deleteSelectionOps(): readonly TreeDocOp[];
   /** The plan for an explicit range of the active story; the selection does not move. */
   deleteRangePlan(range: SemanticSelection): {
@@ -180,7 +187,9 @@ export interface SurfaceRangeEditOps {
 /** {@link SurfaceRangeEditOps.typingSelectionPlan}'s answer. */
 export type TypingSelectionPlan = RangeDeletionPlan & {
   readonly outsidePromptId?: string;
-  /** The control the text belongs in, in suggesting mode (`content-control-prompt-landing.ts`). */
+  /** The prompt the range ends at. Its caret stays outside, so later letters keep the prompt. */
+  readonly nextPromptId?: string;
+  /** The control the text belongs in, when the plan knows it (`content-control-prompt-landing.ts`). */
   readonly textOwnerId?: string;
   /** Where that text starts after the edit, when the strike moves it from `collapseTo`. */
   readonly landsAt?: number;
@@ -508,35 +517,23 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     };
   }
 
-  let outsidePromptId: string | undefined;
-  function typingOutsidePrompt(): boolean {
-    const selection = deps.selection();
-    if (
-      selection.anchor.paragraphId !== selection.head.paragraphId ||
-      selection.anchor.offset !== selection.head.offset ||
-      !outsidePromptId
-    )
-      return false;
-    const part = partOfNodeId(session, selection.head.paragraphId) ?? session.part();
-    return promptsIn(part, selection.head.paragraphId).some(
-      (prompt) =>
-        prompt.control.id === outsidePromptId &&
-        prompt.start === selection.head.offset &&
-        !prompt.struck
-    );
-  }
+  const boundary = createTypingPromptBoundary(deps);
 
   function typingSelectionPlan(options?: {
     readonly everyCell?: boolean;
     readonly text?: boolean;
   }): TypingSelectionPlan {
     const author = options?.text ? deps.trackedAuthorOrNone() : undefined;
-    if (author && !planCells() && !typingOutsidePrompt()) {
-      const plan = trackedPromptPlan(planSelection(), session, author, deps.insertOwner);
+    if (options?.text && !planCells() && !boundary.promptBoundary()) {
+      const plan = promptTextPlan(planSelection(), session, author, deps.insertOwner);
       if (plan) return plan;
     }
     const textOwnerId =
-      author && !planCells() && pendingValueOwner(planSelection(), session, author);
+      options?.text && !planCells()
+        ? author
+          ? pendingValueOwner(planSelection(), session, author)
+          : valueAfterPromptOwner(planSelection(), session)
+        : undefined;
     // Typing and paste replace a `contentLocked` control whose whole content the selection
     // holds (`locked-control-replacement.ts`); other insertions keep the lock's refusal.
     const outer = replacingText;
@@ -550,13 +547,17 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     const rectangle = options?.everyCell ? planCells() : null;
     // Read NOW, from the layout before the ops apply: the landings name pre-edit offsets.
     if (rectangle) Object.assign(plan, { cellLandings: cellLandingsOf(rectangle) });
-    if (textOwnerId) Object.assign(plan, { textOwnerId, composesAsTyping: true });
+    // Text before `nextPromptId` lands in the control that holds both; a named owner fills the prompt.
+    const owner = plan.nextPromptId ? undefined : textOwnerId;
+    if (owner) Object.assign(plan, { textOwnerId: owner, composesAsTyping: true });
     const { anchor, head } = deps.selection();
     const collapsed = anchor.paragraphId === head.paragraphId && anchor.offset === head.offset;
     const landed = collapsed && !planCells() && insertLanding(head) !== null;
     // Assigned, not spread: a spread would read the plan's lazy `replaceAt` getter.
     if (
       plan.outsidePromptId !== undefined ||
+      plan.nextPromptId !== undefined ||
+      boundary.controlBoundary() !== undefined ||
       landed ||
       (!collapsed && rangeHoldsInlineDrawing(deps.layout(), deps.selection()))
     )
@@ -566,7 +567,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
 
   function promptTypingPlan(
     everyCell: boolean
-  ): RangeDeletionPlan & { readonly outsidePromptId?: string } {
+  ): RangeDeletionPlan & Pick<TypingSelectionPlan, 'outsidePromptId' | 'nextPromptId'> {
     const { from, to } = orderedRange();
     if (planCells() && !everyCell) {
       // Typed text replaces the FIRST selected cell only; the other cells keep their content.
@@ -578,11 +579,16 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
       }
     }
     if (planCells()) return deleteSelectionPlan();
-    if (typingOutsidePrompt()) return { ...deleteSelectionPlan(), outsidePromptId };
+    const outsidePromptId = boundary.promptBoundary();
+    if (outsidePromptId) return { ...deleteSelectionPlan(), outsidePromptId };
     const part = partOfNodeId(session, to.paragraphId) ?? session.part();
     const prompt = promptsIn(part, to.paragraphId).find(
       (item) => to.offset > item.start && to.offset < item.end
     );
+    if (!prompt && !deps.trackedAuthorOrNone()) {
+      const nextPromptId = promptAfterRange(session, from, to);
+      return Object.assign(deleteSelectionPlan(), nextPromptId ? { nextPromptId } : {});
+    }
     if (!prompt || prompt.locked || prompt.struck) return deleteSelectionPlan();
     if (from.paragraphId === to.paragraphId && from.offset >= prompt.start) {
       return deleteSelectionPlan();
@@ -984,14 +990,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     splitEndsTheParagraph,
     deleteSelectionPlan,
     typingSelectionPlan,
-    retainPromptBoundary: (controlId) => {
-      outsidePromptId = controlId;
-    },
-    clearPromptBoundary: () => {
-      outsidePromptId = undefined;
-      forgetEmptiedPrompt();
-    },
-    promptBoundary: () => (typingOutsidePrompt() ? outsidePromptId : undefined),
+    ...boundary,
     deleteSelectionOps,
     deleteRangePlan,
     replacementOffset,

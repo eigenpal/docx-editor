@@ -3,10 +3,12 @@
 // A piece can preserve text one-for-one or expand one atomic field offset into its cached
 // result. Every visible range maps back to one editable model range.
 
+import { isRubyElement, rubyBaseText } from '../package/ruby-text.ts';
 import { atomicFieldSpansOf, FIELD_ATOM_CHAR } from '../package/field-nodes.ts';
 import {
   fieldResultProjectionsOf,
   type FieldResultRunBoundary,
+  type RubyBaseRange,
   type FieldResultTextView,
 } from '../package/field-result-text.ts';
 import type { OoxmlNode, OoxmlParagraphNode } from '../package/ooxml-tree.ts';
@@ -38,6 +40,8 @@ export interface VisiblePiece {
   readonly floatingObject?: true;
   /** A `w:sym`: read as "(", but search matches it with nothing. */
   readonly symbol?: true;
+  /** A phonetic guide displays its base once. Only the complete base can be selected. */
+  readonly rubyBases?: readonly RubyBaseRange[];
   /** Offsets in `text` of the symbols a field result holds, which search never matches. */
   readonly symbolOffsets?: readonly number[];
   /** What the symbols show as plain text: one for a symbol piece, one per offset otherwise. */
@@ -108,6 +112,7 @@ function positionedPieces(pieces: readonly VisiblePiece[]): PositionedPiece[] {
         rawStart: piece.rawStart,
         rawEnd: piece.rawEnd,
         resultRuns: piece.resultRuns,
+        ...(piece.rubyBases ? { rubyBases: piece.rubyBases } : {}),
         ...(piece.symbolOffsets ? { symbolOffsets: piece.symbolOffsets } : {}),
         ...(piece.symbolDisplays ? { symbolDisplays: piece.symbolDisplays } : {}),
         projectedStart: projected,
@@ -130,6 +135,7 @@ function positionedPieces(pieces: readonly VisiblePiece[]): PositionedPiece[] {
         rawStart: piece.rawStart,
         rawEnd: piece.rawEnd,
         ...(piece.symbol ? { symbol: true as const } : {}),
+        ...(piece.rubyBases ? { rubyBases: piece.rubyBases } : {}),
         ...(piece.symbolOffsets ? { symbolOffsets: piece.symbolOffsets } : {}),
         ...(piece.symbolDisplays ? { symbolDisplays: piece.symbolDisplays } : {}),
         projectedStart: projected,
@@ -140,6 +146,23 @@ function positionedPieces(pieces: readonly VisiblePiece[]): PositionedPiece[] {
     projected = projectedEnd;
   }
   return result;
+}
+
+function cutsRuby(piece: PositionedPiece, offset: number): boolean {
+  const bases = piece.rubyBases;
+  if (!bases) return false;
+  const local = offset - piece.projectedStart;
+  // Ranges are sorted. A field can hold many successive guides.
+  let lo = 0,
+    hi = bases.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const base = bases[mid]!;
+    if (local <= base.start) hi = mid;
+    else if (local >= base.end) lo = mid + 1;
+    else return true;
+  }
+  return false;
 }
 
 function projectedBoundary(piece: PositionedPiece, rawOffset: number): number {
@@ -244,6 +267,7 @@ export function projectionFromPieces(pieces: readonly VisiblePiece[]): Projected
         (piece) => end > piece.projectedStart && end <= piece.projectedEnd
       );
       if (!first || !last) return null;
+      if (cutsRuby(first, start) || cutsRuby(last, end)) return null;
       return {
         start: rawStartBoundary(first, start),
         end: rawEndBoundary(last, end),
@@ -327,6 +351,11 @@ export function projectionFromPieces(pieces: readonly VisiblePiece[]): Projected
       };
       const to = Math.min(text.length, options.to ?? text.length);
       let matchedExpansions: Set<PositionedPiece> | undefined;
+      // A partial guide match need not count toward the match limit.
+      // Move all three cursors forward as we skip these candidates.
+      let firstIndex = 0,
+        lastIndex = 0,
+        nextHidden = 0;
       let found = haystack.indexOf(needle, searchIndexOf(Math.max(0, options.from ?? 0)));
       while (found >= 0) {
         const foundEnd = found + needle.length;
@@ -335,25 +364,30 @@ export function projectionFromPieces(pieces: readonly VisiblePiece[]): Projected
         if (end > to) return { matches, truncated: false };
         // A floating drawing reads as nothing but still occupies the model range. A match across
         // it would select the drawing too, and replacing the match would delete it.
-        const crossesHiddenObject = positioned.some(
-          (piece) =>
-            piece.floatingObject === true &&
-            piece.projectedStart > cursor &&
-            piece.projectedStart < end
-        );
-        if (crossesHiddenObject) {
+        while (
+          nextHidden < positioned.length &&
+          (!positioned[nextHidden]!.floatingObject ||
+            positioned[nextHidden]!.projectedStart <= cursor)
+        )
+          nextHidden++;
+        if (nextHidden < positioned.length && positioned[nextHidden]!.projectedStart < end) {
           found = haystack.indexOf(needle, found + 1);
           continue;
         }
         // Boundaries between words are read where search compares, so an optional hyphen joins a word.
         if (!wholeWord || isWholeWord(folded.text, found, foundEnd)) {
-          const first = positioned.find(
-            (piece) => cursor >= piece.projectedStart && cursor < piece.projectedEnd
-          );
-          const last = positioned.find(
-            (piece) => end > piece.projectedStart && end <= piece.projectedEnd
-          );
+          while (firstIndex < positioned.length && positioned[firstIndex]!.projectedEnd <= cursor)
+            firstIndex++;
+          while (lastIndex < positioned.length && positioned[lastIndex]!.projectedEnd < end)
+            lastIndex++;
+          const first = positioned[firstIndex],
+            last = positioned[lastIndex];
           if (!first || !last) return { matches, truncated: false };
+          // Never expand a replacement of part of the base to the entire guide.
+          if (cutsRuby(first, cursor) || cutsRuby(last, end)) {
+            found = haystack.indexOf(needle, found + 1);
+            continue;
+          }
           // Only two matches wholly inside the same expansion select the same field atom.
           // A match that starts in the field and ends after it has a wider raw range and is
           // therefore a distinct navigation target.
@@ -427,6 +461,25 @@ export function visibleParagraphPieces(
   let rawStart = 0;
   for (const segment of segments) {
     const span = spansByNodeId.get(segment.node.id);
+    if (!span && isRubyElement(segment.node)) {
+      if (rawStart < segment.start)
+        pieces.push({
+          text: rawText.slice(rawStart, segment.start),
+          rawStart,
+          rawEnd: segment.start,
+        });
+      const text = rubyBaseText(segment.node);
+      pieces.push({
+        text,
+        rawStart: segment.start,
+        rawEnd: segment.end,
+        ...(text
+          ? { rubyBases: [{ start: 0, end: text.length }] }
+          : { floatingObject: true as const }),
+      });
+      rawStart = segment.end;
+      continue;
+    }
     const symbol = !span && isSymbolElement(segment.node);
     if (!span && !symbol) {
       // A floating drawing keeps its model offset but is no character of the paragraph's text:
@@ -476,6 +529,7 @@ export function visibleParagraphPieces(
         rawStart: segment.start,
         rawEnd: segment.end,
         resultRuns: result.runs,
+        ...(result.rubyBases ? { rubyBases: result.rubyBases } : {}),
         ...(result.symbols ? { symbolOffsets: result.symbols } : {}),
         ...(result.symbolDisplays ? { symbolDisplays: result.symbolDisplays } : {}),
       });
@@ -484,6 +538,7 @@ export function visibleParagraphPieces(
         text: result?.text ?? FIELD_ATOM_CHAR,
         rawStart: segment.start,
         rawEnd: segment.end,
+        ...(result?.rubyBases ? { rubyBases: result.rubyBases } : {}),
         ...(result?.symbols ? { symbolOffsets: result.symbols } : {}),
         ...(result?.symbolDisplays ? { symbolDisplays: result.symbolDisplays } : {}),
       });

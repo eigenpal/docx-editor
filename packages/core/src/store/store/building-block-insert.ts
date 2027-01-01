@@ -8,6 +8,10 @@
 import { createNodeIdAllocator, replaceChildren, replaceNode } from '../package/ooxml-edit.ts';
 import type { EditOptions } from '../package/ooxml-edit.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import type { BuildingBlock } from '../package/building-blocks.ts';
+import { wmlElement } from './tree-op-content-controls.ts';
+import { simpleElement } from './tree-op-inline-elements.ts';
+import { runElement } from './tree-op-split-runs.ts';
 import { buildingBlockBodyRefusal } from './building-block-safety.ts';
 import { sanitizeFragmentBlocks } from './clipboard-fragment-sanitize.ts';
 import { mintBuildingBlockIdentities } from './building-block-identities.ts';
@@ -45,6 +49,8 @@ export interface InsertBuildingBlockOp {
    * Resource, style, field, bookmark, note and revision references return `unsupported`.
    */
   readonly blocks: readonly OoxmlNode[];
+  /** Insertion boundary declared by the picked entry. An inline control cannot hold one. */
+  readonly placement?: BuildingBlock['placement'];
 }
 
 /** A block's body never needs the paste budget; this is what one glossary entry can hold. */
@@ -99,7 +105,10 @@ export function validateInsertBuildingBlock(
     return 'invalidArgs';
   }
   if (!Array.isArray(op.blocks) || op.blocks.length === 0) return 'fragment-invalid-block';
-  if (op.blocks.length > MAX_BUILDING_BLOCK_BLOCKS) return 'fragment-resource-budget';
+  if (op.placement !== undefined && op.placement !== 'page' && op.placement !== 'paragraph')
+    return 'invalidArgs';
+  if (op.blocks.length + (op.placement === 'page' ? 1 : 0) > MAX_BUILDING_BLOCK_BLOCKS)
+    return 'fragment-resource-budget';
   for (const block of op.blocks) {
     if (!block || block.kind === 'textValue' || !BODY_BLOCK_KINDS.has(block.kind)) {
       return 'fragment-invalid-block';
@@ -111,7 +120,8 @@ export function validateInsertBuildingBlock(
   // An inline control holds runs: only a one-paragraph block has runs to give it. A block
   // body with several paragraphs or a table needs a block-level control.
   if (isInlineControl(part, op.controlId)) {
-    if (op.blocks.length !== 1 || op.blocks[0]!.kind !== 'paragraph') return 'unsupported';
+    if (op.placement || op.blocks.length !== 1 || op.blocks[0]!.kind !== 'paragraph')
+      return 'unsupported';
   }
   return null;
 }
@@ -145,6 +155,18 @@ export function applyInsertBuildingBlock(
   const nextId = createNodeIdAllocator(part, 'paste');
   const identities = mintBuildingBlockIdentities(part);
   const blocks: OoxmlNode[] = [];
+  if (op.placement === 'page') {
+    // A separate paragraph with only w:br (CT_Br, §17.3.3.1)
+    // precedes the entry (§17.18.15). Keep its first paragraph intact.
+    const page = identities(
+      wmlElement(nextId, 'p', {
+        kind: 'paragraph',
+        children: [runElement(nextId, [simpleElement(nextId, 'br', 'page')])],
+      })
+    );
+    if (!page) return { ok: false, reason: 'fragment-resource-budget' };
+    blocks.push(page);
+  }
   for (const block of sanitizeFragmentBlocks(op.blocks)) {
     const cloned = cloneWithNewIds(block, nextId);
     const fresh = identities(cloned);

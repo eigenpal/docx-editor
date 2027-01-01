@@ -1,3 +1,4 @@
+import type { ScreenMarkup } from './screen-markup.ts';
 // Options for `breakParagraph`. Re-exported from `paragraph-flow.ts`.
 
 import type { DocumentProperties, OoxmlProperty } from '@docx-editor.dev/core/store';
@@ -290,5 +291,7 @@ export interface ParagraphFlowOptions {
  * skip the TOC rule and still compile. Outside a TOC, pass `undefined`.
  */
 export type TocParagraphFlowOptions = ParagraphFlowOptions & {
+  readonly markup?: ScreenMarkup;
+  readonly placedXml?: number;
   readonly tocLinkStyleRanges: ParagraphFlowOptions['tocLinkStyleRanges'];
 };

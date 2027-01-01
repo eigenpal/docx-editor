@@ -1,3 +1,4 @@
+import { paragraphMarkOf } from './paragraph-markup-metadata.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
 import { withRuleWidths } from './horizontal-rule.ts';
 import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
@@ -17,7 +18,7 @@ export function paragraphContinuationPieces(
     if (
       piece.end <= startOffset &&
       !(
-        (startOffset === 0 || showFieldCodes || piece.unsupported) &&
+        (startOffset === 0 || showFieldCodes || piece.unsupported || paragraphMarkOf(piece)) &&
         piece.projected &&
         piece.start === piece.end &&
         piece.start === startOffset

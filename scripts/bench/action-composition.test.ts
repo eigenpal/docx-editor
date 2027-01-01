@@ -55,7 +55,7 @@ const breakBudget = (pageCount: number): StepBudget => ({
   targetReads: 39,
   perOtherPage: 28,
   passes: 12,
-  addedPageReads: 15,
+  addedPageReads: 14,
   modelIds: pageCount * 8,
 });
 

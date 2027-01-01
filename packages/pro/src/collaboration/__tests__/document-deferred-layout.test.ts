@@ -9,7 +9,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import type { BlockFragmentRecord } from '@docx-editor.dev/core/layout';
 import { setDeferredLayoutForTest } from '../../../../core/src/editor/surface-deferred-layout.ts';
+import { tableEditPreviewTestRecorder } from '../../../../core/src/layout/table-edit-preview.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
@@ -57,18 +59,38 @@ function continuousBody(): string {
   return `${parts.join('')}<w:sectPr><w:type w:val="continuous"/>${PAGE}</w:sectPr>`;
 }
 
+const TABLE_ROWS = 420;
+/** The widest text of its column, in row 300. */
+const LONG_CELL = 'wide wide';
+/** An AutoFit table (`w:tblLayout`, CT_TblLayoutType, §17.4.52): a longer word moves columns. */
+function tableBody(): string {
+  const cell = (text: string) => `<w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const rows = Array.from(
+    { length: TABLE_ROWS },
+    (_, row) =>
+      `<w:tr>${cell(`a${row}`)}${cell(row === 300 ? LONG_CELL : `b${row}`)}${cell(`c${row}`)}</w:tr>`
+  );
+  return (
+    '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="900"/><w:gridCol w:w="900"/>' +
+    `<w:gridCol w:w="900"/></w:tblGrid>${rows.join('')}</w:tbl><w:p/><w:sectPr>${PAGE}</w:sectPr>`
+  );
+}
+
 function linesOf(editor: Editor): string {
+  const lines = (fragment: BlockFragmentRecord, page: number): string[] =>
+    fragment.kind === 'paragraph'
+      ? fragment.lines.map(
+          (line) => `${page}|${line.spans.map((span) => span.text).join('')}|${line.box.y}`
+        )
+      : fragment.rows.flatMap((row) =>
+          row.cells.flatMap((cell) => [
+            `${page}|cell|${cell.box.x}|${cell.box.width}`,
+            ...cell.blocks.flatMap((block) => lines(block, page)),
+          ])
+        );
   return editor
     .surface!.layout()
-    .pages.flatMap((page, index) =>
-      page.fragments.flatMap((fragment) =>
-        fragment.kind === 'paragraph'
-          ? fragment.lines.map(
-              (line) => `${index}|${line.spans.map((span) => span.text).join('')}|${line.box.y}`
-            )
-          : []
-      )
-    )
+    .pages.flatMap((page, index) => page.fragments.flatMap((fragment) => lines(fragment, index)))
     .join('\n');
 }
 
@@ -109,7 +131,7 @@ async function settled(editor: Editor, cold: string): Promise<string> {
   return linesOf(editor);
 }
 
-async function remoteEditDuringBackgroundPass(documentBody: string): Promise<void> {
+async function openPeers(documentBody: string) {
   const peers = await harness.pair(zipDocument(documentBody));
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
@@ -139,6 +161,11 @@ async function remoteEditDuringBackgroundPass(documentBody: string): Promise<voi
       );
     }
   };
+  return { alice, bob, sync, converged };
+}
+
+async function remoteEditDuringBackgroundPass(documentBody: string): Promise<void> {
+  const { alice, bob, sync, converged } = await openPeers(documentBody);
   const split = (editor: Editor, index: number, offset: number) => {
     const paragraphId = editor.surface!.session.paragraphIds()[index]!;
     editor.surface!.setSelection({
@@ -191,4 +218,52 @@ test('a remote edit during a background pass still converges on a cold layout', 
 
 test('a remote edit during a background pass over a continuous section converges', async () => {
   await remoteEditDuringBackgroundPass(continuousBody());
+}, 60_000);
+
+test('a remote edit after the first pages of a long table edit converges', async () => {
+  // The first part of this pass ends with the pages near the screen, not after one page.
+  restoreDeferredLayout();
+  restoreDeferredLayout = setDeferredLayoutForTest(null, 0);
+  const { alice, bob, sync, converged } = await openPeers(tableBody());
+  await converged();
+  /** Scroll to a cell of `row` and put the caret in its text. */
+  const edit = (editor: Editor, row: number, column: number, offset: number) => {
+    const surface = editor.surface!;
+    const paragraphId = surface.session.paragraphIds()[row * 3 + column]!;
+    const shows = (block: BlockFragmentRecord): boolean =>
+      block.kind === 'paragraph'
+        ? block.paragraphId === paragraphId
+        : block.rows.some((item) => item.cells.some((cell) => cell.blocks.some(shows)));
+    const page = surface.layout().pages.find((item) => item.fragments.some(shows))!;
+    const scroller = containers[editors.indexOf(editor)]!.parentElement!;
+    scroller.scrollTop = (page.box.y * 96) / 72;
+    scroller.dispatchEvent(new Event('scroll'));
+    const caret = { paragraphId, offset };
+    surface.setSelection({ anchor: caret, head: caret });
+  };
+  const recorder = tableEditPreviewTestRecorder();
+  edit(alice, 300, 1, 5);
+  edit(bob, 301, 1, 4);
+  alice.surface!.splitParagraph();
+  expect(recorder.previews).toBe(1);
+  recorder.dispose();
+  expect(containers[0]!.hasAttribute('data-docx-layout-pending')).toBe(true);
+  // Bob widens the same column before the pass of Alice ends.
+  bob.surface!.type('wider still');
+  sync();
+  await converged();
+  // Alice types in the second paragraph of her cell while Bob removes the text of both.
+  alice.surface!.type('again ');
+  const [first, second] = bob.surface!.session.paragraphIds().slice(300 * 3 + 1);
+  bob.surface!.setSelection({
+    anchor: { paragraphId: first!, offset: 0 },
+    head: { paragraphId: second!, offset: 4 },
+  });
+  bob.surface!.deleteSelection();
+  await converged();
+  alice.surface!.undo();
+  await converged();
+  alice.surface!.redo();
+  bob.surface!.undo();
+  await converged();
 }, 60_000);

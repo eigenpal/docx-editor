@@ -39,6 +39,7 @@ import {
 } from './omml-equation-emit.ts';
 import { projectArgumentStructure } from './omml-equation-structures.ts';
 import { equationMatrixProperties, equationMatrixRows } from './omml-matrix.ts';
+import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type {
   OoxmlElement,
   OoxmlGenericElementNode,
@@ -215,6 +216,12 @@ function collectFallbackText(node: OoxmlNode, state: ProjectionState, depth: num
   if (!enterProjectionNode(state, depth)) return;
   if (node.kind === 'textValue') {
     appendProjectionText(state, node.value);
+    return;
+  }
+  // w:contentPart (CT_Rel, §17.3.3.2) inside m:r (CT_R, §22.1.2.87) is opaque.
+  // Keep the notice in reading order between m:t (CT_Text, §22.1.2.116) siblings.
+  if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'contentPart') {
+    appendProjectionText(state, '[XML]');
     return;
   }
   // The operator of an n-ary structure and the characters of a delimiter are properties, not

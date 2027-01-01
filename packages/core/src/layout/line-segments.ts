@@ -1,3 +1,4 @@
+import { isBlockLabel } from './paragraph-markup-metadata.ts';
 import { fragmentPageRoute, rememberFragmentPageRoute } from './fragment-page-routes.ts';
 // Which paragraph a line's offsets count in.
 //
@@ -62,6 +63,7 @@ export function lineSegments(line: LineRecord): readonly LineSegment[] {
   const cached = lineSegmentsCache.get(line);
   if (cached) return cached;
   // Opaque blocks have geometry without editable model positions.
+  if (isBlockLabel(line.spans[0])) return [];
   if (
     line.spans.length > 0 &&
     line.spans.every(
@@ -77,6 +79,19 @@ export function lineSegments(line: LineRecord): readonly LineSegment[] {
   const segments = mixed ? splitLineByParagraph(line) : [wholeLineSegment(line)];
   lineSegmentsCache.set(line, segments);
   return segments;
+}
+
+/**
+ * Include read-only document imports in the painted text an exporter visits.
+ * Use lineSegments for caret placement and selection. Imported blocks own no positions.
+ * @public
+ */
+export function lineSegmentsForExport(line: LineRecord): readonly LineSegment[] {
+  const segments = lineSegments(line);
+  return segments.length === 0 &&
+    line.spans.some((span) => span.unsupported?.preview || span.unsupported?.notice)
+    ? [wholeLineSegment(line)]
+    : segments;
 }
 
 /**
@@ -184,8 +199,9 @@ export function contiguousParagraphText(
     for (const span of segment.spans) {
       const { start, end } = span.range;
       if (start === end) continue;
-      if (start !== text.length || end - start !== span.text.length) return null;
-      text += span.text;
+      const value = span.ruby ? '\ufffc' : span.text;
+      if (start !== text.length || end - start !== value.length) return null;
+      text += value;
     }
   }
   return text;

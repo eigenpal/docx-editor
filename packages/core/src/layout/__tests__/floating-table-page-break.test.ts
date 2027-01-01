@@ -11,6 +11,7 @@ import {
   layoutSemanticDocument,
 } from '../semantic-layout.ts';
 import { createParagraphLayoutCache } from '../layout-cache.ts';
+import { createCompactPages } from '../compact-pages.ts';
 import { buildStyleCascadeTable } from '../style-cascade.ts';
 import { isOutOfFlowTableFragment } from '../table-float-position.ts';
 import type { PendingLine } from '../paragraph-flow.ts';
@@ -339,6 +340,12 @@ describe('a text-relative table narrower than its column that misses the page bo
     expect(layout.pages).toHaveLength(1);
     const [only] = tablesOn(layout, 0);
     expect(only!.box.y).toBeCloseTo(-30, 0);
+    const compact = createCompactPages().display(layout, false);
+    const page = compact.pages[0]!;
+    const placed = tablesOn(compact, 0)[0]!;
+    const top = page.contentBox.y + placed.box.y;
+    expect(top).toBeCloseTo(page.box.y, 6);
+    expect(top + placed.box.height).toBeLessThanOrEqual(page.box.y + page.box.height);
     expect(rowText(only!)).toEqual(['Row 0', 'Row 1', 'Row 2', 'Row 3']);
   });
 

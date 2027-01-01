@@ -1,6 +1,11 @@
 import { takePreviousRows } from './table-row-placement-reuse.ts';
 import { createRowProbeReuse } from './table-row-probe-reuse.ts';
 import { clippedExactRow, overheightRowError } from './table-exact-row-clip.ts';
+import {
+  noRoomBelowRepeatError,
+  requireFragmentCount,
+  requirePlacedPart,
+} from './table-row-refusal.ts';
 // Placing ONE top-level table into the body flow, row by row, across page breaks.
 // A table advances the same cursor a paragraph does, but decides per ROW whether to place,
 // move, split or fail, and re-emits repeated header rows on every page it runs onto.
@@ -16,8 +21,6 @@ import {
   initialCellCursors,
   layoutRowFragment,
   layoutRowFragmentBounded,
-  MAX_TABLE_ROW_FRAGMENTS,
-  TablePaginationError,
   type CellPlaceCursor,
   type TableFlowDeps,
 } from './semantic-table-layout.ts';
@@ -45,7 +48,11 @@ import type { CellContentInsets } from './table-cell-geometry.ts';
 import { admitVMergeSpansAt, type RowVMergeLayoutOptions } from './table-vmerge-heights.ts';
 import type { HeaderGroupPlan } from './table-header-vmerge.ts';
 import { createFlowHeaderReuse } from './table-header-flow-reuse.ts';
-import { headerGroupStart, keepsHeaderWhole } from './table-header-group-start.ts';
+import {
+  headerGroupStart,
+  keepsHeaderWhole,
+  leadingHeaderRows,
+} from './table-header-group-start.ts';
 import { createMergedTextCarry, deferMergedTextPastHeadRow } from './table-vmerge-boundary.ts';
 import {
   createVMergeFragmentCarry,
@@ -82,7 +89,7 @@ import { cachedRowHeights, POSITIONED_TABLE_LAYOUT_BOTTOM_PT } from './table-flo
  * move whole; a `w:cantSplit` row taller than a page moves to a fresh page and splits there,
  * except in a text-anchored table (`table-text-float-break.ts`).
  * Exact rows taller than a page and unsafe nested cuts fail closed via
- * {@link TablePaginationError} instead of overflowing contentHeight().
+ * `TablePaginationError` instead of overflowing contentHeight().
  * Contiguous leading `w:tblHeader` rows form one atomic repeated group: preflighted and
  * placed together, moved whole when the remainder is too short, re-emitted complete atop
  * each continuation page where the pending row can advance, and treated as ordinary rows
@@ -166,11 +173,7 @@ export function* paginateTableInFlowSteps(
   /** One row's natural height at the current table origin, without the terminal rule. */
   const rowHeightOf = (row: SemanticTableRow, top = flow.cursorY, deps = tableDeps): number =>
     rowProbes.measure(row, tableLeft, top, deps) - terminal.exactTerminalBorderPt(row, deps);
-  const headerRows: SemanticTableRow[] = [];
-  for (const row of structure.rows) {
-    if (row.isHeader) headerRows.push(row);
-    else break;
-  }
+  const headerRows = leadingHeaderRows(structure);
   closingReserve = closingReservePt(structure.cellSpacingPt, headerRows.at(-1), pageBottom());
   // A merge inside the header rows is planned where the group is about to be placed, and the
   // same plan places it (`table-header-vmerge.ts`); a repeat at a kept top reuses both.
@@ -346,6 +349,17 @@ export function* paginateTableInFlowSteps(
       ? fragmentRowContentDeps(structure, headerRows[0]!, candidate.deps, [], false)
       : headers.headerDeps();
 
+    const groupTop = flow.cursorY;
+    const takeBack = flow.markAnchors?.();
+    // A picture can move the text of the group down, as in a body row below. When the group then
+    // has no room, a repeat is left out, and authored rows lay out as ordinary rows.
+    const withdraw = (): void => {
+      takeBack?.();
+      [rows, sourceRows, occurrenceInsets] = [[], [], new Map()];
+      flow.cursorY = groupTop;
+      initialHeaderGroupDegraded ||= !asRepeat;
+      repeatsEnabled &&= asRepeat;
+    };
     for (const [index, headerRow] of headerRows.entries()) {
       const options = plan?.optionsAt(index, flow.cursorY);
       const placed = headers.place(
@@ -357,17 +371,13 @@ export function* paginateTableInFlowSteps(
         headerDeps,
         options
       );
-      if (placed.bottom > placementBottom + 0.001) {
-        throw new TablePaginationError(
-          'table-row-overheight',
-          `Table header row ${headerRow.id} overflowed the page content box`
-        );
-      }
+      if (placed.bottom > placementBottom + 0.001) return withdraw();
       rows.push(placed.record);
       rememberInsets(placed.record, headerDeps);
       sourceRows.push(headerRow);
       flow.cursorY = placed.bottom;
     }
+    if (asRepeat && flow.cursorY > contentHeight() - 0.001) return withdraw();
     repeatedPlan = candidate;
   };
 
@@ -675,7 +685,7 @@ export function* paginateTableInFlowSteps(
             rows.length > 0 && rows.every((placed) => placed.isHeaderRow)
           )
         : 'none';
-    const deferred =
+    let deferred =
       resumed ||
       forceBreak ||
       startsPage ||
@@ -762,21 +772,11 @@ export function* paginateTableInFlowSteps(
     for (;;) {
       tryTerminalFit();
       fragmentsForRow += 1;
-      if (fragmentsForRow > MAX_TABLE_ROW_FRAGMENTS) {
-        throw new TablePaginationError(
-          'table-row-fragment-limit',
-          `Table row ${row.id} exceeded ${MAX_TABLE_ROW_FRAGMENTS} page fragments`
-        );
-      }
+      requireFragmentCount(row, fragmentsForRow);
 
       const remaining = contentHeight() - flow.cursorY;
       if (remaining <= 0.001 && flow.cursorY > 0) {
-        if (movedToFreshPage) {
-          throw new TablePaginationError(
-            'table-row-overheight',
-            `Table row ${row.id} cannot fit after repeated header rows`
-          );
-        }
+        if (movedToFreshPage) throw noRoomBelowRepeatError(row);
         movedToFreshPage = breakForContinuation(admitsRepeatedHeaders);
         admitSpans(bodyRowIndex, row, isContinuation);
         continue;
@@ -787,6 +787,7 @@ export function* paginateTableInFlowSteps(
       // and whose overflow the `placed.bottom` check below therefore cannot see.
       if (rules.fitsUnsplit(remaining, closingEdge, pinnedBreak !== undefined)) {
         const placementDeps = rowDeps();
+        const takeBack = flow.markAnchors?.();
         let placed =
           (!vMerge && !deferred
             ? rowProbes.place(row, tableLeft, flow.cursorY, placementDeps)
@@ -807,14 +808,17 @@ export function* paginateTableInFlowSteps(
         // A row admitted at a page start keeps its page. Only its outer closing rule can overflow.
         const terminalExtent = terminal.exactTerminalBorderPt(row, placementDeps);
         if (placed.bottom > contentHeight() + terminalExtent + 0.001) {
-          throw new TablePaginationError(
-            'table-row-overheight',
-            `Table row ${row.id} overflowed the page content box after placement`
-          );
+          // A picture outside its cell (`wp:anchor/@layoutInCell`, CT_Anchor, ECMA-376 Part 1
+          // §20.4.2.3) can move the text of its own row down. `naturalHeight` does not hold
+          // that move. Take the row back, and break it with the height it has on this page.
+          takeBack?.();
+          if (deferred) vMerge = undefined;
+          deferred = null;
+          naturalHeight = placed.bottom - flow.cursorY;
+          continue;
         }
-        // This placement is COMMITTED either way. It ran on the live deps, so it has
-        // already published its anchored drawings and spent its line ids; throwing it away
-        // to re-place would leave a float positioned by a layout that never happened.
+        // From here the placement is COMMITTED. It ran on the live deps, so it has already
+        // published its anchored drawings and spent its line ids.
         if (deferred) {
           carry.commit(bodyRowIndex, deferred, placed.record);
           forceNextFragment = true;
@@ -880,6 +884,7 @@ export function* paginateTableInFlowSteps(
               : clippedExactRow(row, contentHeight(), flow);
         if (offer) {
           const placementDeps = rowDeps();
+          const takeBack = flow.markAnchors?.();
           let placed = layoutRowFragment(
             offer.row,
             structure.columnWidthsPt,
@@ -900,6 +905,7 @@ export function* paginateTableInFlowSteps(
             flow.cursorY = placed.bottom;
             break;
           }
+          takeBack?.();
         }
         // `w:cantSplit` cannot keep a row whole when no page can hold it. The row is now
         // on a fresh page or below header rows only, so it splits from here like an
@@ -952,21 +958,7 @@ export function* paginateTableInFlowSteps(
         continue;
       }
 
-      if (!placed.fitted) {
-        throw new TablePaginationError(
-          placed.nestedSplitBlocked ? 'table-row-split-unsupported' : 'table-row-overheight',
-          placed.nestedSplitBlocked
-            ? `Table row ${row.id} contains a nested table taller than the page content box`
-            : `Table row ${row.id} has content that cannot fit a page content box`
-        );
-      }
-
-      if (placed.bottom > contentHeight() + 0.001 && !pastMargin) {
-        throw new TablePaginationError(
-          'table-row-overheight',
-          `Table row ${row.id} overflowed the page content box`
-        );
-      }
+      requirePlacedPart(row, placed, pastMargin ? Infinity : contentHeight());
 
       const hasMore = placed.remainder !== null;
       // A continued cell redraws its edges at the page boundary. Clone partial

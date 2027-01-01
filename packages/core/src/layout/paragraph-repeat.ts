@@ -1,3 +1,4 @@
+import { paragraphCues } from './story-markup.ts';
 import { contentsLink } from './paragraph-repeat-link.ts';
 import {
   projectTrackedLines,
@@ -156,6 +157,7 @@ export function repeatedParagraphLines(
   const { paragraph, flow, paragraphId } = request;
   if (
     paragraph.kind !== 'paragraph' ||
+    paragraphCues(paragraph) ||
     flow.startOffset ||
     flow.pageExclusionZones?.length ||
     flow.fieldCodeRanges?.length ||

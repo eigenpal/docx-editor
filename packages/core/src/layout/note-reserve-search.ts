@@ -29,7 +29,7 @@ import {
   type ReserveWalkRound,
 } from './note-reserve-walk.ts';
 import type { BlockFragmentRecord, PageRecord, SemanticLayout } from './semantic-records.ts';
-import type { DocumentSection } from './section-properties.ts';
+import { sectionsOfFirstBlocks, type DocumentSection } from './section-properties.ts';
 import { W14_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import {
   WML_NAMESPACE_URI,
@@ -503,7 +503,11 @@ function* decidedProgress<T>(steps: LayoutSteps<T>, decided: () => number): Layo
       continue;
     }
     const count = Math.min(decided(), progress.pages.length);
-    const clamped: LayoutProgress = { ...progress, pages: progress.pages.slice(0, count) };
+    const clamped: LayoutProgress = {
+      ...progress,
+      pages: progress.pages.slice(0, count),
+      screenReady: false,
+    };
     yield clamped;
   }
 }
@@ -792,12 +796,7 @@ export function noteRoundBlocks<Block extends OoxmlElement>(
   if (previous && previous.end === end && previous.sections === sections) {
     return previous.cut as readonly [readonly Block[], readonly DocumentSection[]];
   }
-  const kept: DocumentSection[] = [];
-  for (const section of sections) {
-    if (section.blockStart >= end && kept.length > 0) break;
-    kept.push(section.blockEndExclusive > end ? { ...section, blockEndExclusive: end } : section);
-  }
-  const cut = [blocks.slice(0, end), kept] as const;
+  const cut = [blocks.slice(0, end), sectionsOfFirstBlocks(sections, end)] as const;
   roundCuts.set(blocks, { end, sections, cut });
   return cut;
 }

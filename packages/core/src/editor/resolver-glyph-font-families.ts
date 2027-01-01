@@ -1,6 +1,6 @@
 import { warmRenderedFontSubtrees } from '../store/package/rendered-fonts.ts';
 import { composeFontSubtrees } from '../store/package/subtree-memo-policy.ts';
-import { numberingFontInputs } from './numbering-font-inputs.ts';
+import { sameNumberingFontInputs } from './numbering-font-inputs.ts';
 import { isPageBreakNode, PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
 import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
@@ -26,10 +26,12 @@ import {
   type StoryMarkerFaces,
 } from '../layout/synthesized-font-families.ts';
 import { drainLayoutSteps } from '../layout/layout-steps.ts';
+import { MAX_RESOLVER_FAMILIES } from './font-composition.ts';
 import { collectFlowBlocks } from '../store/package/content-control-walk.ts';
 
 interface NumberingFonts {
-  numberingInputs: readonly string[];
+  /** The stories the faces were read from; see `sameNumberingFontInputs`. */
+  roots: readonly OoxmlElement[];
   numberingFamilies: readonly string[];
   numberingRoot: OoxmlElement | null;
   stylesRoot: OoxmlElement | null;
@@ -58,7 +60,11 @@ function scannerOf(session: TreeDocxSessionView) {
   if (!scanner)
     scanners.set(
       session,
-      (scanner = createEastAsianLanguageFontScanner(styleBuildScopeOf(session)))
+      (scanner = createEastAsianLanguageFontScanner(
+        styleBuildScopeOf(session),
+        // The request has room for all of them (`liveFontFamilies`).
+        () => session.documentFonts().length <= MAX_RESOLVER_FAMILIES / 2
+      ))
     );
   return scanner;
 }
@@ -76,7 +82,6 @@ export function warmResolverGlyphFontFamilies(
   scannerOf(session)(blocks, session.stylesRoot(), theme);
   warmRenderedFontSubtrees(blocks, theme, 1);
   symbolFieldFontFamilies(blocks);
-  numberingFontInputs(blocks);
 }
 
 /**
@@ -95,7 +100,6 @@ export function warmResolverGlyphFontTableRows(
   const children = (table.children as readonly OoxmlElement[]).slice(from, to);
   if (composeFontSubtrees(table, 1)) warmRenderedFontSubtrees(children, theme, 2);
   symbolFieldFontFamilies(children);
-  numberingFontInputs(children);
   return Math.max(rows, table.children.length);
 }
 
@@ -365,12 +369,11 @@ export function* prepareNumberingFonts(
   const numberingRoot = session.numberingRoot();
   const stylesRoot = session.stylesRoot();
   const theme = session.documentThemeFonts();
-  const numberingInputs = numberingFontInputs(roots);
   const numberingFamilies = yield* numberingFontSteps(roots, numberingRoot, stylesRoot, theme, {
     scope: styleBuildScopeOf(session),
   });
   preparedNumbering.set(session, {
-    numberingInputs,
+    roots,
     numberingRoot,
     stylesRoot,
     theme,
@@ -566,7 +569,6 @@ export function resolverGlyphFontFamilies(
   const stylesRoot = session.stylesRoot();
   const numberingRoot = session.numberingRoot();
   const theme = session.documentThemeFonts();
-  const numberingInputs = numberingFontInputs(roots);
   // Keep the last two sets of w:numPr (CT_NumPr, ECMA-376 §17.3.1.19) inputs.
   // Undo can restore thousands of list items without resolving every marker again.
   const [current, previous] = cached?.numbering ?? [];
@@ -575,21 +577,19 @@ export function resolverGlyphFontFamilies(
     entry.stylesRoot === stylesRoot &&
     entry.numberingRoot === numberingRoot &&
     entry.theme === theme &&
-    entry.numberingInputs.length === numberingInputs.length &&
-    entry.numberingInputs.every((input, index) => input === numberingInputs[index]);
+    sameNumberingFontInputs(entry.roots, roots);
   const prepared = preparedNumbering.get(session);
-  const numbering = (matches(current)
-    ? current
-    : matches(previous)
-      ? previous
-      : matches(prepared)
-        ? prepared
-        : null) ?? {
-    numberingInputs,
+  const known = [current, previous, prepared].find(matches);
+  // From now on the entry this read keeps stands for it.
+  if (known !== undefined && known === prepared) preparedNumbering.delete(session);
+  // Compare the next edit with this revision, so no entry holds on to older ones.
+  const numbering: NumberingFonts = {
+    roots,
     stylesRoot,
     numberingRoot,
     theme,
     numberingFamilies:
+      known?.numberingFamilies ??
       openingMarkerFaces(session, revision, numberingRoot, stylesRoot, theme) ??
       usedNumberingFontFamilies(roots, numberingRoot, stylesRoot, theme, {
         scope: styleBuildScopeOf(session),
@@ -608,8 +608,10 @@ export function resolverGlyphFontFamilies(
     revision,
     families,
     numbering:
-      current === numbering && cached
-        ? cached.numbering
+      known !== undefined && known === current
+        ? previous
+          ? [numbering, previous]
+          : [numbering]
         : current
           ? [numbering, current]
           : [numbering],

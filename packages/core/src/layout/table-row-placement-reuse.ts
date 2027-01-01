@@ -270,6 +270,17 @@ export function offerPreviousRows(table: OoxmlElement, pages: readonly PageRecor
 }
 
 /**
+ * Keep the rows offered for `table` over a pagination that shows only a part of it
+ * (`table-edit-preview.ts`): the answer offers them again.
+ */
+export function holdPreviousRows(table: OoxmlElement): () => void {
+  const held = offered.get(table);
+  return () => {
+    if (held) offered.set(table, held);
+  };
+}
+
+/**
  * The body-level table fragments of `pages`, in page order: all that the row offers read. Kept
  * for as long as `pages` is.
  */

@@ -13,8 +13,9 @@ import {
 } from './paragraph-hanging-punctuation.ts';
 import {
   appendBreakSpan,
-  appendEquation,
+  appendInlineGroup,
   appendUnsupportedContent,
+  componentRows,
 } from './unsupported-content-flow.ts';
 import { besideFloatWidth } from './legacy-inline-beside-float.ts';
 import { continuationPiecesWithRules } from './paragraph-continuation-pieces.ts';
@@ -132,6 +133,7 @@ import {
 } from './drawing-layout.ts';
 import { nextPassageAfterX, remainingWidthAtX, type ExclusionZone } from './drawing-exclusion.ts';
 import type { ScanlineInterval } from './drawing-wrap.ts';
+import { layoutRuby } from './ruby-layout.ts';
 import { createEquationLayouter } from './equation-layout.ts';
 import { anchorLineStartsByModelOffset } from './anchor-line-probe.ts';
 import * as lineEndSpaces from './line-end-whitespace.ts';
@@ -196,10 +198,7 @@ export { indentTwips, MAX_PARAGRAPH_INDENT_TWIPS, paragraphIndent } from './para
 
 const emptyExclusionZones: readonly ExclusionZone[] = Object.freeze([]);
 
-/**
- * Measure and break one paragraph into pending lines at `available` width.
- * Cache hits skip measurement. Span x offsets are paragraph-relative, never page-relative.
- */
+/** Break at the available width. Span offsets are relative to the paragraph. */
 export function breakParagraph(
   paragraph: OoxmlNode,
   paragraphId: string,
@@ -223,10 +222,8 @@ export function breakParagraph(
   const pageBreaksIgnored =
     flow?.cellAnchorScope?.inTableCell === true || flow?.pageBreaksIgnored === true;
 
-  // Collect deleted ranges during projection: removed content has no visible span.
+  // Collect removed ranges and change sites during projection. Neither leaves a visible span.
   const deletedRanges: { start: number; end: number }[] = [];
-  // Content a resolved view removed leaves no piece either; its site is collected the same
-  // way, for the Simple Markup change bar. Kept content carries its sites on the piece.
   const changeSites: MutableChangeSite[] = [];
   const displayPieces = piecesOfParagraphForDisplay({
     paragraph,
@@ -239,6 +236,10 @@ export function breakParagraph(
     deletedRanges,
     inlineDrawingLayout: flow?.inlineDrawingLayout,
     themeFonts: flow?.themeFonts,
+    markup: flow?.markup,
+    placedXml: flow?.placedXml,
+    markupWidth: available,
+    markupMeasurer: measurer,
     projectFieldLink: flow?.projectFieldLink,
     documentProperties: flow?.documentProperties,
     bodyPageFields: flow?.bodyPageFields ?? false,
@@ -897,38 +898,35 @@ export function breakParagraph(
       trailingLineBreak = true;
       continue;
     }
-    if (piece.unsupported || piece.equation || piece.inlineDrawing) borders.beforeObject();
+    if (piece.unsupported || piece.equation || piece.ruby || piece.inlineDrawing)
+      borders.beforeObject();
     if (piece.unsupported) {
-      const unsupported = piece.unsupported;
-      const atomWidth = Math.min(unsupported.width, lineAvailable());
-      if (unsupported.display === 'block' && holdsContent()) closeLine();
-      if (holdsContent() && line.width + atomWidth > lineAvailable()) closeLine();
-      exclusionProbe.setMetrics(
-        { height: unsupported.height, baseline: unsupported.height },
-        atomWidth
-      );
-      applyInlineObjectSkipIfNeeded(atomWidth, unsupported.height);
-      if (!ensurePlacementWidth(atomWidth)) continue;
-      appendUnsupportedContent(line, piece, paragraphId, lineOrigin() + line.width, atomWidth);
-      wordStartSpan = -1;
-      lastEmitted = '';
-      if (unsupported.display === 'block') closeLine();
+      for (const row of componentRows(piece, measurer, lineAvailable())) {
+        const unsupported = row.unsupported;
+        const atomWidth = Math.min(unsupported.width, lineAvailable());
+        if (unsupported.display === 'block' && holdsContent()) closeLine();
+        if (holdsContent() && line.width + atomWidth > lineAvailable()) closeLine();
+        exclusionProbe.setMetrics(
+          { height: unsupported.height, baseline: row.baseline ?? unsupported.height },
+          atomWidth
+        );
+        applyInlineObjectSkipIfNeeded(atomWidth, unsupported.height);
+        if (!ensurePlacementWidth(atomWidth)) continue;
+        appendUnsupportedContent(line, row, paragraphId, lineOrigin() + line.width, atomWidth);
+        wordStartSpan = -1;
+        lastEmitted = '';
+        if (unsupported.display === 'block') closeLine();
+      }
       continue;
     }
-    if (piece.equation) {
-      const equation = equationLayoutOf(piece)!;
-      const atomWidth = equation.geometry.box.width;
-      if (holdsContent() && line.width + atomWidth > lineAvailable()) closeLine();
-      exclusionProbe.setMetrics(
-        {
-          height: equation.geometry.box.height,
-          baseline: equation.geometry.baseline,
-        },
-        atomWidth
-      );
-      applyInlineObjectSkipIfNeeded(atomWidth, equation.geometry.box.height);
-      if (!ensurePlacementWidth(atomWidth)) continue;
-      appendEquation(line, piece, equation, paragraphId, lineOrigin() + line.width);
+    if (piece.equation || piece.ruby) {
+      const group = piece.ruby ? layoutRuby(piece.ruby, measurer) : equationLayoutOf(piece)!;
+      const { box, baseline } = group.geometry;
+      if (holdsContent() && line.width + box.width > lineAvailable()) closeLine();
+      exclusionProbe.setMetrics({ height: box.height, baseline }, box.width);
+      applyInlineObjectSkipIfNeeded(box.width, box.height);
+      if (!ensurePlacementWidth(box.width)) continue;
+      appendInlineGroup(line, piece, group, paragraphId, lineOrigin() + line.width);
       wordStartSpan = -1;
       lastEmitted = '';
       continue;
@@ -1247,7 +1245,6 @@ export function breakParagraph(
           : (piece.noteAdvancePt ??
             measurer.measure(displayText(measureSource, faceStyle), faceStyle));
       exclusionProbe.setWidth(width);
-      // The anchor probe and placement use the same paragraph-wide break decision.
       const openDecision =
         piece.noteSeparator || line.spans.at(-1)?.noteSeparator
           ? 'opens'

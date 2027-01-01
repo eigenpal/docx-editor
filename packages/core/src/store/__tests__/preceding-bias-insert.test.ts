@@ -154,3 +154,33 @@ describe("bias: 'preceding'", () => {
     expect(validateTreeOp(part, op as unknown as TreeDocOp)).toBe('invalidArgs');
   });
 });
+
+describe('a side of a placeholder', () => {
+  // `w:showingPlcHdr` (ECMA-376 Part 1 §17.5.2.39): text in the control replaces the placeholder.
+  const control = (text: string) =>
+    `<w:sdt><w:sdtPr><w:showingPlcHdr/><w:text/></w:sdtPr><w:sdtContent>${run(text)}</w:sdtContent></w:sdt>`;
+  const shape = (part: OoxmlPart) =>
+    body(part)
+      .replaceAll('<w:sdt>', '[')
+      .replaceAll('</w:sdt>', ']')
+      .replaceAll('<w:showingPlcHdr/>', 'prompt:')
+      .match(/\[|\]|prompt:|(?<=<w:t>)[^<]*/g)!
+      .join('');
+
+  test("'preceding' at its start joins the run before it", () => {
+    const part = load(`<w:p>${run('ab')}${control('One')}</w:p>`);
+    expect(shape(insert(part, 2, { bias: 'preceding' }))).toBe('abX[prompt:One]');
+    expect(shape(insert(part, 2))).toBe('ab[X]');
+  });
+
+  test("'preceding' with no run before it still goes in the control", () => {
+    expect(shape(insert(load(`<w:p>${control('One')}</w:p>`), 0, { bias: 'preceding' }))).toBe(
+      '[X]'
+    );
+  });
+
+  test("'left' between two placeholders keeps both", () => {
+    const part = load(`<w:p>${control('One')}${control('Two')}</w:p>`);
+    expect(shape(insert(part, 3, { bias: 'left' }))).toBe('[prompt:One]X[prompt:Two]');
+  });
+});

@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Formatting can remove editing session identifiers. Text edits can leave proofing marked complete.",
+  "after": "Run fragments keep their editing sessions. Peers mark unchecked text for proofing. Saving clears tentative flags on list levels in use.",
+  "reason": "Peers share existing attribute and run edits. Shared undo leaves proofing pending because another author can change the text. No record format changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-edit-metadata.test.ts"
+  ],
+  "changeset": "editing-metadata",
+  "migration": null
+}

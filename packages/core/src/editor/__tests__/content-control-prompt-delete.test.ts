@@ -607,6 +607,36 @@ for (const mode of ['edit', 'suggest'] as const) {
   });
 }
 
+for (const mode of ['edit', 'suggest'] as const) {
+  test(`image insertion stays outside a filled control after typing before it in ${mode} mode`, async () => {
+    const filled = `<w:sdt><w:sdtPr><w:id w:val="9"/><w:text/></w:sdtPr><w:sdtContent>${run('Ada')}</w:sdtContent></w:sdt>`;
+    const editor = mount(`<w:p>${run('Name')}${filled}${run(' end')}</w:p>`, 'Alice');
+    const surface = editor.surface!;
+    surface.setEditingMode(mode);
+    select(surface, 0, 4);
+    surface.type('Z');
+    const result = await editor.executeImageCommand({
+      type: 'insertImage',
+      data: Uint8Array.from(
+        atob(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+        ),
+        (c) => c.charCodeAt(0)
+      ),
+      mime: 'image/png',
+      widthPoints: 10,
+      heightPoints: 10,
+    });
+    expect(result.ok).toBe(true);
+    const xml = await savedXml(editor);
+    const content = xml.match(/<w:sdtContent>([\s\S]*?)<\/w:sdtContent>/)?.[1];
+    expect(xml).toContain('<w:drawing');
+    expect(content).toContain('Ada');
+    expect(content).not.toContain('<w:drawing');
+    expect(xml.indexOf('<w:drawing')).toBeLessThan(xml.indexOf('<w:sdt>'));
+  });
+}
+
 test('chart insertion stays outside a retained prompt', async () => {
   const editor = mount(INLINE);
   const surface = editor.surface!;

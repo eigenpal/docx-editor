@@ -80,6 +80,7 @@ export function* sectionProgress(
     yield {
       pages: [...before, ...published],
       finalize: (pages) => finalizePageFieldProjection({ revision, pages }),
+      ...(next.value?.screenReady ? { screenReady: true } : {}),
     };
   }
 }

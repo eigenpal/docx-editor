@@ -14,6 +14,13 @@
 // A group taller than a fresh page at the top of a page lays out as ordinary rows in every mode.
 
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
+
+/** The contiguous `w:tblHeader` rows at the top of the table. */
+export function leadingHeaderRows(structure: SemanticTableStructure): readonly SemanticTableRow[] {
+  const end = structure.rows.findIndex((row) => !row.isHeader);
+  return end < 0 ? structure.rows : structure.rows.slice(0, end);
+}
 
 /**
  * Only leading w:tblHeader rows (CT_OnOff, ECMA-376 Part 1 §17.4.49)

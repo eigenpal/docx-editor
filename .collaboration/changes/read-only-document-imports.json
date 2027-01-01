@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Embedded document text and inline XML references could disappear from the page.",
+  "after": "Readers show simple internal imports and identify omitted content without adding editable positions.",
+  "reason": "Peers share the same source elements, offsets, and relationships. Each peer lays out its own preview.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-imports.test.ts",
+    "packages/core/src/editor/__tests__/document-imports.test.ts"
+  ],
+  "changeset": "read-only-document-imports",
+  "migration": null
+}

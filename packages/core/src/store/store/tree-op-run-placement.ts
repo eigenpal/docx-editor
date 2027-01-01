@@ -20,7 +20,8 @@ import type {
 } from '../package/ooxml-tree.ts';
 import { inlineContainersOf, ok, parentOf, TEXT_DEPS } from './tree-op-nodes.ts';
 import { insertionDestination, paragraphOffsetIndex } from './tree-op-segments.ts';
-import { copy, splitRun } from './tree-op-tracked.ts';
+import { copy } from './tree-op-tracked.ts';
+import { runFragment, splitRun } from './tree-op-split-runs.ts';
 import type { TreeOpResult } from './tree-op-types.ts';
 
 const isDeletion = (node: OoxmlNode): boolean =>
@@ -70,16 +71,14 @@ function placementOf(
     const content = run.children.filter((child) => child.kind !== 'runProperties');
     const cut = site.index - (run.children.length - content.length);
     halves = [
-      { ...run, id: mint(), children: [...properties, ...content.slice(0, Math.max(0, cut))] },
-      {
-        ...run,
-        id: mint(),
-        children: [
-          ...properties.map((child) => copy(mint, child)),
-          ...content.slice(Math.max(0, cut)),
-        ],
-      },
-    ] as OoxmlNode[];
+      runFragment(mint, run, [...properties, ...content.slice(0, Math.max(0, cut))], true),
+      runFragment(
+        mint,
+        run,
+        [...properties.map((child) => copy(mint, child)), ...content.slice(Math.max(0, cut))],
+        false
+      ),
+    ];
   } else {
     const offsets = paragraphOffsetIndex(paragraph);
     const span = offsets.spanOf(run);

@@ -79,6 +79,7 @@ type ViewSurface = Pick<PaginatedSurface, 'revisionDisplayMode'> & Partial<Revis
  * either half of a change in any view, so with one a search reads both halves and misses neither.
  */
 export function displayedTextView(surface: ViewSurface): FieldResultTextView {
+  if (surface.hidesContentChanges?.()) return 'current';
   if (surface.filtersRevisions?.()) return 'allMarkup';
   const projection = layoutProjectionOf(surface.revisionDisplayMode());
   if (projection === 'all-markup') return 'allMarkup';

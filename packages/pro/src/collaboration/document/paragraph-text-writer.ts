@@ -23,13 +23,8 @@ import {
 } from '@docx-editor.dev/core/store';
 import type { CanonicalPrimitiveEffect } from '@docx-editor.dev/core/collaboration/replication';
 import { keyId } from './registry-node-reads.ts';
-import {
-  attributeFrom,
-  elementFrom,
-  embedPlaceholder,
-  expectElement,
-  textNode,
-} from './node-shapes.ts';
+import { attributeFrom, elementFrom, expectElement, textNode } from './node-shapes.ts';
+import { embedStandIn } from './control-one-element.ts';
 import { idOf, type LogicalId } from './identity.ts';
 import { sharedEffect, type SharedEffect } from './shared-effect.ts';
 import { rejectDangerousKey } from './limits.ts';
@@ -459,7 +454,7 @@ export function routeInlineEffects(
         if (showsElsewhere(registry, id, paragraphId, shownParentOf(id))) return null;
         if (embedded.has(id)) return null;
         embedded.add(id);
-        return embedPlaceholder(id);
+        return embedStandIn(registry, id);
       };
       for (const child of inlineChildren(
         paragraphId,

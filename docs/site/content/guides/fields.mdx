@@ -80,6 +80,8 @@ const editor = createDocxEditor({
 
 ## Edit saved field results
 
+By default, the editor treats each simple field as one unit. It places saved XML labels and proofing marks at that unit’s edges. Editable results can show these marks inside the field text.
+
 Set `fieldResults` to `'editable'` when you create the editor to let users edit saved results:
 
 ```ts
@@ -274,6 +276,14 @@ To show a chapter and figure number, place these fields on either side of a hyph
 
 Use `\s` with a level from 1 to 9. A heading at that level or a higher level restarts the count. Use `\h` to advance a counter without showing the result. A number format overrides `\h`.
 
+### Automatic table captions
+
+When you insert a table, the editor checks the document’s `w:autoCaptions` rules. A `wfwTable` or `wfwTables` rule must name a matching `w:caption`. Use a sequence name that starts with an English letter. The name can contain up to 40 English letters, digits, and underscores.
+
+The editor places one caption above or below the table and applies the Caption paragraph style if available. It can omit the label, include a numbered heading, and use the document’s chapter separator. Supported numbers include decimal numbers, numbers between dashes, Roman numerals, and letters. The editor skips side captions and unsupported number formats.
+
+The caption is a separate paragraph with an editable `SEQ` field. A numbered heading supplies the chapter prefix through a `STYLEREF` field. If conflicting style names prevent a safe reference, the prefix stays plain text. Select **Update all fields** to renumber later captions after you insert, move, or delete a table. Deleting a table keeps the caption paragraph.
+
 ### Documents that ask for an update
 
 On open, `snapshot().fieldUpdate.requested` reports a document's `w:updateFields` setting or a field's `w:dirty` flag. For example, an imported file can contain an empty table of contents marked dirty. The editor displays its saved contents and offers **Update fields** and **Dismiss**. Locked references and captions alone do not trigger this notice.
@@ -292,6 +302,12 @@ Set `fieldUpdateNotice={false}` to hide the notice, or compose `DocxEditor.Field
 - `PAGEREF` follows a bookmark when its saved result matches the original page number or is empty. If you edit before a bookmark appears, the editor checks its original page with the first complete layout’s fonts.
 
 ## Legacy text form fields
+
+Select a field to read its status message. Press **F1** for field help and **Escape** to return to the status message. The editor shows literal help and status text for text fields, checkboxes, and dropdowns. It ignores references to other entries.
+
+With `w:calcOnExit`, changing a form field updates supported arithmetic results in the document body. The input and the results share one undo step. A formula can use numbers and the unique matching bookmark around the edited numeric text field. For example, changing a field bookmarked as `Liters` updates `= Liters + 1`. Automatic calculation skips protected documents, locked results, nested fields, pending revisions, functions, table references, and formatting switches.
+
+Each edit checks up to 4,096 writable arithmetic fields in document order. It updates up to 512 changed results. If two people edit the same input at once, one result remains until the next calculation. Use **F9** for [manual calculation](#calculations-and-conditions).
 
 Legacy `FORMTEXT` fields open the **Field Options** popup on double-click. Configure the popups and date parsing with these props:
 
