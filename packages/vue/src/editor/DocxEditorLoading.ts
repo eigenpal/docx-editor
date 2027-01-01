@@ -174,7 +174,7 @@ const DocxEditorLoadingImpl = defineComponent({
           h(DocxEditorLoadingSpinner),
           h('span', { class: 'docx-editor-sr-only' }, t('loading.label')),
         ];
-      // The first pages show and take input, so the opening state is over; the indicator moves
+      // The first pages show, so the overlay's work is over; the indicator moves
       // below the laid-out pages until the last one is laid out.
       if (below.value) return h(Teleport, { to: below.value }, status());
       if (!visible) return null;

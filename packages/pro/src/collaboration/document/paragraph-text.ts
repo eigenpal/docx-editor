@@ -64,6 +64,7 @@ import {
   wrapperData,
 } from './paragraph-text-revisions.ts';
 import { emptyControlCopies } from './control-empty-copies.ts';
+import { agreeControlProperties } from './control-one-element.ts';
 import { agreeWrapperRevisions } from './paragraph-text-wrapper-revisions.ts';
 
 /** The record field that holds a paragraph's shared inline text. */
@@ -671,7 +672,10 @@ export function decodeItems(
   const empty = emptyControlCopies(items);
   const shown = empty ? items.filter((_, at) => !empty.has(at)) : items;
   const placed = empty ? placements.filter((_, at) => !empty.has(at)) : placements;
-  return agreeWrapperRevisions(repairItems(shown, placed, paragraphId, view.onRepair));
+  const agreed = agreeControlProperties(shown);
+  // The next edit can change which copy of the properties shows, so the session reads again.
+  if (agreed !== shown) view.onRepair?.();
+  return agreeWrapperRevisions(repairItems(agreed, placed, paragraphId, view.onRepair));
 }
 
 /**

@@ -13,7 +13,8 @@ import {
 import { createFixedMeasurer } from '../fixed-measurer.ts';
 import { createLayoutSession, layoutSemanticDocument } from '../semantic-layout.ts';
 import type { NotesLayoutInput } from '../note-pagination.ts';
-import { provisionalNoteMarks, reprojectBodyNoteMarks } from '../note-pagination.ts';
+import { reprojectBodyNoteMarks } from '../note-mark-projection.ts';
+import { provisionalNoteMarks } from '../note-pagination.ts';
 import { paintSemanticLayout } from '../../output/semantic-paint.ts';
 import type { BlockFragmentRecord, SemanticLayout, StyleSpanRecord } from '../semantic-records.ts';
 import { noteMarkKey } from '../note-projection.ts';

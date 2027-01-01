@@ -12,7 +12,7 @@ import {
   type OoxmlNode,
   type OoxmlTableRowNode,
 } from '../package/ooxml-tree.ts';
-import { MAX_TABLE_COLUMNS } from './table-constraints.ts';
+import { gridCountValue, MAX_TABLE_COLUMNS } from './table-constraints.ts';
 import { isWmlElement, wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import { type EditableTableTopology } from './tree-op-table-topology.ts';
 
@@ -27,9 +27,8 @@ export interface GridCellSlot {
 const NO_CONTINUATIONS: ReadonlySet<number> = new Set<number>();
 
 function gridCount(property: OoxmlElement | undefined, fallback: number): number {
-  const value = property && wmlAttributeValue(property, 'val');
-  if (!value || !/^\d{1,7}$/.test(value)) return fallback;
-  return Math.min(Math.max(fallback, Number(value)), MAX_TABLE_COLUMNS);
+  const value = gridCountValue(property && wmlAttributeValue(property, 'val'));
+  return Math.min(Math.max(fallback, value ?? fallback), MAX_TABLE_COLUMNS);
 }
 
 function mergeKind(vMerge: OoxmlElement): VerticalMergeKind {

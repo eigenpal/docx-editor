@@ -659,6 +659,7 @@ export function openDocumentForExport(
       if (restartedBeforeLayout) return restartedBeforeLayout;
       const layout = recordHyphenationRequests(requestedPatterns, () =>
         layoutDocumentView({
+          screen: false,
           view: state.view,
           revision: state.view.packageRevision(),
           measurer: state.measurer,

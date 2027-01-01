@@ -30,7 +30,7 @@ export { autofitTargetPt, widenAutofitColumns } from './table-autofit-distributi
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import { PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
-import { autofitBulletRoom, autofitPieces } from './table-autofit-pieces.ts';
+import { autofitObjectWidth, autofitBulletRoom, autofitPieces } from './table-autofit-pieces.ts';
 import { legacyCheckboxAdvancePt } from './field-pieces.ts';
 import {
   BREAK_AFTER_DASH,
@@ -45,8 +45,7 @@ import {
   measureUnwrappedAutofitText,
   unwrappedAutofitTabs,
 } from './autofit-unwrapped-text.ts';
-import { measureInlineDrawing, type InlineDrawingLayoutContext } from './drawing-layout.ts';
-import { createEquationLayouter } from './equation-layout.ts';
+import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
 import type { DocumentProperties } from '@docx-editor.dev/core/store';
 import type { FieldCodeRanges } from './field-code-toc.ts';
 import type { BodyPageFieldContext } from './field-page-furniture.ts';
@@ -319,7 +318,7 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
     }
     segment = 0;
   };
-  let layoutEquation: ReturnType<typeof createEquationLayouter> | undefined;
+  const measureObject = autofitObjectWidth(measurer);
   // A run-final dash breaks unless the next run opens with a dash or the analysis joins them.
   let dashPending = false;
   // A dash that opens a run breaks after itself when text precedes it, as line breaking reads it.
@@ -328,7 +327,13 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
     if (piece.style.hidden) continue;
     // A drawing that is not an inline atom (anchored, hidden, unresolved) takes no width in
     // the line, exactly as the line breaker skips its placeholder.
-    if (piece.projected && !piece.inlineDrawing && !piece.equation && piece.text === '\uFFFC')
+    if (
+      piece.projected &&
+      !piece.inlineDrawing &&
+      !piece.equation &&
+      !piece.ruby &&
+      piece.text === '\uFFFC'
+    )
       continue;
     const joined = BREAK_AFTER_DASH.has(piece.text[0] ?? '') || cjkBreaks?.opens(piece) === false;
     if (dashPending && !joined) close();
@@ -344,16 +349,7 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
       firstAfterSpaces = false;
       continue;
     }
-    // A picture or an equation is one box with a break opportunity on each side.
-    const atomWidth = piece.inlineDrawing
-      ? measureInlineDrawing(piece.inlineDrawing.projection).totalWidth
-      : piece.equation
-        ? (layoutEquation ??= createEquationLayouter(measurer))(
-            piece.equation,
-            piece.style,
-            piece.equationLayout
-          ).geometry.box.width
-        : undefined;
+    const atomWidth = measureObject(piece);
     if (atomWidth !== undefined) {
       previousText = undefined;
       advance(atomWidth);

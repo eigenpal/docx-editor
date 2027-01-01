@@ -38,6 +38,7 @@ import {
   collectLeaves,
   leavesOf,
   splitPieces,
+  equationSizePt,
   textSizePt,
   type ArgumentPieces,
 } from './equation-argument-atoms.ts';
@@ -298,6 +299,7 @@ function geometryStyleToken(style: ResolvedRunStyle): string {
     resolved.fontFamily ?? '',
     (equationTextStyles.get(style) ?? style).fontFamily ?? '',
     resolved.fontSizePt,
+    resolved.readingScale ?? 1,
     resolved.bold ? 1 : 0,
     resolved.italic ? 1 : 0,
     resolved.verticalAlign,
@@ -365,7 +367,10 @@ function structureSizePt(
   scale: number,
   cache: EquationLayoutCache
 ): number {
-  return scaledSizePt(expression.controlFontSizePt ?? cache.surroundingSizePt, scale);
+  return scaledSizePt(
+    equationSizePt(expression.controlFontSizePt, cache.textStyle, cache.surroundingSizePt),
+    scale
+  );
 }
 
 /**
@@ -917,15 +922,16 @@ function layoutEquationWith(
   // A first structure leads with its own size: its `m:ctrlPr` size or the surrounding size.
   // This walk and the geometry walk in `fitEquationLineExtent` both flatten rows and skip
   // nothing, so they find the same first leaf.
-  const firstControl = first && 'controlFontSizePt' in first ? first : {};
-  const firstText = first?.kind === 'text' ? first : undefined;
-  const leadingSizePt = firstText
-    ? (firstText.format?.fontSizePt ?? firstText.fontSizePt ?? mathStyle.fontSizePt)
-    : structureSizePt(firstControl, 1, cache);
+  const leadingSizePt =
+    first?.kind === 'text'
+      ? textSizePt(first, mathStyle)
+      : structureSizePt(first && 'controlFontSizePt' in first ? first : {}, 1, cache);
   if (first) cache.leading = { sizePt: leadingSizePt, first };
   const root = layoutExpression(projection.expression, measurer, mathStyle, 1, cache);
   // The band is the font box of the first text atom, or of the structure size.
-  const band = firstTextBand(root) ?? leadingBand(measurer, mathStyle, leadingSizePt, cache);
+  const band =
+    firstTextBand(root) ??
+    metricsAt(measurer, mathStyle, leadingSizePt / mathStyle.fontSizePt, cache);
   const geometry = fitEquationLineExtent(root, band, leadingSizePt, measurer, cache.display);
   return Object.freeze({
     sourceNodeId: projection.sourceNodeId,
@@ -948,17 +954,6 @@ function firstTextBand(root: EquationGeometry): EquationTextBand | undefined {
   return node.kind === 'text' && Math.abs(offset) < 1e-9
     ? { height: node.box.height, baseline: node.baseline }
     : undefined;
-}
-
-/** The font box of the math face at `sizePt`. */
-function leadingBand(
-  measurer: TextMeasurer,
-  style: ResolvedRunStyle,
-  sizePt: number,
-  cache: EquationLayoutCache
-): EquationTextBand {
-  const metrics = metricsAt(measurer, style, sizePt / style.fontSizePt, cache);
-  return { height: metrics.height, baseline: metrics.baseline };
 }
 
 /** Reuse equation geometry across paragraph breaks for one measurement producer. */

@@ -1,24 +1,14 @@
 import { resetPreparedKeyScope } from './prepared-block-memo.ts';
-import { unsupportedContentOf } from './unsupported-content.ts';
+import { componentToken, unsupportedContentOf } from './unsupported-content.ts';
 import { enableParagraphReuse, clearParagraphReuse } from './paragraph-reuse-index.ts';
 import { registerWidthAlternativeReader } from './paragraph-cache-width-reuse.ts';
 import { ParagraphCacheLru } from './paragraph-cache-lru.ts';
 import { estimatedParagraphCacheEntryBytes } from './paragraph-cache-weight.ts';
 import { registerParagraphCachePeek } from './paragraph-cache-peek.ts';
-// Cache line breaks separately from placement across revisions. Recompute
-// vertical positions and page boundaries when the preceding flow changes.
-// Keys include all inputs that can change a line break.
-//   CONTENT      the paragraph's text and the run properties over it
-//   PROPERTIES   the paragraph's own properties, which decide indents and alignment
-//   WIDTH        the space available, since the same text breaks differently in a narrower
-//                column
-//   PRODUCER     who measured it — a font resource epoch, a shaping library version, a
-//                different measurer entirely. Fonts arriving after first paint change every
-//                advance in the document, and nothing in the content changes to say so.
-//
-// The revision is deliberately NOT part of the key: reuse across revisions is the point, and
-// a paragraph whose content and context are unchanged lays out identically whatever the
-// document around it did.
+import { paragraphCues } from './story-markup.ts';
+// Cache line breaks independently from placement. Text, formatting, available
+// width and the font resource epoch all affect breaks. The revision does not.
+// A paragraph can keep its lines when only the preceding flow changes.
 
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import type { OoxmlProperty } from '../store/store/tree-op-types.ts';
@@ -425,17 +415,13 @@ function computeNodeToken(
   const unsupported = unsupportedContentOf(node);
   if (unsupported)
     attributes.push(
-      framedTokenJoin([
-        'unsupported',
-        unsupported.display,
-        String(unsupported.width),
-        String(unsupported.height),
-      ])
+      framedTokenJoin(['unsupported', componentToken(unsupported, layoutTokenDigest)])
     );
-  // Attribute order is not semantic, but every tuple and sequence boundary must be. File
-  // values may contain any printable delimiter, so length-prefix each component. Append in
-  // a loop as OOXML is untrusted: spreading an attacker-sized attribute list can exceed the
-  // engine's argument-count limit before the document reaches configured byte limits.
+  // Shared layouts use content keys. An edit in a sibling can change
+  // a prompt or a proofing range without changing this paragraph's XML.
+  const cues = paragraphCues(node);
+  if (cues) attributes.push(framedTokenJoin(['screen', cues.key]));
+  // Frame every field and sort. Never spread a file-sized attribute array.
   for (const attribute of node.attributes) {
     attributes.push(
       framedTokenJoin([

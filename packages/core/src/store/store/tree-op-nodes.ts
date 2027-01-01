@@ -815,7 +815,7 @@ export function clearedRunChildren(
   paragraph: OoxmlParagraphNode,
   segments: readonly Segment[],
   end: number,
-  keepPageBreaks = false
+  keepNonText = false
 ): readonly OoxmlNode[] | null {
   if (
     segments.at(-1)?.end !== end ||
@@ -829,6 +829,7 @@ export function clearedRunChildren(
   let next = 0;
   function clearedRun(run: OoxmlNode, direct: boolean): boolean {
     if (run.kind !== 'run') return false;
+    const before = next;
     let marker = false;
     for (const child of run.children) {
       if (child.kind === 'runProperties') continue;
@@ -837,7 +838,7 @@ export function clearedRunChildren(
       // §17.3.2.28). A caller that needs an empty paragraph must decline.
       if (
         direct &&
-        keepPageBreaks &&
+        keepNonText &&
         child.localName === 'lastRenderedPageBreak' &&
         child.namespaceUri === WML_NAMESPACE_URI
       ) {
@@ -854,6 +855,13 @@ export function clearedRunChildren(
       } else if ((child.kind !== 'tab' && child.kind !== 'hardBreak') || child !== segment.node) {
         return false;
       }
+    }
+    // Clearing text keeps existing formatting and session attributes.
+    // An emptied revision releases its runs in order, as in the regular
+    // deletion. Whole-body removal needs an empty paragraph instead.
+    if (!marker && next === before) {
+      if (!keepNonText) return false;
+      kept.push(run);
     }
     if (marker) {
       const remaining = run.children.filter(

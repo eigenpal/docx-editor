@@ -212,9 +212,8 @@ describe('finding the bound controls an edit changed', () => {
       expect(visits(() => store.redo())).toBe(0);
       expect(type(1)).toBe(0);
 
-      // Typing in a control indexes the small store part once, whatever the body's length.
-      const storeNodes = walk(store.package.parts.get(STORE_PART)!.root).length;
-      expect(type(size >> 1, 1)).toBe(storeNodes);
+      // Typing in a control needs no complete index of the store part either.
+      expect(type(size >> 1, 1)).toBe(0);
       expect(type(size >> 1, 2)).toBe(0);
       expect(storeValues(store.package)).toEqual({ name: 'Axxnn', city: 'Leeds' });
 

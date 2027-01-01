@@ -6,9 +6,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 /**
  * Marks that say what one insert of paragraph text is: a copy of moved characters, characters
  * an undo put back, or text typed after a character a peer moved. A replace mark names the
- * item that characters or embeds an undo put back directly replace, for the strike reader
- * (`paragraph-text-strikes.ts`) alone. A node mark names the item that a node a move wrote
- * again was, for the readers of nodes (`paragraph-text-moved-nodes.ts`) alone.
+ * item that characters or embeds an undo put back directly replace. The strike reader
+ * (`paragraph-text-strikes.ts`) reads it, and the identity reader (`paragraph-text-identity.ts`)
+ * reads it for an embed, to keep the text typed after the earlier write behind the new one. A node
+ * mark names the item that a node a move wrote again was, for the readers of nodes
+ * (`paragraph-text-moved-nodes.ts`) alone.
  *
  * A mark belongs to one insert, so it is keyed by that insert's ID in one map for the whole
  * document. Two peers never write one key, and Yjs keeps every entry as written. Marks kept as

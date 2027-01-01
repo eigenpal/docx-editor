@@ -18,6 +18,7 @@ import { rtlListMarkerPieces } from './list-marker-bidi.ts';
 import { markerComplexStyle, markerComplexStyleFor } from './list-marker-complex-face.ts';
 import { ltrListMarkerPieces } from './list-marker-script.ts';
 import { listMarkerExtents, listMarkerWidth } from './list-marker-geometry.ts';
+import { markerSizeOf, type MarkerFace, type MarkerSize } from './list-marker-sizes.ts';
 import {
   changedMarkerPieces,
   listNumberChangeOf,
@@ -38,24 +39,40 @@ import type {
   TableFragmentRecord,
 } from './semantic-records.ts';
 
-/** Each item's `cacheToken` without its marker text; recorded where the token is built. */
-const shapeTokens = new WeakMap<ResolvedListItem, string>();
+/**
+ * Everything of a list item but its marker text, shared by each item its paragraph resolves to.
+ */
+export interface ListItemShape {
+  /** The item's `cacheToken` without the marker text. */
+  readonly token: string;
+  /** The face that sizes the marker. Absent on an item that shows another number. */
+  readonly face?: MarkerFace;
+  /** The last geometry token, which a renumbered item takes again when its size is the same. */
+  geometry?: { readonly size: MarkerSize; readonly token: string };
+}
+
+interface ItemKeys {
+  readonly shape: ListItemShape;
+  measurer?: TextMeasurer;
+  token?: string;
+}
+const itemKeys = new WeakMap<ResolvedListItem, ItemKeys>();
 
 /** Record the parts of `item`'s cache token that are not the marker text. */
-export function rememberListItemShape(item: ResolvedListItem, shapeToken: string): void {
-  shapeTokens.set(item, shapeToken);
+export function rememberListItemShape(item: ResolvedListItem, shape: ListItemShape): void {
+  itemKeys.set(item, { shape });
 }
 
 /** Give `to`, an item derived from `from` with other marker text, the shape of `from`. */
 export function carryListItemShape(from: ResolvedListItem, to: ResolvedListItem): void {
-  const shape = shapeTokens.get(from);
-  if (shape !== undefined) shapeTokens.set(to, shape);
+  const shape = itemKeys.get(from)?.shape;
+  // Its number can have two sides, each in a face of its own: measure it as it is.
+  if (shape !== undefined) itemKeys.set(to, { shape: { token: shape.token } });
 }
 
-const geometryTokens = new WeakMap<
-  ResolvedListItem,
-  { readonly measurer: TextMeasurer; readonly token: string }
->();
+function sameSize(a: MarkerSize, b: MarkerSize): boolean {
+  return a === b || (a.width === b.width && a.ascent === b.ascent && a.descent === b.descent);
+}
 
 /**
  * Key every item of `listItems` on its marker geometry under `measurer`.
@@ -70,21 +87,39 @@ export function registerListGeometry(
 ): void {
   if (!listItems || !measurer) return;
   for (const item of listItems.values()) {
-    if (item.picBullet || geometryTokens.get(item)?.measurer === measurer) continue;
-    const shape = shapeTokens.get(item);
-    if (shape === undefined) continue;
-    const { ascent, descent } = listMarkerExtents(item, measurer);
-    const width = listMarkerWidth(item, measurer);
-    geometryTokens.set(item, {
-      measurer,
-      token: framedTokenJoin(['geometry', shape, String(width), String(ascent), String(descent)]),
+    if (item.picBullet) continue;
+    const keys = itemKeys.get(item);
+    if (keys === undefined || keys.measurer === measurer) continue;
+    const { shape } = keys;
+    const measure = () => ({
+      ...listMarkerExtents(item, measurer),
+      width: listMarkerWidth(item, measurer),
     });
+    const size = shape.face
+      ? markerSizeOf(shape.face, item.markerText, measurer, measure)
+      : measure();
+    // The same string object when nothing moved, so a key that holds it compares at once.
+    if (!shape.geometry || !sameSize(shape.geometry.size, size)) {
+      const { width, ascent, descent } = size;
+      shape.geometry = {
+        size,
+        token: framedTokenJoin([
+          'geometry',
+          shape.token,
+          String(width),
+          String(ascent),
+          String(descent),
+        ]),
+      };
+    }
+    keys.measurer = measurer;
+    keys.token = shape.geometry.token;
   }
 }
 
 /** The token layout keys read for `item`: its geometry when registered, else `cacheToken`. */
 export function listLayoutToken(item: ResolvedListItem): string {
-  return geometryTokens.get(item)?.token ?? item.cacheToken;
+  return itemKeys.get(item)?.token ?? item.cacheToken;
 }
 
 /** The marker part of a block's flow key: its {@link listLayoutToken}, or none. */

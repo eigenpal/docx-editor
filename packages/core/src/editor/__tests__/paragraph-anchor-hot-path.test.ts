@@ -82,7 +82,8 @@ describe('direct paraIdOf warm path', () => {
       try {
         const paragraphId = surface.session.paragraphIds()[Math.floor(size / 2)]!;
         expect(surface.session.paraIdOf(paragraphId)).toMatch(/^[0-9A-F]{8}$/);
-        expect(recorder.completeBuilds).toBeGreaterThan(0);
+        // The ids of a parsed part name each parent, so opening builds no complete index.
+        expect(recorder.completeBuilds).toBe(0);
         recorder.reset();
         surface.session.applyTreeOps([{ op: 'insertText', paragraphId, offset: 0, text: 'x' }]);
         expect(surface.session.paraIdOf(paragraphId)).toMatch(/^[0-9A-F]{8}$/);

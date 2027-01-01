@@ -8,6 +8,8 @@
 import type { OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { EditorCommand, ExecResult } from '../contracts/editor.ts';
 import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
+import { isRubyElement } from '../store/package/ruby-text.ts';
+import { paragraphContentFlags, RUBY } from '../store/package/paragraph-content-flags.ts';
 import { contentControlsIn } from '../store/package/content-control-nodes.ts';
 import type { TextInsertionBias } from '../store/store/text-edit-op-types.ts';
 import { inlineWrapperHost } from '../store/store/tree-op-inline-control-spans.ts';
@@ -23,6 +25,7 @@ import {
   containsNode,
   paragraphLength,
   paragraphOffsetIndex,
+  segmentsOf,
 } from '../store/store/tree-op-segments.ts';
 import { placeholderControlForInsertion } from '../store/store/tree-op-content-controls.ts';
 import { contentControlAtCaret } from '../store/store/tree-op-validate.ts';
@@ -31,8 +34,8 @@ import { STORE_REJECTION_REASONS } from './command-protection.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { partOfNodeId } from './surface-scope.ts';
 
-/** Why a link would divide an inline content control. */
-export const LINK_DIVIDES_CONTROL_REASON = STORE_REJECTION_REASONS['indivisible-content']!;
+/** Why a link cannot keep its selected inline content intact. */
+export const LINK_DIVIDES_CONTENT_REASON = STORE_REJECTION_REASONS['indivisible-content']!;
 
 /** The caret where a new link's display text goes. */
 export interface LinkCaret {
@@ -120,13 +123,13 @@ export function linkCaretAt(
 }
 
 /**
- * Whether a link over `[start, end)` keeps every inline control whole.
+ * Whether a link over `[start, end)` keeps the selected inline content whole.
  *
  * Suggesting mode strikes the range and links a copy of its text (`replacesText`). The copy
  * cannot stand for a control, so a range there also refuses a control it covers. The one
  * exception is a rich text control the range covers exactly: the copy goes inside it.
  */
-export function linkRangeKeepsControls(
+export function linkRangeKeepsContent(
   part: OoxmlPart,
   paragraphId: string,
   start: number,
@@ -134,7 +137,17 @@ export function linkRangeKeepsControls(
   replacesText: boolean
 ): boolean {
   const paragraph = paragraphIn(part, paragraphId);
-  if (!paragraph || !holdsContentControl(paragraph)) return true;
+  if (!paragraph) return true;
+  // A tracked w:hyperlink (CT_Hyperlink, §17.16.22) links a new plain
+  // copy. It cannot carry w:ruby (CT_Ruby, §17.3.3.25). Refuse before
+  // creating the relationship, including when no label was supplied.
+  if (
+    replacesText &&
+    paragraphContentFlags(paragraph) & RUBY &&
+    segmentsOf(paragraph).some((s) => s.start < end && s.end > start && isRubyElement(s.node))
+  )
+    return false;
+  if (!holdsContentControl(paragraph)) return true;
   if (!inlineWrapperHost(paragraph, start, end)) return false;
   if (!replacesText) return true;
   const offsets = paragraphOffsetIndex(paragraph);
@@ -176,7 +189,7 @@ export function promptReplacedAt(
   };
 }
 
-/** `can`'s answer for a new link that would divide an inline content control. */
+/** Check the same placement rules before enabling a link command. */
 export function hyperlinkPlacementRefusal(
   command: EditorCommand,
   surface: PaginatedSurface
@@ -186,13 +199,15 @@ export function hyperlinkPlacementRefusal(
   if (anchor.paragraphId !== head.paragraphId) return null;
   const part = partOfNodeId(surface.session, head.paragraphId) ?? surface.session.part();
   const paragraph = paragraphIn(part, head.paragraphId);
-  if (!paragraph || !holdsContentControl(paragraph)) return null;
+  if (!paragraph) return null;
+  const tracked = surface.editingMode() === 'suggest';
+  if (!holdsContentControl(paragraph) && !(tracked && paragraphContentFlags(paragraph) & RUBY))
+    return null;
   const start = Math.min(anchor.offset, head.offset);
   const end = Math.max(anchor.offset, head.offset);
   // A selection inside an existing link retargets that link, and moves no text.
   const link = surface.hyperlinks.linkAtCaret();
   if (link && start >= link.start && end <= link.end) return null;
-  const tracked = surface.editingMode() === 'suggest';
   const placed =
     start === end
       ? linkCaretAt(
@@ -201,6 +216,6 @@ export function hyperlinkPlacementRefusal(
           offsetPastDeletion(surface.layout(), paragraph.id, start),
           tracked
         ) !== null
-      : linkRangeKeepsControls(part, paragraph.id, start, end, tracked);
-  return placed ? null : { ok: false, code: 'unsupported', reason: LINK_DIVIDES_CONTROL_REASON };
+      : linkRangeKeepsContent(part, paragraph.id, start, end, tracked);
+  return placed ? null : { ok: false, code: 'unsupported', reason: LINK_DIVIDES_CONTENT_REASON };
 }

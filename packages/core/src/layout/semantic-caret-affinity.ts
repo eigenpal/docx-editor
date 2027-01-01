@@ -14,6 +14,8 @@ import type { CaretAtOptions, CaretGeometry, SemanticPosition } from './semantic
 export interface CaretStory {
   /** The box of the header, footer or note that draws the line. Undefined for a body line. */
   storyBox?: LayoutBox;
+  /** The content box of the page that draws the line. A body line measures from it. */
+  contentBox?: LayoutBox;
 }
 
 /** The caret at `box` on a line that placement chose. */
@@ -24,7 +26,10 @@ export function caretOnPlacedLine(
   placed: PlacedLine,
   story: CaretStory | undefined
 ): CaretGeometry {
-  if (story) story.storyBox = placed.storyBox;
+  if (story) {
+    story.storyBox = placed.storyBox;
+    story.contentBox = placed.contentBox;
+  }
   return verticalCellCaretInLayout(layout, {
     position,
     x: box.x,

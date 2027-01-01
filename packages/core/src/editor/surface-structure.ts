@@ -91,6 +91,7 @@ const PARAGRAPH_FLAG_PROPERTIES = [
   ['pageBreakBefore', 'pageBreakBefore'],
 ] as const satisfies readonly (readonly [keyof SurfaceParagraphFormat, string])[];
 import type { RangeDeletionPlan } from './surface-selection-ops.ts';
+import type { TypingSelectionPlan } from './surface-range-edit.ts';
 import {
   LOCKED_CONTENT_BREAK_REFUSAL,
   PAGE_BREAK_SCOPE_REFUSAL,
@@ -134,7 +135,7 @@ export interface SurfaceStructureDeps extends ListSwitchReads {
    * transaction deleted vetoes the whole transaction.
    */
   deleteSelectionPlan(): RangeDeletionPlan;
-  typingSelectionPlan?(): RangeDeletionPlan & { readonly outsidePromptId?: string };
+  typingSelectionPlan?(): TypingSelectionPlan;
   retainPromptBoundary?(controlId?: string): void;
   /** A split's tail now, as a collaboration session can rename it: `distance` after the head. */
   splitTailNow?(tail: string, head: string, distance?: number): string | null;
@@ -535,8 +536,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
   }
 
   function insertInlineUnit(op: 'insertTab' | 'insertHardBreak' | 'insertPageBreak'): void {
-    const plan: RangeDeletionPlan & { readonly outsidePromptId?: string } =
-      deps.typingSelectionPlan?.() ?? deleteSelectionPlan();
+    const plan: TypingSelectionPlan = deps.typingSelectionPlan?.() ?? deleteSelectionPlan();
     const start = plan.replaceAt ?? plan.collapseTo;
     const endsParagraph = op === 'insertPageBreak';
     // Only the body paginates. The command gate refuses this too; the keymap arrives here.
@@ -553,7 +553,8 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
       return;
     }
     const face = endsParagraph ? deps.splitFace?.(start) : undefined;
-    const bias = plan.outsidePromptId ? ('left' as const) : undefined;
+    const promptId = plan.outsidePromptId ?? plan.nextPromptId;
+    const bias = promptId ? ('left' as const) : undefined;
     const unit: TreeDocOp = { op, ...start, ...(bias ? { bias } : {}) };
     const { withFace, withoutFace } = endsParagraph
       ? pageBreakOps(plan.ops, start, face)
@@ -570,7 +571,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
         commit(
           apply,
           () => {
-            deps.retainPromptBoundary?.(plan.outsidePromptId);
+            deps.retainPromptBoundary?.(promptId);
             // The caret starts the text after the break, on the next page. A break at the
             // start of a paragraph splits nothing: the caret stays at the start of its text.
             if (!endsParagraph) return collapsedAt({ ...start, offset: start.offset + 1 });

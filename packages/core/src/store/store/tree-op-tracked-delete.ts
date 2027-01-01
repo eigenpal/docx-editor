@@ -10,7 +10,13 @@ import {
   nextInlineContainerDepth,
 } from '../package/ooxml-shared.ts';
 import { isInlineContainerProperty } from '../package/inline-container-properties.ts';
-import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import { runFragment } from './tree-op-split-runs.ts';
+import type {
+  OoxmlNode,
+  OoxmlRunNode,
+  OoxmlParagraphNode,
+  OoxmlPart,
+} from '../package/ooxml-tree.ts';
 import {
   createNodeIdAllocator,
   findNode,
@@ -299,13 +305,9 @@ export function applyDeleteTracked(
       }
       const own = insertionAuthor(stack) === revision.author;
       const covered = { from: Math.max(start, from) - from, to: Math.min(end, to) - from };
-      const pieces = splitRunThree(mint, offsets, node, covered.from, covered.to, struck);
+      const pieces = splitRunThree(mint, offsets, node, covered.from, covered.to, !own, struck);
       if (pieces.before) out.push(pieces.before);
-      if (pieces.covered) {
-        // Our own pending insertion: remove rather than strike. The words were never anyone
-        // else's to see, so there is no proposal to make about taking them away.
-        if (!own) out.push(strike([toDeleted(mint, pieces.covered)], containerDepth));
-      }
+      if (pieces.covered) out.push(strike([toDeleted(mint, pieces.covered)], containerDepth));
       if (pieces.after) out.push(pieces.after);
     }
     return out;
@@ -331,23 +333,25 @@ export function applyDeleteTracked(
 function splitRunThree(
   mint: () => string,
   offsets: ParagraphOffsetIndex,
-  run: OoxmlNode,
+  run: OoxmlRunNode,
   from: number,
   to: number,
+  /** The author's own insertion disappears. Only a surviving fragment takes its attributes. */
+  keepCovered: boolean,
   /** Nodes an atom being struck swallows; covered by identity, since they measure nothing. */
   struckAtomNodes: ReadonlySet<string> = new Set()
 ): { before: OoxmlNode | null; covered: OoxmlNode | null; after: OoxmlNode | null } {
   const properties = childrenOf(run).filter(isRunProperties);
-  const withProperties = (content: readonly OoxmlNode[]): OoxmlNode | null =>
-    content.length === 0
-      ? null
-      : build(
-          mint(),
-          'run',
-          'r',
-          [],
-          [...properties.map((child) => copy(mint, child)), ...content]
-        );
+  // The text of w:del (CT_RunTrackChange, §17.13.5.14) comes from the
+  // same run as the two surviving fragments.
+  let first = true;
+  const withProperties = (content: readonly OoxmlNode[]): OoxmlNode | null => {
+    if (!content.length) return null;
+    const children = [...properties.map((child) => copy(mint, child)), ...content];
+    const fragment = runFragment(mint, run, children, first);
+    first = false;
+    return fragment;
+  };
 
   const before: OoxmlNode[] = [];
   const covered: OoxmlNode[] = [];
@@ -390,7 +394,7 @@ function splitRunThree(
   }
   return {
     before: withProperties(before),
-    covered: withProperties(covered),
+    covered: keepCovered ? withProperties(covered) : null,
     after: withProperties(after),
   };
 }

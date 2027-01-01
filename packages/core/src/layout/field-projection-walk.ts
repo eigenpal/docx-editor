@@ -1,3 +1,4 @@
+import { paragraphMarkup } from './paragraph-markup.ts';
 import { unsupportedContentOf } from './unsupported-content.ts';
 import {
   projectRevisionMarkup,
@@ -54,7 +55,7 @@ import {
   captureInstructionRun,
   synthesizeAtomicField,
 } from './field-synthesis.ts';
-import { isSymbolRunChild, symbolGlyphOf, symbolRunStyle } from './symbol-run.ts';
+import { fieldCharacterText, isRunCharacter, projectRunCharacter } from './field-run-character.ts';
 import {
   appendModelRange,
   positionalTabOf,
@@ -134,6 +135,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
   let runFormatSite: RevisionAttribution | null = null;
 
   const pieces: FieldAwarePiece[] = [];
+  const markup = paragraphMarkup(input, paragraph, pieces);
   let offset = 0;
   /** A `w:fldSimple` unit's offset while its result projects, after `offset` has moved past it. */
   let simpleUnitStart: number | null = null;
@@ -157,13 +159,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
   let openAtomicBeginId: string | null = null;
   // Live-evaluated allowlisted field nested inside the open atomic result (fldSimple parity).
   const nestedPage = createNestedPageTracker();
-  /**
-   * The revision wrappers enclosing the run being processed, outermost first.
-   *
-   * Held here rather than threaded through every emitter because the walk is synchronous and
-   * depth-first: it is set on the way into a wrapper and restored on the way out, so every
-   * piece emitted in between sees exactly its own enclosing stack.
-   */
+  // The synchronous depth-first walk restores the enclosing revision stack after each wrapper.
   let revisions: readonly RevisionAttribution[] = NO_REVISIONS;
   const directives = createBidiDirectiveStack(); // `w:dir` and `w:bdo`, held like `revisions`.
 
@@ -372,14 +368,6 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
     return false;
   };
 
-  /** Reserve a `w:sym`'s one model unit; the glyph this view paints over it, or null. */
-  const symbolUnit = (grand: OoxmlNode, props: readonly OoxmlProperty[], hidden: boolean) => {
-    const start = offset;
-    offset += 1;
-    const glyph = unitShown(start, hidden) && !hidden ? symbolGlyphOf(grand) : null;
-    return glyph ? { start, text: glyph.text, ...symbolRunStyle(props, glyph, themeFonts) } : null;
-  };
-
   const pushRunContent = (
     grand: OoxmlNode,
     props: readonly OoxmlProperty[],
@@ -418,9 +406,11 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         push('\t', props, style, false, offset, offset, { positionalTab: positional });
       return;
     }
-    if (isSymbolRunChild(grand)) {
-      const sym = symbolUnit(grand, props, style.hidden);
-      if (sym) push(sym.text, sym.props, sym.style, true, sym.start, sym.start + 1);
+    if (isRunCharacter(grand)) {
+      const start = offset++;
+      if (!unitShown(start, style.hidden) || style.hidden) return;
+      const unit = projectRunCharacter(grand, props, style, cascadeRuns, themeFonts);
+      if (unit) push(unit.text, unit.props, unit.style, true, start, offset, unit.extras);
       return;
     }
     const unsupported = unsupportedContentOf(grand);
@@ -646,15 +636,9 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
           });
           continue;
         }
-        // A cached result is one plain string and cannot carry a per-glyph font switch, so
-        // only a `w:sym` with a real Unicode equivalent joins it; the rest are skipped.
-        if (isSymbolRunChild(grand)) {
+        if (isRunCharacter(grand)) {
           if (pending.atomic) {
-            // The flag records only what THIS display mode keeps: a `w:del`-wrapped result
-            // hidden by the proposed view is gone from that view, and suppressing synthesis
-            // over it would paint nothing where the view (after accepting) shows the display
-            // text. Vanish-hidden content still sets it — that is the case the flag exists
-            // for.
+            // Hidden formatting blocks synthesis. Content this view excludes does not.
             if (revisionsVisible(revisions, displayMode, authorFilter))
               pending.sawResultContent = true;
             if (nestedPage.active) {
@@ -665,29 +649,37 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
               );
               continue;
             }
-            if (!style.hidden && revisionsVisible(revisions, displayMode, authorFilter)) {
-              const glyph = symbolGlyphOf(grand);
-              if (glyph?.unicode) {
+            // w:fldChar (CT_FldChar, §17.16.18) separates the result.
+            // ASK and SET (§§17.16.5.3, 17.16.5.57) display no saved value.
+            if (
+              !pending.hidesResult &&
+              !style.hidden &&
+              revisionsVisible(revisions, displayMode, authorFilter)
+            ) {
+              const text = fieldCharacterText(grand, props, style, cascadeRuns, themeFonts);
+              if (text) {
                 donateResultCapture();
-                pending.cachedText += glyph.text;
+                pending.cachedText += text;
               }
             }
             continue;
           }
-          // Demoted / editable-result field: the sym paints as it does in an ordinary run,
-          // buffered with the result text it flushes with (the flush never runs `push`).
-          const sym = symbolUnit(grand, props, style.hidden);
+          // An editable result keeps the character and its own presentation.
+          const start = offset++;
           pending.bufferOffset = offset;
-          const symAttribution =
-            sym && projectPieceAttribution(revisions, sym.props, displayMode, authorFilter);
-          if (!sym || !symAttribution) continue;
+          if (!unitShown(start, style.hidden) || style.hidden || pending.hidesResult) continue;
+          const unit = projectRunCharacter(grand, props, style, cascadeRuns, themeFonts);
+          const attr =
+            unit && projectPieceAttribution(revisions, unit.props, displayMode, authorFilter);
+          if (!unit || !attr) continue;
           pending.buffered.push({
-            text: sym.text,
-            style: sym.style,
-            start: sym.start,
-            end: sym.start + 1,
+            text: unit.text,
+            style: unit.style,
+            start,
+            end: offset,
             projected: true,
-            ...symAttribution,
+            ...unit.extras,
+            ...attr,
             ...tags(),
             fieldAtom: { formField: pending.formField },
           });
@@ -811,9 +803,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
     }
   };
 
-  // Inline containers share one field machine across runs, hyperlinks, revisions, and SDTs.
-  // Descending must not reset the instruction/result phase or the model offset.
-  // Container depth matches paragraph offsets; field-scan depth has its own bound.
+  // Inline containers share the same field machine and model offset.
   const finishOptions = {
     showFieldCodes,
     inheritedRunProperties,
@@ -859,6 +849,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
 
     simpleUnitStart = start;
     const projected = projectSimpleFieldResult({
+      resultMarker: markup?.field(start),
       simple,
       inheritedLock: field.lockedAt > 0,
       depth,
@@ -981,18 +972,22 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
       revisions = enclosing;
       return;
     }
-    if (!isInlineRunContainer(child)) return;
+    if (!isInlineRunContainer(child)) return markup?.anchor(child, offset);
+    const close =
+      markup && revisionsVisible(revisions, displayMode, authorFilter)
+        ? markup.enter(child, offset)
+        : undefined;
     const leave = directives.enter(child as OoxmlElement); // Only w:dir and w:bdo add a level.
     for (const inner of (child as OoxmlElement).children)
       processInline(inner, depth + 1, childScope, containerDepth + 1);
+    close?.(offset);
     leave();
   };
   // Paragraph root counts as depth 0; run children sit at depth 1.
   for (const child of paragraph.children) processInline(child, 1, paragraphScope, 0);
   // Malformed field missing end: demote — surface cached/buffered text, no live projection.
   abandonPending();
-
-  return finishParagraphPieces(paragraph, pieces, finishOptions);
+  return finishParagraphPieces(paragraph, markup?.finish(offset) ?? pieces, finishOptions);
 }
 
 export { piecesOfParagraphForDisplay } from './field-projection-display.ts';

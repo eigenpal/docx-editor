@@ -138,7 +138,7 @@ The [Find cases](./action-work.test.ts) count story walks separately from visits
 
 The [generated variants](./action-shapes.ts) keep 16 paragraphs and one result. Each variant changes pagination, table rows, nesting, scripts, fields, stories, or tracked insertions. A query must build no index, including the first header highlight. The truncation tests stop counting a single query after the first extra match. A second query in the batch can still reach the last paragraph.
 
-The [header jump check](./action-story-jump.ts) measures four actions separately: `header Find`, `first header jump`, `repeated header jump`, and `edit after header jump`. The first jump can index the whole header once. Its advisory target is one visit for the header and one for each paragraph. The other three actions must not read the index. Each jump must show and select the match and scroll to it. The edit is an `insertText` command, not a key press, and the check excludes the search refresh that follows it. A failure gives the command for its case, such as `bun run check:reads -t 'header jump read limits with 8 paragraphs and 1 runs in each'`.
+The [header jump check](./action-story-jump.ts) measures four actions separately: `header Find`, `first header jump`, `repeated header jump`, and `edit after header jump`. No action can index the header, because the ID of a parsed node names its place in the story. Each jump must show and select the match and scroll to it. The edit is an `insertText` command, not a key press, and the check excludes the search refresh that follows it. A failure gives the command for its case, such as `bun run check:reads -t 'header jump read limits with 8 paragraphs and 1 runs in each'`.
 
 When you add an owner, count builds at the owner and requests at its callers. Add a positive control for each probe and a failure case for extra work. Pass a boundary for known eviction, invalidation, or required validation. The recorder discards input keys on completion or cancellation. Incomplete samples fail the check. The synchronous checks exclude work that runs after the action returns.
 
@@ -722,6 +722,47 @@ DOCUMENT_LIFECYCLE_BENCH_FIXTURE=synthetic-long-edit.docx bun run bench:lifecycl
 Each step reports its longest main-thread task and the time until every page is laid out and every picture on a painted page is decoded. It also reports the most picture placeholders that one frame painted. The structural gates do not depend on the machine: the pages lay out, each update is accepted and adds one undo step, and Undo restores the document exactly.
 
 The regression gate compares each median with `e2e/document-lifecycle-baseline.json` and fails above `DOCUMENT_LIFECYCLE_BENCH_MAX_RATIO` times the recorded value (default `3`). Timings under 100 ms are not gated. Set the ratio to `0` on a much slower machine, and update the baseline in the same pull request as a change that moves it.
+
+### Opening a document
+
+The opening benchmark measures the time from the last byte of a document to its first visible text, to the first possible edit, and to the finished layout. It builds the production example once, then opens each document in a new Chromium browser. The generated documents each stress one cost, such as a table with thousands of rows, a long numbered list, floating tables, or many formatted runs. They hold random words only. Run `bun run bench:open --list` to see them.
+
+Before the first run, install the dependencies with `bun install`, and install the browser with `bunx playwright install chromium`. A run of every generated document takes several minutes, so choose documents with `--case` while you work.
+
+```bash
+# Every generated document, or some of them
+bun run bench:open
+bun run bench:open --case table-huge,list-huge
+
+# Your own document. The report shows its file name.
+bun run bench:open --file path/to/document.docx
+```
+
+To find where the time goes, and to check a change:
+
+1. Create the ignored `local/` directory if it doesn't exist: `mkdir -p local`. Then save the results before you edit: `bun run bench:open --keep-build local/open-base --json > local/open-before.json`. The build replaces an earlier build in that directory. It refuses a directory with other files.
+2. Profile one document: `bun run bench:open --case table-huge --profile`. The report splits the work before and after the first text. It lists the stages, the functions with the most time of their own, and the functions with the most time in total.
+3. Find who calls a function: add `--callers <text>` with a part of the function name.
+4. Edit the code, then compare: `bun run bench:open --compare local/open-before.json`. The command fails if the layout of a page differs.
+5. If a difference is small, measure both builds again without a new build. The last build is in `local/open-bench/build`:
+
+   ```bash
+   bun run bench:open --build local/open-base --runs 5 --json > local/open-before.json
+   bun run bench:open --build local/open-bench/build --runs 5 --compare local/open-before.json
+   ```
+
+| Column | Meaning |
+| --- | --- |
+| `firstText` | The first text on a page in view. |
+| `editable` | The document takes edits. In a very long document, the first page shows before this. |
+| `complete` | Every page is laid out with the final fonts. |
+| `longestTask` | The longest time that the page doesn't respond. |
+| `blocked` | The part of each task above 50 ms, added up. |
+| `heapMb` | JavaScript memory in use after the open. |
+
+Add `--counts` to count the calls of each function. The counts don't depend on machine speed, so use them to prove that a change removes work. Add `--edit` to measure typing, Enter, Backspace, and Undo after each open. With `--profile`, it also profiles each of these edits. Use `--jobs` only for layouts, counts, and profiles, because parallel browsers slow each other down. With `--json`, the report also contains the engine's own `document.open` diagnostic and layout counters.
+
+The profiles are in `local/open-bench/`. Open a `.cpuprofile` file in the browser's performance panel to see the call tree. A report names your document's file, so keep it local.
 
 ## Running it
 

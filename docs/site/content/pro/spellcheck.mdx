@@ -78,6 +78,14 @@ You can start [Korean input](/docs/2.x/guides/cjk#compose-korean-text) immediate
 
 Without the module, the pages have `spellcheck="false"`. The browser shows no spelling marks. If an extension writes a fix into the page, the editor repaints the page from the document, so the page always shows the document text.
 
+## Saved proofing marks
+
+The editor can show saved `w:proofErr` pairs without a checker. A wavy underline marks spelling errors. A double underline marks grammar errors. Marks can cross paragraph breaks within one story. The editor ignores unmatched anchors.
+
+The document can hide spelling marks with `w:hideSpellingErrors` and grammar marks with `w:hideGrammaticalErrors`. These settings also apply to `setHighlights()` calls that specify a proofing `kind`. The call counts hidden ranges as unavailable. Search highlights remain visible.
+
+When a document hides spelling errors, the editor turns off browser spellcheck. Native grammar marks depend on browser support for `::grammar-error`. Extensions can draw their own marks.
+
 ## Run language and no-proofing text
 
 The editor passes each run's proofing settings to the browser:

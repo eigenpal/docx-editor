@@ -298,6 +298,7 @@ function isOpaqueUnit(piece: FieldAwarePiece): boolean {
     piece.projected === true ||
     piece.anchoredAtom === true ||
     piece.equation !== undefined ||
+    piece.ruby !== undefined ||
     piece.measureText !== undefined ||
     piece.text.length !== 1
   );

@@ -50,7 +50,7 @@ import {
   type EditorCollaborationSession,
 } from '../collaboration/index.ts';
 import { createCollaborationDocumentPort } from '../collaboration/replication.ts';
-import { normalizeCollaborationTextPackage } from '../collaboration/document-port.ts';
+import { stageTextNormalization } from '../collaboration/document-port.ts';
 import {
   addPackageComment,
   deletePackageComments,
@@ -411,7 +411,7 @@ export function packageStorePort(
           for (const edit of packageEdits) ctx.applyPackage(edit);
           for (const op of ops) ctx.apply(op);
           if (partName) {
-            ctx.applyPackage((pkg) => normalizeCollaborationTextPackage(pkg, partName, ops));
+            stageTextNormalization(ctx, store, ops, partName);
           }
         },
         mutationOptions()

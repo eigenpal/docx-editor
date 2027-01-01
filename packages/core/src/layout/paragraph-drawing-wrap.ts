@@ -7,6 +7,7 @@ import {
   drawingModelOffsetsInParagraph,
 } from './drawing-atom-walk.ts';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
+import { sharedHeight, type EarlierLineMoves } from './earlier-line-moves.ts';
 import {
   localizeExclusionZones,
   verticalBandOfExclusion,
@@ -28,6 +29,8 @@ interface WrapParagraph {
 
 /** Select paragraph wrap bands and track displacement caused by the following anchor. */
 export function createParagraphDrawingWrap(options: {
+  /** How far later objects move earlier lines, by page. */
+  readonly moves: EarlierLineMoves;
   readonly drawingLayout?: InlineDrawingLayoutContext;
   readonly paragraphAt: (index: number) => WrapParagraph | undefined;
   readonly paragraphOrder: Pick<ReadonlyMap<string, number>, 'get'>;
@@ -58,10 +61,7 @@ export function createParagraphDrawingWrap(options: {
   // A rectangular exclusion anchored at the next paragraph can reach back into the
   // preceding paragraph's after-spacing. Its origin excludes the extra lines that
   // its own wrap caused there, just as a top-and-bottom anchor excludes its own skip.
-  const displacements = new Map<string, number>();
-  const liftedDisplacements = new Map<string, Map<string, number>>();
-  // The lines a rising table band adds to each earlier paragraph on its page, by table anchor.
-  const tableWrapShares = new Map<string, Map<string, number>>();
+  const { moves } = options;
   const followingAnchors = new Map<string, ReadonlySet<string>>();
   /** The pictures of the paragraph after `index` that its lines may wrap, by drawing id. */
   const followingCandidates = (index: number): ReadonlySet<string> | undefined => {
@@ -200,8 +200,7 @@ export function createParagraphDrawingWrap(options: {
     lines: readonly PendingLine[],
     breakWithout: (anchorId: string) => readonly PendingLine[]
   ): void => {
-    for (const [key, shares] of tableWrapShares)
-      if (key.startsWith(`${pageIndex}:`)) shares.delete(entryId);
+    for (const shares of moves.on(pageIndex)?.tables.values() ?? []) shares.delete(entryId);
     if (options.seedForwardOnly || !zones.some((zone) => zone.wrapsEarlierLines)) return;
     const entryOrder = options.paragraphOrder.get(entryId);
     if (entryOrder === undefined) return;
@@ -214,10 +213,10 @@ export function createParagraphDrawingWrap(options: {
     for (const anchorId of anchors) {
       const share = Math.max(0, extent(lines) - extent(breakWithout(anchorId)));
       if (share <= 0.001) continue;
-      const key = `${pageIndex}:${anchorId}`;
-      const shares = tableWrapShares.get(key) ?? new Map<string, number>();
+      const { tables } = moves.edit(pageIndex);
+      const shares = tables.get(anchorId) ?? new Map<string, number>();
       shares.set(entryId, share);
-      tableWrapShares.set(key, shares);
+      tables.set(anchorId, shares);
     }
   };
   return {
@@ -408,10 +407,9 @@ export function createParagraphDrawingWrap(options: {
             ? prediction.without
             : breakWithout(followingId);
       if (followingId !== undefined)
-        displacements.set(
-          `${pageIndex}:${followingId}`,
-          Math.max(0, extent(lines) - extent(without!))
-        );
+        moves
+          .edit(pageIndex)
+          .following.set(followingId, Math.max(0, extent(lines) - extent(without!)));
       if (prediction)
         options.followingTops?.record(
           prediction.key,
@@ -430,8 +428,7 @@ export function createParagraphDrawingWrap(options: {
       // preceding one. Each paragraph keeps its own share, replaced when it lays out again.
       const entryId = options.paragraphAt(index)?.paragraph.id;
       if (entryId === undefined) return;
-      for (const [key, shares] of liftedDisplacements)
-        if (key.startsWith(`${pageIndex}:`)) shares.delete(entryId);
+      for (const shares of moves.on(pageIndex)?.lifted.values() ?? []) shares.delete(entryId);
       measureTableShares(pageIndex, entryId, zones, lines, breakWithout);
       if (!lines.some((line) => (line.exclusionSkipBefore ?? 0) > 0.001)) return;
       const anchors = new Set(
@@ -442,31 +439,25 @@ export function createParagraphDrawingWrap(options: {
       for (const anchorId of anchors) {
         const share = Math.max(0, extent(lines) - extent(breakWithout(anchorId)));
         if (share <= 0.001) continue;
-        const key = `${pageIndex}:${anchorId}`;
-        const shares = liftedDisplacements.get(key) ?? new Map<string, number>();
+        const { lifted } = moves.edit(pageIndex);
+        const shares = lifted.get(anchorId) ?? new Map<string, number>();
         shares.set(entryId, share);
-        liftedDisplacements.set(key, shares);
+        lifted.set(anchorId, shares);
       }
     },
-    /** The lines rising table bands of `anchorId` added to earlier paragraphs on the page. */
-    tablePush(pageIndex: number, anchorId: string): number {
-      let push = 0;
-      for (const share of tableWrapShares.get(`${pageIndex}:${anchorId}`)?.values() ?? [])
-        push += share;
-      return push;
-    },
     displacement(pageIndex: number, paragraphId: string): number {
-      const key = `${pageIndex}:${paragraphId}`;
-      let lifted = 0;
-      for (const share of liftedDisplacements.get(key)?.values() ?? []) lifted += share;
+      const onPage = moves.on(pageIndex);
+      const lifted = sharedHeight(onPage?.lifted, paragraphId);
       const tables = options.raisedTablePush?.(pageIndex, paragraphId) ?? 0;
-      return (displacements.get(key) ?? 0) + lifted + tables;
+      return (onPage?.following.get(paragraphId) ?? 0) + lifted + tables;
     },
   };
 }
 
 /** Where and how a body paragraph breaks, past its entry. */
 export interface ParagraphBreakAt {
+  /** XML labels already placed at the first offset. */
+  readonly placedXml?: number;
   /** The model offset the break starts at, on a page after the paragraph's first. */
   readonly startOffset?: number;
   /** The paragraph top placement already chose, when it did. */

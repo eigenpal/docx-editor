@@ -169,7 +169,7 @@ function revisionInside(wrap: readonly Element[], control: number): ControlText[
 }
 
 /** Whether the embedded node is a `w:sym` that no participant deleted. */
-function isSymbol(registry: DocumentRegistry, id: LogicalId): boolean {
+export function isSymbol(registry: DocumentRegistry, id: LogicalId): boolean {
   const record = registry.record(id);
   if (!record || !isElementRecord(record) || record.localName !== 'sym') return false;
   return !registry.isTombstoned(id);

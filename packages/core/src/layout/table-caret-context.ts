@@ -6,13 +6,18 @@ import type {
   NoteAreaRecord,
   PageRecord,
   SemanticLayout,
+  TableCellFragmentRecord,
+  TableRowFragmentRecord,
 } from './semantic-records.ts';
 import type { TableCellContext } from './semantic-cell-selection.ts';
 import type { TextboxStoryLayout } from './textbox-story-layout.ts';
 import { sameTextboxStories } from './textbox-story-origins.ts';
 
 type Location = { tableId: string; rowId: string; columnIndex: number };
-type TableSummary = { rows: Set<string>; columns: number };
+type TableSummary = { rows: Set<string>; headers: Set<string>; columns: number };
+type LayoutTable = { rows: Map<string, number>; headers: Set<string>; columns: number };
+/** One story of a page: what its blocks hold, and the blocks themselves. */
+type TakeStory = (part: Contribution, blocks: readonly BlockFragmentRecord[]) => void;
 type Contribution = {
   paragraphs: Map<string, Location>;
   tables: Map<string, TableSummary>;
@@ -41,12 +46,12 @@ const uprightStory = (
  * Visits each story the page draws, in the order of the former page walk: body, header,
  * footer, notes, then the text boxes in uprightTextboxStoriesOnPage order.
  */
-function eachContribution(page: PageRecord, take: (part: Contribution) => void): void {
-  const body = contributionOf(page.fragments);
-  take(body);
-  const { header, footer } = page;
-  if (header) take(contributionOf(header.fragments));
-  if (footer) take(contributionOf(footer.fragments));
+function eachContribution(page: PageRecord, take: TakeStory): void {
+  const { fragments, header, footer } = page;
+  const body = contributionOf(fragments);
+  take(body, fragments);
+  if (header) take(contributionOf(header.fragments), header.fragments);
+  if (footer) take(contributionOf(footer.fragments), footer.fragments);
   if (page.footnotes) eachNote(page.footnotes, take);
   if (page.endnotes) eachNote(page.endnotes, take);
   eachTextbox(page.anchoredDrawings, body, take);
@@ -54,21 +59,21 @@ function eachContribution(page: PageRecord, take: (part: Contribution) => void):
   if (footer) eachTextbox(footer.anchoredDrawings, contributionOf(footer.fragments), take);
 }
 
-function eachNote(area: NoteAreaRecord, take: (part: Contribution) => void): void {
-  for (const note of area.notes) take(contributionOf(note.fragments));
+function eachNote(area: NoteAreaRecord, take: TakeStory): void {
+  for (const note of area.notes) take(contributionOf(note.fragments), note.fragments);
 }
 
 function eachTextbox(
   anchored: readonly AnchoredDrawingRecord[] | undefined,
   owner: Contribution,
-  take: (part: Contribution) => void
+  take: TakeStory
 ): void {
   if (anchored)
     for (const drawing of anchored) {
       const story = uprightStory(drawing);
-      if (story) take(contributionOf(story.fragments));
+      if (story) take(contributionOf(story.fragments), story.fragments);
     }
-  for (const story of owner.textboxes) take(contributionOf(story.fragments));
+  for (const story of owner.textboxes) take(contributionOf(story.fragments), story.fragments);
 }
 
 const sameInputs = (
@@ -94,7 +99,7 @@ function carryNotes(from: NoteAreaRecord | undefined, to: NoteAreaRecord | undef
   });
 }
 
-/** @internal Both pages have identical paragraph membership in tables, rows, and columns. */
+/** @internal Both pages have the same paragraphs in the same tables, rows, columns, and header rows. */
 export function carryPageTableContributions(from: PageRecord, to: PageRecord): void {
   // A text box story can change while the page's own blocks stay the same.
   if (from === to || !sameTextboxStories(from, to)) return;
@@ -120,13 +125,10 @@ export function carryPageTableContributions(from: PageRecord, to: PageRecord): v
   carryNotes(from.footnotes, to.footnotes);
   carryNotes(from.endnotes, to.endnotes);
 }
-const layoutSummaries = new WeakMap<
-  SemanticLayout,
-  Map<string, { rows: Map<string, number>; columns: number }>
->();
+const layoutSummaries = new WeakMap<SemanticLayout, Map<string, LayoutTable>>();
 const answers = new WeakMap<SemanticLayout, Map<string, TableCellContext | null>>();
 
-/** Only for updates that preserve every paragraph's table, row, and column membership. */
+/** Only for updates that keep every paragraph's table, row, and column, and every header row. */
 export function carryTableCaretContexts(before: SemanticLayout, after: SemanticLayout): void {
   const known = answers.get(before);
   const summary = layoutSummaries.get(before);
@@ -172,12 +174,13 @@ function contributionOf(blocks: readonly BlockFragmentRecord[]): Contribution {
       }
       let table = tables.get(block.tableId);
       if (!table) {
-        table = { rows: new Set(), columns: 0 };
+        table = { rows: new Set(), headers: new Set(), columns: 0 };
         tables.set(block.tableId, table);
       }
       table.columns = Math.max(table.columns, (block.columnEdges?.length ?? 1) - 1);
       for (const row of block.rows) {
         table.rows.add(row.id);
+        if (row.isHeaderRow) table.headers.add(row.id);
         for (const cell of row.cells) {
           table.columns = Math.max(table.columns, cell.gridColumn + Math.max(1, cell.gridSpan));
           visit(
@@ -216,12 +219,30 @@ export function tableCaretContext(
   return result;
 }
 
-function readTableCaretContext(
-  layout: SemanticLayout,
-  paragraphId: string
-): TableCellContext | null {
-  // Most selections are outside a w:tbl (CT_Tbl, ECMA-376 Part 1, 17.4.37).
-  // Check membership before indexing w:tr rows (CT_Row, §17.4.78).
+/** The tables of a layout, from the kept result of each story: only new pages are walked. */
+function layoutTables(layout: SemanticLayout): Map<string, LayoutTable> {
+  const known = layoutSummaries.get(layout);
+  if (known) return known;
+  const built = new Map<string, LayoutTable>();
+  const add = (part: Contribution): void => {
+    for (const [id, piece] of part.tables) {
+      let table = built.get(id);
+      if (!table) {
+        table = { rows: new Map(), headers: new Set(), columns: 0 };
+        built.set(id, table);
+      }
+      table.columns = Math.max(table.columns, piece.columns);
+      for (const row of piece.rows) if (!table.rows.has(row)) table.rows.set(row, table.rows.size);
+      for (const row of piece.headers) table.headers.add(row);
+    }
+  };
+  for (const page of layout.pages) eachContribution(page, add);
+  layoutSummaries.set(layout, built);
+  return built;
+}
+
+/** The row of the innermost table that draws a paragraph, or undefined outside a table. */
+function locationOf(layout: SemanticLayout, paragraphId: string): Location | undefined {
   // The callback assigns it, so the declared type must stay a union.
   let location = undefined as Location | undefined;
   const find = (part: Contribution): void => {
@@ -230,27 +251,18 @@ function readTableCaretContext(
       location = candidate;
   };
   for (const page of layout.pages) eachContribution(page, find);
+  return location;
+}
+
+function readTableCaretContext(
+  layout: SemanticLayout,
+  paragraphId: string
+): TableCellContext | null {
+  // Most selections are outside a w:tbl (CT_Tbl, ECMA-376 Part 1, 17.4.37).
+  // Check membership before indexing w:tr rows (CT_Row, §17.4.78).
+  const location = locationOf(layout, paragraphId);
   if (!location) return null;
-  let summary = layoutSummaries.get(layout);
-  if (!summary) {
-    const built: Map<string, { rows: Map<string, number>; columns: number }> = new Map();
-    summary = built;
-    const add = (part: Contribution): void => {
-      for (const [id, piece] of part.tables) {
-        let table = built.get(id);
-        if (!table) {
-          table = { rows: new Map(), columns: 0 };
-          built.set(id, table);
-        }
-        table.columns = Math.max(table.columns, piece.columns);
-        for (const row of piece.rows)
-          if (!table.rows.has(row)) table.rows.set(row, table.rows.size);
-      }
-    };
-    for (const page of layout.pages) eachContribution(page, add);
-    layoutSummaries.set(layout, summary);
-  }
-  const table = summary.get(location.tableId)!;
+  const table = layoutTables(layout).get(location.tableId)!;
   return {
     tableId: location.tableId,
     rows: table.rows.size,
@@ -258,4 +270,79 @@ function readTableCaretContext(
     rowIndex: table.rows.get(location.rowId)!,
     columnIndex: location.columnIndex,
   };
+}
+
+/**
+ * The rows of a table that layout places in its header group (`w:tblHeader`, 17.4.49, from the
+ * row, its table style, or a merge from a header row), by row id. Null for an unknown table.
+ */
+export function tableHeaderRowIds(
+  layout: SemanticLayout,
+  tableId: string
+): ReadonlySet<string> | null {
+  return layoutTables(layout).get(tableId)?.headers ?? null;
+}
+
+/** The first occurrence of a cell, and of its row, that draws a paragraph itself. */
+export interface TableParagraphCell {
+  readonly tableId: string;
+  readonly row: TableRowFragmentRecord;
+  readonly cell: TableCellFragmentRecord;
+}
+
+/**
+ * The innermost cell (w:tc, CT_Tc, ECMA-376 Part 1 §17.4.65) that draws a paragraph. It walks
+ * the cells of one story on one page, so a caret read does not index a long table.
+ */
+export function tableCellOfParagraph(
+  layout: SemanticLayout,
+  paragraphId: string
+): TableParagraphCell | null {
+  // Every table command of a toolbar asks for the same caret.
+  const last = lastCell.get(layout);
+  if (last?.paragraphId === paragraphId) return last.found;
+  const found = readTableCell(layout, paragraphId);
+  lastCell.set(layout, { paragraphId, found });
+  return found;
+}
+
+const lastCell = new WeakMap<
+  SemanticLayout,
+  { readonly paragraphId: string; readonly found: TableParagraphCell | null }
+>();
+
+function readTableCell(layout: SemanticLayout, paragraphId: string): TableParagraphCell | null {
+  const location = locationOf(layout, paragraphId);
+  if (!location) return null;
+  let found: TableParagraphCell | null = null;
+  const search = (blocks: readonly BlockFragmentRecord[]): TableParagraphCell | null => {
+    for (const block of blocks) {
+      if (block.kind !== 'table') continue;
+      for (const row of block.rows) {
+        const own =
+          !row.isHeaderRepeat && block.tableId === location.tableId && row.id === location.rowId;
+        for (const cell of row.cells) {
+          if (
+            own &&
+            cell.blocks.some(
+              (inner) =>
+                inner.kind === 'paragraph' && fragmentParagraphs(inner).includes(paragraphId)
+            )
+          )
+            return { tableId: block.tableId, row, cell };
+          const nested = search(cell.blocks);
+          if (nested) return nested;
+        }
+      }
+    }
+    return null;
+  };
+  for (const page of layout.pages) {
+    eachContribution(page, (part, blocks) => {
+      if (!found && part.paragraphs.get(paragraphId)?.tableId === location.tableId)
+        found = search(blocks);
+    });
+    if (found) return found;
+  }
+  return null;
 }

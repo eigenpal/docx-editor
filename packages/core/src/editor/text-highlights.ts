@@ -19,6 +19,7 @@ import type {
   HighlightRange,
   HighlightResult,
 } from '../contracts/editor-highlights.ts';
+import { proofingVisibility } from '../layout/screen-markup.ts';
 import type { PageRecord, SemanticLayout } from '../layout/semantic-records.ts';
 import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
 import { nodeAtParsedPath } from '../store/package/ooxml-index-storage.ts';
@@ -638,6 +639,12 @@ export function createTextHighlights(deps: {
       if (Array.isArray(ranges) && ranges.length > 0) deps.flushOpen();
       const existing = sets.get(name);
       const set = buildSet(name, ranges, options, existing?.order ?? nextOrder, deps.container());
+      // w:hideSpellingErrors and w:hideGrammaticalErrors also cover the
+      // application's checker. Unrelated sets such as Find keep their marks.
+      if (set.kind && !proofingVisibility(deps.surface()?.session.settingsRoot())[set.kind]) {
+        if (sets.delete(name)) repaint();
+        return { applied: 0, unavailable: ranges.length };
+      }
       if (!existing && set.ranges.length > 0 && sets.size >= HIGHLIGHT_SET_LIMIT) {
         throw new RangeError(`At most ${HIGHLIGHT_SET_LIMIT} highlight sets exist at once.`);
       }

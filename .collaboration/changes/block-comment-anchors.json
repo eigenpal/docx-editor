@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Editors could show a comment without a range when markers surrounded whole paragraphs.",
+  "after": "Each editor locates the enclosed text after local and remote edits.",
+  "reason": "The reader uses existing markers and paragraph offsets. The shared document and operations stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-block-comments.test.ts",
+    "packages/core/src/store/__tests__/comment-anchor-memo.test.ts"
+  ],
+  "changeset": "block-comment-anchors",
+  "migration": null
+}

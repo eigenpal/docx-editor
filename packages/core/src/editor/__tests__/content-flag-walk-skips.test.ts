@@ -102,7 +102,12 @@ describe('field, text box, and symbol reads after a paragraph scan', () => {
 
   test('the text box scan still reports truncation on an oversized paragraph', () => {
     const [oversized] = blocksOf('<w:p>' + '<w:r/>'.repeat(20_000) + '</w:p>');
-    expect(hostedTextboxContents(oversized!)).toEqual({ contents: [], truncated: true });
+    // The reader saw every element of the first one, so its answer is complete.
+    expect(hostedTextboxContents(oversized!)).toEqual({ contents: [], truncated: false });
+    expect(hostedTextboxContents(structuredClone(oversized!))).toEqual({
+      contents: [],
+      truncated: true,
+    });
   });
 
   test('a wide paragraph needs no symbol reads even when its runs have separate font caches', () => {

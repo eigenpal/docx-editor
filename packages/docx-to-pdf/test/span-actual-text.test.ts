@@ -6,8 +6,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { markerLogicalText } from '../src/marker-markup.ts';
 import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
-import { exportPdf } from '../src/index.ts';
+import { exportPdf, PdfFidelityError } from '../src/index.ts';
 import { docx } from './fixture.ts';
+import { directions } from '../../core/src/layout/__tests__/document-import-fixtures.ts';
 
 const ARIAL = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>';
 const run = (text: string, properties = '') =>
@@ -69,6 +70,33 @@ async function copiedText(input: Uint8Array) {
     .map((region) => region.text)
     .join('');
 }
+
+test('copy read-only import text and an XML notice in document order', async () => {
+  expect(await copiedText(directions())).toBe('BeginCross the bridge.Up[XML]hill');
+});
+
+test('strict export refuses a preview or a placeholder', async () => {
+  const input = directions();
+  const options = { useSystemFonts: false };
+  const { diagnostics } = await exportPdf(input, options);
+  expect(diagnostics).toContainEqual(
+    expect.objectContaining({
+      code: 'embedded-content-preview',
+      severity: 'approximation',
+      pageIndex: 0,
+    })
+  );
+  expect(diagnostics).toContainEqual(
+    expect.objectContaining({
+      code: 'embedded-content-omitted',
+      severity: 'unsupported',
+      pageIndex: 0,
+    })
+  );
+  await expect(exportPdf(input, { ...options, fidelityPolicy: 'strict' })).rejects.toBeInstanceOf(
+    PdfFidelityError
+  );
+});
 
 test.each(['text', 'margin'])('copy the body before a table anchored to %s', async (anchor) => {
   const position = `<w:tblpPr w:vertAnchor="${anchor}" w:tblpX="5000" w:tblpY="100"/>`;
@@ -203,4 +231,81 @@ test('repeated tab leaders keep the glyph positions of the decorated paint path'
   expect(plain.length).toBeGreaterThan(10);
   expect(plain).toEqual(await positions('<w:strike/>'));
   for (let i = 1; i < plain.length; i++) expect(plain[i]!.x).toBeGreaterThan(plain[i - 1]!.x);
+});
+
+test.each(['center', 'rightVertical', 'distributeLetter'])(
+  'a %s phonetic guide copies once after its base',
+  async (alignment) => {
+    const data = docx(
+      '<w:p>' +
+        run('a') +
+        '<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="' +
+        alignment +
+        '"/>' +
+        '<w:hps w:val="12"/><w:hpsRaise w:val="24"/><w:hpsBaseText w:val="24"/>' +
+        '<w:lid w:val="en-US"/></w:rubyPr><w:rt>' +
+        run('WIL-oh') +
+        '</w:rt>' +
+        '<w:rubyBase>' +
+        run('wil') +
+        run('low') +
+        '</w:rubyBase></w:ruby></w:r>' +
+        run('b') +
+        '</w:p>'
+    );
+    const { bytes } = await exportPdf(data, { useSystemFonts: false });
+    const stream = await pageStream(bytes);
+    const regions = textRegions(stream);
+    expect(regions.map((region) => region.text).join('')).toBe('awillow (WIL-oh)b');
+    const group = regions.find((region) => region.text.includes('willow'));
+    expect(group?.glyphs).toBeGreaterThanOrEqual(10);
+    expect(stream.includes('0 -1 1 0 ')).toBe(alignment === 'rightVertical');
+  }
+);
+
+function coloredGuide(alignment: string, guideText: string) {
+  const dark = '<w:shd w:val="clear" w:color="auto" w:fill="000000"/>';
+  return docx(
+    '<w:p><w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="' +
+      alignment +
+      '"/>' +
+      '<w:hps w:val="12"/><w:hpsRaise w:val="24"/><w:hpsBaseText w:val="24"/>' +
+      '<w:lid w:val="en-US"/></w:rubyPr><w:rt>' +
+      run(guideText, '<w:highlight w:val="yellow"/>' + dark) +
+      '</w:rt>' +
+      '<w:rubyBase>' +
+      run('leaf', dark) +
+      '</w:rubyBase></w:ruby></w:r></w:p>'
+  );
+}
+
+test.each(['center', 'rightVertical'])(
+  'the %s guide and base have their own fills and automatic text colors',
+  async (alignment) => {
+    const { bytes } = await exportPdf(coloredGuide(alignment, 'LEEF'), { useSystemFonts: false });
+    const stream = await pageStream(bytes);
+    const fills = [...stream.matchAll(/([\d.]+ [\d.]+ [\d.]+) rg ([\d. -]+) re f/g)];
+    const top = fills.find((m) => m[1] === '1 1 0');
+    expect(top).toBeDefined();
+    expect(fills.some((m) => m[1] === '0 0 0')).toBe(true);
+    expect(stream).toContain('1 1 1 rg');
+    const [, , width, height] = top![2]!.split(' ').map(Number);
+    expect(height! > width!).toBe(alignment === 'rightVertical');
+    expect(textRegions(stream).map((region) => region.text)).toEqual(['leaf (LEEF)']);
+  }
+);
+
+test('a missing guide glyph cannot appear in the copied text', async () => {
+  const { bytes, diagnostics } = await exportPdf(coloredGuide('center', '\uf071'), {
+    useSystemFonts: false,
+    fidelityPolicy: 'best-effort',
+  });
+  expect(diagnostics.some((entry) => entry.code === 'missing-glyph')).toBe(true);
+  const stream = await pageStream(bytes);
+  expect(stream).toContain(' Tm ');
+  expect(
+    textRegions(stream)
+      .map((region) => region.text)
+      .join('')
+  ).not.toContain('\uf071');
 });

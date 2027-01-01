@@ -1,3 +1,4 @@
+import type { ScreenMarkup } from './screen-markup.ts';
 import type { DocumentProperties, OoxmlNode, OoxmlProperty } from '@docx-editor.dev/core/store';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
 import type { FieldCodeRange } from './field-code-toc.ts';
@@ -22,6 +23,11 @@ import type { TocLinkRange } from './toc-link-formatting.ts';
  * skip the TOC rule and still compile. Outside a TOC, pass `undefined`.
  */
 export interface DisplayWalkInput {
+  readonly markup?: ScreenMarkup;
+  readonly placedXml?: number;
+  readonly nextXmlOrdinal?: () => number;
+  readonly markupWidth?: number;
+  readonly markupMeasurer?: import('./text-measurer.ts').TextMeasurer;
   readonly paragraph: OoxmlNode;
   /** Run properties the paragraph style and defaults supply. Absent means none. */
   readonly inheritedRunProperties?: readonly OoxmlProperty[];

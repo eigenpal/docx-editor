@@ -578,9 +578,9 @@ export interface Editor
    * not lose the words it is about — that is what retention exists for. Refused on a
    * collapsed caret: a comment with no range has nothing to point at, and saved files carry none.
    *
-   * A refused write names its cause, as every review write does: `code: 'locked'` with
-   * `'the document is open for viewing'` in viewing or under read-only protection, and
-   * `code: 'unsupported'` with the external refresh sentence or a collaboration reason token
+   * Viewing mode and read-only protection return `code: 'locked'`.
+   * Other refusals return `code: 'unsupported'` with the external refresh sentence
+   * or a collaboration reason token
    * such as `'collaboration-session-not-ready'` (wait for the session, then retry). Branch on
    * `diagnosticCodeOfRefusal(result.reason, result.code)`, not on the text.
    *
@@ -1403,8 +1403,8 @@ export interface EditorCommands
   copy: Record<never, never>;
 
   /**
-   * Put the selected text on the clipboard and delete it. Refused at a collapsed selection,
-   * and — unlike `copy` — in a read-only document.
+   * Put the selected text on the clipboard and delete it. Requires an editable selection.
+   * In a read-only document, the selection must fit inside a permitted text range.
    *
    * The clipboard write is dispatched but NOT awaited, and its failure does not fail the
    * command: the deletion has already happened by then, and reporting an edit as failed
@@ -1479,9 +1479,9 @@ export interface EditorSnapshot {
    * mounts behind one painted frame so a loading screen can show instead of a frozen page,
    * with the previous document (if any) still on screen. Show an overlay while it holds,
    * but gate only chrome on it, never the mount point, which must stay mounted for the open
-   * to complete ({@link EditorSnapshot.isLoading} is the gate-safe flag). It turns false
-   * when the first pages paint; they take input while the rest lay out. Optional and
-   * additive: absent means the implementation has not derived it, read as `false`.
+   * to complete ({@link EditorSnapshot.isLoading} is the gate-safe flag). Meanwhile, a very
+   * long document can show a read-only first page, which an opaque overlay covers. It turns
+   * false when the first pages take input. Optional and additive: absent reads as `false`.
    */
   readonly isOpening?: boolean;
   readonly parseError: string | null;

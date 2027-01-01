@@ -26,6 +26,7 @@ import {
   contentControlContentOf,
   isContentControl,
 } from '../store/package/content-control-walk.ts';
+import { hasRun, isCustomXml, xmlLabels, type XmlDisplay, type XmlLabel } from './screen-markup.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-tree.ts';
 import {
   isRevisionWrapper,
@@ -86,6 +87,10 @@ export function paragraphMarkDeleted(paragraph: OoxmlNode): boolean {
   );
 }
 
+export interface JoinedXml extends XmlDisplay {
+  readonly labels: XmlLabel[];
+}
+
 /**
  * Whether the paragraph would put any text on the page.
  *
@@ -110,7 +115,8 @@ function rendersNoText(
   displayMode: RevisionDisplayMode,
   authorFilter?: RevisionAuthorFilter,
   revisions: readonly RevisionAttribution[] = [],
-  skipHiddenRuns?: (run: OoxmlElement) => boolean
+  skipHiddenRuns?: (run: OoxmlElement) => boolean,
+  joined?: JoinedXml
 ): boolean {
   if (node.kind === 'textValue') return true;
   // Past the cap the strict walk cannot see the content, so it assumes some is there.
@@ -144,6 +150,11 @@ function rendersNoText(
         continue;
       }
       if (isInlineRunContainer(child) && !isRevisionWrapper(child)) {
+        // The visibility walk already skips hidden revisions. Collect only
+        // labels that join the following line when the mark disappears.
+        const xml =
+          joined && isCustomXml(child) ? xmlLabels(child, joined, !hasRun(child)) : undefined;
+        if (xml?.name) joined!.labels.push({ kind: 'start', text: xml.name });
         if (
           !rendersNoText(
             child,
@@ -151,10 +162,13 @@ function rendersNoText(
             displayMode,
             authorFilter,
             revisions,
-            skipHiddenRuns
+            skipHiddenRuns,
+            joined
           )
         )
           return false;
+        if (xml?.text) joined!.labels.push({ kind: 'placeholder', text: xml.text });
+        if (xml?.name) joined!.labels.push({ kind: 'end', text: xml.name });
         continue;
       }
       if (!isRevisionWrapper(child)) {
@@ -167,7 +181,17 @@ function rendersNoText(
       if (!attribution) continue;
       const local = withRevision(revisions, attribution);
       if (!revisionsVisible(local, displayMode, authorFilter)) continue;
-      if (!rendersNoText(child, childDepth + 1, displayMode, authorFilter, local, skipHiddenRuns))
+      if (
+        !rendersNoText(
+          child,
+          childDepth + 1,
+          displayMode,
+          authorFilter,
+          local,
+          skipHiddenRuns,
+          joined
+        )
+      )
         return false;
     }
     return true;
@@ -212,9 +236,10 @@ export function paragraphRendersNothingVisible(
   paragraph: OoxmlNode,
   displayMode: RevisionDisplayMode,
   authorFilter?: RevisionAuthorFilter,
-  isHidden: (run: OoxmlElement) => boolean = runDirectlyHidden
+  isHidden: (run: OoxmlElement) => boolean = runDirectlyHidden,
+  joined?: JoinedXml
 ): boolean {
-  return rendersNoText(paragraph, 0, displayMode, authorFilter, [], isHidden);
+  return rendersNoText(paragraph, 0, displayMode, authorFilter, [], isHidden, joined);
 }
 
 /**

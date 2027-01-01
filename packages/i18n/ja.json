@@ -1271,7 +1271,10 @@
     "contentMismatch": "画像の内容とファイル形式が一致しません",
     "decodeFailed": "画像をデコードできませんでした",
     "resourceLimit": "画像のサイズが上限を超えています",
-    "pendingResource": "画像を読み込み中"
+    "pendingResource": "画像を読み込み中",
+    "inkAnnotation": "手書きの注釈",
+    "omittedContent": "埋め込みコンテンツは表示されません",
+    "omittedXml": "XML コンテンツは表示されません"
   },
   "imageOverlay": {
     "selection": "選択した画像",

@@ -10,6 +10,7 @@
 // the same shape, from the glossary block when the document carries one and from the type's
 // default prompt otherwise.
 
+import { CONTROL, knownToOmit } from '../package/paragraph-content-flags.ts';
 import { buildingBlocksOf, type BuildingBlock } from '../package/building-blocks.ts';
 import {
   contentControlPropertiesOf as contentControlSummaryOf,
@@ -67,7 +68,9 @@ function collectEmptyControls(root: OoxmlNode): EmptyControl[] {
   const found: EmptyControl[] = [];
   const visit = (node: OoxmlNode, inline: boolean, depth: number): void => {
     if (node.kind === 'textValue' || depth > MAX_DEPTH) return;
-    if (isContentControlNode(node)) {
+    if (!isContentControlNode(node)) {
+      if (knownToOmit(node, CONTROL)) return;
+    } else {
       const content = contentControlContentOf(node);
       const summary = contentControlSummaryOf(node);
       if (content && summary && content.children.every(isBlank) && PROMPT_KINDS.has(summary.type)) {

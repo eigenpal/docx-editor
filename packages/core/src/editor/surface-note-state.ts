@@ -1,5 +1,6 @@
 // Read-only note-property state for adapter chrome — no tree mutation.
 
+import { contentProjectionOf } from './surface-review-view.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { enumerateDocumentSections, sectionPropertiesNodes } from '../layout/section-properties.ts';
 import { sectionIndexForCaret } from './section-scope.ts';
@@ -31,7 +32,6 @@ import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import {
-  layoutProjectionOf,
   type RevisionAuthorFilter,
   type RevisionDisplayMode,
 } from '../layout/revision-projection.ts';
@@ -67,7 +67,7 @@ export function notePropertiesStateOf(
 ): NotePropertiesStateSnapshot | null {
   if (!surface) return null;
   const session = surface.session;
-  const displayMode = layoutProjectionOf(surface.revisionDisplayMode());
+  const displayMode = contentProjectionOf(surface);
   const paragraphId = surface.state().selection.head.paragraphId;
   const sectionIndex = sectionIndexForCaret(
     session,

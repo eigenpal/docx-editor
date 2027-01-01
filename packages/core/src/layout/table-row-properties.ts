@@ -9,7 +9,7 @@ import {
   type TableRowHeight,
   type TableRowHeightRule,
 } from './semantic-table.ts';
-import { MAX_TABLE_COLUMNS } from './table-widths.ts';
+import { gridCountValue, MAX_TABLE_COLUMNS } from '../store/store/table-constraints.ts';
 
 function childNamed(node: OoxmlElement, localName: string): OoxmlElement | undefined {
   for (const child of node.children) {
@@ -31,19 +31,15 @@ function attributeValue(node: OoxmlElement, localName: string): string | undefin
 
 export function readGridSpan(cellProperties: OoxmlElement | undefined): number {
   const raw = cellProperties && childNamed(cellProperties, 'gridSpan');
-  const value = raw && attributeValue(raw, 'val');
-  if (!value || !/^\d{1,7}$/.test(value)) return 1;
-  const span = Number(value);
-  return Number.isInteger(span) && span > 1 ? Math.min(span, MAX_TABLE_COLUMNS) : 1;
+  const span = gridCountValue(raw && attributeValue(raw, 'val'));
+  return Math.min(Math.max(1, span ?? 1), MAX_TABLE_COLUMNS);
 }
 
 /** `w:gridBefore` / `w:gridAfter` (17.4.15 / 17.4.14): grid columns the row leaves empty. */
 export function readGridSkip(rowProperties: OoxmlElement | undefined, localName: string): number {
   const raw = rowProperties && childNamed(rowProperties, localName);
-  const value = raw && attributeValue(raw, 'val');
-  if (!value || !/^\d{1,7}$/.test(value)) return 0;
-  const count = Number(value);
-  return Number.isInteger(count) && count > 0 ? Math.min(count, MAX_TABLE_COLUMNS) : 0;
+  const count = gridCountValue(raw && attributeValue(raw, 'val'));
+  return Math.min(count ?? 0, MAX_TABLE_COLUMNS);
 }
 
 /** A cell's `w:vMerge` marker: absent, `restart`, or continue (explicit or bare). */

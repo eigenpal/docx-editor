@@ -67,6 +67,11 @@ export interface TableFlowCursor {
    */
   readonly shiftAnchor: (paragraphId: string, dy: number) => void;
   /**
+   * Remembers the anchored drawings of the page being filled. The returned function takes back
+   * every drawing published since, on the same page. Absent when no row publishes drawings.
+   */
+  readonly markAnchors?: () => () => void;
+  /**
    * Publishes a finished table fragment onto the page being filled.
    *
    * A sink rather than the array itself: completing a page REPLACES the story loop's

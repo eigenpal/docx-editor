@@ -79,7 +79,12 @@ export function* withInterimLayout<T>(
     if (next.done) return next.value;
     const progress = next.value;
     yield progress
-      ? { pages: progress.pages, finalize, ...(progress.inTable ? { inTable: true } : {}) }
+      ? {
+          pages: progress.pages,
+          finalize,
+          ...(progress.inTable ? { inTable: true } : {}),
+          ...(progress.screenReady ? { screenReady: true } : {}),
+        }
       : undefined;
   }
 }

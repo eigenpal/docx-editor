@@ -58,6 +58,7 @@ import { cellLabelGap } from './paragraph-grid-origin.ts';
 import { separatorGlyph } from './separator-glyph.ts';
 import * as pane from './markup-pane.ts';
 import { ImageWriter } from './images.ts';
+import { paintRuby } from './ruby.ts';
 import { paintEquation } from './equations.ts';
 import { paintPageChrome } from './page-chrome.ts';
 import { PageCompressor } from './page-compressor.ts';
@@ -77,6 +78,7 @@ function extractedText(span: SemanticSpanVisit['span']): string {
 
 /** Tabs use their painted spaces or leaders directly. Breaks have no glyph. */
 function spanLogicalText(visit: SemanticSpanVisit): string {
+  if (visit.span.ruby?.guideText) return visit.span.text + ' (' + visit.span.ruby.guideText + ')';
   return (visit.span.equation?.fallbackText ?? extractedText(visit.span)).replace(
     /[\t\n\r\f]/g,
     ''
@@ -649,6 +651,20 @@ async function paintPages(
         const visit = group[index]!,
           out = outFor(visit);
         if (index === 0) lineOut = out;
+        const imported = visit.span.unsupported;
+        if (imported?.notice)
+          work.report(
+            'embedded-content-omitted',
+            'A placeholder replaces unsupported embedded content.',
+            record.index
+          );
+        else if (imported?.preview)
+          work.report(
+            'embedded-content-preview',
+            'An embedded document uses a read-only text preview.',
+            record.index,
+            'approximation'
+          );
         const marker = visit.paragraph.marker;
         if (marker && !markers.has(visit.paragraph)) {
           markers.add(visit.paragraph);
@@ -752,9 +768,11 @@ async function paintPages(
           out.push(
             `q ${rect(visit.paragraph.box, visit.storyOrigin.x - visit.page.box.x, visit.storyOrigin.y - visit.page.box.y, pageHeight(page))} W n`
           );
-        const painted = visit.span.equation
-          ? paintEquation(visit, page, text, work)
-          : text.paint(visit, page, false, undefined, out);
+        const painted = visit.span.ruby
+          ? paintRuby(visit, page, text, work, markupFill)
+          : visit.span.equation
+            ? paintEquation(visit, page, text, work)
+            : text.paint(visit, page, false, undefined, out);
         out.push(
           !logicalText || !painted || text.incomplete.has(visit.span)
             ? painted

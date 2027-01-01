@@ -7,6 +7,7 @@
 // interpreted, and a block whose properties are malformed is skipped rather than guessed.
 
 import type { OoxmlPackage } from './ooxml-package.ts';
+import { settingsAttributeValue } from './settings-onoff.ts';
 import { resolveRelationship } from './relationships.ts';
 import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
@@ -38,6 +39,8 @@ export interface BuildingBlock {
   readonly category: string;
   /** The `w:docPartBody` children: paragraphs, tables and block controls, in order. */
   readonly blocks: readonly OoxmlNode[];
+  /** A paragraph or page boundary required when inserting the block. */
+  readonly placement?: 'paragraph' | 'page';
 }
 
 /** The gallery and category a `w:docPartList` control lists. */
@@ -123,7 +126,21 @@ export function glossaryPartOf(pkg: OoxmlPackage): OoxmlPart | null {
   return pkg.parts.get(GLOSSARY_PART_NAME) ?? null;
 }
 
-function blockOf(docPart: OoxmlElement): BuildingBlock | null {
+// w:behaviors (CT_DocPartBehaviors, ECMA-376 Part 1 §17.12.2) combines
+// w:behavior (CT_DocPartBehavior, §17.12.1). A page starts with its own
+// paragraph, so it covers both requests (ST_DocPartBehavior, §17.18.15).
+function placementOf(properties: OoxmlElement | undefined): BuildingBlock['placement'] {
+  let placement: BuildingBlock['placement'];
+  for (const entry of childNamed(properties, 'behaviors')?.children ?? []) {
+    if (entry.kind === 'textValue' || !isWml(entry, 'behavior')) continue;
+    const value = settingsAttributeValue(entry, 'val');
+    if (value === 'pg') return 'page';
+    if (value === 'p') placement = 'paragraph';
+  }
+  return placement;
+}
+
+function blockOf(docPart: OoxmlElement, offered: boolean): BuildingBlock | null {
   const properties = childNamed(docPart, 'docPartPr');
   const types = childNamed(properties, 'types');
   if (
@@ -133,7 +150,16 @@ function blockOf(docPart: OoxmlElement): BuildingBlock | null {
     )
   )
     return null;
-  const name = valOf(childNamed(properties, 'name'))?.trim();
+  const label = childNamed(properties, 'name');
+  // w:name (CT_DocPartName, §17.12.13). A decorated name (ST_OnOff,
+  // §22.9.2.7) remains a valid target for a placeholder.
+  if (
+    offered &&
+    label &&
+    ['true', '1', 'on'].includes(settingsAttributeValue(label, 'decorated') ?? '')
+  )
+    return null;
+  const name = valOf(label)?.trim();
   if (!name || name.length > 512) return null;
   const category = childNamed(properties, 'category');
   const gallery = valOf(childNamed(category, 'gallery'))?.trim();
@@ -146,16 +172,22 @@ function blockOf(docPart: OoxmlElement): BuildingBlock | null {
     (child) => child.kind !== 'textValue' && !isWml(child, 'sectPr')
   );
   if (blocks.length === 0) return null;
+  const placement = placementOf(properties);
   return {
     name,
     gallery,
     category: categoryName,
     blocks,
+    ...(placement ? { placement } : {}),
   };
 }
 
 /** Every named building block of the glossary, in authored order. Empty without a glossary. */
 export function buildingBlocksOf(pkg: OoxmlPackage): readonly BuildingBlock[] {
+  return collectBlocks(pkg, false);
+}
+
+function collectBlocks(pkg: OoxmlPackage, offered: boolean): readonly BuildingBlock[] {
   const glossary = glossaryPartOf(pkg);
   if (!glossary) return [];
   const out: BuildingBlock[] = [];
@@ -170,7 +202,7 @@ export function buildingBlocksOf(pkg: OoxmlPackage): readonly BuildingBlock[] {
       return;
     const element: OoxmlElement = node;
     if (isWml(element, 'docPart')) {
-      const block = blockOf(element);
+      const block = blockOf(element, offered);
       if (block) out.push(block);
       return;
     }
@@ -209,7 +241,7 @@ export function buildingBlocksForControl(
   if (!filter) return [];
   const gallery = normalizeGallery(filter.gallery);
   const category = filter.category?.toLowerCase() ?? null;
-  return buildingBlocksOf(pkg)
+  return collectBlocks(pkg, true)
     .filter(
       (block) =>
         normalizeGallery(block.gallery) === gallery &&
