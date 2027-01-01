@@ -26,11 +26,6 @@ export interface GridCellSlot {
 
 const NO_CONTINUATIONS: ReadonlySet<number> = new Set<number>();
 
-function gridCount(property: OoxmlElement | undefined, fallback: number): number {
-  const value = gridCountValue(property && wmlAttributeValue(property, 'val'));
-  return Math.min(Math.max(fallback, value ?? fallback), MAX_TABLE_COLUMNS);
-}
-
 function mergeKind(vMerge: OoxmlElement): VerticalMergeKind {
   return wmlAttributeValue(vMerge, 'val') === 'restart' ? 'restart' : 'continue';
 }
@@ -44,6 +39,8 @@ interface RowGrid {
   readonly slots: readonly GridCellSlot[];
   readonly hasMerge: boolean;
   readonly hasLegacyHorizontalMerge: boolean;
+  /** Exclusive end of the last cell. Null if the direct properties cannot prove its position. */
+  readonly cellEnd: number | null;
 }
 
 // The toolbar checks cell formatting, insertion and splitting on the same
@@ -76,31 +73,70 @@ export function buildCellGridSlots(
 // §17.4.17) and w:vMerge (CT_VMerge, §17.4.84). As in wmlChildNamed,
 // the first property with the correct namespace wins.
 function readRowGrid(row: OoxmlTableRowNode, cells?: readonly OoxmlNode[]): RowGrid {
-  const trPr = wmlChildNamed(row, 'trPr');
-  let cursor = gridCount(trPr && wmlChildNamed(trPr, 'gridBefore'), 0);
+  let exact = true;
+  function gridCount(property: OoxmlElement | undefined, fallback: number): number {
+    if (!property) return fallback;
+    const value = gridCountValue(wmlAttributeValue(property, 'val'));
+    if (value === null || value < fallback || value > MAX_TABLE_COLUMNS) exact = false;
+    return Math.min(Math.max(fallback, value ?? fallback), MAX_TABLE_COLUMNS);
+  }
+  // w:trPr (CT_TrPr, §17.4.81) and w:tcPr (CT_TcPr, §17.4.69) can
+  // themselves occur inside a compatibility branch.
+  function properties(parent: OoxmlElement, name: 'trPr' | 'tcPr') {
+    let found: OoxmlElement | undefined;
+    for (const child of parent.children) {
+      if (isWmlElement(child, name)) {
+        if (found) exact = false;
+        found ??= child;
+      } else if (wrapsGridProperty(child)) exact = false;
+    }
+    return found;
+  }
+  const trPr = properties(row, 'trPr');
+  let before: OoxmlElement | undefined;
+  for (const prop of trPr?.children ?? []) {
+    if (isWmlElement(prop, 'gridBefore')) {
+      if (before) exact = false;
+      before ??= prop;
+    } else if (wrapsGridProperty(prop)) exact = false;
+  }
+  let cursor = gridCount(before, 0);
   const slots: GridCellSlot[] = [];
   let hasMerge = false;
   let hasLegacyHorizontalMerge = false;
   for (const child of cells ?? row.children) {
     if (child.kind === 'textValue' || (!cells && child.kind !== 'tableCell')) continue;
-    const tcPr = wmlChildNamed(child, 'tcPr');
+    const tcPr = properties(child, 'tcPr');
     let width: number | undefined;
     let vMergeKind: VerticalMergeKind = 'none';
     if (tcPr) {
       for (const prop of tcPr.children) {
-        if (prop.kind === 'textValue' || prop.namespaceUri !== WML_NAMESPACE_URI) continue;
-        if (prop.localName === 'gridSpan') width ??= gridCount(prop, 1);
-        else if (prop.localName === 'vMerge' && vMergeKind === 'none') vMergeKind = mergeKind(prop);
+        if (prop.kind === 'textValue') continue;
+        if (prop.namespaceUri !== WML_NAMESPACE_URI) {
+          if (wrapsGridProperty(prop)) exact = false;
+          continue;
+        }
+        if (prop.localName === 'gridSpan') {
+          if (width !== undefined) exact = false;
+          width ??= gridCount(prop, 1);
+        } else if (prop.localName === 'vMerge' && vMergeKind === 'none')
+          vMergeKind = mergeKind(prop);
         else if (prop.localName === 'hMerge') hasLegacyHorizontalMerge = true;
       }
     }
     const declared = width ?? 1;
     if (declared > 1 || vMergeKind !== 'none') hasMerge = true;
     const span = Math.min(declared, MAX_TABLE_COLUMNS - cursor);
+    if (declared !== span) exact = false;
     slots.push({ startCol: cursor, span, vMergeKind });
     cursor += span;
   }
-  return { slots, hasMerge: hasMerge || hasLegacyHorizontalMerge, hasLegacyHorizontalMerge };
+  return {
+    slots,
+    hasMerge: hasMerge || hasLegacyHorizontalMerge,
+    hasLegacyHorizontalMerge,
+    cellEnd: exact ? cursor : null,
+  };
 }
 
 /**
@@ -128,8 +164,35 @@ function isRowLike(node: OoxmlNode): boolean {
   return node.kind === 'tableRow' || isWmlElement(node, 'tr');
 }
 
-/** Iterative, budgeted, fail-closed search for a cell or row anywhere under `root`. */
-export function subtreeHolds(root: OoxmlNode, want: 'cell' | 'row'): boolean {
+// w:gridCol (CT_TblGridCol, §17.4.16), w:gridAfter (CT_DecimalNumber,
+// §17.4.14) and legacy w:hMerge (CT_HMerge, ECMA-376 Part 4 §14.4.13).
+// mc:AlternateContent and mc:ProcessContent (ECMA-376 Part 3 §§7.5, 7.3)
+// can supply geometry outside the direct children the grid reader sees.
+// Stop at WordprocessingML: paragraphs, nested tables and old revisions
+// cannot supply properties to their enclosing cell, row or grid.
+const GRID_PROPERTIES = new Set([
+  'tblGrid',
+  'gridCol',
+  'trPr',
+  'tcPr',
+  'gridBefore',
+  'gridAfter',
+  'gridSpan',
+  'hMerge',
+  'vMerge',
+]);
+
+function wrapsGridProperty(node: OoxmlNode): boolean {
+  return (
+    node.kind !== 'textValue' &&
+    node.namespaceUri !== WML_NAMESPACE_URI &&
+    node.children.length > 0 &&
+    subtreeHolds(node, 'grid')
+  );
+}
+
+/** Iterative, budgeted, fail-closed search for hidden table structure. */
+export function subtreeHolds(root: OoxmlNode, want: 'cell' | 'row' | 'grid'): boolean {
   const matches = want === 'cell' ? isCellLike : isRowLike;
   const stack: OoxmlNode[] = [root];
   let budget = WRAPPED_SCAN_NODES;
@@ -137,11 +200,51 @@ export function subtreeHolds(root: OoxmlNode, want: 'cell' | 'row'): boolean {
     if (budget <= 0 || stack.length > WRAPPED_SCAN_NODES) return true;
     budget -= 1;
     const node = stack.pop()!;
-    if (matches(node)) return true;
     if (node.kind === 'textValue') continue;
+    if (want === 'grid') {
+      if (node.namespaceUri === WML_NAMESPACE_URI) {
+        if (GRID_PROPERTIES.has(node.localName)) return true;
+        continue;
+      }
+    } else if (matches(node)) return true;
+    if (node.children.length > WRAPPED_SCAN_NODES - stack.length) return true;
     for (const child of node.children) stack.push(child);
   }
   return false;
+}
+
+// Include w:tr and w:tc (CT_Row, CT_Tc, §§17.4.78, 17.4.65) inside
+// w:sdt (CT_SdtRow, CT_SdtCell, §§17.5.2.30, 17.5.2.32) or
+// w:customXml (CT_CustomXmlRow, CT_CustomXmlCell, §§17.5.1.5, 17.5.1.4).
+export function tableHidesRows(table: OoxmlElement): boolean {
+  return table.children.some((child) => child.kind !== 'tableRow' && subtreeHolds(child, 'row'));
+}
+
+// w:gridSpan (CT_DecimalNumber, §17.4.17) can extend w:tblGrid (CT_TblGrid,
+// §17.4.48). A command that addresses every declared grid column must
+// never delete the whole table if a cell reaches another column.
+export function cellsFitGrid(
+  topology: EditableTableTopology,
+  columns = topology.gridColumns.length
+): boolean {
+  if (
+    tableHidesStructure(topology) ||
+    topology.table.children.some(wrapsGridProperty) ||
+    topology.grid?.children.some(wrapsGridProperty)
+  )
+    return false;
+  return topology.rows.every(({ row }) => {
+    const { cellEnd } = rowGrid(row);
+    return cellEnd !== null && cellEnd <= columns;
+  });
+}
+
+// A merge still uses the grid reader's fallback for a malformed count.
+// Only column deletion requires proof of each position.
+export function tableHidesStructure(topology: EditableTableTopology): boolean {
+  return (
+    tableHidesRows(topology.table) || topology.rows.some(({ row }) => rowHidesCellInWrapper(row))
+  );
 }
 
 /**

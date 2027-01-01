@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A column deletion could remove the table when a cell extended beyond its grid.",
+  "after": "The editor refuses the deletion and keeps concurrent changes to the other cells.",
+  "reason": "The editor checks the selection before sending an operation. The shared document and operations stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-skipped-columns.test.ts",
+    "packages/core/src/editor/__tests__/table-delete-cell-block-first.test.ts",
+    "packages/editor-api/src/model/__tests__/model-tables.test.ts"
+  ],
+  "changeset": "retain-cells-beyond-the-grid",
+  "migration": null
+}

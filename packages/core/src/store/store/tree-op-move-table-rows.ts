@@ -49,7 +49,7 @@ import {
   buildRowGridSlots,
   rowHasVerticalMerge,
   rowHidesCellInWrapper,
-  subtreeHolds,
+  tableHidesRows,
 } from './tree-op-table-vmerge.ts';
 import { wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import type { TreeOpEffect, TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
@@ -60,14 +60,7 @@ export function liveTable(part: OoxmlPart, tableId: string): OoxmlTableNode | nu
   return node?.kind === 'table' ? node : null;
 }
 
-/**
- * Whether a row-holding wrapper (a row-level `w:sdt` or `w:customXml`) sits among the rows.
- * The topology lists direct rows only, so such a wrapper would make two rows read as
- * neighbours when they are not, and a move would land on the wrong side of it.
- */
-export function tableHidesRows(table: OoxmlElement): boolean {
-  return table.children.some((child) => child.kind !== 'tableRow' && subtreeHolds(child, 'row'));
-}
+export { tableHidesRows } from './tree-op-table-vmerge.ts';
 
 /**
  * Row boundaries a move may use, by index: boundary `b` sits above row `b`, and
