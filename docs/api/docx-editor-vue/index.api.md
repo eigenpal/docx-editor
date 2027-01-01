@@ -10529,6 +10529,7 @@ export const DocxEditorWriteLockNotice: vue.DefineComponent<{
 export interface DocxEditorWriteLockNoticeContext {
     readonly lock: EditorWriteLock;
     readonly message: string;
+    readonly writeProtection?: EditorSnapshot['writeProtection'];
 }
 
 // @public

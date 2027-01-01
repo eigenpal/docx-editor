@@ -51,7 +51,11 @@ export function previewForkPort(
   surface: PaginatedSurface,
   display: () => PaginatedSurfaceRuntimeOptions
 ): AutomationDocumentPort {
-  const base = packageStorePort(store);
+  // A preview edits a fork of the open file. It shares the live reader's
+  // decision, and modeRefusal below still checks each write.
+  const base = packageStorePort(store, undefined, undefined, {
+    readOnlyRecommendation: surface.editingMode() === 'view' ? 'view' : 'edit',
+  });
   const live = surface as ScaleMutableSurface;
   const collaboration = surface.collaborationSession();
   const actor = collaboration?.identity.actorId;

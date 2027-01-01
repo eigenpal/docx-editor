@@ -1,4 +1,12 @@
 import { hostDocumentOf, hostWindowOf } from '@docx-editor.dev/core/editor';
+import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
+
+/** Saving can flush an incoming file. Wait until its own settings are available. */
+export function fileSaveMode(snapshot: EditorSnapshot): 'wait' | 'copy' | 'save' {
+  if (snapshot.isOpening || snapshot.writeLock?.code === 'refresh') return 'wait';
+  return snapshot.writeProtection ? 'copy' : 'save';
+}
+
 // Handing saved bytes to the browser, and naming the file.
 //
 // The name comes from a user-typed document title, and a host that populates `title` from
@@ -99,7 +107,24 @@ function withoutDocxSuffix(value: string): string {
  * is only separators, only dots, or a bare reserved device name. A title whose stem before
  * the first dot is a device name keeps its text behind a `_` prefix (`_NUL.tar.docx`).
  */
-export function downloadName(title: string | undefined): string {
+export function downloadName(
+  title: string | undefined,
+  copy = false,
+  openedName?: string | null
+): string {
+  if (copy) {
+    // Reserve room for a different name even when the file name already fills the byte budget.
+    const original = downloadName(title);
+    const stem = stripTrailingDotsAndSpaces(capBytes(original.slice(0, -5), MAX_NAME_BYTES - 4));
+    // A pinned display name and the file chosen in Open can differ. Avoid both.
+    const normalize = (name: string) => name.normalize('NFC').toLowerCase();
+    const taken = [normalize(original), normalize(openedName ?? '')];
+    for (const index of [2, 3]) {
+      const candidate = `${stem} (${index}).docx`;
+      if (!taken.includes(normalize(candidate))) return candidate;
+    }
+    return `${stem} (4).docx`;
+  }
   const normalized = (title ?? '').replace(UNSAFE_IN_FILENAME, ' ').replace(/\s+/g, ' ').trim();
   // Windows silently drops trailing dots and spaces, and a LEADING dot makes a hidden
   // file with an empty stem on macOS and Linux (`.docx` from a title of "."). The suffix

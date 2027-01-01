@@ -3385,6 +3385,12 @@ export interface EditorSnapshot {
         readonly id: string;
     } | null;
     readonly writeLock?: EditorWriteLock | null;
+    readonly writeProtection?: {
+        readonly editMode: 'editing' | 'suggesting';
+        readonly kind: 'recommended';
+    } | {
+        readonly kind: 'readOnly';
+    } | null;
     // (undocumented)
     readonly zoom: number;
     readonly zoomMode?: ZoomMode;

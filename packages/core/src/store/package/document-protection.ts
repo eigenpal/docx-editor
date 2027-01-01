@@ -144,3 +144,34 @@ export function trackedChangesProtectionRefusal(
   if (!protection.enforced || protection.edit !== 'trackedChanges') return null;
   return operation === 'decide' ? TRACKED_CHANGES_DECISION_REASON : TRACKED_CHANGES_AUTHOR_REASON;
 }
+
+/**
+ * w:writeProtection (CT_WriteProtection, §17.15.1.93) applies to the opened file,
+ * independently of w:documentProtection (CT_DocProtect, §17.15.1.29). Only an
+ * explicit w:recommended (ST_OnOff, §22.9.2.7) without password metadata offers
+ * a choice. An empty element requests write protection. We never verify a password.
+ */
+export function readWriteProtection(
+  root: OoxmlNode | null | undefined
+): 'recommended' | 'readOnly' | null {
+  const entry = isSettingsElement(root) ? settingsChildNamed(root, 'writeProtection') : null;
+  if (!entry) return null;
+  if (protectionHasPassword(entry)) return 'readOnly';
+  const value = settingsAttributeValue(entry, 'recommended')?.trim();
+  if (value === '0' || value === 'false' || value === 'off') return null;
+  if (value === '1' || value === 'true' || value === 'on') return 'recommended';
+  return 'readOnly';
+}
+
+/**
+ * A replacement is an undoable edit to the current file. Changing its opening
+ * request could lock the reader out of undo or redo, in either direction.
+ */
+export function writeProtectionChangeRefusal(
+  current: OoxmlNode | null | undefined,
+  incoming: OoxmlNode | null | undefined
+): string | null {
+  return readWriteProtection(current) === readWriteProtection(incoming)
+    ? null
+    : 'Open the file separately to change its write protection.';
+}

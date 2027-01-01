@@ -1783,6 +1783,14 @@
       }
     }
   },
+  "writeProtection": {
+    "recommendation": "L’auteur recommande d’ouvrir ce document en lecture seule.",
+    "readOnly": "Ce document est en lecture seule. Enregistrez une copie sous un autre nom.",
+    "view": "Ouvrir en lecture seule",
+    "edit": "Modifier le document",
+    "suggest": "Suggérer des modifications",
+    "saveCopy": "Enregistrer une copie"
+  },
   "writeLock": {
     "contentLocked": "Ce contenu est verrouillé.",
     "dataBound": "Ce contenu est lié à des données et ne peut pas être modifié ici.",

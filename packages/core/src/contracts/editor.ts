@@ -1605,6 +1605,16 @@ export interface EditorSnapshot {
    */
   readonly editingMode?: DocumentEditingMode;
   /**
+   * The file's opening preference, separate from enforced document restrictions.
+   * For a recommendation, pass `'viewing'` or the offered `editMode` to `setEditingMode`.
+   * A read-only file stays open for viewing. Save its bytes under a different name.
+   * The choice applies to this load only. The editor never verifies passwords.
+   */
+  readonly writeProtection?:
+    | { readonly kind: 'recommended'; readonly editMode: 'editing' | 'suggesting' }
+    | { readonly kind: 'readOnly' }
+    | null;
+  /**
    * Why the last edit was refused, or null.
    *
    * The engine knew — `lastRejection` has been on the surface all along — and nothing

@@ -2396,6 +2396,7 @@ export interface ServerAutomationHostOptions {
     readonly contentLockPolicy?: ContentLockPolicy;
     readonly limits?: OoxmlPackageLimits;
     readonly pagination?: AutomationPaginationProvider;
+    readonly readOnlyRecommendation?: 'view' | 'edit';
 }
 
 // @public

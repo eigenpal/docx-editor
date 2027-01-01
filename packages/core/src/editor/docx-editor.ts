@@ -97,8 +97,7 @@ import type {
 import { resolveEditorModules } from '../contracts/modules.ts';
 import { initialReviewMode } from './surface-review-view.ts';
 import { createReviewPaneState } from './review-pane-state.ts';
-import { NO_TRACKING_SETTINGS } from '../store/package/tracking-settings.ts';
-import { hasEditingRange } from '../store/store/editing-ranges.ts';
+import { documentTrackingOf } from './file-write-protection.ts';
 import {
   furnitureHomeOfItem,
   noteStoryScopeOfItem,
@@ -263,7 +262,6 @@ import {
 import {
   type CommandRefusal,
   createSuggestingConfigurationReporter,
-  documentTrackingAdoption,
   PRO_REVIEW_REASON,
   refusalOfEditingMode,
   resolveHostEditingMode,
@@ -637,7 +635,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   let reviewDisplayMode = initialReviewMode(reviewOverride, reviewEnabled);
   const fieldScope = editorFieldScope(config, modules.collaboration ?? undefined);
   // Closures only: every dependency is read when a command runs, not at construction.
+  const documentTracking = () => documentTrackingOf(surface);
   const protection = createDocumentProtectionCommands({
+    loadSequence: () => loadSeq,
     surface: () => surface,
     destroyed: () => destroyed,
     editingMode: () => editingMode,
@@ -649,11 +649,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     decision: () => documentTrackingDecision(),
     tracking: documentTracking,
     adopt: (decision) => {
-      facadeRejection = decision.rejection ?? standingRejection(null);
-      if (decision.mode !== null) {
-        engineAdoptedViewing = decision.mode === 'viewing';
-        applyEditingMode(decision.mode);
-      }
+      adoptDocumentTracking(decision);
       bump();
       emitSelectionChange();
     },
@@ -971,11 +967,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         )
       );
     mountGeneration += 1;
-    // A surface is rebuilt on load and on the font remount, and it comes up editable. The
-    // engine's own guards refuse the WRITE, but the pages layer stays `contenteditable`
-    // without this — so a document open for viewing still drew a caret, still opened an IME,
-    // and still told a screen reader it was writable. Reads the CURRENT mode, not just the
-    // constructed one, so a remount after `setEditingMode('viewing')` comes up right.
+    // A remount creates editable pages. Keep the caret, IME and accessibility state in sync.
     surface.setEditable(editingMode !== 'viewing');
     // Same remount rule for the host's caret-label host and opening indicator: a rebuilt
     // surface that forgot them would fall back to the default name labels and spinner.
@@ -1477,7 +1469,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   const objects = createObjectStateReaders();
   const activeNoteOf = createActiveNoteRead(() => surface);
   const writeLockOf = createWriteLockRead();
-  const writeLockInputs = () => ({ container, surface, hostMode: hostConfig.mode(), editingMode });
+  const writeLockInputs = () => ({
+    container,
+    surface,
+    hostMode: protection.file.active() ? 'view' : hostConfig.mode(),
+    editingMode,
+  });
 
   function deriveSnapshot(): EditorSnapshot {
     const state = surface?.state() ?? null;
@@ -1485,15 +1482,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     const scope = surface?.activeScope?.() ?? SCOPE_BODY;
     return {
       scope,
-      // "No document to work with, and nothing went wrong" — NOT "nothing painted". Bytes
-      // count once handed over, pending (`pendingBytes`) or mounted (`surface`), so this
-      // survives a detach/remount. That is load-bearing: a host may legitimately gate its
-      // `DocxEditor.Content` on this flag, and a definition that only cleared once pages
-      // painted would deadlock — nothing paints until Content mounts, and Content never
-      // mounts while the flag is set. A parse failure clears it too; a document that
-      // cannot open is not still arriving, and `parseError` is how that is reported.
-      // A scheduled open counts as "bytes handed over" too, or a host gating its mount
-      // point on this flag would unmount the container the scheduled mount needs.
+      // Hosts may wait for isLoading to clear before mounting Content. Pending bytes
+      // already count as loaded, even across a detach, so that wait cannot deadlock.
       isLoading:
         openFailure.parseError === null &&
         surface === null &&
@@ -1528,6 +1518,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       reviewPane: reviewPane.current(),
       ...views.snapshot(),
       documentProtection: protection.state(),
+      writeProtection: surface
+        ? protection.file.snapshot(preferredFileMode, editingModeRefusal)
+        : null,
       revisionMarkup: reviewDialogs.markup.current(),
       reviewDisplayMode:
         surface && reviewEnabled ? surface.revisionDisplayMode() : reviewDisplayMode,
@@ -1698,30 +1691,27 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     );
   }
 
-  /** What the OPEN document asks for, or nothing when no document is mounted. */
-  function documentTracking() {
-    const tracking = surface?.session.trackingSettings() ?? NO_TRACKING_SETTINGS;
-    if (!surface || !tracking.restrictedToReadOnly || tracking.trackRevisions) return tracking;
-    return { ...tracking, hasEditingRange: hasEditingRange(surface.session.part()) };
+  function preferredFileMode() {
+    const intent = readerMode ?? hostConfig.mode();
+    return intent === 'suggesting' || (intent === undefined && documentTracking().trackRevisions)
+      ? ('suggesting' as const)
+      : ('editing' as const);
   }
 
-  /**
-   * Enter suggesting mode when the DOCUMENT asked for it — `w:trackRevisions` asks, and
-   * enforced trackedChanges protection requires. What overrides what, and why a refusal
-   * is published, lives with the decision: `documentTrackingAdoption` in
-   * `opening-editing-mode.ts`.
-   */
   function documentTrackingDecision() {
-    return documentTrackingAdoption({
-      ...suggestingGuards(),
-      viewOnly: hostConfig.mode() === 'view',
-      hostChoseMode: hostConfig.mode() !== undefined,
-      readerChoseMode: readerMode !== undefined,
-      requestsSuggestions: (readerMode ?? hostConfig.mode()) === 'suggesting',
-      currentMode: editingMode,
-      ...documentTracking(),
-      engineAdoptedViewing,
-    });
+    return protection.file.openingDecision(
+      {
+        ...suggestingGuards(),
+        viewOnly: hostConfig.mode() === 'view',
+        hostChoseMode: hostConfig.mode() !== undefined,
+        readerChoseMode: readerMode !== undefined,
+        requestsSuggestions: (readerMode ?? hostConfig.mode()) === 'suggesting',
+        currentMode: editingMode,
+        ...documentTracking(),
+        engineAdoptedViewing,
+      },
+      readerMode === 'viewing'
+    );
   }
 
   function applyEditingMode(next: DocumentEditingMode): void {
@@ -1738,15 +1728,16 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     if (documentRejection !== null) return documentRejection;
     if (editingMode === 'suggesting' && author === undefined) return SUGGESTING_AUTHOR_REASON;
     if (pendingSuggestingRequest) return SUGGESTING_AUTHOR_REASON;
-    return readerMode ? null : hostConfig.openingModeDecision(suggestingGuards()).rejection;
+    if (readerMode || protection.file.hasModeChoice()) return null;
+    return hostConfig.openingModeDecision(suggestingGuards()).rejection;
   }
 
-  function adoptDocumentTracking(): void {
-    const decision = documentTrackingDecision();
+  function adoptDocumentTracking(decision = documentTrackingDecision()): void {
+    if (decision.mode !== null) {
+      engineAdoptedViewing = decision.mode === 'viewing' && readerMode !== 'viewing';
+      applyEditingMode(decision.mode);
+    }
     facadeRejection = standingRejection(decision.rejection);
-    if (decision.mode === null) return;
-    engineAdoptedViewing = decision.mode === 'viewing';
-    applyEditingMode(decision.mode);
   }
 
   /** A deferred open must resolve host intent against the incoming document, not the old one. */
@@ -1757,7 +1748,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     }
     pendingHostModeFallback = null;
     const decision = resolveHostEditingMode(
-      hostConfig.mode(),
+      protection.file.active() ? 'view' : hostConfig.mode(),
       suggestingGuards(),
       documentTracking(),
       editingMode,
@@ -1777,7 +1768,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
   /** Why `setEditingMode(mode)` is refused right now, or null: ONE ladder for `can` and `exec`. */
   function editingModeRefusal(mode: DocumentEditingMode): CommandRefusal | null {
-    const viewOnly = hostConfig.mode() === 'view';
+    const viewOnly =
+      hostConfig.mode() === 'view' || (protection.file.active() && !protection.file.pending());
     return refusalOfEditingMode(viewOnly, suggestingGuards, documentTracking, mode);
   }
 
@@ -2022,8 +2014,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           }
           return refusal;
         }
-        readerMode = command.mode;
-        engineAdoptedViewing = false;
+        const answered = protection.file.answer(command.mode);
+        if (!answered) readerMode = command.mode;
+        engineAdoptedViewing = answered && command.mode === 'viewing' && readerMode !== 'viewing';
         pendingSuggestingRequest = false;
         facadeRejection = null;
         // The surface decides what an op becomes and whether the browser offers edits.
@@ -2274,6 +2267,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       author = normalized;
       surface?.setAuthor(author);
       // Preserve pending host intent and adopted document modes across author-only changes.
+      // A new author clears the refusal, but cannot answer a file prompt.
+      if (author !== undefined && protection.file.active()) pendingSuggestingRequest = false;
       if (author !== undefined && pendingSuggestingRequest) {
         pendingSuggestingRequest = false;
         const pending = completePendingSuggesting(editingModeRefusal('suggesting'));
@@ -2287,7 +2282,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           emitSelectionChange();
           return;
         }
-      } else if (!readerMode) {
+      } else if (!readerMode && !protection.file.hasModeChoice()) {
         const fallback = pendingHostModeFallback ?? editingMode;
         applyHostModeDecision(hostConfig.mode() === undefined ? fallback : 'editing');
         return;
@@ -2299,6 +2294,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     },
     setMode(nextMode) {
       if (!hostConfig.setMode(nextMode)) return;
+      protection.file.hostModeChanged();
       readerMode = undefined;
       pendingSuggestingRequest = false;
       applyHostModeDecision();

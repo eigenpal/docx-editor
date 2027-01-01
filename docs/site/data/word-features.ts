@@ -1290,6 +1290,18 @@ export const wordFeatures: WordFeature[] = [
       'The editor displays supported previews without running object content. You can resize inline VML object previews in editing mode and list, read, or replace objects through the API. Linked objects stay read-only, and an object pasted in another browser tab becomes its preview picture.',
   },
   {
+    id: 'structure.write-protection',
+    name: 'Write protection and read-only recommendations',
+    category: 'structure',
+    editing: 'partial',
+    rendering: 'none',
+    roundTrip: 'preserved',
+    tier: 'community',
+    docsLink: '/docs/2.x/guides/document-protection#open-a-file-read-only',
+    notes:
+      'Choose whether to edit when a file recommends read-only access. Write-protected files open for viewing. The editor cannot verify passwords.',
+  },
+  {
     id: 'structure.protection',
     name: 'Document protection & editing restrictions',
     category: 'structure',

@@ -2667,6 +2667,7 @@ export function DocxEditorWriteLockNotice(input: DocxEditorWriteLockNoticeProps)
 export interface DocxEditorWriteLockNoticeContext {
     readonly lock: EditorWriteLock;
     readonly message: string;
+    readonly writeProtection?: EditorSnapshot['writeProtection'];
 }
 
 // @public

@@ -4,6 +4,11 @@ import type { TFunction } from '@docx-editor.dev/i18n';
 import type { DocxEditorChildren } from '../docx-editor-children';
 import { useTranslation } from '../i18n';
 import { useEditorState } from './useEditorState';
+import { useDocxEditor } from './context';
+import { guardToolbarMousedown } from './toolbar/ToolbarButton';
+
+const selectWriteProtection = (snapshot: EditorSnapshot) =>
+  snapshot.writeLock?.code === 'readOnly' ? (snapshot.writeProtection ?? null) : null;
 
 const selectWriteLock = (snapshot: EditorSnapshot): EditorWriteLock | null =>
   snapshot.writeLock ?? null;
@@ -18,6 +23,8 @@ export interface DocxEditorWriteLockNoticeContext {
   readonly lock: EditorWriteLock;
   /** The packaged message for `lock.code`, already translated. */
   readonly message: string;
+  /** The current file prompt or lock, when it takes precedence over selection-level notices. */
+  readonly writeProtection?: EditorSnapshot['writeProtection'];
 }
 
 /** Props for `DocxEditor.WriteLockNotice`. @public */
@@ -70,23 +77,53 @@ export function DocxEditorWriteLockNotice({
   t: tProp,
   children,
 }: DocxEditorWriteLockNoticeProps) {
+  const editor = useDocxEditor();
   const lock = useEditorState(selectWriteLock);
+  const file = useEditorState(selectWriteProtection);
   const { t: ambient } = useTranslation();
   const t = tProp ?? ambient;
   if (!lock || (lock.code === 'tableOfContents' && !children)) return null;
   const key = `writeLock.${lock.code}` as const;
   const translated = t(key);
-  const message = translated && translated !== key ? translated : lock.reason;
+  const message = file
+    ? t(file.kind === 'recommended' ? 'writeProtection.recommendation' : 'writeProtection.readOnly')
+    : translated && translated !== key
+      ? translated
+      : lock.reason;
   if (typeof children === 'function') {
-    return <CustomWriteLockNotice render={children} context={{ lock, message }} />;
+    return (
+      <CustomWriteLockNotice render={children} context={{ lock, message, writeProtection: file }} />
+    );
   }
+  const choose = (mode: 'viewing' | 'editing' | 'suggesting') => {
+    if (editor && editor.snapshot().writeProtection === file) editor.setEditingMode(mode);
+  };
   return (
     <div
+      data-write-protection={file?.kind}
       className={className ? `docx-write-lock-notice ${className}` : 'docx-write-lock-notice'}
       data-code={lock.code}
       {...(style ? { style } : {})}
     >
       {message}
+      {file?.kind === 'recommended' && (
+        <div className="docx-write-protection-actions" role="group" aria-label={message}>
+          <button
+            type="button"
+            onMouseDown={guardToolbarMousedown}
+            onClick={() => choose('viewing')}
+          >
+            {t('writeProtection.view')}
+          </button>
+          <button
+            type="button"
+            onMouseDown={guardToolbarMousedown}
+            onClick={() => choose(file.editMode)}
+          >
+            {t(file.editMode === 'suggesting' ? 'writeProtection.suggest' : 'writeProtection.edit')}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

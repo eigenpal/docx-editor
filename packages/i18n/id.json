@@ -1783,6 +1783,14 @@
       }
     }
   },
+  "writeProtection": {
+    "recommendation": "Penulis menyarankan agar dokumen ini dibuka dalam mode baca saja.",
+    "readOnly": "Dokumen ini hanya dapat dibaca. Simpan salinan dengan nama lain.",
+    "view": "Buka dalam mode baca saja",
+    "edit": "Edit dokumen",
+    "suggest": "Sarankan perubahan",
+    "saveCopy": "Simpan salinan"
+  },
   "writeLock": {
     "contentLocked": "Konten ini dikunci.",
     "dataBound": "Konten ini terikat ke data dan tidak dapat diedit di sini.",

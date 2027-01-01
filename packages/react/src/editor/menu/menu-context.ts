@@ -49,6 +49,7 @@ export interface MenuContextValue {
   /** Resolved File-row actions; absent renders the row disabled. */
   readonly onOpen: (() => void) | undefined;
   readonly onSave: (() => void) | undefined;
+  readonly saveCopy?: boolean;
   readonly onPageSetup: (() => void) | undefined;
   /** Open the Paragraph dialog. Undefined when the host has not composed one. */
   readonly onParagraphDialog: (() => void) | undefined;
@@ -111,9 +112,12 @@ export function useMenuContext(): MenuContextValue {
 
 /** The label for an i18n key: the host's translation, else the locale catalogue. */
 export function useMenuLabel(): (key: string) => string {
-  const { t } = useMenuContext();
+  const { t, saveCopy } = useMenuContext();
   const { t: catalogT } = useTranslation();
-  return (key: string) => t?.(key) ?? catalogT(key as TranslationKey);
+  return (key: string) => {
+    const name = saveCopy && key === 'toolbar.save' ? 'writeProtection.saveCopy' : key;
+    return t?.(name) ?? catalogT(name as TranslationKey);
+  };
 }
 
 /** Direct menubar rows participate in Tab navigation; popup rows use arrow keys. */

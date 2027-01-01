@@ -218,6 +218,8 @@ The replacement behaves as follows:
 | `editNotPermitted` | `reason` is `viewing`, `suggesting`, or `protected`. A retry does not help. | Change the editing mode, or call `load()` outside a collaboration session. |
 | `editUnsupported` | `reason` is `differentMainPart`, `unsupportedDifference`, or `collaborationRefused`. | Outside a collaboration session, call `load()` instead. |
 
+An undoable replacement cannot change the file’s [read-only opening request](/docs/2.x/guides/document-protection#open-a-file-read-only). The editor returns `editNotPermitted` with `reason: 'protected'` and keeps your unsaved edits. Save them before you open the other file separately.
+
 Use `replaceDocument` when your code owns the timing. Use the [Document refresh API](/docs/2.x/guides/document-refresh) for server jobs that return results while the user keeps editing. Refresh adds capture, sequencing, change highlights, and recovery, and its `mode: 'edit'` runs this command. In the editing API, `Body.insertFileFromBase64` with `Replace` does the same replacement, on a server too. For more information, see [Replace the whole document](/docs/2.x/editor-api/text-and-ranges#replace-the-whole-document).
 
 ## Connect host undo and redo

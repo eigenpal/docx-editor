@@ -9925,6 +9925,47 @@ p.docx-review__refused {
   pointer-events: none;
 }
 
+.docx-write-lock-notice[data-write-protection] {
+  width: max-content;
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  padding: 12px 16px;
+}
+.docx-write-lock-notice[data-write-protection='recommended'] {
+  pointer-events: auto;
+}
+.docx-write-protection-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.docx-write-protection-actions button {
+  padding: 7px 12px;
+  border: 1px solid var(--doc-border);
+  border-radius: 5px;
+  background: var(--doc-surface);
+  color: var(--doc-text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.docx-write-protection-actions button:first-child {
+  border-color: var(--doc-primary);
+  background: var(--doc-primary);
+  color: var(--doc-on-primary);
+}
+.docx-write-protection-actions button:hover {
+  box-shadow: 0 1px 3px var(--doc-shadow);
+}
+.docx-write-protection-actions button:focus-visible {
+  outline: 2px solid var(--doc-focus-ring);
+  outline-offset: 2px;
+}
+
 /* Field options use the Page Setup / Paragraph dialog visual language. */
 .docx-text-form-dialog {
   position: fixed;

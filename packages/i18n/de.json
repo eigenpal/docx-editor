@@ -1783,6 +1783,14 @@
       }
     }
   },
+  "writeProtection": {
+    "recommendation": "Der Autor empfiehlt, dieses Dokument schreibgeschützt zu öffnen.",
+    "readOnly": "Dieses Dokument ist schreibgeschützt. Speichern Sie eine Kopie unter einem anderen Namen.",
+    "view": "Schreibgeschützt öffnen",
+    "edit": "Dokument bearbeiten",
+    "suggest": "Änderungen vorschlagen",
+    "saveCopy": "Kopie speichern"
+  },
   "writeLock": {
     "contentLocked": "Dieser Inhalt ist gesperrt.",
     "dataBound": "Dieser Inhalt ist an Daten gebunden und kann hier nicht bearbeitet werden.",

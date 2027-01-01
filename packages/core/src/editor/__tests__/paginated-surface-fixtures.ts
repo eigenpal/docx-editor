@@ -9,7 +9,7 @@
 // Nothing here touches the DOM at module scope: each suite registers happy-dom itself, and
 // these helpers only reach for `document` once a test calls them.
 
-import { zipSync, strToU8 } from 'fflate';
+import { zipSync, strToU8, unzipSync } from 'fflate';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '@docx-editor.dev/core/layout';
 import { readOoxmlPackage } from '@docx-editor.dev/core/store';
@@ -82,6 +82,17 @@ export function trackedDocx(settings = '<w:trackRevisions/>'): Uint8Array {
       `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>tracked</w:t></w:r></w:p></w:body></w:document>`
     ),
   });
+}
+
+// Force the asynchronous open path without a large document layout.
+export function deferredTrackedDocx(settings: string): Uint8Array {
+  const parts = unzipSync(trackedDocx(settings));
+  const tail = strToU8('<!--' + ' '.repeat(530000) + '-->');
+  const xml = parts['word/document.xml']!;
+  const padded = new Uint8Array(xml.length + tail.length);
+  padded.set(xml);
+  padded.set(tail, xml.length);
+  return zipSync({ ...parts, 'word/document.xml': padded }, { level: 0 });
 }
 
 export const paragraph = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
