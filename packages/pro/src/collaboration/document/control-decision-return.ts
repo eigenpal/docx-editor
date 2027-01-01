@@ -257,7 +257,7 @@ function isAlone(registry: DocumentRegistry, paragraph: LogicalId): boolean {
 }
 
 /** The position in `text` right after the item, also when the item is deleted. */
-function positionAfter(text: Y.Text, client: number, clock: number): number | null {
+export function positionAfter(text: Y.Text, client: number, clock: number): number | null {
   const target = structAt(text.doc!, { client, clock });
   if (!target || target.parent !== text) return null;
   let position = 0;

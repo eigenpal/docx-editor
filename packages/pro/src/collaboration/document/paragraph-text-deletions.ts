@@ -189,15 +189,18 @@ export class TextDeletions {
     return this.characters.get(client)?.has(clock, until) ?? false;
   }
 
+  /** The keys of the records that delete the identity `client:clock`. */
+  recordsOf(client: number, clock: number): string[] {
+    return [...(this.keysByClient.get(client) ?? [])].filter((key) =>
+      this.byKey
+        .get(key)
+        ?.some((run) => run.client === client && clock >= run.from && clock < run.to)
+    );
+  }
+
   /** The participants whose records delete the identity `client:clock`. */
   deletersOf(client: number, clock: number): Set<number> {
-    const deleters = new Set<number>();
-    for (const key of this.keysByClient.get(client) ?? []) {
-      const runs = this.byKey.get(key) ?? [];
-      if (runs.some((run) => run.client === client && clock >= run.from && clock < run.to))
-        deleters.add(Number(KEY.exec(key)![1]));
-    }
-    return deleters;
+    return new Set(this.recordsOf(client, clock).map((key) => Number(KEY.exec(key)![1])));
   }
 
   /** Record deleted identities, as runs, in this replica's own records. Returns their keys. */

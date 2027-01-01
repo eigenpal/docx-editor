@@ -82,6 +82,7 @@ import type { CollaborationHandle, CollaborationIdentityUpdate } from './types.t
 import type { DocumentCollaborationSession } from './document-session-contract.ts';
 import { UndoGroups, type CollaborationUndoGroup } from './document-undo-group.ts';
 import { returnKeptValues } from './document/control-decision-return.ts';
+import { showCrossedPrompts } from './document/control-crossed-deletions.ts';
 import { returnShownValues } from './document/control-value-attributes.ts';
 import { collapseControlValues } from './document/control-value-copies.ts';
 import { collapseRepeatedResults } from './document/field-result-copies.ts';
@@ -507,7 +508,7 @@ class DocumentSession implements DocumentCollaborationSession {
     // A step can take several transactions. The editor and the room get the complete step.
     this.steppingHistory = true;
     try {
-      this.delivery.runStep(() =>
+      this.delivery.runStep(() => {
         whileMarkingRestores(this.undoManager, from, () =>
           stepHistory(
             this.registry,
@@ -523,8 +524,9 @@ class DocumentSession implements DocumentCollaborationSession {
               this.historyGroups.onPopped?.({ stackItem, type: direction });
             }
           )
-        )
-      );
+        );
+        this.showPrompts(null);
+      });
     } finally {
       this.steppingHistory = false;
       this.viewStale = true;
@@ -701,8 +703,19 @@ class DocumentSession implements DocumentCollaborationSession {
       collapseControlValues(transaction, this.registry, this.undoManager);
       returnShownValues(transaction, this.registry);
       returnKeptValues(transaction, this.registry, this.undoManager);
+      this.showPrompts(transaction);
     }
   };
+
+  private showPrompts(transaction: Y.Transaction | null): void {
+    showCrossedPrompts(transaction, this.registry, this.undoManager, {
+      package: () => {
+        const shown = this.materializer.current();
+        return shown.ok ? shown.package : null;
+      },
+      mint: this.identityMap.fresh,
+    });
+  }
 
   private readonly onYjsSettled = (): void => this.settle();
 

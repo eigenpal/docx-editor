@@ -197,13 +197,8 @@ for (const [low, high] of [
             if (turns) exchange(a, b);
           }
           exchange(a, b);
-          // The two values are in one control. When each person deletes one of them at the same
-          // time, nobody clears the control, so no prompt comes and the control goes until an undo.
-          const cleared = turns ? /^(Choose an item\.){1,2}$/ : '';
-          const matches = (text: string): void =>
-            void (typeof cleared === 'string'
-              ? expect(text).toBe(cleared)
-              : expect(text).toMatch(cleared));
+          const cleared = /^Choose an item\.$/;
+          const matches = (text: string): void => void expect(text).toMatch(cleared);
           matches(await value(a, b));
           for (let round = 0; round < 2; round += 1)
             for (const type of ['undo', 'redo'] as const) {
@@ -214,7 +209,7 @@ for (const [low, high] of [
               exchange(a, b);
               if (type === 'undo') expect(await value(a, b)).toBe(both);
               else matches(await value(a, b));
-              if (turns || type === 'undo') expect(await controls()).toBe(1);
+              expect(await controls()).toBe(1);
             }
         });
 
