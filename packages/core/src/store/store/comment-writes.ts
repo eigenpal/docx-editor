@@ -728,7 +728,7 @@ export function setCommentResolvedWithBudget(
   if (commentsName === null) return { ok: false, reason: 'unknown-comment' };
   const indexed = indexCommentThread(pkg, commentId, { storyPartName }, budget);
   if (!indexed.ok) return { ok: false, reason: 'unknown-comment' };
-  const collected = collectUsedParaIds(pkg, budget);
+  const collected = collectUsedParaIds(pkg, budget, indexed.ownerIds);
   if (collected.truncated || budget.truncated) return { ok: false, reason: 'unknown-comment' };
   const used = collected.used;
   const paraIdByCommentId = new Map<string, string>();

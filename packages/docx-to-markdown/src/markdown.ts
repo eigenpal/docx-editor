@@ -19,7 +19,7 @@ import type { MarkdownImageAsset } from './media-types.ts';
 import {
   forEachSemanticStory,
   leadingBreakTextStarts,
-  lineSegments,
+  lineSegmentsForExport,
   type AnchoredDrawingRecord,
   type BlockFragmentRecord,
   type InlineDrawingRecord,
@@ -256,6 +256,7 @@ function writeSpanAtoms(
       }
       continue;
     }
+    if (atom.span.unsupported?.paragraphBreakBefore && index > 0) writer.writeBoundary('\n\n');
     const paragraphId = atom.span.range.paragraphId;
     const navigation = noteNavigationMarkdown(atom.span, context);
     if (navigation !== null) {
@@ -320,7 +321,7 @@ function paragraphBody(
   const atoms: MarkdownAtom[] = [];
   for (const fragment of fragments) {
     for (const line of fragment.lines) {
-      for (const segment of lineSegments(line)) atoms.push(...markdownAtoms(segment));
+      for (const segment of lineSegmentsForExport(line)) atoms.push(...markdownAtoms(segment));
     }
   }
   writeSpanAtoms(
@@ -335,7 +336,7 @@ function paragraphIsUniformlyBold(fragments: readonly ParagraphFragmentRecord[])
   let hasText = false;
   for (const fragment of fragments) {
     for (const line of fragment.lines) {
-      for (const segment of lineSegments(line)) {
+      for (const segment of lineSegmentsForExport(line)) {
         for (const span of segment.spans) {
           if (sourceTextOf(span).trim().length === 0) continue;
           hasText = true;

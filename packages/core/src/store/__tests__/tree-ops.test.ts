@@ -74,6 +74,18 @@ function apply(part: OoxmlPart, op: TreeDocOp): OoxmlPart {
 }
 
 describe('text operations over UTF-16 offsets (task 5.1)', () => {
+  test('deletion removes only the runs that the selected text empties', () => {
+    const empty = '<w:r w:rsidRPr="AABBCCDD"><w:rPr><w:i/></w:rPr></w:r>';
+    const part = load('<w:p>' + empty + '<w:r><w:t>abc</w:t></w:r></w:p>');
+    const paragraphId = paragraphIds(part)[0]!;
+    for (const deferValidation of [true, false]) {
+      const op = { op: 'deleteText', paragraphId, start: 0, end: 3 } as const;
+      const result = applyTreeOp(part, op, { deferValidation });
+      if (!result.ok) throw new Error(result.reason);
+      expect(serializeOoxmlPart(result.part)).toContain('<w:p>' + empty + '</w:p>');
+    }
+  });
+
   test('insertText places characters at the offset', () => {
     const part = load(SIMPLE);
     const [id] = paragraphIds(part);
@@ -616,6 +628,13 @@ describe('splitParagraphMany equals the sequence of single splits it stands for'
     {
       name: 'tabs and breaks',
       body: '<w:p><w:r><w:t>ab</w:t><w:tab/><w:t>cd</w:t><w:br/><w:t>ef</w:t></w:r></w:p>',
+    },
+    {
+      name: 'inline XML before, between, and after text and a tab',
+      body:
+        '<w:p xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        '<w:r><w:contentPart r:id="a"/><w:t>ab</w:t><w:contentPart r:id="b"/>' +
+        '<w:tab/><w:contentPart r:id="c"/><w:t>cde</w:t><w:contentPart r:id="d"/></w:r></w:p>',
     },
     {
       // With identity present, BOTH routes mint tail paraIds — the serialized-XML

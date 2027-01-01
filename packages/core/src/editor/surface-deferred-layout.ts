@@ -327,7 +327,8 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
           after === undefined ||
           !progress?.finalize ||
           !previous ||
-          host.now() < (openingTable || progress.settled ? shortDeadline : deadline)
+          host.now() <
+            (openingTable || progress.settled || progress.screenReady ? shortDeadline : deadline)
         )
           continue;
         const selection = editedParagraph ? host.selection?.() : undefined;
@@ -336,6 +337,7 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
           selection &&
           !partial &&
           !progress.settled &&
+          !progress.screenReady &&
           progress.restorable !== false &&
           previous.pages.length - after >= MIN_DEFERRED_PAGES &&
           Math.abs(progress.pages.length - after) >= MIN_DEFERRED_PAGES &&
@@ -344,6 +346,7 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
             : undefined;
         if (
           !shiftedTable &&
+          !progress.screenReady &&
           ((!openingTable && progress.pages.length <= after) ||
             (!partial &&
               !progress.settled &&
@@ -364,7 +367,10 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
           shiftedTable ??
           (progress.settled
             ? progress.pages
-            : !partial && changedParagraphs > 128 && host.stablePositions?.()
+            : !partial &&
+                !progress.screenReady &&
+                changedParagraphs > 128 &&
+                host.stablePositions?.()
               ? joinPreviewPages(previous, progress.pages).pages
               : [...progress.pages, ...previous.pages.slice(progress.pages.length)]);
         setPaused({

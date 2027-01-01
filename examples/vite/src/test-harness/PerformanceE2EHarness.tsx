@@ -6,6 +6,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { Editor } from '@docx-editor.dev/core/contracts/editor';
+import type { DocumentOpenDiagnostic, EditorModule } from '@docx-editor.dev/core';
 // FONTS ARE EAGER HERE, deliberately, unlike the demos. `packagedFonts()` resolves after
 // the parse and the editor re-paginates when the faces land, which inside a benchmark is a
 // surface remount in the middle of the measurement and an "open to ready" that reports
@@ -18,7 +19,22 @@ import { DocxEditor, useDocxEditor, useDocxSource } from '@docx-editor.dev/react
 import { createDocumentLifecycleBench } from './lifecycle-bench-bridge.ts';
 import { createDocxEditorE2EHook } from './table-editing-e2e-hook.ts';
 
-const PERFORMANCE_MODULES = [reviewModule()];
+/** Keeps the engine's own timings of the last open for the opening benchmark. */
+const openTimings: EditorModule = {
+  id: 'open-timings',
+  wantsDiagnostic: (kind) => kind === 'document.open',
+  onDiagnostic: (event) => {
+    if (event.kind === 'document.open') window.__DOCX_OPEN_DIAGNOSTIC__ = event;
+  },
+};
+
+declare global {
+  interface Window {
+    __DOCX_OPEN_DIAGNOSTIC__?: DocumentOpenDiagnostic;
+  }
+}
+
+const PERFORMANCE_MODULES = [reviewModule(), openTimings];
 
 function PerformanceBridge() {
   const editor = useDocxEditor();

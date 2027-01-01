@@ -661,7 +661,8 @@ export function planInsertTable(
   rowCount: number,
   columnCount: number,
   values?: readonly (readonly string[])[],
-  revision?: RevisionAttributionInput
+  revision?: RevisionAttributionInput,
+  defaults?: import('./table-caption.ts').TableDefaults
 ):
   | {
       readonly ok: true;
@@ -728,6 +729,7 @@ export function planInsertTable(
     rows: rowCount,
     cols: columnCount,
     columnWidthTwips: Math.max(120, Math.floor(9360 / columnCount)),
+    ...(defaults ? { defaults } : {}),
     ...(revision ? { revision } : {}),
   };
   const result = applyTreeOp(part, op);

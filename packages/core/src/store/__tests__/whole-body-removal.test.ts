@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, WML_NAMESPACE_URI, type OoxmlPart } from '../package/ooxml-tree.ts';
 import { serializeOoxmlPart } from '../package/ooxml-serialize.ts';
 import { createNodeIdAllocator, findNode, nodeIndexTestRecorder } from '../package/ooxml-edit.ts';
+import { clearedRunChildren } from '../store/tree-op-nodes.ts';
+import { segmentsOf } from '../store/tree-op-segments.ts';
 import { applyTreeOp } from '../store/tree-ops.ts';
 import { TreeDocumentStore } from '../store/tree-store.ts';
 import { tryBodyRemoval } from '../store/prepared-body-ops.ts';
@@ -311,4 +313,33 @@ test('clearing text on both sides of saved page breaks preserves their original 
       '<w:r><w:rPr><w:i/></w:rPr><w:lastRenderedPageBreak/></w:r>'.repeat(2) +
       '</w:p>'
   );
+});
+
+test('the whole paragraph shortcut retains untouched empty runs in one pass', () => {
+  const empty = '<w:r w:rsidR="00112233"><w:rPr><w:b/></w:rPr></w:r>';
+  for (const prefix of [
+    empty + text,
+    '<w:ins w:id="7" w:author="Reader">' + empty + text + '</w:ins>',
+  ]) {
+    const before = documentPart('<w:p>' + prefix + text.repeat(63) + empty + '</w:p>');
+    const body = before.root.children[0];
+    const p = body?.kind === 'body' ? body.children[0] : null;
+    if (p?.kind !== 'paragraph') throw new Error('Expected first paragraph');
+    expect(findNode(before, p.id)).toBe(p);
+    const segments = segmentsOf(p);
+    const length = segments.at(-1)!.end;
+    const kept = clearedRunChildren(before, p, segments, length, true);
+    expect(kept).toHaveLength(2);
+    const first = p.children[0];
+    expect(kept?.[0]).toBe(first?.kind === 'revisionInsert' ? first.children[0] : first);
+    expect(kept?.[1]).toBe(p.children.at(-1));
+    expect(clearedRunChildren(before, p, segments, length)).toBeNull();
+    const actual = applyTreeOp(
+      before,
+      { op: 'deleteText', paragraphId: p.id, start: 0, end: length },
+      { deferValidation: true }
+    );
+    if (!actual.ok) throw new Error(actual.reason);
+    expect(serializeOoxmlPart(actual.part)).toContain('<w:p>' + empty + empty + '</w:p>');
+  }
 });

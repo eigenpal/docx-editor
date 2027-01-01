@@ -112,6 +112,11 @@ export interface SurfaceCharacterDeletionDeps<R> {
   tracking(): boolean;
   /** Whether two paragraphs sit in different table cells. */
   crossesTableCell(first: string, second: string): boolean;
+  /**
+   * Whether the text typed last ends at the caret and stays outside a control that starts there
+   * (`w:sdt`, CT_SdtRun, ECMA-376 Part 1, §17.5.2.31). Backspace then deletes that text.
+   */
+  typedBeside(): boolean;
   /** Moves the caret without an edit. */
   select(selection: SemanticSelection): void;
   commit(
@@ -125,6 +130,12 @@ export function createSurfaceCharacterDeletion<R>(deps: SurfaceCharacterDeletion
   function nodeOf(paragraphId: string) {
     const part = deps.partOf(paragraphId);
     return part ? findNode(part, paragraphId) : null;
+  }
+
+  function valueEdge(position: SemanticPosition, direction: Direction) {
+    const part = deps.partOf(position.paragraphId);
+    if (!part || (direction === 'backward' && deps.typedBeside())) return null;
+    return valueControlEdge(part, position, direction);
   }
 
   /** The paragraph's length in the store. The layout is not rebuilt until after the commit. */
@@ -171,8 +182,7 @@ export function createSurfaceCharacterDeletion<R>(deps: SurfaceCharacterDeletion
      * paragraph edge that press stays in the control instead of joining paragraphs.
      */
     atValueEdge(position: SemanticPosition, direction: Direction): boolean {
-      const part = deps.partOf(position.paragraphId);
-      return !!part && valueControlEdge(part, position, direction) !== null;
+      return valueEdge(position, direction) !== null;
     },
 
     /** One Backspace or Delete at `position`. A forward caret falls back to `stay`. */
@@ -183,7 +193,7 @@ export function createSurfaceCharacterDeletion<R>(deps: SurfaceCharacterDeletion
       stay?: SemanticPosition
     ): void {
       const part = deps.partOf(position.paragraphId);
-      const edge = part ? valueControlEdge(part, position, direction) : null;
+      const edge = valueEdge(position, direction);
       if (edge?.kind === 'stop') return;
       if (edge?.kind === 'remove') {
         const ops: TreeDocOp[] = [

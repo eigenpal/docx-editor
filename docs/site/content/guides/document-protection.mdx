@@ -46,11 +46,24 @@ The editor applies a restriction only when `enforced` is `true`:
 | Restriction | Permitted operations |
 | --- | --- |
 | Forms | Fill text form fields, toggle checkboxes, select dropdown entries, and edit inside unlocked controls or unprotected sections. Suggesting mode is unavailable. |
-| Read-only | Viewing mode. Content edits and comment writes are unavailable. |
+| Read-only | Edit plain text inside supported [ranges for everyone](#edit-a-range-for-everyone). Other content and comments stay locked. |
 | Comments-only | Comment writes in editing mode. Content edits and suggesting mode are unavailable. |
 | Tracked changes | Suggesting mode with a review module and an author. Untracked editing is unavailable, and tracked changes cannot be accepted or rejected. Comments stay available. |
 
 Commands that would change protected content return `locked` with a reason. For filling behavior, see [Fields and cross-references](/docs/2.x/guides/fields#legacy-text-form-fields) and [Content controls](/docs/2.x/guides/content-controls).
+
+## Edit a range for everyone
+
+An author can permit edits inside part of a read-only document. The editor checks both ends of each range and keeps protection on. Check `editor.can(command)` at the selection before you enable a control. The document still reports `edit: 'readOnly'` and `enforced: true`.
+
+- Select plain text inside one body paragraph or table cell. Type, delete, or paste a single line.
+- You can type at either edge of the range, including after you delete all its text.
+- Apply character formatting to selected text if the document permits formatting. The paragraph mark keeps its formatting.
+- A table range can cover specific grid columns. A merged cell must fit entirely inside the permitted rows and columns.
+
+The range needs a matching `w:permStart` and `w:permEnd` with the same ID. The start must specify `w:edGrp="everyone"` without `w:ed`. An author name does not authenticate a user or prove group membership. Named users and other groups get no additional access.
+
+The editor skips exceptions in paragraphs with fields, controls, drawings, links, or revisions. You cannot change paragraph boundaries, table structure, or comments through a text range. An explicit viewing mode or a request to track revisions keeps these edits unavailable.
 
 ## Limits
 
@@ -59,7 +72,8 @@ Commands that would change protected content return `locked` with a reason. For 
 - Turning on forms protection while suggesting switches to editing mode. `snapshot().lastRejection` explains the change.
 - Tracked-changes protection does not supply a missing review module or author. See [Suggesting needs an author](/docs/2.x/pro/tracked-changes#suggesting-needs-an-author).
 - Comments and review keep their own [Pro setup](/docs/2.x/pro) requirements.
-- Permission exception ranges (`w:permStart`) do not grant editing access.
+- Invalid marker pairs and incomplete column limits give no access. The editor ignores exceptions above 20,000 permission markers.
+- Column permissions require grid spans and skipped column counts of at most seven digits, including leading zeros.
 - Forms protection permits filling supported legacy text fields, but refuses direct formatting of them.
 
 <Callout type="warn">

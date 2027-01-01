@@ -47,6 +47,8 @@ export const FLOW_CHECKPOINT_GUARDS = {
   markOnBreakSheet: 'compared',
   // A flow that still leaves a table move out of a picture is not one that has none to leave out.
   raisedPictureMoves: 'compared', // sameRaisedPictureMoves
+  // A later anchor leaves these moves out of its place, so the lines before it do not show them.
+  lineMoves: 'compared', // sameLineMoves
   cursorY: 'compared',
   lineCounter: 'restore-only',
   previousSpaceAfter: 'compared',

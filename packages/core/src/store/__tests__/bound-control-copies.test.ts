@@ -334,29 +334,29 @@ describe('index work for controls bound to one node', () => {
     });
   }
 
-  test('an open with stale controls builds one index for the part', () => {
+  test('an open with stale controls builds no complete index', () => {
     const pkg = packageOf(lines(200) + inline('a', 'old').repeat(5) + block('a', 'old'), {
       a: 'new',
     });
-    const nodes = nodesOf(mainPart(pkg)).length;
     let opened = pkg;
     const work = indexWork(() => {
       opened = refreshBoundContent(pkg);
     });
-    expect(work).toEqual({ builds: 1, visits: nodes });
-    // The refreshed part keeps that index, so the first edit after the open builds none.
+    // The reader's ids name their parents, so the lookups need no walk of the part.
+    expect(work).toEqual({ builds: 0, visits: 0 });
+    // The refreshed part keeps those facts, so the first edit after the open builds none.
     const part = mainPart(opened);
     expect(indexWork(() => findNode(part, part.root.id)).builds).toBe(0);
   });
 
-  test('an open with two stale controls on different nodes builds one index', () => {
+  test('an open with two stale controls on different nodes builds no complete index', () => {
     const body = lines(200) + inline('a', 'old') + block('b', 'old');
     const pkg = packageOf(body, { a: 'new', b: 'other' });
     let opened = pkg;
     const work = indexWork(() => {
       opened = refreshBoundContent(pkg);
     });
-    expect(work).toEqual({ builds: 1, visits: nodesOf(mainPart(pkg)).length });
+    expect(work).toEqual({ builds: 0, visits: 0 });
     expect(copiesIn(mainPart(opened)).map(({ text }) => text)).toEqual(['new', 'other']);
   });
 
@@ -383,7 +383,7 @@ describe('index work for controls bound to one node', () => {
     expect(work).toEqual({ builds: 0, visits: 0 });
   });
 
-  test('one stale control among settled ones still builds one index', () => {
+  test('one stale control among settled ones builds no complete index', () => {
     const body = lines(200) + inline('a', 'same') + block('b', 'old') + inline('a', 'same');
     const pkg = packageOf(body, { a: 'same', b: 'new' });
     const part = mainPart(pkg);
@@ -391,7 +391,7 @@ describe('index work for controls bound to one node', () => {
     const work = indexWork(() => {
       refreshed = refreshBoundContentControls(part, bindingStores(pkg));
     });
-    expect(work).toEqual({ builds: 1, visits: nodesOf(part).length });
+    expect(work).toEqual({ builds: 0, visits: 0 });
     expect(copiesIn(refreshed).map(({ text }) => text)).toEqual(['same', 'new', 'same']);
   });
 });
@@ -416,12 +416,15 @@ describe('whole-part work has a fixed limit', () => {
     expect(seen(() => validateOoxmlPart(part))).toEqual([
       `plant in ${BODY_PART}: 1 ${OWNERS.validations}, limit 0`,
     ]);
-    expect(seen(() => findNode(part, part.root.id))).toEqual([
+    // A part from the reader needs no complete index. A copy of it has no read facts.
+    expect(seen(() => findNode(part, part.root.id))).toEqual([]);
+    const copied = { ...part, root: { ...part.root } };
+    expect(seen(() => findNode(copied, copied.root.id))).toEqual([
       `plant: 1 ${OWNERS.indexBuilds}, limit 0`,
       `plant in ${BODY_PART}: 1 ${OWNERS.walks}, limit 0`,
     ]);
     // The index is there now, so the same question costs nothing.
-    expect(seen(() => findNode(part, part.root.id))).toEqual([]);
+    expect(seen(() => findNode(copied, copied.root.id))).toEqual([]);
   });
 
   // Every part with a bound control is searched once and indexed once, whatever its length.

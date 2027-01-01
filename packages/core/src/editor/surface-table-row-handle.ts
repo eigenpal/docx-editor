@@ -25,9 +25,9 @@ import type { ExecResult } from '../contracts/editor.ts';
 import {
   cellSelectionBetween,
   tableContextAt,
-  tableHeaderRowIds,
   type CellSelection,
 } from '../layout/semantic-cell-selection.ts';
+import { tableHeaderRowIds } from '../layout/table-caret-context.ts';
 import { caretAt } from '../layout/semantic-interaction.ts';
 import { pageAtY } from '../layout/semantic-hit-test.ts';
 import type { LayoutBox, TableFragmentRecord } from '../layout/semantic-records.ts';

@@ -84,7 +84,8 @@ export function wordTextFromLayout(
     const segment = lineSegmentFor(line, paragraphId);
     if (!segment) continue;
     for (const span of segment.spans) {
-      if (!(span.fieldAtom || span.noteNav || span.equation || span.unsupported)) continue;
+      if (!(span.fieldAtom || span.noteNav || span.equation || span.ruby || span.unsupported))
+        continue;
       const end = Math.min(span.range.end, characters.length);
       for (let offset = span.range.start; offset < end; offset += 1) characters[offset] = OBJECT;
     }

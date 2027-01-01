@@ -19,7 +19,36 @@ import type { TextMeasurer } from '../layout/semantic-records.ts';
 /** A quarter point inside the fragment edge: enough to be inside, too small to cross a glyph. */
 const INSIDE = 0.25;
 
+/**
+ * Deleted text (`w:del`, ECMA-376 Part 1 §17.13.5.14) that the view hides has no width. A caret
+ * at its far side then has the x of an inline control that touches it, outside the control's
+ * range, and text typed there cannot go in that control. The model ranges of `part` answer then.
+ */
 export function contentControlAtSelection(
+  layout: SemanticLayout,
+  selection: SemanticSelection,
+  measurer: TextMeasurer,
+  part: OoxmlPart
+): ContentControlBoundaryRecord | null {
+  const found = contentControlAtPoint(layout, selection, measurer);
+  const { anchor, head } = selection;
+  const range = found?.range;
+  if (!range || range.paragraphId !== head.paragraphId || anchor.paragraphId !== head.paragraphId)
+    return found;
+  // A caret can be at either edge. A range must hold a character of the control at one of its ends.
+  const from = Math.min(anchor.offset, head.offset);
+  const to = Math.max(anchor.offset, head.offset);
+  const holds = (offset: number) => range.start <= offset && offset < range.end;
+  const inside =
+    from === to
+      ? range.start <= from && from <= range.end
+      : holds(head.offset) || holds(from) || holds(to - 1);
+  if (inside) return found;
+  const owner = contentControlInPartAtSelection(part, selection);
+  return layout.contentControls?.find(({ id }) => id === owner?.id) ?? owner;
+}
+
+function contentControlAtPoint(
   layout: SemanticLayout,
   selection: SemanticSelection,
   measurer: TextMeasurer

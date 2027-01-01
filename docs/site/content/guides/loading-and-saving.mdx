@@ -91,6 +91,14 @@ async function download() {
 | Core `Editor.save()` | `Promise<ArrayBuffer>`. Rejects when saving fails. |
 | **File > Save** | Calls `onSave` in React or emits `save` in Vue. |
 
+## Editing information in saved files
+
+When you format part of a run or split a paragraph, each fragment keeps the original editing session identifiers. The editor does not assign session identifiers to new runs.
+
+A text edit marks completed spelling and grammar checks as pending in `w:proofState`. Formatting alone leaves these flags unchanged. If you undo a shared edit, another participant's changes can remain. The check stays pending after a shared undo.
+
+Saving clears `w:tentative` on list levels that paragraphs use directly or through styles. A level override applies only to its list. An override that changes only the starting number still uses the original level.
+
 ## Load the editor and document in parallel
 
 If the editor opens on your first screen, import it directly. Render it while the document downloads. In React and Vue, pass `undefined` until the bytes arrive to show the editor's loading screen.
@@ -100,6 +108,8 @@ If the editor opens on another route, put the `DocxEditor` import in that route'
 In React, start the import in an effect and render the component when the import completes. In Vue, use `defineAsyncComponent` with `delay: 0` for immediate loading feedback.
 
 In JavaScript, you can import `blankDocumentBytes` and `customFonts` before loading the module that imports `createDocxEditor`. Check your production bundle to confirm that the initial route excludes the editor.
+
+A very long document shows its first page before the editor reads the rest. This page is read-only, and `isOpening` stays `true` until the document accepts edits. If you show your own loading screen while `isOpening` is `true`, make it transparent to keep the first page visible.
 
 For long documents, the first pages can accept edits while the editor lays out later pages. The page count can increase during this time. Keep the loading indicator enabled to show progress below the available pages.
 

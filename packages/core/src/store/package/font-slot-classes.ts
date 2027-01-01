@@ -209,6 +209,17 @@ function complexScriptOf(codePoint: number): FontSlotClass['script'] | undefined
   return undefined;
 }
 
+/** Every code point that {@link classifyFontSlot} puts in the eastAsia slot, and a few more. */
+const EAST_ASIAN_TEXT = /[\u1100-\u11ff\u2e80-\ud7ff\ud840-\ud884\uf900-\ufaff\uff01-\uffe6]/;
+
+/**
+ * Whether a character of `text` can take the eastAsia slot by itself. Without one, and without
+ * an East Asian hint, no character of a paragraph takes that slot: the others only inherit it.
+ */
+export function mayHoldEastAsianText(text: string): boolean {
+  return EAST_ASIAN_TEXT.test(text);
+}
+
 /** Any character of a {@link COMPLEX_SCRIPT_BLOCKS} block, as one scan of a paragraph. */
 const COMPLEX_SCRIPT_TEXT = new RegExp(
   `[${COMPLEX_SCRIPT_BLOCKS.map(

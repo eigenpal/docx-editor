@@ -26,6 +26,8 @@ export interface RevisionAuthorVisibility {
   readonly hasFilter: boolean;
   /** Whether a tracked change predicate is set, whatever the author filter does. */
   readonly hasPredicate: boolean;
+  /** A host rejection can expose deleted text even when the file hides changes. */
+  readonly rejectsContent: boolean;
   filterFor(items: readonly ReviewItem[]): RevisionAuthorFilter | undefined;
   filterForSession(session: RevisionFilterSession): RevisionAuthorFilter | undefined;
   filterItems(items: readonly ReviewItem[]): readonly ReviewItem[];
@@ -148,6 +150,7 @@ export function createRevisionAuthorVisibility(
   let filterHiddenAuthors: ReadonlySet<string> = hidden;
   let filterExcludedNodeIds: ReadonlySet<string> = new Set();
   let filterPredicateMode: TrackedChangeFilterMode = 'accept';
+  let rejectsContent = false;
   let excludedRevisions = new WeakSet<ReviewRevisionItem>();
   let predicateDecisions = new WeakMap<ReviewRevisionItem, boolean>();
   let completedDecisions = new Map<string, boolean>();
@@ -197,10 +200,14 @@ export function createRevisionAuthorVisibility(
       });
     }
     const keptItems: ReviewItem[] = [];
+    rejectsContent = false;
     for (const item of items) {
       const author = reviewItemAuthorOrNull(item);
       if (author !== null && hiddenSnapshot.has(author)) continue;
-      if (item.kind === 'revision' && nextExcludedRevisions.has(item)) continue;
+      if (item.kind === 'revision' && nextExcludedRevisions.has(item)) {
+        if (modeSnapshot === 'reject' && item.revisionKind !== 'format') rejectsContent = true;
+        continue;
+      }
       keptItems.push(item);
     }
     filteredItems =
@@ -289,6 +296,9 @@ export function createRevisionAuthorVisibility(
     get hasPredicate() {
       return predicate !== null;
     },
+    get rejectsContent() {
+      return rejectsContent;
+    },
     filterFor(items) {
       if (!predicate) return authorOnlyFilter;
       sync(items);
@@ -336,6 +346,7 @@ export function createRevisionAuthorVisibility(
         filterHiddenAuthors = hidden;
         filterExcludedNodeIds = new Set<string>();
         filterPredicateMode = 'accept';
+        rejectsContent = false;
         invalidate();
         return true;
       }

@@ -15,6 +15,7 @@
 
 import { cachedUniqueNode } from '../package/ooxml-edit.ts';
 import {
+  knownToOmit,
   FIELD,
   NESTED_PARAGRAPH,
   paragraphContentFlags,
@@ -62,6 +63,7 @@ function carriedDepths(part: OoxmlPart): Map<string, number> {
   let depth = 0;
   const walk = (node: OoxmlNode, level: number): void => {
     if (node.kind === 'textValue' || level > MAX_DEPTH || skipped(node)) return;
+    if (depth === 0 && knownToOmit(node, FIELD) && fldCharType(node) === null) return;
     if (node.kind === 'paragraph') {
       if (depth > 0) carried.set(node.id, depth);
       if (!(paragraphContentFlags(node) & (depth ? FIELD | NESTED_PARAGRAPH : FIELD))) return;

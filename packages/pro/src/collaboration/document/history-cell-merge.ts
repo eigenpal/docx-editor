@@ -66,10 +66,11 @@ export function noteSpanChange(
   const previous = span.attributes.find(
     (a) => a.localName === 'val' && a.namespaceUri === WML_NAMESPACE_URI
   );
-  // Match the table command's gridCount fallback. An invalid old span
-  // still covers one column. The command bounds the new span before writing.
+  // Match gridCountValue, including signed and space-padded values.
+  // Invalid old spans still cover one column.
   const value = previous?.value;
-  const oldSpan = value && /^\d{1,7}$/.test(value) ? Math.max(1, Number(value)) : 1;
+  const oldSpan =
+    value && /^[ \t\r\n]*[+-]?\d{1,7}[ \t\r\n]*$/.test(value) ? Math.max(1, Number(value)) : 1;
   if (Number(effect.value) > oldSpan) include(transaction, WIDER, id);
 }
 

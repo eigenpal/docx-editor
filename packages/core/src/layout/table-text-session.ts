@@ -14,8 +14,9 @@ import { valueDigest } from './autofit-value-token.ts';
 import { sameTableLead } from './cell-edge-neighbours.ts';
 import { autofitContextOf, carryTableAutofitScope } from './table-autofit-widths.ts';
 import { restoreTableReflow } from './table-reflow-history.ts';
-import { updateTableText } from './table-text-update.ts';
-import { carryTableTextUpdate } from './table-page-restart.ts';
+import type { LayoutSteps } from './layout-steps.ts';
+import { updateTableTextSteps } from './table-text-update.ts';
+import { carryPreviewStarts, carryTableTextUpdate } from './table-page-restart.ts';
 import { registerTableWidthReuseScope } from './table-width-reuse-scope.ts';
 import type { TablePageBand } from './table-width-update.ts';
 import { carryPageTableContributions, carryTableCaretContexts } from './table-caret-context.ts';
@@ -72,7 +73,7 @@ export function reuseUnchangedLayout(
   };
   return resultOf(session);
 }
-export function tryUpdateTableSession(input: {
+export function* tryUpdateTableSessionSteps(input: {
   session: LayoutSession | undefined;
   previous: SectionPrepass | null | undefined;
   prepass: SectionPrepass;
@@ -93,15 +94,16 @@ export function tryUpdateTableSession(input: {
   flowKeys: string[];
   /** Only restore a pass without note reserves or note-only sheets. */
   canRestore: boolean;
-  startPageParity: number;
   firstChanged: number;
   commonSuffix: number;
   deps: TableFlowDeps;
   /** The body band of each previous page, by the index the pass fills it at. */
   pageBand: TablePageBand;
+  /** The document index of the pass's first page. */
+  pageIndexStart: number;
   revision: number;
   lineCounterStart: number;
-}): Result | null {
+}): LayoutSteps<Result | null> {
   const { session, previous, prepass, deps, revision, lineCounterStart } = input;
   // Kept heads before the edited table change only in what they read from their chain. The
   // table update then proves that the opening they read is unchanged (`keptOpening`).
@@ -146,14 +148,15 @@ export function tryUpdateTableSession(input: {
   if (oldEntry?.kind !== 'table' || entry?.kind !== 'table') return null;
   // The update compares only the table, so a restyled block above it needs a pagination.
   const update = sameTableLead(previous, prepass, firstChanged)
-    ? updateTableText(
+    ? yield* updateTableTextSteps(
         oldEntry.table,
         entry.table,
         session.previous.pages,
         prepass.contentWidth,
         deps,
         input.pageBand,
-        keptOpening
+        keptOpening,
+        input.pageIndexStart
       )
     : null;
   if (!update) {
@@ -165,7 +168,7 @@ export function tryUpdateTableSession(input: {
         prepass,
         firstChanged,
         input.flowKeys,
-        input.startPageParity
+        input.pageIndexStart & 1
       )
     )
       return reuseUnchangedLayout(session, revision, lineCounterStart);
@@ -184,6 +187,7 @@ export function tryUpdateTableSession(input: {
     update.textStructure,
     update.lineDelta
   );
+  if (!update.textStructure) carryPreviewStarts(update.replacements);
   const reusedPages = update.pages.reduce(
     (count, page, index) => count + Number(page === session.previous!.pages[index]),
     0
@@ -193,7 +197,7 @@ export function tryUpdateTableSession(input: {
     { ...session.previous, revision, pages: update.pages },
     session.previous
   );
-  // updateTableText proves ordinary text edits and preserves all table occurrences. Only a known
+  // updateTableTextSteps proves ordinary text edits and preserves all table occurrences. Only a known
   // change of the drawn paragraphs drops these answers. An update that keeps the column widths
   // does not compare the pages, and it leaves each paragraph in its row.
   if (update.paragraphPagesUnchanged !== false)

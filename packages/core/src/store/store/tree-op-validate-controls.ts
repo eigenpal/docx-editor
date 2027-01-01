@@ -152,6 +152,26 @@ export function contentControlAtCaret(
 }
 
 /**
+ * The control whose content an insertion at `offset` changes: the one that a first edit fills
+ * (`w:showingPlcHdr`) or unwraps (`w:temporary`, ECMA-376 Part 1, 17.5.2.43). A named owner
+ * (`inside`) keeps the content, so a control beside the text at a shared edge does not change.
+ */
+export function controlTakingText(
+  part: OoxmlPart,
+  paragraph: OoxmlParagraphNode,
+  offset: number,
+  inside: string | undefined,
+  bias: TextInsertionBias | undefined
+): OoxmlNode | null {
+  if (inside === undefined) return contentControlAtCaret(part, paragraph, offset, offset, bias);
+  const owner = findNode(part, inside);
+  if (!owner || owner.kind === 'textValue') return null;
+  if (isShowingPlaceholder(owner)) return owner;
+  const { landingNodeId } = insertionDestination(paragraph, offset, owner, bias);
+  return innermostContentControlAround(part, landingNodeId);
+}
+
+/**
  * Whether `[start, end)` overlaps content that an enclosing content control forbids editing.
  * A range that merely touches a lock boundary is refused whole — never partially applied.
  *

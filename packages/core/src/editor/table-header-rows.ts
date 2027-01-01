@@ -10,11 +10,8 @@
 import type { OoxmlElement, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { readEditableTableTopology } from '../store/store/tree-op-table-topology.ts';
 import { wmlChildNamed } from '../store/store/tree-op-table-shared.ts';
-import {
-  tableAnchorAt,
-  tableHeaderRowIds,
-  type CellSelection,
-} from '../layout/semantic-cell-selection.ts';
+import { tableAnchorAt, type CellSelection } from '../layout/semantic-cell-selection.ts';
+import { tableHeaderRowIds } from '../layout/table-caret-context.ts';
 import { tableHeaderFlagOf } from '../layout/table-row-header-style.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import type { SemanticSelection } from '../layout/semantic-interaction.ts';

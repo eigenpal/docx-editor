@@ -30,12 +30,19 @@ export type RefFieldRefreshCollaboration = Pick<
 
 const BODY_STORY = { kind: 'body' } as const;
 
+/**
+ * Refresh stale REF results in the body and notes in one transaction. Reading the package
+ * directly avoids opening note stores for planning. No changes means no revision bump.
+ * The refresh adds no undo step. Viewing and a non-editable session write nothing.
+ * Collaborative sessions check every group before applying any edits. A refused gate
+ * leaves every cached result untouched and returns false.
+ */
 export function refreshSurfaceRefFieldResults(input: {
   readonly session: TreeDocxSessionView;
   readonly editingMode: 'edit' | 'suggest' | 'view';
   /** The collaboration session, when the editor is in one. */
   readonly collaboration: RefFieldRefreshCollaboration | undefined;
-  readonly reviewerFilterActive: boolean;
+  readonly needsPrintLayout: boolean;
   readonly layout: SemanticLayout;
   readonly canonicalUnfilteredLayout: () => SemanticLayout;
   readonly styleCascade: StyleCascadeTable | undefined;
@@ -47,17 +54,16 @@ export function refreshSurfaceRefFieldResults(input: {
 
   // The canonical layout is expensive and most documents contain no PAGEREF. Defer it until
   // the planner asks for its first target; ordinary REF-only saves never build it.
-  const pageRefPageNumberOf = lazyPageRefNumbers(() =>
-    input.reviewerFilterActive ? input.canonicalUnfilteredLayout() : input.layout
-  );
+  let printed: SemanticLayout | undefined;
+  const pages = () =>
+    (printed ??= input.needsPrintLayout ? input.canonicalUnfilteredLayout() : input.layout);
+  const pageRefPageNumberOf = lazyPageRefNumbers(pages);
   // The verdict each PAGEREF painted, read off the same pages the number comes from.
-  let filteredPaintedLive: PageRefPaintedLive | undefined;
-  const pageRefPaintedLive: PageRefPaintedLive = input.reviewerFilterActive
-    ? (pageRef) => {
-        filteredPaintedLive ??= pageRefPaintedLiveFromLayout(input.canonicalUnfilteredLayout());
-        return filteredPaintedLive(pageRef);
-      }
-    : pageRefPaintedLiveFromLayout(input.layout);
+  let painted: PageRefPaintedLive | undefined;
+  const pageRefPaintedLive: PageRefPaintedLive = (pageRef) => {
+    painted ??= pageRefPaintedLiveFromLayout(pages());
+    return painted(pageRef);
+  };
   const refreshOptions = {
     package: session.currentPackage(),
     styleCascade: input.styleCascade,

@@ -14,7 +14,7 @@ import type {
   TextMeasurer,
 } from '../layout/semantic-records.ts';
 import { clampedToDocument, type UnplacedParagraphLength } from './surface-selection-ops.ts';
-import { storyCaretAt, storyCaretTop } from './surface-story-geometry.ts';
+import { storyCaretAt } from './surface-story-geometry.ts';
 import { findNode } from '../store/index.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 
@@ -233,7 +233,5 @@ export function storyCaretBand(
     measurer,
     ...(preferredPageIndex !== undefined ? { preferredPageIndex } : {}),
   });
-  const page = at && layout.pages.find((entry) => entry.index === at.caret.pageIndex);
-  if (!at || !page) return null;
-  return { top: storyCaretTop(page, at), height: at.caret.height };
+  return at && { top: at.top, height: at.caret.height };
 }
