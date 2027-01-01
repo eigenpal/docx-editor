@@ -36,8 +36,11 @@ export interface WaitingPiece {
   readonly ownSource?: true;
   /** Whether the piece stood before the character in `after` at an index, and not after it. */
   readonly before?: (at: number) => boolean;
-  /** The piece stands right behind another one of its source, and goes with it at the latest. */
-  readonly adjoins?: true;
+  /**
+   * Where the piece of its source that this one stands right behind ends, when there is one:
+   * it goes with that one at the latest. An item that shows nowhere can stand between the two.
+   */
+  readonly adjoins?: number;
 }
 
 /**
@@ -101,7 +104,7 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
 }
 
 /**
- * Place each piece that `adjoins` with the piece of its source that ends right in front of it.
+ * Place each piece that `adjoins` with the piece of its source that it stands right behind.
  * Text typed where a picture (w:drawing, CT_Drawing, §17.3.3.9) stood names only the picture,
  * which shows as no character once it moved on.
  */
@@ -110,18 +113,18 @@ function placeBehindNeighbor<Entry extends WaitingPiece>(
   incoming: ReadonlyMap<LogicalId, readonly FollowingText[]>,
   place: (entry: Entry, following: FollowingText, target: LogicalId) => void
 ): void {
-  const adjoining = left.filter((entry) => entry.adjoins);
+  const adjoining = left.filter((entry) => entry.adjoins !== undefined);
   if (adjoining.length === 0) return;
   const sources = new Set(adjoining.map((entry) => entry.following.source));
   const endsAt = new Map<string, { readonly piece: FollowingText; readonly target: LogicalId }>();
   const note = (piece: FollowingText, target: LogicalId): void => {
     if (sources.has(piece.source))
-      endsAt.set(`${piece.source} ${piece.positions.at(-1)! + 1}`, { piece, target });
+      endsAt.set(`${piece.source} ${piece.positions.at(-1)!}`, { piece, target });
   };
   for (const [target, pieces] of incoming) for (const piece of pieces) note(piece, target);
   for (const entry of adjoining) {
     const { source, positions, identities, items } = entry.following;
-    const neighbor = endsAt.get(`${source} ${positions[0]!}`);
+    const neighbor = endsAt.get(`${source} ${entry.adjoins!}`);
     if (!neighbor) continue;
     const following = { ...neighbor.piece, positions, identities, items };
     place(entry, following, neighbor.target);

@@ -441,20 +441,71 @@ describe('text after a tab or picture that an undo writes again stays in the doc
       ['a line break', '|'],
       ['a picture', '*'],
     ] as const) {
-      test(`${name} stays behind its word when two people join, ${order}`, async () => {
-        const { alice, carol, join, split, type, step, exchange, expectLines } = await open(
-          ['Name', `City${mark}Code`],
+      test(`${name} stays behind its word when two people join and one splits, ${order}`, async () => {
+        const whole = `NameCity${mark}Code`;
+        for (const offset of [1, 2, 3, 4, 5, 6, 7, 9]) {
+          const { alice, carol, join, split, type, step, exchange, expectLines } = await open(
+            ['Name', `City${mark}Code`],
+            ids
+          );
+          join(alice, 0);
+          join(carol, 0);
+          exchange();
+          step(alice, 'undo');
+          split(alice, 0, offset);
+          type(carol, 0, 10, 'x');
+          step(carol, 'undo');
+          exchange();
+          expectLines([whole.slice(0, offset), whole.slice(offset)]);
+        }
+      });
+
+      test(`a letter typed in front of ${name} shows after joins and an undone split, ${order}`, async () => {
+        for (const redo of [true, false]) {
+          const { alice, bob, carol, join, split, type, step, exchange, expectLines } = await open(
+            ['a', 'b', `c${mark}d`],
+            ids
+          );
+          join(alice, 1);
+          join(carol, 1);
+          exchange();
+          type(alice, 1, 3, 'Q');
+          if (redo) {
+            step(alice, 'undo');
+            step(alice, 'redo');
+          }
+          join(carol, 0);
+          exchange();
+          type(bob, 0, 6, 'E');
+          step(bob, 'undo');
+          split(carol, 0, 3);
+          step(carol, 'undo');
+          exchange();
+          expectLines([`abcQ${mark}d`]);
+        }
+      });
+    }
+
+    for (const [name, steps] of [
+      ['before the first join', ['join 2', 'type 2', 'join 0']],
+      ['after both joins', ['join 2', 'join 0', 'type 1']],
+      ['after joins from the top', ['join 0', 'join 1', 'type 1']],
+      ['before the others know of it', ['join 2', 'type 2', 'exchange', 'join 0']],
+    ] as const) {
+      test(`a letter typed in joined words shows, typed ${name}, ${order}`, async () => {
+        const { alice, carol, join, type, exchange, expectLines } = await open(
+          ['c', 'd', 'ef', 'gh'],
           ids
         );
-        join(alice, 0);
-        join(carol, 0);
+        join(alice, 1);
+        for (const step of steps) {
+          const [action, index] = step.split(' ');
+          if (action === 'join') join(carol, Number(index));
+          else if (action === 'type') type(carol, Number(index), 3, 'F');
+          else exchange();
+        }
         exchange();
-        step(alice, 'undo');
-        split(alice, 0, 9);
-        type(carol, 0, 10, 'x');
-        step(carol, 'undo');
-        exchange();
-        expectLines([`NameCity${mark}`, 'Code']);
+        expectLines(['cdefgFh']);
       });
     }
 
@@ -469,6 +520,27 @@ describe('text after a tab or picture that an undo writes again stays in the doc
       const lines = linesOf(alice.store.currentPackage());
       expect(lines).toHaveLength(1);
       expect([...lines[0]!].sort().join('')).toBe('>Zkno');
+    });
+
+    test(`a letter typed behind a picture and a tab that undone joins return, ${order}`, async () => {
+      const { alice, bob, carol, join, type, step, exchange } = await open(
+        ['', 'c', 'f*', '>h'],
+        ids
+      );
+      join(alice, 2);
+      exchange();
+      join(alice, 0);
+      join(bob, 1);
+      join(bob, 0);
+      step(bob, 'undo');
+      join(carol, 1);
+      exchange();
+      step(carol, 'undo');
+      const last = linesOf(carol.store.currentPackage());
+      type(carol, last.length - 1, last.at(-1)!.length, 'Q');
+      exchange();
+      const shown = linesOf(alice.store.currentPackage()).join('');
+      expect([...shown].sort().join('')).toBe('*>Qcfh');
     });
 
     test(`two undos and a split at the same time show each letter once, ${order}`, async () => {

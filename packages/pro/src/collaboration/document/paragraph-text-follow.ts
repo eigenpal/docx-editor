@@ -725,7 +725,7 @@ export class TextFollow {
       atStart?: true;
       joinRank?: readonly number[];
       chain?: readonly Identity[];
-      adjoins?: true;
+      adjoins?: number;
       positions: number[];
       identities: (Identity | null)[];
       items: string[];
@@ -812,7 +812,7 @@ export class TextFollow {
           ...(placement?.atStart ? { atStart: true as const } : {}),
           ...(placement?.joinRank ? { joinRank: placement.joinRank } : {}),
           ...(chain ? { chain } : {}),
-          ...(adjoins ? { adjoins } : {}),
+          ...(open && (adjoins || (leads && !live)) ? { adjoins: open.positions.at(-1)! } : {}),
           positions: [position],
           identities: [id],
           items: [identities.items[position]!],

@@ -313,22 +313,32 @@ function firstWrite(doc: Y.Doc, marks: MarkLookup, item: Y.Item): Y.Item {
   return first;
 }
 
+/** The walk of an embed. When two walks name its characters, `first` and `own` are their parts. */
+interface EmbedWalk extends LeftWalk {
+  readonly first?: readonly Identity[];
+  readonly own?: readonly Identity[];
+}
+
 /**
  * The walk of an embed. Where the character that its first write stood behind is still in the
  * text, the embed stands behind that one: text that other participants typed and deleted there
- * can stand between the two. Otherwise the walk starts at the embed itself, which names more
- * characters than a first write at the start of a paragraph.
+ * can stand between the two. Otherwise the characters of the first write come before the ones
+ * in front of the embed itself: they are nearer to where the embed was placed, and the others
+ * can name text behind it.
  */
 function walkLeftOfEmbed(
   doc: Y.Doc,
   marks: MarkLookup,
   item: Y.Item,
   identityAt: (item: Y.Item, clock: number) => Identity | null
-): LeftWalk {
+): EmbedWalk {
   const first = firstWrite(doc, marks, item);
   const walk = walkLeft(doc, first, identityAt);
   if (first === item || (walk.live !== null && walk.deleted.length === 0)) return walk;
-  return walkLeft(doc, item, identityAt);
+  const own = walkLeft(doc, item, identityAt);
+  if (walk.deleted.length === 0) return own;
+  const deleted = [...new Set([...walk.deleted, ...own.deleted])];
+  return { ...own, deleted, first: walk.deleted, own: own.deleted };
 }
 
 /**
@@ -490,6 +500,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
   let hasLeadingAnchors = false;
   const putBack = new Map<Identity, number>();
   const repeats = new Set<number>();
+  const rewritten: { at: number; first: readonly Identity[]; own: readonly Identity[] }[] = [];
   const doc = text.doc;
   const identityAt = (item: Y.Item, clock: number): Identity | null =>
     offeredIdentity(marks, item, clock);
@@ -535,7 +546,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
       doc && retyped && !insertFollow
         ? structAt(doc, { client: retyped[0], clock: retyped[1] })
         : null;
-    const found = !doc
+    const found: EmbedWalk = !doc
       ? { live: null, item: null, deleted: [] }
       : original instanceof Y.Item
         ? walkLeftFrom(doc, originOfClock(original, retyped![1]), identityAt)
@@ -556,6 +567,8 @@ export function textIdentities(text: Y.Text): TextIdentities {
       fallback = doc && !adopted ? anchorsBehind(doc, follow, marks) : null;
     } else if (typed && walk.deleted.length > 0) {
       anchor = walk.deleted.map((identity) => ({ identity, before: false }));
+      if (walk === found && found.first && found.own)
+        rewritten.push({ at: items.length, first: found.first, own: found.own });
     }
     // Only a paragraph that is gone reads what text was typed in front of, stored or not.
     if (anchor?.[0]?.before) hasLeadingAnchors = true;
@@ -629,6 +642,16 @@ export function textIdentities(text: Y.Text): TextIdentities {
       anchors.push(offset === 0 ? anchor : null);
       behind.push(offset === 0 && fallback && fallback.length > 0 ? fallback : null);
     }
+  }
+  // From the first character of the first write with a copy in this text on, what stands in front
+  // of the embed now tells its place better. Nearer characters moved on, and still come first.
+  const here = rewritten.length > 0 ? new Set(ids) : null;
+  for (const { at, first, own } of rewritten) {
+    const copied = first.findIndex((identity) => here!.has(identity));
+    if (copied < 0) continue;
+    const named = new Set([...first.slice(0, copied), ...own]);
+    anchors[at] =
+      named.size > 0 ? [...named].map((identity) => ({ identity, before: false })) : null;
   }
   return {
     ids,
