@@ -1,3 +1,4 @@
+import { paragraphMarkOf } from './paragraph-markup-metadata.ts';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import { paragraphMergeGroupOf } from './story-roots.ts';
 import { mergeBoundariesOf } from './merged-paragraph-ranges.ts';
@@ -8,6 +9,7 @@ import { runStylesEqual } from './run-style.ts';
 export function pieceSourceKey(piece: FieldAwarePiece): string | null {
   if (
     piece.projected ||
+    paragraphMarkOf(piece) ||
     piece.inlineDrawing ||
     piece.anchoredAtom ||
     piece.equation ||

@@ -1,3 +1,4 @@
+import { paragraphCues } from './story-markup.ts';
 // Line breaks after a small edit in a long paragraph.
 //
 // A w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) breaks into lines one after another,
@@ -489,6 +490,7 @@ function eligibleTag(index: EditIndex, key: string, request: Request): string | 
   const paragraph = request.paragraph;
   if (
     paragraph.kind !== 'paragraph' ||
+    paragraphCues(paragraph) ||
     styleSeparatorMembersOf(paragraph) ||
     paragraphMergeGroupOf(paragraph) ||
     !(ordinaryBreakParagraph(paragraph) || editableTableParagraph(paragraph, true)) ||

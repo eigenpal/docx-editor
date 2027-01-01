@@ -678,6 +678,12 @@ East Asian spacing and punctuation rules depend on `w:rPrDefault` in the styles 
 - Highlighted and shaded punctuation compresses to fit a line. Underlined and struck-through punctuation keeps its full advance. Underlined spaces don't stop nearby punctuation from compressing.
 - Vertical Japanese layout is not supported.
 
+## Screen annotations
+
+The editor shows saved spelling and grammar marks across paragraphs in the same story. Document settings can hide each kind independently.
+
+Empty inline and block XML elements show their prompt, or their name when `w:alwaysShowPlaceholderText` requests it. Use `w:showXMLTags` for boundary labels around runs, paragraphs, and tables. These cues stay out of copies, saved text, and exports.
+
 ## Round-trip contract
 
 A DOCX file is a ZIP package with XML parts and binary payloads. The editor preserves structure, not bytes.

@@ -144,6 +144,22 @@ export function mountRunText(
   const strike = strikeKindOf(style);
   let host: HTMLElement = run;
 
+  // A saved w:proofErr (CT_ProofErr, §17.13.8.1) owns the outer underline.
+  // Keep w:u (CT_Underline, §17.3.2.40) and w:strike / w:dstrike
+  // (CT_OnOff, §§17.3.2.37, 17.3.2.9) on their own text layer.
+  const error = run.dataset.docxProofError;
+  if (error && run.dataset.revisionKind) {
+    // All Markup keeps the revision rule on the outer run. Give the saved
+    // proofing rule its own text layer, even on a tracked insertion.
+    host = document.createElement('span');
+    host.dataset.docxProofLayer = error;
+    run.append(host);
+  }
+  if (error && (underline || strike !== 'none')) {
+    const inner = document.createElement('span');
+    host.append(inner);
+    host = inner;
+  }
   if (underline && strike !== 'none') {
     const underlineLayer = document.createElement('span');
     underlineLayer.dataset.docxDeco = 'underline';
@@ -152,12 +168,12 @@ export function mountRunText(
     strikeLayer.dataset.docxDeco = 'strike';
     applyStrikeDecoration(strikeLayer.style, strike, scale);
     underlineLayer.append(strikeLayer);
-    run.append(underlineLayer);
+    host.append(underlineLayer);
     host = strikeLayer;
   } else if (underline) {
-    applyUnderlineDecoration(run.style, underline, scale);
+    applyUnderlineDecoration(host.style, underline, scale);
   } else if (strike !== 'none') {
-    applyStrikeDecoration(run.style, strike, scale);
+    applyStrikeDecoration(host.style, strike, scale);
   }
 
   host.textContent = text; // SAFE: textContent, never innerHTML

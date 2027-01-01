@@ -170,7 +170,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      "The browser spellchecker and proofing extensions check the pages, with each run's language and no-proofing setting. You can undo corrections and share them during collaborative editing. Each browser decides whether it uses the run language.",
+      'The editor displays saved spelling and grammar marks without a module. Document settings can hide each kind separately. Browser checking requires the module and depends on browser support.',
     docsLink: '/docs/2.x/pro/spellcheck',
   },
   {
@@ -1267,7 +1267,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Bound controls show their custom XML values, and edits to text, date, list, and checkbox controls update those values. Bound rich text controls stay read-only. XPath supports child and descendant steps with positions, not predicates or functions.',
+      'Custom XML around runs and blocks supports prompts and boundary labels. Text, date, list, and checkbox controls update their bound values. Bound rich text controls stay read-only, and XPath supports only child and descendant steps with positions.',
     docsLink: '/docs/2.x/guides/content-controls#data-bound-controls',
   },
   {

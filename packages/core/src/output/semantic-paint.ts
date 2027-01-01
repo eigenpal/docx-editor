@@ -71,7 +71,8 @@ import { TAB_LEADER_GLYPH } from '@docx-editor.dev/core/layout';
 import { paintPageFill } from './semantic-paint-page-fill.ts';
 import { markDenseTablePages, pageFrame, updatePageFrame } from './semantic-page-frame.ts';
 import { adoptPaintedTextSheet } from './painted-text-sheet.ts';
-import { spanLanguage, styleForFontSlot } from '../layout/script-itemization.ts';
+import { paintScreenMarkup } from './screen-markup.ts';
+import { styleForFontSlot } from '../layout/script-itemization.ts';
 import {
   applyAutomaticText,
   automaticTextCss,
@@ -618,18 +619,6 @@ function applyFieldShading(element: HTMLElement, span: StyleSpanRecord, ctx: Pai
   }
 }
 
-/**
- * The run's proofing settings, for the browser's spellchecker and for assistive technology:
- * `w:lang` (ECMA-376 Part 1, 17.3.2.20, `CT_Language`) as `lang`, by the span's script, and
- * `w:noProof` (17.3.2.21, `CT_OnOff`) as `spellcheck="false"`. Both tags are checked short
- * ASCII language tags (`resolveRunStyle`).
- */
-function applyRunProofing(element: HTMLElement, span: StyleSpanRecord): void {
-  const language = spanLanguage(span.style, span.fontSlot, span.text);
-  if (language !== undefined) element.setAttribute('lang', language);
-  if (span.style.noProof) element.setAttribute('spellcheck', 'false');
-}
-
 function paintSpan(
   document: Document,
   span: StyleSpanRecord,
@@ -675,7 +664,7 @@ function paintSpan(
     element.setAttribute('aria-hidden', 'true');
     element.contentEditable = 'false';
   }
-  applyRunProofing(element, span);
+  if (paintScreenMarkup(element, span, ctx.scale)) return element;
   applySyntheticBoldSpacing(element, span, ctx.scale);
   applyFieldShading(element, span, ctx);
   applyRevisionPresentation(element, span, ctx);

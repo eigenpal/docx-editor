@@ -467,6 +467,8 @@ export function createParagraphDrawingWrap(options: {
 
 /** Where and how a body paragraph breaks, past its entry. */
 export interface ParagraphBreakAt {
+  /** XML labels already placed at the first offset. */
+  readonly placedXml?: number;
   /** The model offset the break starts at, on a page after the paragraph's first. */
   readonly startOffset?: number;
   /** The paragraph top placement already chose, when it did. */

@@ -375,6 +375,7 @@ import { createUnplacedParagraphs } from './surface-unplaced-paragraph.ts';
 import { defaultTableLabel, type TableInteractionLabelKey } from './table-chrome.ts';
 import { createSurfaceTableInteraction } from './surface-table-interaction.ts';
 import { focusPagesLayerInPlace, focusSurfaceInPlace, popupFocus } from './surface-focus.ts';
+import type { SurfacePageRead } from './surface-page-view.ts';
 import { bindProofingModule, layoutBlocksRange } from './surface-proofing-host.ts';
 import { asFormatGesture, createFormatBatch, type BreakCommand } from './surface-format-batch.ts';
 import { createInteractiveFormat } from './surface-format-replacement.ts';
@@ -986,7 +987,7 @@ export function mountPaginatedSurface(
   };
 
   // Style and numbering indexes are identity-memoized and shared by every story.
-  const { styleCascade, numberingIndex, defaultTabStopPt, compatibilityMode } =
+  const { styleCascade, numberingIndex, defaultTabStopPt, compatibilityMode, markup } =
     createSurfaceStyleDeps(session, { defaultLanguage: runtimeOptions.defaultLanguage });
   // The "style for following paragraph". Its own lane, because it is a question about
   // `styles.xml` rather than about the selection an Enter is standing in.
@@ -1102,14 +1103,15 @@ export function mountPaginatedSurface(
   const furnitureFilters = createFurnitureFilterMemo();
   const createCurrentFurnitureSource = (
     authorFilter?: RevisionAuthorFilter,
-    fieldCodes = showFieldCodes
+    fieldCodes = showFieldCodes,
+    cascade = markup.styles
   ): ReturnType<typeof createFurnitureSource> => {
     const source = createFurnitureSource({
       session: unsupportedProjection.view(session),
       measurer,
       producer,
       cache: layoutCache,
-      ...{ styleCascade, numberingIndex, defaultTabStopPt, compatibilityMode },
+      ...{ styleCascade: cascade, numberingIndex, defaultTabStopPt, compatibilityMode },
       // Furniture answers the document's display mode, like the body does — and it is named
       // even when it is the default, because a lane that says nothing is treated as saying
       // "not All Markup", which is what keeps markup out of the resolved views.
@@ -1646,7 +1648,7 @@ export function mountPaginatedSurface(
       cache: layoutCache,
       session: activeLayoutSession,
       producer,
-      styleCascade,
+      styleCascade: context && !context.live ? styleCascade : markup.styles,
       defaultTabStopPt,
       numberingIndex,
       furniture: activeFurnitureSource,
@@ -1677,7 +1679,7 @@ export function mountPaginatedSurface(
   function canonicalUnfilteredLayoutForSave(): SemanticLayout {
     return layoutDocument(session.packageRevision(), undefined, {
       layoutSession: createLayoutSession(),
-      furnitureSource: createCurrentFurnitureSource(undefined, false),
+      furnitureSource: createCurrentFurnitureSource(undefined, false, styleCascade),
     });
   }
 
@@ -4131,17 +4133,20 @@ export function mountPaginatedSurface(
       refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
     });
 
+  // Finish printed pages on each TOC (§17.16.5.68) pass before writing w:t (CT_Text,
+  // §17.3.3.31). See w:instrText (CT_Text, §17.16.23) and w:fldSimple (CT_SimpleField,
+  // §17.16.19) for DOCPROPERTY (§17.16.5.14), NUMPAGES (§17.16.5.42) and PAGEREF (§17.16.5.45).
+  function fieldLayout() {
+    flushPendingInputAndLayout();
+    if (markup.xml) return canonicalUnfilteredLayoutForSave();
+    deferredLayout.finish();
+    return currentLayout;
+  }
+
   const { refreshToc } = createTocRefresh({
     session,
     beginSelectionHistory: historyStep.beginHistoryEntry,
-    // Each TOC pass (ECMA-376 Part 1 §17.16.5.68, w:instrText, CT_Text,
-    // §17.16.23) can move headings beyond the viewport. Finish those pages
-    // before writing their numbers to w:t (CT_Text, §17.3.3.31).
-    layout: () => {
-      flushPendingInputAndLayout();
-      deferredLayout.finish();
-      return currentLayout;
-    },
+    layout: fieldLayout,
     completeOpen: () => completeProgressiveOpen(surface),
     target: targetToc,
     canRefresh: canRefreshToc,
@@ -4187,28 +4192,18 @@ export function mountPaginatedSurface(
     hasTableOfContents: () => hasTableOfContents(),
   });
 
-  /**
-   * Rewrite stale REF field results in the body and note stories, so a save exports what
-   * the pages paint. Planning is read-only — the note parts are read from the package,
-   * never through `partFor`, which would durably open a notes store — so a document whose
-   * results are already fresh commits no transaction, bumps no revision and adds no undo
-   * entry. Every stale story commits together as ONE transaction (`applyTreeOpsAtomic`): a
-   * refusal anywhere rolls the whole refresh back, so the saved file can never mix refreshed
-   * and stale values. The refresh records NO undo entry: a save is not an edit, so undo after
-   * a save reverses the user's last edit. Viewing and a non-editable session write nothing.
-   *
-   * In a collaboration session the refresh commits through the session gate with the
-   * participant's actor, so it replicates: every peer, the saved file, and a later joiner
-   * read the same results. A refused gate keeps the cached results, and the `false` return
-   * says so rather than claiming freshness.
-   */
+  // Refresh REF results from the body and notes in one transaction on save.
+  // Read directly from the package to avoid opening a notes store. Read-only
+  // sessions write nothing. The participant's gate replicates accepted changes
+  // without an undo entry. Refusal keeps all cached values and returns false.
   function refreshRefFieldResults(): boolean {
     completeProgressiveOpen(surface); // PAGEREF results read the whole pagination.
     return refreshSurfaceRefFieldResults({
       session,
       editingMode,
       collaboration: collaborationSession,
-      reviewerFilterActive: revisionAuthorVisibility.filterForSession(session) !== undefined,
+      reviewerFilterActive:
+        markup.xml || revisionAuthorVisibility.filterForSession(session) !== undefined,
       layout: surface.layout(),
       canonicalUnfilteredLayout: canonicalUnfilteredLayoutForSave,
       styleCascade: styleCascade(),
@@ -4276,7 +4271,7 @@ export function mountPaginatedSurface(
     notice: documentSelectionHistory.fieldUpdateNotice,
     fieldDate: fieldScope.layout.fieldDate,
     flushPendingInput: flushPendingInputAndLayout,
-    layout: () => surface.layout(),
+    layout: fieldLayout,
     completeOpen: () => completeProgressiveOpen(surface),
     refreshOptions: () => ({
       package: session.currentPackage(),
@@ -4510,8 +4505,11 @@ export function mountPaginatedSurface(
   }
 
   let destroyed = false;
-  const surface: ScaleMutableSurface & RevisionFilterRead = {
+  const surface: ScaleMutableSurface & RevisionFilterRead & SurfacePageRead = {
     session,
+    get printedPages() {
+      return markup.xml ? fieldLayout : undefined;
+    },
     // The internal gated write, as the control's own menu writes: suggesting mode proposes the
     // value (`w:ins`, ECMA-376 Part 1 §17.13.5.18). The command names its target, not a selection.
     applyGatedTreeOps: (ops, before, after, scope) =>
@@ -5707,6 +5705,7 @@ export function mountPaginatedSurface(
 
   const refusals = createRefusalFeedback(container, () => translate, surface, session, options);
   const proofing = bindProofingModule(runtimeOptions.proofing, {
+    visibility: markup.visibility,
     pages: pagesLayer,
     sync: selectionSync,
     surface,

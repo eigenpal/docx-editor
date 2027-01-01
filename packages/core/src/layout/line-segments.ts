@@ -1,3 +1,4 @@
+import { isBlockLabel } from './paragraph-markup-metadata.ts';
 import { fragmentPageRoute, rememberFragmentPageRoute } from './fragment-page-routes.ts';
 // Which paragraph a line's offsets count in.
 //
@@ -62,6 +63,7 @@ export function lineSegments(line: LineRecord): readonly LineSegment[] {
   const cached = lineSegmentsCache.get(line);
   if (cached) return cached;
   // Opaque blocks have geometry without editable model positions.
+  if (isBlockLabel(line.spans[0])) return [];
   if (
     line.spans.length > 0 &&
     line.spans.every(

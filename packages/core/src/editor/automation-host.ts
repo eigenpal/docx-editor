@@ -1,3 +1,4 @@
+import { printedLayoutOf } from './surface-page-view.ts';
 import { layoutProjectionOf } from '../layout/revision-projection.ts';
 import { bookmarkCellSelection } from './bookmark-cell-selection.ts';
 import { caretAt } from '@docx-editor.dev/core/layout';
@@ -286,8 +287,9 @@ function sessionPort(
       if (!surface) return;
       // Page fields read the whole pagination, which a large open may still be laying out.
       completeProgressiveOpen(surface);
-      const layout = surface.layout();
-      fieldPagination = paginationSnapshotOf(layout);
+      // PAGE (ECMA-376 Part 1 §17.16.5.44), NUMPAGES (§17.16.5.42) and TOC
+      // (§17.16.5.68) use printed pages even when the editor displays XML labels.
+      fieldPagination = paginationSnapshotOf(printedLayoutOf(surface));
       fieldPaginationPackage = sync()?.currentPackage() ?? null;
     },
     fieldPageContext(story, paragraphId, fieldNodeId) {

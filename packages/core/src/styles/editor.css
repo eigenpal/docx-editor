@@ -8735,6 +8735,61 @@ p.docx-review__refused {
   );
 }
 
+/* Document cues have no editable characters. Mark the opening and closing edges
+ * independently so a reader can distinguish the two even without color. */
+.docx-editor [data-docx-hide-grammar] ::grammar-error {
+  text-decoration: none;
+}
+
+.docx-editor [data-docx-xml] {
+  color: var(--doc-text);
+  background: var(--doc-primary-light);
+  white-space: pre;
+  unicode-bidi: isolate;
+  border-radius: 0.18em;
+}
+
+.docx-editor [data-docx-xml='start'] {
+  box-shadow: inset 0.14em 0 var(--doc-primary);
+}
+
+.docx-editor [data-docx-xml='end'] {
+  box-shadow: inset -0.14em 0 var(--doc-primary);
+}
+
+.docx-editor [data-docx-xml='placeholder'] {
+  color: var(--doc-text-muted);
+  background: var(--doc-field-shading);
+}
+
+@media screen {
+  .docx-editor [data-docx-proof-error]:not([data-revision-kind]),
+  .docx-editor [data-docx-proof-layer] {
+    text-decoration: underline wavy var(--doc-proofing-spelling-color);
+    text-decoration-skip-ink: none;
+    text-underline-offset: 0.12em;
+  }
+
+  .docx-editor [data-docx-proof-layer] {
+    text-underline-offset: 0.26em;
+  }
+
+  .docx-editor [data-docx-proof-error='grammar']:not([data-revision-kind]),
+  .docx-editor [data-docx-proof-layer='grammar'] {
+    text-decoration: underline double var(--doc-proofing-grammar-color);
+  }
+
+  .docx-editor [data-docx-proof-error='spelling grammar'] {
+    border-bottom: 1px solid var(--doc-proofing-grammar-color);
+  }
+}
+
+@media print {
+  .docx-editor [data-docx-xml] {
+    display: none !important;
+  }
+}
+
 /* Highlight sets with a `kind`: the covered text joins a shared `spelling-error` or
  * `grammar-error` highlight where the browser has the CSS Custom Highlight API. The browser
  * exposes that type to assistive technology; this rule draws the usual wavy underline. The

@@ -1,3 +1,4 @@
+import { paragraphMarkOf } from './paragraph-markup-metadata.ts';
 // Run-level `w:fitText` (ECMA-376 §17.3.2.14): text that takes an exact width.
 //
 // Consecutive runs whose `w:fitText` carries the same `w:id` form ONE group (an absent id
@@ -358,6 +359,7 @@ export function fittedLineOpenDecision(
   candidate: string,
   cjkBreaks: CjkParagraphBreaks | null | undefined
 ): LineOpenDecision {
+  if (typeof paragraphMarkOf(piece) === 'object') return 'opens';
   // No line ends beside the placeholder of an empty text form field (`fixed-width-spaces.ts`).
   const seam = placeholderSeam(piece, consumed, lastEmitted, candidate);
   return fitTextOpenDecision(

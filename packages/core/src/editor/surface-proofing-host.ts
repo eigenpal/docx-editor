@@ -15,6 +15,7 @@ import { bindStrayInputRepaint } from './surface-stray-input-repaint.ts';
 
 export interface ProofingHostDeps {
   readonly pages: HTMLElement;
+  readonly visibility?: { spelling: boolean; grammar: boolean };
   readonly sync: Pick<
     SurfaceSelectionSync,
     | 'mirrorToDom'
@@ -121,7 +122,7 @@ export function bindProofingModule(
   // the same turn. After a refusal, neither call may replace the old w:t range
   // (CT_Text, ECMA-376 Part 1 §17.3.3.31). A fresh adoption can retry immediately.
   let adoptionRefused = false;
-  return proofing.bind({
+  const binding = proofing.bind({
     pages,
     textOf: deps.textOf,
     selection: deps.selection,
@@ -157,4 +158,9 @@ export function bindProofingModule(
     paintedText: (paragraphId, anchor, changes) =>
       paintedTextOf(pages, paragraphId, deps.textOf(paragraphId), anchor, changes),
   });
+  // Browsers expose a single spelling switch. Suppress independent grammar ink
+  // where the engine supports the grammar-error pseudo-element.
+  if (deps.visibility?.spelling === false) pages.spellcheck = false;
+  if (deps.visibility?.grammar === false) pages.dataset.docxHideGrammar = '';
+  return binding;
 }

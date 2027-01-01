@@ -14,9 +14,15 @@ import {
 } from '@docx-editor.dev/core/layout';
 import type { HeadlessDocumentView } from '@docx-editor.dev/core/store';
 import { retainedPaints, type RetainedPage } from '../output/semantic-paint-retained.ts';
+import { createScreenMarkup } from '../layout/screen-markup.ts';
 import { hostWindowOf } from './host-realm.ts';
 
-export const createSurfaceStyleDeps = createDocumentStyleDependencies;
+export function createSurfaceStyleDeps(
+  ...args: Parameters<typeof createDocumentStyleDependencies>
+) {
+  const deps = createDocumentStyleDependencies(...args);
+  return { ...deps, markup: createScreenMarkup(args[0].settingsRoot(), deps.styleCascade) };
+}
 
 export function createFurnitureSource(
   options: Omit<CreateDocumentFurnitureSourceOptions, 'view'> & {

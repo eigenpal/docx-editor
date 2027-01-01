@@ -101,6 +101,10 @@ import {
   type RevisionDisplayMode,
 } from './revision-projection.ts';
 
+// A simple field occupies one model unit. The saved result walk knows
+// whether a marker precedes or follows its visible text (§17.16.19).
+type ResultMarker = (node: OoxmlNode, hasText: boolean) => ((hasText: boolean) => void) | undefined;
+
 /** Optional per-run merge of inherited + direct `rPr` (character styles, defaults). */
 export type SimpleFieldRunCascader = RunPropertyCascader;
 
@@ -128,6 +132,7 @@ export interface SimpleFieldDisplay {
  * Does not decide outer-field visibility or model offsets — the caller owns those.
  */
 export function collectSimpleFieldDisplay(args: {
+  readonly resultMarker?: ResultMarker;
   readonly locked: boolean;
   readonly simple: OoxmlNode;
   readonly depth: number;
@@ -318,7 +323,12 @@ export function collectSimpleFieldDisplay(args: {
         collect(child, nodeDepth + 1, attribution ? withRevision(local, attribution) : local);
         continue;
       }
+      const close =
+        args.resultMarker && displayed() && revisionsVisible(local, displayMode, args.authorFilter)
+          ? args.resultMarker(child, text.length > 0)
+          : undefined;
       collect(child, nodeDepth + 1, local);
+      close?.(text.length > 0);
     }
   };
 
@@ -423,6 +433,7 @@ export function simpleFieldPieceExtras(projected: SimpleFieldProjection): PieceE
  * A hidden result returns null in every branch: no piece, the unit stays.
  */
 export function projectSimpleFieldResult(args: {
+  readonly resultMarker?: ResultMarker;
   readonly inheritedLock?: boolean;
   readonly simple: OoxmlNode;
   readonly depth: number;
