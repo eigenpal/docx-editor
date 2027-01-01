@@ -148,6 +148,40 @@ const HISTORIES: readonly {
     ],
     lines: ['Da', 'bcd>fgh'],
   },
+  ...[
+    {
+      then: 'another split behind the letter',
+      last: ({ alice, split }: Room) => split(alice, 1, 1),
+      lines: ['a', 'b>c', ''],
+    },
+    {
+      then: 'another participant splitting behind the letter',
+      last: ({ carol, split }: Room) => split(carol, 1, 1),
+      lines: ['a', 'b>c', ''],
+    },
+    {
+      then: 'a split behind the letter that its author undoes too',
+      last: ({ alice, split, step, exchange }: Room) => {
+        split(alice, 1, 1);
+        exchange();
+        step(alice, 'undo');
+      },
+      lines: ['a', 'b>c'],
+    },
+    { then: 'nothing else', last: () => {}, lines: ['a', 'b>c'] },
+  ].map(({ then, last, lines }) => ({
+    name: `the undo of the split beside it after ${then}`,
+    paragraphs: ['ab>c'],
+    rounds: [
+      ({ alice, bob, split }: Room) => {
+        split(bob, 0, 2);
+        split(alice, 0, 1);
+      },
+      last,
+      ({ bob, step }: Room) => step(bob, 'undo'),
+    ],
+    lines,
+  })),
 ];
 
 for (const { mark, name: embed } of [

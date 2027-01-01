@@ -197,6 +197,12 @@ export class InlineIndex {
   private readonly listed = new Map<string, Holders>();
   /** Of those, the one that shows each node, for nodes several paragraphs in the document hold. */
   private readonly shownIn = new Map<string, LogicalId>();
+  /**
+   * Nodes whose holders, or the texts of these, changed since `settleShown`, with the holder
+   * that showed each before. One change can name a node in any number of texts, so the index
+   * chooses once after all of them, not once for each.
+   */
+  private readonly unsettled = new Map<string, LogicalId>();
   private readonly choice: EmbedHolderChoice;
   /** Paragraphs whose shown IDs changed because another paragraph's text changed. */
   private readonly affected = new Set<LogicalId>();
@@ -394,6 +400,7 @@ export class InlineIndex {
    */
   takeDrift(): boolean {
     this.follow.settle();
+    this.settleShown();
     const drift = this.drift || this.affected.size > 0;
     this.drift = false;
     return drift;
@@ -402,6 +409,7 @@ export class InlineIndex {
   /** Paragraphs that show other IDs since the last call, though their own text is unchanged. */
   takeAffected(): ReadonlySet<LogicalId> {
     this.follow.settle();
+    this.settleShown();
     if (this.affected.size === 0) return new Set();
     const taken = new Set(this.affected);
     this.affected.clear();
@@ -521,7 +529,10 @@ export class InlineIndex {
     if (!listed) return firstHolder(holders);
     if (listed.size > 1) {
       let shown = this.shownIn.get(id);
-      if (shown === undefined) this.shownIn.set(id, (shown = this.chosenHolder(id, listed)));
+      if (shown === undefined) {
+        shown = this.choice.choose(id, listed, firstHolder(listed));
+        this.shownIn.set(id, shown);
+      }
       return shown;
     }
     if (listed.size > 0) return firstHolder(listed);
@@ -531,8 +542,10 @@ export class InlineIndex {
     return firstHolder(following.size > 0 ? following : holders);
   }
 
-  private chosenHolder(id: string, listed: ReadonlySet<LogicalId>): LogicalId {
-    return this.choice.choose(id, listed, firstHolder(listed));
+  /** The holder that shows an embedded node now, or null when no text holds it. */
+  private shownHolder(id: string): LogicalId | null {
+    const holders = this.holders.get(id);
+    return holders && holders.size > 0 ? this.showingHolder(id, holders) : null;
   }
 
   /**
@@ -541,29 +554,30 @@ export class InlineIndex {
    */
   private chooseAgain(id: string): void {
     const before = this.shownIn.get(id);
-    const listed = this.listed.get(id);
-    if (before === undefined || !listed || listed.size < 2) return;
-    const after = this.chosenHolder(id, listed);
-    if (after === before) return;
-    this.shownIn.set(id, after);
-    this.holderAffected(before);
-    this.holderAffected(after);
+    if (before === undefined) return;
+    if (!this.unsettled.has(id)) this.unsettled.set(id, before);
+    this.shownIn.delete(id);
   }
 
-  /** Run a change of an embedded node's holders, and note each holder it shows or hides in. */
+  /** Run a change of an embedded node's holders, and note who showed it before. */
   private changeShowing(id: string, change: () => void): void {
-    const showing = (): LogicalId | null => {
-      const holders = this.holders.get(id);
-      return holders && holders.size > 0 ? this.showingHolder(id, holders) : null;
-    };
-    const before = showing();
+    // A node that no text held before changes only the paragraph that wrote it.
+    const before = this.unsettled.has(id) ? null : this.shownHolder(id);
+    if (before !== null) this.unsettled.set(id, before);
     change();
     this.shownIn.delete(id);
-    const after = showing();
-    // A node that no text held before, or none holds now, changes only the paragraph that wrote it.
-    if (before === null || after === null || before === after) return;
-    this.holderAffected(before);
-    this.holderAffected(after);
+  }
+
+  /** Note each paragraph where an embedded node now shows or hides, after all changes. */
+  private settleShown(): void {
+    for (const [id, before] of this.unsettled) {
+      const after = this.shownHolder(id);
+      // A node that no text holds now changes only the paragraph that wrote it.
+      if (after === null || before === after) continue;
+      this.holderAffected(before);
+      this.holderAffected(after);
+    }
+    this.unsettled.clear();
   }
 
   /**
@@ -734,6 +748,7 @@ export class InlineIndex {
     this.embeds.clear();
     this.listed.clear();
     this.shownIn.clear();
+    this.unsettled.clear();
     this.choice.clear();
     this.nodes.forEach((record, id) => {
       if (isNodeMap(record) && record.get(INLINE_FIELD) instanceof Y.Text) {
@@ -747,6 +762,7 @@ export class InlineIndex {
     if (this.built) return;
     this.rebuild();
     this.follow.settle();
+    this.unsettled.clear();
     this.affected.clear();
   }
 

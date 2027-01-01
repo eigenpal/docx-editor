@@ -31,6 +31,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
+import { itemIdentity, type Identity } from './paragraph-text-identity.ts';
 import { marksOfText } from './paragraph-text-marks.ts';
 import { splitEntryOf, splitPointsOf } from './split-points.ts';
 import { firstItem } from './yjs-items.ts';
@@ -87,16 +88,24 @@ class WalkEnds {
   }
 }
 
+/** What a split took out of a text. */
+interface TakenOut {
+  readonly nodes: ReadonlySet<string>;
+  /** Nodes an undo put back, each with the next character it put back behind it, if any. */
+  readonly putBack: ReadonlyMap<string, Identity | null>;
+}
+
 /**
- * The nodes that the split which `client` made took out of `text`: those an undo put back
- * there, and those from which a walk over copies and removed items meets an item that the
- * client wrote and that is deleted.
+ * The nodes that the split which `client` made took out of `text`: those from which a walk over
+ * copies and removed items meets an item that the client wrote and that is deleted. An undo can
+ * put a node back without having seen that split, so those nodes are told apart.
  */
-function nodesTakenOut(text: Y.Text, client: number): ReadonlySet<string> {
+function nodesTakenOut(text: Y.Text, client: number): TakenOut {
   const marks = marksOfText(text);
   const isMoved = (item: Y.Item): boolean =>
     marks.origin('move', item.id.client, item.id.clock) !== null;
   const taken = new Set<string>();
+  const putBack = new Map<string, Identity | null>();
   const embeds = new Map<Y.Item, string>();
   const seen = new Set<string>();
   const forward = new WalkEnds(client, isMoved);
@@ -108,19 +117,42 @@ function nodesTakenOut(text: Y.Text, client: number): ReadonlySet<string> {
     if (node !== null && !seen.has(node)) {
       seen.add(node);
       embeds.set(item, node);
-      // An undo that put the embed back did not see the split, which had taken it along.
-      const putBack = marks.origin('replace', item.id.client, item.id.clock) !== null;
-      if (putBack || forward.meetsTaken(item.id.client)) taken.add(node);
+      if (marks.origin('replace', item.id.client, item.id.clock) !== null) putBack.set(node, null);
+      else if (forward.meetsTaken(item.id.client)) taken.add(node);
     }
     forward.pass(item);
   }
   const backward = new WalkEnds(client, isMoved);
+  /** The nearest character behind that each participant's undo put back. */
+  const restored = new Map<number, Identity | null>();
   for (let item = last; item; item = item.left) {
     const node = embeds.get(item);
-    if (node !== undefined && backward.meetsTaken(item.id.client)) taken.add(node);
+    if (node !== undefined) {
+      if (putBack.has(node)) putBack.set(node, restored.get(item.id.client) ?? null);
+      else if (backward.meetsTaken(item.id.client)) taken.add(node);
+    } else if (
+      !item.deleted &&
+      item.content instanceof Y.ContentString &&
+      marks.origin('restore', item.id.client, item.id.clock) !== null
+    ) {
+      restored.set(item.id.client, itemIdentity(text, item, 0));
+    }
     backward.pass(item);
   }
-  return taken;
+  return { nodes: taken, putBack };
+}
+
+/** The characters a text holds. */
+function charactersOf(text: Y.Text): ReadonlySet<Identity> {
+  const characters = new Set<Identity>();
+  for (let item = firstItem(text); item; item = item.right) {
+    if (item.deleted || !(item.content instanceof Y.ContentString)) continue;
+    for (let offset = 0; offset < item.length; offset += 1) {
+      const identity = itemIdentity(text, item, offset);
+      if (identity !== null) characters.add(identity);
+    }
+  }
+  return characters;
 }
 
 function embeddedNode(item: Y.Item): string | null {
@@ -131,8 +163,10 @@ function embeddedNode(item: Y.Item): string | null {
 /** Chooses the paragraph that shows each embed which several paragraphs hold. */
 export class EmbedHolderChoice {
   private readonly lines = new Map<LogicalId, SplitLine>();
-  /** For each paragraph's text, the nodes each client's split took out of it. */
-  private readonly taken = new Map<LogicalId, Map<number, ReadonlySet<string>>>();
+  /** For each paragraph's text, what each client's split took out of it. */
+  private readonly taken = new Map<LogicalId, Map<number, TakenOut>>();
+  /** For each paragraph split off one where an undo put a node back, its characters. */
+  private readonly characters = new Map<LogicalId, ReadonlySet<Identity>>();
 
   constructor(private readonly reads: EmbedHolderReads) {}
 
@@ -140,12 +174,14 @@ export class EmbedHolderChoice {
   forget(paragraph: LogicalId): void {
     this.lines.delete(paragraph);
     this.taken.delete(paragraph);
+    this.characters.delete(paragraph);
   }
 
   /** The document order changed, and split points with it. */
   clear(): void {
     this.lines.clear();
     this.taken.clear();
+    this.characters.clear();
   }
 
   /**
@@ -190,8 +226,22 @@ export class EmbedHolderChoice {
     if (client === null || !text) return false;
     let byClient = this.taken.get(whole);
     if (!byClient) this.taken.set(whole, (byClient = new Map()));
-    let nodes = byClient.get(client);
-    if (!nodes) byClient.set(client, (nodes = nodesTakenOut(text, client)));
-    return nodes.has(node);
+    let out = byClient.get(client);
+    if (!out) byClient.set(client, (out = nodesTakenOut(text, client)));
+    const behind = out.putBack.get(node);
+    // The split paragraph keeps the node while it also holds the text behind it. Otherwise that
+    // text shows out of the paragraph where the undo put it back, and the node with it.
+    if (behind !== undefined) return behind === null || this.charactersIn(part).has(behind);
+    return out.nodes.has(node);
+  }
+
+  private charactersIn(paragraph: LogicalId): ReadonlySet<Identity> {
+    let characters = this.characters.get(paragraph);
+    if (!characters) {
+      const text = this.reads.textOf(paragraph);
+      characters = text ? charactersOf(text) : new Set();
+      this.characters.set(paragraph, characters);
+    }
+    return characters;
   }
 }
