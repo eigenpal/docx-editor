@@ -268,8 +268,8 @@ export interface OoxmlParagraphNode extends OoxmlElementBase<
  *              ops read and write — `setHyperlinkTarget` sets one target attribute and
  *              CLEARS the other, so a link never carries both and resolves by the wrong one.
  *
- *   PRESERVED  `w:tgtFrame`, `w:docLocation` and `w:history`. Nothing in this engine
- *              interprets them and no op names them; they survive because attributes are
+ *   PRESERVED  `w:tgtFrame`, `w:docLocation` and `w:history`. The editor reports
+ *              `w:docLocation` on external navigation. These attributes are
  *              carried verbatim, and `setHyperlinkTarget` must leave them exactly as
  *              authored. That is a REQUIREMENT, not an incidental property of the current
  *              applier: `w:docLocation` names a location inside the target document, so

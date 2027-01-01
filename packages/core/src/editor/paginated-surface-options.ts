@@ -228,6 +228,8 @@ export interface PaginatedSurfaceOptions {
    * activation (see the navigation module's single `window.open` gate).
    */
   readonly onHyperlinkPopover?: (activation: HyperlinkActivation) => void;
+  /** A true result cancels the default browser action. @internal */
+  readonly onHyperlinkNavigate?: (href: string, docLocation?: string) => boolean;
   readonly onEquationPopover?: (activation: EquationActivation) => void;
   /**
    * Ctrl/Cmd+K — Insert Hyperlink. The engine reports the request; the host's chrome

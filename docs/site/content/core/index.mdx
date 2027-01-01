@@ -121,6 +121,27 @@ function pageLabel(editor: Editor): string {
 
 Stable snapshots let [`useEditorState`](/docs/2.x/react/hooks) skip deep compares.
 
+### Handle a link destination
+
+A link to another document can include a location, such as a table name. Read it through `editor.query({ type: 'hyperlinkAt' })?.docLocation`. The editor keeps this text separate from the URL and internal bookmarks.
+
+Subscribe to `hyperlinkNavigate` to handle an explicit navigation request. The editor checks the URL before it sends the event. Opening the document, selecting a link, and showing its popup do not send the event.
+
+```ts
+const unsubscribe = editor.on('hyperlinkNavigate', (request) => {
+  if (request.href === 'https://example.com/report' && request.docLocation === 'Totals') {
+    request.preventDefault();
+    showTotals();
+  }
+});
+
+// Call unsubscribe() when you remove your navigation handler.
+```
+
+Call `preventDefault()` synchronously to handle or cancel navigation. Otherwise the editor opens the URL alone. It never appends the location. Treat `docLocation` as untrusted text. It omits blank locations and values that contain control characters or exceed 2,048 UTF-16 code units.
+
+The editor accepts HTTP, HTTPS, mail, telephone, and FTP links. It rejects addresses with vertical tabs or form feeds. Editing a URL preserves the saved location. Typing inside link text keeps the link. Text after the link stays outside it.
+
 ### Read a refused command
 
 `can()` checks a command before it runs. The document can still refuse the write, for example when the selection removes a locked content control. Then `exec()` returns `ok: false`, changes nothing, and gives the document's reason. The `code` tells a refused write from a wrong call:

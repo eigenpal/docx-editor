@@ -147,6 +147,73 @@ afterEach(() => {
 });
 
 describe('DocxEditor.HyperLink', () => {
+  const located = (location: string) =>
+    docx(
+      `<w:p><w:hyperlink w:docLocation="${location}" r:id="rId9"><w:r><w:t>Example</w:t></w:r></w:hyperlink></w:p>`,
+      EXTERNAL_REL
+    );
+
+  test('loading another location at the same link ID dismisses the old destination', async () => {
+    const mounted = mount(located('Totals'));
+    caret(mounted, 3);
+    clickLink(mounted, 'Example');
+    await tick();
+    expect(mounted.view.queryByTestId('hyperlink-popup')).not.toBeNull();
+    act(() => mounted.editor().load(located('Data')));
+    await tick();
+    expect(mounted.editor().query({ type: 'hyperlinkAt' })?.docLocation).toBe('Data');
+    expect(mounted.view.queryByTestId('hyperlink-popup')).toBeNull();
+  });
+
+  test.each(['apply', 'unlink', 'url'])(
+    'the old %s action cannot use the next document before the popup rerenders',
+    async (action) => {
+      const mounted = mount(located('Totals'));
+      const editor = mounted.editor();
+      const requested: unknown[] = [];
+      editor.on('hyperlinkNavigate', (event) => {
+        event.preventDefault();
+        requested.push(event.docLocation);
+      });
+      caret(mounted, 3);
+      clickLink(mounted, 'Example');
+      const control = (name: string) => mounted.view.getByTestId(`hyperlink-popup-${name}`);
+      if (action === 'apply') {
+        fireEvent.click(control('edit'));
+        fireEvent.change(control('text'), { target: { value: 'Draft' } });
+      }
+      const button = control(action);
+      act(() => {
+        editor.load(located('Data'));
+        fireEvent.click(button);
+      });
+      await tick();
+      expect(bodyText(mounted)).toBe('Example');
+      expect(editor.query({ type: 'hyperlinkAt' })?.docLocation).toBe('Data');
+      expect(requested).toEqual([]);
+      expect(mounted.view.queryByTestId('hyperlink-popup')).toBeNull();
+    }
+  );
+
+  test('the popup passes the location to the host only when the user follows the link', () => {
+    const mounted = mount(located('Totals'));
+    const requested: unknown[] = [];
+    mounted.editor().on('hyperlinkNavigate', (event) => {
+      event.preventDefault();
+      requested.push([event.href, event.docLocation]);
+    });
+    caret(mounted, 3);
+    clickLink(mounted, 'Example');
+    expect(requested).toEqual([]);
+    const action = mounted.view.getByTestId('hyperlink-popup-url');
+    expect(action.textContent).toBe('https://example.com');
+    act(() => {
+      fireEvent.click(action);
+    });
+    expect(requested).toEqual([['https://example.com', 'Totals']]);
+    expect(mounted.view.queryByTestId('hyperlink-popup')).toBeNull();
+  });
+
   test('is not rendered until a gesture opens it', () => {
     const mounted = mount(LINKED);
     expect(mounted.view.queryByTestId('hyperlink-popup')).toBeNull();

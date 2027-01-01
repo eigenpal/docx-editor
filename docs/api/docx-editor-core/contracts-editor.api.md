@@ -1501,6 +1501,12 @@ export interface EditorEvents {
     // (undocumented)
     historyDiagnostic: (diagnostic: HistoryDiagnostic) => void;
     hostChange: (event: EditorHostChange) => void;
+    hyperlinkNavigate: (request: {
+        readonly href: string;
+        readonly docLocation?: string;
+        readonly defaultPrevented: boolean;
+        preventDefault(): void;
+    }) => void;
     paragraphsChange: (event: ParagraphsChangeEvent) => void;
     refusal: (event: EditorRefusalEvent) => void;
     reviewChangesResolved: (event: ReviewChangesResolvedEvent) => void;
@@ -2274,6 +2280,7 @@ export interface HistoryGroupOutcome {
 
 // @public
 export interface HyperlinkInfo {
+    readonly docLocation?: string;
     // (undocumented)
     readonly href: string;
     // (undocumented)

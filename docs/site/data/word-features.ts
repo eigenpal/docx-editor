@@ -1058,7 +1058,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Typing over link text keeps it linked; text typed at a caret placed after a link stays unlinked. Unlinking keeps other styles and formatting, and field-based links stay read-only in the link panel. Links open only after user action and permit http, https, mailto, tel, and ftp targets. The editor rejects vertical tabs and form feeds.',
+      'Edit link text and targets, or unlink text without losing other formatting. When you follow a link, the editor sends the URL and optional document location separately. Field links remain read-only in the link panel.',
   },
   {
     id: 'fields.bookmarks',

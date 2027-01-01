@@ -628,6 +628,158 @@ describe('clicking a painted link', () => {
   });
 });
 
+describe('the location in a linked document', () => {
+  const relationship = `<Relationship Id="rId9" Type="${R}/hyperlink" Target="https://example.com/book" TargetMode="External"/>`;
+  const paragraph = (attributes: string) =>
+    `<w:p><w:hyperlink ${attributes}><w:r><w:t>Chapter</w:t></w:r></w:hyperlink></w:p>`;
+  const target = 'r:id="rId9" w:docLocation="Table &amp; figures"';
+
+  test('plain click requests a popover, and explicit navigation sends the URL and location separately', () => {
+    const mounted = mount(paragraph(target), relationship);
+    const { editor } = mounted;
+    const locations: string[] = [];
+    editor.setHyperlinkChrome({ onPopover: ({ link }) => locations.push(link.docLocation ?? '') });
+    const requests: unknown[] = [];
+    const off = editor.on('hyperlinkNavigate', (event) => {
+      requests.push([event.href, event.docLocation, event.defaultPrevented]);
+      event.preventDefault();
+    });
+    const cancel = editor.on('hyperlinkNavigate', (event) => {
+      requests.push(event.defaultPrevented);
+      event.preventDefault();
+    });
+    caret(mounted, 0, 3);
+    const info = editor.query({ type: 'hyperlinkAt' });
+    expect(info?.href).toBe('https://example.com/book');
+    expect(info?.docLocation).toBe('Table & figures');
+    expect(editor.surface!.hyperlinks.linksInCaretParagraph()[0]?.anchor).toBeUndefined();
+    const anchor = anchorFor(mounted, 'Chapter');
+    expect(anchor.getAttribute('href')).toBe('https://example.com/book');
+    expect(click(anchor)).toBe(true);
+    expect(locations).toEqual(['Table & figures']);
+    expect(requests).toEqual([]);
+    expect(click(anchor, { accel: true })).toBe(true);
+    expect(requests).toEqual([['https://example.com/book', 'Table & figures', false], true]);
+    off();
+    expect(click(anchor, { accel: true })).toBe(true);
+    expect(requests.at(-1)).toBe(false);
+    cancel();
+  });
+
+  test('a valid relationship wins over an anchor and default navigation keeps the URL intact', () => {
+    const mounted = mount(paragraph(target + ' w:anchor="local"'), relationship);
+    const { editor, container } = mounted;
+    const view = container.ownerDocument.defaultView!;
+    const original = view.open;
+    const seen: unknown[] = [];
+    const opened: unknown[] = [];
+    view.open = (...args) => {
+      opened.push(args);
+      return null;
+    };
+    try {
+      editor.on('hyperlinkNavigate', (request) => {
+        seen.push([request.href, request.docLocation]);
+      });
+      caret(mounted, 0, 3);
+      expect(click(anchorFor(mounted, 'Chapter'), { accel: true })).toBe(true);
+      expect(seen).toEqual([['https://example.com/book', 'Table & figures']]);
+      expect(opened).toEqual([['https://example.com/book', '_blank', 'noopener,noreferrer']]);
+    } finally {
+      view.open = original;
+    }
+  });
+
+  test('the original location survives a new URL, undo, redo, and reopening', async () => {
+    const mounted = mount(paragraph(target), relationship);
+    const { editor } = mounted;
+    caret(mounted, 0, 3);
+    const read = () => editor.query({ type: 'hyperlinkAt' });
+    const url = 'https://example.com/volume';
+    expect(editor.surface!.hyperlinks.applyHyperlink({ url })).toBe(true);
+    expect(read()).toMatchObject({ href: url, docLocation: 'Table & figures' });
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(read()).toMatchObject({
+      href: 'https://example.com/book',
+      docLocation: 'Table & figures',
+    });
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(read()).toMatchObject({ href: url, docLocation: 'Table & figures' });
+    const bytes = new Uint8Array(await editor.save());
+    expect(new TextDecoder().decode(unzipSync(bytes)['word/document.xml'])).toContain(
+      'docLocation="Table &amp; figures"'
+    );
+    const container = document.createElement('div');
+    const next = createDocxEditor({ container, document: bytes, fonts: [] });
+    try {
+      caret({ editor: next, container }, 0, 3);
+      expect(next.query({ type: 'hyperlinkAt' })).toMatchObject({
+        href: url,
+        docLocation: 'Table & figures',
+      });
+    } finally {
+      next.destroy();
+    }
+  });
+
+  test('inert links and internal jumps never request external navigation', () => {
+    const mounted = mount(
+      paragraph('w:anchor="local" w:docLocation="Table"') +
+        '<w:p><w:bookmarkStart w:id="1" w:name="local"/><w:r><w:t>Start</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>' +
+        paragraph('r:id="missing" w:docLocation="Other"')
+    );
+    let requests = 0;
+    mounted.editor.on('hyperlinkNavigate', (event) => {
+      requests++;
+      event.preventDefault();
+    });
+    caret(mounted, 0, 2);
+    expect(mounted.editor.query({ type: 'hyperlinkAt' })?.docLocation).toBeUndefined();
+    click(anchorFor(mounted, 'Chapter'), { accel: true });
+    expect(mounted.editor.surface!.state().selection.head.paragraphId).toBe(PID(1));
+    caret(mounted, 2, 2);
+    expect(mounted.editor.query({ type: 'hyperlinkAt' })?.docLocation).toBeUndefined();
+    expect(mounted.editor.surface!.navigation.openExternal('#local', 'Other')).toBe(false);
+    expect(mounted.editor.surface!.navigation.openExternal(' #local', 'Other')).toBe(false);
+    expect(requests).toBe(0);
+  });
+
+  test('host-supplied locations use the same bounds as locations from a file', () => {
+    const { editor } = mount(p('text'));
+    const seen: (string | undefined)[] = [];
+    editor.on('hyperlinkNavigate', (request) => {
+      request.preventDefault();
+      seen.push(request.docLocation);
+    });
+    const limit = 'x'.repeat(2048);
+    for (const location of ['   ', 'Row\n2', limit + 'x', limit, ' Table 1 ']) {
+      expect(editor.surface!.navigation.openExternal('https://example.com', location)).toBe(true);
+    }
+    expect(seen).toEqual([undefined, undefined, undefined, limit, ' Table 1 ']);
+  });
+
+  test('missing, foreign, blank, control, and oversized locations do not enter a host request', () => {
+    for (const field of [
+      '',
+      'r:docLocation="Other"',
+      'w:docLocation=" "',
+      'w:docLocation="Row&#xA;2"',
+      `w:docLocation="${'x'.repeat(2049)}"`,
+    ]) {
+      const mounted = mount(paragraph(`r:id="rId9" ${field}`), relationship);
+      const seen: unknown[] = [];
+      mounted.editor.on('hyperlinkNavigate', (event) => {
+        event.preventDefault();
+        seen.push([event.href, event.docLocation]);
+      });
+      caret(mounted, 0, 2);
+      expect(mounted.editor.query({ type: 'hyperlinkAt' })?.docLocation).toBeUndefined();
+      click(anchorFor(mounted, 'Chapter'), { accel: true });
+      expect(seen).toEqual([['https://example.com/book', undefined]]);
+    }
+  });
+});
+
 describe('external activation has exactly one gate', () => {
   test('openExternal refuses an inert link, a fragment, and nothing at all', () => {
     const mounted = mount(p('text'));
