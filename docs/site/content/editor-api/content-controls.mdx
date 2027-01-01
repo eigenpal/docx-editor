@@ -112,6 +112,8 @@ await runtime.run(async (context) => {
 });
 ```
 
+The control shows the placeholder that the document defines for it, in the formatting of that placeholder. `setValue({ kind: 'text', text: '' })` and `insertText('', 'Replace')` give the same result. The next value takes the formatting of the removed value, unless the control names its own.
+
 A range that includes text on both sides removes the control too. If `cannotDelete` is set, that removal fails with `InvalidArgument`.
 
 ## Limits

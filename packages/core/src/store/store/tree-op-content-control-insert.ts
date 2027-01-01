@@ -8,6 +8,7 @@
 // Split out of `tree-op-content-controls.ts` so the insertion paths have room to be read
 // side by side rather than to fit under a line cap.
 
+import { promptFor } from './content-control-prompt.ts';
 import { fieldEdgeSide, withFieldEdgesIsolated } from './tree-op-field-edge.ts';
 import {
   allocateContentControlId,
@@ -32,7 +33,6 @@ import {
   contentControlEffect,
   contentControlLockAt,
   editedProperties,
-  promptFor,
   textRun,
   wmlElement,
   type InsertableContentControlKind,

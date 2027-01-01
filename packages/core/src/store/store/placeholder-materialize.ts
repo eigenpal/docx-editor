@@ -22,7 +22,8 @@ import { WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { usedParaIds, w14PrefixInScopeAt, withFreshParaIds } from '../package/para-id.ts';
 import { actorScopedSeed } from '../package/actor-scoped-ids.ts';
-import { editedProperties, promptFor, textRun, wmlElement } from './tree-op-content-controls.ts';
+import { promptFor } from './content-control-prompt.ts';
+import { editedProperties, textRun, wmlElement } from './tree-op-content-controls.ts';
 import {
   cloneWithNewIds,
   contentControlContentOf,

@@ -21,8 +21,10 @@ import {
   checkboxStateHexes,
   decodeCheckboxGlyph,
   isInlineControl,
+  isWml,
   type CheckboxSymbol,
 } from './content-control-checkbox.ts';
+import { enteredValueFace, promptContent, promptFor } from './content-control-prompt.ts';
 import { valueContent, withParagraphDiff } from './content-control-value-content.ts';
 import {
   childrenAfterControl,
@@ -147,25 +149,6 @@ export type InsertableContentControlKind = (typeof INSERTABLE_CONTENT_CONTROL_TY
 
 /** Longest tag/alias an op may write, so a hostile caller cannot author an unbounded attribute. */
 const MAX_METADATA_LENGTH = 4_096;
-
-/**
- * The standard prompt written back when a control is emptied and has no glossary entry.
- *
- * The AUTHORED prompt lives in the glossary document, which this change preserves without
- * reading (`w:placeholder/w:docPart`), so a restored prompt is the standard default for the type
- * rather than a value invented here or a prompt recovered from a part nobody loaded.
- */
-const DEFAULT_PROMPTS: Readonly<Record<string, string>> = {
-  date: 'Click here to enter a date.',
-  dropDownList: 'Choose an item.',
-  comboBox: 'Choose an item.',
-  docPartList: 'Choose a building block.',
-};
-const DEFAULT_TEXT_PROMPT = 'Click here to enter text.';
-
-export function promptFor(type: ContentControlKind): string {
-  return DEFAULT_PROMPTS[type] ?? DEFAULT_TEXT_PROMPT;
-}
 
 // ---------------------------------------------------------------------------
 // Addressing: which controls enclose a node, and what they forbid
@@ -1420,6 +1403,8 @@ interface PropertyEdits {
   readonly fullDate?: string;
   readonly checked?: boolean;
   readonly temporary?: false;
+  /** Formatting for the next value (`w:rPr`, §17.5.2.27). A control that names one keeps it. */
+  readonly valueFace?: OoxmlNode;
 }
 
 /**
@@ -1487,6 +1472,8 @@ export function editedProperties(
       return withAttribute(child, 'lastValue', withDisplayedHyphens(edits.lastValue!));
     });
   }
+  if (edits.valueFace && !children.some((child) => isWml(child, 'rPr')))
+    children.push(edits.valueFace);
   if (edits.fullDate !== undefined) {
     children = children.map((child) =>
       child.kind !== 'textValue' &&
@@ -1535,11 +1522,13 @@ export function contentWithText(
   text: string,
   nextId: () => string,
   inline: boolean,
-  preferredParagraphId?: string
+  preferredParagraphId?: string,
+  /** The value's own formatting, in place of the formatting of the content it replaces. */
+  face?: OoxmlNode | null
 ): readonly OoxmlNode[] | null {
   return valueContent(
     content,
-    (properties) => textRun(nextId, text, properties),
+    (properties) => textRun(nextId, text, face === undefined ? properties : (face ?? undefined)),
     nextId,
     inline,
     preferredParagraphId
@@ -1596,14 +1585,23 @@ export function applySetContentControlValue(
   // field, say) demotes to generic, and must still be the one content node the write replaces.
   const content = contentControlContentOf(control);
   const inline = isInlineControl(part, control.id);
+  // The prompt of a `w:temporary` control stays as plain text once the control goes.
+  const prompt =
+    planned.showingPlaceholder && !properties.temporary
+      ? promptContent(content, properties, nextId, inline, options)
+      : undefined;
+  const face = enteredValueFace(control, nextId);
   const children = planned.symbol
     ? checkboxContent(content, planned.symbol, planned.text, nextId, inline)
-    : contentWithText(content, planned.text, nextId, inline);
+    : prompt === undefined
+      ? contentWithText(content, planned.text, nextId, inline, undefined, face)
+      : prompt?.children;
   if (!children) return { ok: false, reason: 'unsupported' };
   const nextProperties = editedProperties(
     sdtPr,
     {
       showingPlaceholder: planned.showingPlaceholder,
+      ...(prompt?.valueFace ? { valueFace: prompt.valueFace } : {}),
       ...(planned.lastValue === undefined ? {} : { lastValue: planned.lastValue }),
       ...(planned.fullDate === undefined ? {} : { fullDate: planned.fullDate }),
       ...(planned.checked === undefined ? {} : { checked: planned.checked }),
@@ -1818,7 +1816,8 @@ export function clearPlaceholder(
   const sdtPr = contentControlPropertiesContainerOf(control);
   const properties = editedProperties(sdtPr, { showingPlaceholder: false }, nextId);
   const inline = isInlineControl(part, control.id);
-  const children = contentWithText(content, '', nextId, inline, preferredParagraphId);
+  const face = enteredValueFace(control, nextId);
+  const children = contentWithText(content, '', nextId, inline, preferredParagraphId, face);
   if (!children) return null;
   const emptied = {
     ...(content ??

@@ -31,7 +31,7 @@ import {
   isValueBoundKind,
   type ContentControlProperties,
 } from '../package/content-control-nodes.ts';
-import { placeholderTextOf } from '../package/building-blocks.ts';
+import { placeholderSourceOf } from '../package/building-blocks.ts';
 import {
   bindingStoreParts,
   bindingStores,
@@ -242,7 +242,7 @@ function refreshSiblings(
       part,
       stores,
       siblings.map((control) => control.node),
-      (docPart) => placeholderTextOf(pkg, docPart)
+      placeholderSourceOf(pkg)
     );
     if (refreshed !== part) next = withPart(next, refreshed);
   }

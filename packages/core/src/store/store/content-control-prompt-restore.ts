@@ -23,11 +23,12 @@ import {
 import { MAX_INLINE_CONTAINER_DEPTH } from '../package/ooxml-shared.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { isInlineControl, isWml } from './content-control-checkbox.ts';
+import { promptContent, promptFor } from './content-control-prompt.ts';
+import { faceOf } from './content-control-value-content.ts';
 import {
   contentWithText,
   editedProperties,
   enclosingContentControls,
-  promptFor,
 } from './tree-op-content-controls.ts';
 import {
   contentControlContentOf,
@@ -105,7 +106,9 @@ export function restoreEmptiedPlaceholder(
   controlId: string,
   options?: EditOptions,
   /** The text that stands in for the content; the type's own prompt when absent. */
-  prompt?: string
+  prompt?: string,
+  /** The control before the edit, whose formatting the next value takes. */
+  before?: OoxmlNode
 ): TreeOpResult {
   if (!result.ok) return result;
   const control = findContentControl(result.part, controlId);
@@ -126,21 +129,39 @@ export function restoreEmptiedPlaceholder(
   const locked = removalLockedControls(content, 0);
   if (locked.length > 0) {
     let restored: TreeOpResult = result;
-    for (const id of locked) restored = restoreEmptiedPlaceholder(restored, id, options, prompt);
+    for (const id of locked)
+      restored = restoreEmptiedPlaceholder(restored, id, options, prompt, before);
     return restored;
   }
   const nextId = createNodeIdAllocator(result.part);
-  const authored =
-    summary.placeholderDocPart === undefined
-      ? undefined
-      : options?.placeholderText?.(summary.placeholderDocPart);
   // Without its own prompt text, an untyped control shows five spaces, the placeholder a
   // decision writes too: it keeps a place for the caret and adds no words to the document.
-  const fallback = summary.type === 'untyped' ? DECISION_PLACEHOLDER : promptFor(summary.type);
-  const children = contentWithText(content, prompt ?? authored ?? fallback, nextId, inline);
+  const blank =
+    prompt ??
+    (summary.type === 'untyped' &&
+    (summary.placeholderDocPart === undefined ||
+      options?.placeholderText?.(summary.placeholderDocPart) === undefined)
+      ? DECISION_PLACEHOLDER
+      : undefined);
+  const shown =
+    blank === undefined ? promptContent(content, summary, nextId, inline, options) : undefined;
+  const children =
+    blank === undefined ? shown?.children : contentWithText(content, blank, nextId, inline);
   if (!children) return result;
   const sdtPr = contentControlPropertiesContainerOf(control);
-  const properties = editedProperties(sdtPr, { showingPlaceholder: true }, nextId);
+  // The deletion can remove the run that holds the formatting, so the control before it answers.
+  const removed = before && contentControlContentOf(before);
+  const valueFace =
+    shown &&
+    ((removed && !contentControlPropertiesOf(before).showingPlaceholder
+      ? faceOf(removed, nextId)
+      : undefined) ??
+      shown.valueFace);
+  const properties = editedProperties(
+    sdtPr,
+    { showingPlaceholder: true, ...(valueFace ? { valueFace } : {}) },
+    nextId
+  );
   const rebuilt = {
     ...control,
     children: [

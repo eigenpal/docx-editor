@@ -1583,6 +1583,8 @@ export interface EditOptions {
     readonly deferValidation?: boolean;
     readonly fieldResults?: FieldResultsMode;
     // @internal
+    // @internal
+    readonly placeholderFace?: (docPart: string) => OoxmlNode | undefined;
     readonly placeholderText?: (docPart: string) => string | undefined;
     readonly revisionIds?: () => string;
     // @internal
@@ -6352,6 +6354,8 @@ export interface TreeDocumentStoreOptions {
     readonly contentLockPolicy?: ContentLockPolicy;
     readonly historyLimit?: number;
     // @internal
+    // @internal
+    readonly placeholderFace?: (docPart: string) => OoxmlNode | undefined;
     readonly placeholderText?: (docPart: string) => string | undefined;
     readonly settingsPart?: () => OoxmlPart | null | undefined;
 }

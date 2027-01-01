@@ -256,17 +256,33 @@ export function buildingBlocksForControl(
 /** Bounded walk for a block's text: a hostile glossary cannot make one lookup unbounded. */
 const MAX_PROMPT_NODES = 4096;
 
+/** Each cleared control copies the prompt, so a longer text is not one. */
+const MAX_PROMPT_LENGTH = 4096;
+
+/** What a glossary block gives the control that names it. */
+interface PlaceholderPrompt {
+  readonly text: string;
+  /** `w:rPr` of the run that holds the first text. */
+  readonly face?: OoxmlNode;
+}
+
 /**
- * The text of a block's first paragraph, or undefined when it holds none. For an inline
+ * The text of a block's first paragraph and its formatting, or undefined when it holds none. For an inline
  * control, the same paragraph that `materializeGlossaryPlaceholders` shows when a document
  * opens with the control empty; a block-level control shows every paragraph of the block there.
  */
-function promptTextOf(block: BuildingBlock): string | undefined {
+function promptOf(block: BuildingBlock): PlaceholderPrompt | undefined {
   let visited = 0;
+  let face: OoxmlNode | undefined;
+  let run: OoxmlElement | undefined;
+  let found = false;
   const textOf = (node: OoxmlNode, depth: number): string => {
     if (++visited > MAX_PROMPT_NODES || depth > 8) return '';
     if (node.kind === 'textValue') return '';
+    if (isWml(node, 'r')) run = node;
     if (isWml(node, 't')) {
+      if (!found) face = childNamed(run, 'rPr');
+      found = true;
       return node.children.map((child) => (child.kind === 'textValue' ? child.value : '')).join('');
     }
     return node.children.map((child) => textOf(child, depth + 1)).join('');
@@ -274,29 +290,42 @@ function promptTextOf(block: BuildingBlock): string | undefined {
   const first = block.blocks.find((node) => node.kind === 'paragraph' || isWml(node, 'p'));
   if (!first || first.kind === 'textValue') return undefined;
   const text = textOf(first, 0);
-  return text.length > 0 ? text : undefined;
+  if (text.length === 0 || text.length > MAX_PROMPT_LENGTH) return undefined;
+  return face ? { text, face } : { text };
 }
 
-const promptTexts = new WeakMap<OoxmlPackage, ReadonlyMap<string, string>>();
+const promptsOf = new WeakMap<OoxmlPackage, ReadonlyMap<string, PlaceholderPrompt>>();
 
 /**
- * The prompt text a control's `w:placeholder/w:docPart` names: the text of the block's first
+ * The prompt a control's `w:placeholder/w:docPart` names: the text of the block's first
  * paragraph, which a control shows when the user empties it. Read once per package.
  */
-export function placeholderTextOf(pkg: OoxmlPackage, docPart: string): string | undefined {
-  let texts = promptTexts.get(pkg);
-  if (!texts) {
-    const found = new Map<string, string>();
+function placeholderPromptOf(pkg: OoxmlPackage, docPart: string): PlaceholderPrompt | undefined {
+  let prompts = promptsOf.get(pkg);
+  if (!prompts) {
+    const found = new Map<string, PlaceholderPrompt>();
     const named = new Set<string>();
     for (const block of buildingBlocksOf(pkg)) {
       // The first block with a name answers for it, as on open, even when it holds no text.
       if (named.has(block.name)) continue;
       named.add(block.name);
-      const text = promptTextOf(block);
-      if (text !== undefined) found.set(block.name, text);
+      const prompt = promptOf(block);
+      if (prompt) found.set(block.name, prompt);
     }
-    texts = found;
-    promptTexts.set(pkg, texts);
+    prompts = found;
+    promptsOf.set(pkg, prompts);
   }
-  return texts.get(docPart);
+  return prompts.get(docPart);
+}
+
+/** The glossary reads of `pkg` that an edit needs to show a control's own prompt. */
+export function placeholderSourceOf(pkg: OoxmlPackage | (() => OoxmlPackage)): {
+  readonly placeholderText: (docPart: string) => string | undefined;
+  readonly placeholderFace: (docPart: string) => OoxmlNode | undefined;
+} {
+  const current = typeof pkg === 'function' ? pkg : () => pkg;
+  return {
+    placeholderText: (docPart) => placeholderPromptOf(current(), docPart)?.text,
+    placeholderFace: (docPart) => placeholderPromptOf(current(), docPart)?.face,
+  };
 }

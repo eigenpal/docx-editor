@@ -1228,7 +1228,13 @@ function finishContentEdit(
 ): TreeOpResult {
   if (!result.ok || !control) return result;
   if (!isTemporaryControl(control))
-    return restoreEmptiedPlaceholder(result, promptRestoreTarget(result.part, control.id), options);
+    return restoreEmptiedPlaceholder(
+      result,
+      promptRestoreTarget(result.part, control.id),
+      options,
+      undefined,
+      control
+    );
   // Re-find: the control id is stable across the preceding content edit.
   const stillThere = findContentControl(result.part, control.id);
   if (!stillThere) return result;

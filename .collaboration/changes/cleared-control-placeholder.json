@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A cleared content control shared its prompt in the formatting of the removed value. A value that a script cleared shared the prompt of the control type.",
+  "after": "A cleared content control shares the text and the formatting of the placeholder that the control names. It also shares the formatting of the removed value as w:rPr in w:sdtPr (CT_RPr, ECMA-376 Part 1, 17.5.2.27), when the control names none.",
+  "reason": "No stored field, identity, or update meaning changes. The shared content is an ordinary run under the existing placeholder flag, and w:rPr is an ordinary child of the shared control properties.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-control-glossary-prompt.test.ts"
+  ],
+  "changeset": "cleared-control-placeholder",
+  "migration": null
+}

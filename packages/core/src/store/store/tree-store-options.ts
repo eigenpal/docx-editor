@@ -5,7 +5,8 @@ import type { ContentLockPolicy } from '../package/ooxml-edit.ts';
 import type { OoxmlPart } from '../package/ooxml-tree.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import { settingsPartOf } from '../package/note-properties.ts';
-import { placeholderTextOf } from '../package/building-blocks.ts';
+import type { OoxmlNode } from '../package/ooxml-tree.ts';
+import { placeholderSourceOf } from '../package/building-blocks.ts';
 import type { HistoryGroup } from './history-group.ts';
 import type { ImpactClass } from './tree-op-types.ts';
 import type { TreeStoryRef } from './tree-store.ts';
@@ -79,6 +80,13 @@ export interface TreeDocumentStoreOptions {
    * @internal
    */
   readonly placeholderText?: (docPart: string) => string | undefined;
+  /**
+   * The run formatting (`w:rPr`) of that prompt, so a cleared control does not show its prompt
+   * in the formatting of the removed value.
+   *
+   * @internal
+   */
+  readonly placeholderFace?: (docPart: string) => OoxmlNode | undefined;
 }
 
 /**
@@ -97,7 +105,7 @@ export function storyStoreOptionsFor(
   return {
     historyLimit,
     settingsPart: () => settingsPartOf(pkg()),
-    placeholderText: (docPart) => placeholderTextOf(pkg(), docPart),
+    ...placeholderSourceOf(pkg),
     ...(contentLockPolicy ? { contentLockPolicy } : {}),
   };
 }
