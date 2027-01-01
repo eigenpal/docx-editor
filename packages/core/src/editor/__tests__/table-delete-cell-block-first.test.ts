@@ -125,3 +125,94 @@ describe('a row or column delete beside a cell that starts with another block', 
     expect(editorText(editor, editor.surface!.state().selection.head.paragraphId)).toBe('Inside');
   });
 });
+
+describe('deleting every declared column or row', () => {
+  const grid = '<w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>';
+  const span = (text: string, width: string) =>
+    `<w:tc><w:tcPr><w:gridSpan w:val="${width}"/></w:tcPr>${p(text)}</w:tc>`;
+  const row = (cells: string) => `<w:tr>${cells}</w:tr>`;
+  const alternate = (value: string) =>
+    '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
+    'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">' +
+    `<mc:Choice Requires="w14">${value}</mc:Choice><mc:Fallback>${value}</mc:Fallback></mc:AlternateContent>`;
+  const wide = '<w:gridSpan w:val="2"/>';
+  const west = (properties: string) => `<w:tc>${properties}${p('West')}</w:tc>` + tc(p('Open'));
+  const schedule = (second: string) =>
+    `<w:tbl><w:tblPr/>${grid}${row(span('North', '2'))}${second}</w:tbl>${p('End')}`;
+
+  for (const [label, second] of [
+    ['one wide cell', row(span('West', '3'))],
+    ['a signed count', row(span('West', ' +003 '))],
+    ['an unsupported count', row(span('West', '00000003'))],
+    ['another cell', row(span('West', '2') + tc(p('Open')))],
+    ['a leading gap', row('<w:trPr><w:gridBefore w:val="1"/></w:trPr>' + span('West', '2'))],
+    ['a span in both compatibility branches', row(west(`<w:tcPr>${alternate(wide)}</w:tcPr>`))],
+    ['alternate cell properties', row(west(alternate(`<w:tcPr>${wide}</w:tcPr>`)))],
+    [
+      'alternate row properties',
+      row(alternate('<w:trPr><w:gridBefore w:val="1"/></w:trPr>') + west('')),
+    ],
+    [
+      'a repeated initial gap',
+      row('<w:trPr><w:gridBefore w:val="0"/><w:gridBefore w:val="1"/></w:trPr>' + west('')),
+    ],
+    ['a wrapped cell', row(control(span('West', '3')))],
+    ['a wrapped row', control(row(span('West', '3')))],
+  ] as const) {
+    test(`keeps the table when ${label} extends the grid`, async () => {
+      const editor = mount(schedule(second), 'North');
+      const original = editor.surface!.session.part();
+      const before = await texts(editor);
+      expect(before).toContain('West');
+      const command = { type: 'deleteColumn' } as const;
+      expect(editor.can(command)).toMatchObject({ ok: false, code: 'unsupported' });
+      expect(editor.exec(command)).toMatchObject({ ok: false, code: 'unsupported' });
+      expect(editor.surface!.session.part()).toBe(original);
+      expect(await texts(editor)).toBe(before);
+    });
+  }
+  test('a direct row is not the whole table when a control encloses another row', async () => {
+    const editor = mount(schedule(control(row(span('West', '2')))), 'North');
+    const original = editor.surface!.session.part();
+    expect(editor.can({ type: 'deleteRow' }).ok).toBe(false);
+    expect(editor.exec({ type: 'deleteRow' }).ok).toBe(false);
+    expect(editor.surface!.session.part()).toBe(original);
+    expect(await texts(editor)).toBe('North,West,End');
+  });
+  test('a single column deletion also needs the actual positions of the other cells', () => {
+    const second = row(west(`<w:tcPr>${alternate(wide)}</w:tcPr>`));
+    const editor = mount(
+      `<w:tbl><w:tblPr/>${grid}${row(tc(p('North')) + tc(p('Noon')))}${second}</w:tbl>${p('End')}`,
+      'North'
+    );
+    const before = editor.surface!.session.part();
+    expect(editor.can({ type: 'deleteColumn' }).ok).toBe(false);
+    expect(editor.exec({ type: 'deleteColumn' }).ok).toBe(false);
+    expect(editor.surface!.session.part()).toBe(before);
+  });
+
+  test('a partial column deletion also checks the positions below a merged cell', () => {
+    const three = grid.replace('</w:tblGrid>', '<w:gridCol w:w="3000"/></w:tblGrid>');
+    const top = row(span('North', '2') + tc(p('Noon')));
+    const second = row(west(`<w:tcPr>${alternate(wide)}</w:tcPr>`) + tc(p('Late')));
+    const editor = mount(`<w:tbl><w:tblPr/>${three}${top}${second}</w:tbl>${p('End')}`, 'Noon');
+    const before = editor.surface!.session.part();
+    expect(editor.can({ type: 'deleteColumn' }).ok).toBe(false);
+    expect(editor.exec({ type: 'deleteColumn' }).ok).toBe(false);
+    expect(editor.surface!.session.part()).toBe(before);
+  });
+
+  test('alternate paragraph content does not affect the cell position', async () => {
+    const editor = mount(schedule(row(tc(alternate(p('West'))) + tc(p('Open')))), 'North');
+    expect(editor.exec({ type: 'deleteColumn' })).toEqual(OK);
+    expect(await texts(editor)).toBe('End');
+  });
+
+  test('a cell spanning the full grid still allows deletion and undo', async () => {
+    const editor = mount(schedule(row(tc(p('West')) + tc(p('Open')))), 'North');
+    expect(editor.exec({ type: 'deleteColumn' })).toEqual(OK);
+    expect(await texts(editor)).toBe('End');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(await texts(editor)).toBe('North,West,Open,End');
+  });
+});

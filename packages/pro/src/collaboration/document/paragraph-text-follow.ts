@@ -571,27 +571,27 @@ export class TextFollow {
       this.dependencies.update(source, [...reads, ...this.neighbors.reads(source)]);
       for (const { chain, adjoins, ...following } of found) {
         const target = following.target ?? (chain ? null : this.shownCopy(following.after));
-        if (target !== null) place(source, identities, following, target, outgoing);
+        const at = following.positions[0]!;
+        const copied = identities.copiedAfter[at];
+        const anchors = copied ? null : identities.anchors[at];
+        // `movedAfter` can name an anchor no copy shows. Any shown one goes before such a join.
+        const behindText = following.joinRank && !following.atStart;
+        const waits = target === null || (behindText && (copied ?? anchors)?.length);
+        if (!waits) place(source, identities, following, target, outgoing);
         else if (this.isDeleted(source)) {
-          // `movedAfter`, for a deleted source, gives an anchor no copy shows.
-          const at = following.positions[0]!;
-          const copied = identities.copiedAfter[at];
-          const typed = identities.anchors[at];
+          // `movedAfter` gives an anchor no copy shows: then the characters around it count too.
           // Text that names nothing waits only for a deleted character beside it (`placeOf`).
-          const names = typed !== null || identities.moved[at];
-          const own = copied || !names ? undefined : (typed ?? []);
-          const anchors = own?.concat(this.neighbors.around(source, identities, at)) ?? [];
-          const beside = anchors.map((anchor) => anchor.identity);
-          const after = copied ?? (!names || beside.length > 0 ? beside : [following.after]);
+          const named = anchors !== null || identities.moved[at];
+          const near = target === null && !copied && named;
+          const beside = (anchors ?? []).concat(
+            near ? this.neighbors.around(source, identities, at) : []
+          );
+          const names = beside.map((anchor) => anchor.identity);
+          const after = copied ?? (!named || names.length > 0 ? names : [following.after]);
+          const before = (index: number) => beside[index]?.before === true;
+          const otherwise = target !== null && { otherwise: { following, target } };
           this.readsOtherSources.add(source); // Also when no place shows yet.
-          waiting.push({
-            source,
-            identities,
-            following,
-            after,
-            before: (i) => anchors[i]?.before === true,
-            adjoins,
-          });
+          waiting.push({ source, identities, following, after, before, adjoins, ...otherwise });
         } else if (chain) {
           waiting.push({ source, identities, following, after: chain, ownSource: true, adjoins });
         }

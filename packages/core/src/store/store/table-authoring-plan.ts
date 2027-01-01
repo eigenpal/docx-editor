@@ -13,6 +13,7 @@ import {
 import { validateOoxmlPart } from '../package/ooxml-validate.ts';
 import { safeRowInsertion } from './table-authoring-row-insertion.ts';
 import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
+import { cellsFitGrid, tableHidesRows } from './tree-op-table-vmerge.ts';
 import { readMergeableTable } from './tree-op-table-cell-shape.ts';
 import { buildPlacedCellIndex } from './tree-op-table-cell-properties.ts';
 import { DEFAULT_TABLE_TOPOLOGY_LIMITS } from './table-constraints.ts';
@@ -524,6 +525,14 @@ export function planTableMutation(
     )
       return { ok: false, reason: 'invalid-table-index' };
     const end = mutation.index + mutation.count;
+    if (mutation.kind === 'deleteRows' && tableHidesRows(current.table))
+      return { ok: false, reason: 'row-hides-cell' };
+    if (
+      mutation.kind === 'deleteColumns' &&
+      mutation.count === size &&
+      !cellsFitGrid(current, cols)
+    )
+      return { ok: false, reason: 'row-hides-cell' };
     if (mutation.count === size) error = deleteTable();
     else if (mutation.kind === 'deleteRows') {
       const named = current.rows.slice(mutation.index, end).map(({ row }) => row.id);

@@ -14,8 +14,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * shows that value again.
  */
 import * as Y from 'yjs';
-import { controlTexts, paragraphOfText, type SharedProperties } from './control-texts.ts';
-import { tokensOfText } from './paragraph-text-diff.ts';
+import {
+  controlTexts,
+  ownTextOf,
+  paragraphOfText,
+  type SharedProperties,
+} from './control-texts.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { valueBefore, writesOf } from './yjs-items.ts';
 
@@ -103,8 +107,7 @@ function shownValue(
 ): { readonly id: string; readonly shared: SharedProperties } | null {
   const paragraph = paragraphOfText(registry, text);
   if (!paragraph || registry.isTombstoned(paragraph)) return null;
-  const { hidden } = registry.inline.viewOf(paragraph).shown(text);
-  const copies = controlTexts(registry, paragraph, tokensOfText(text, hidden));
+  const copies = controlTexts(registry, paragraph, ownTextOf(registry, paragraph, text).tokens);
   const filled = copies.filter((copy) => !copy.empty);
   const [first, ...others] = filled.length > 0 ? filled : copies;
   const shared = first?.properties.shared;

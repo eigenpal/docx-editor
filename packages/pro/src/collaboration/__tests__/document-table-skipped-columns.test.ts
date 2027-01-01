@@ -221,3 +221,33 @@ test('participants and a reopened file read the same grid columns after concurre
   converge();
   for (const host of hosts) expect(cellColumns(host)).toEqual(edited);
 });
+
+test('a refused column deletion keeps the remote edit beyond the grid', async () => {
+  const wide = (text: string, columns: number) =>
+    `<w:tr><w:tc><w:tcPr><w:gridSpan w:val="${columns}"/></w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc></w:tr>`;
+  const { peers, alice, bob, select, converge } = await pair(
+    '',
+    [3000, 3000],
+    wide('North', 2) + wide('West', 3)
+  );
+  peers.pause();
+  select(alice, 'North');
+  select(bob, 'West');
+  bob.surface!.type('X');
+  bob.surface!.flushPendingInput();
+  expect(alice.can({ type: 'deleteColumn' }).ok).toBe(false);
+  expect(alice.exec({ type: 'deleteColumn' }).ok).toBe(false);
+  peers.resume();
+  converge();
+  expect(alice.findMatches('WXest')).toHaveLength(1);
+  expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(alice.findMatches('West')).toHaveLength(1);
+  expect(bob.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(alice.findMatches('WXest')).toHaveLength(1);
+  const late = await harness.join(peers.alice, 'late');
+  expect(saveReopenDigest(late.store.currentPackage())).toEqual(
+    saveReopenDigest(alice.surface!.session.currentPackage())
+  );
+});

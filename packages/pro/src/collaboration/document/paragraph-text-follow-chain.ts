@@ -37,6 +37,8 @@ export interface WaitingPiece {
   readonly ownSource?: true;
   /** Whether the piece stood before the character in `after` at an index, and not after it. */
   readonly before?: (at: number) => boolean;
+  /** Where a recorded join puts the piece while no other piece shows what it went in after. */
+  readonly otherwise?: { readonly following: FollowingText; readonly target: LogicalId };
   /**
    * Where the piece of its source that this one stands right behind ends, when there is one:
    * it goes with that one at the latest. An item that shows nowhere can stand between the two.
@@ -53,9 +55,9 @@ export interface WaitingPiece {
  * times. When two paragraphs can show one character, the one that shows its copy takes the
  * piece, or else the one with the lower ID, and
  * of two sources the one with the lower ID counts, on every replica. A piece none of whose
- * characters shows goes with the one it stands behind (`adjoins`). Any other one of a deleted
- * source goes where the characters beside it were deleted (`lastPlace`), or shows nowhere. A
- * live source's stays in its paragraph.
+ * characters shows goes where its join put it (`otherwise`), or with the one it stands behind
+ * (`adjoins`). Any other one of a deleted source goes where the characters beside it were
+ * deleted (`lastPlace`), or shows nowhere. A live source's stays in its paragraph.
  */
 export function placeAfterFollowing<Entry extends WaitingPiece>(
   waiting: readonly Entry[],
@@ -104,26 +106,38 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
         const at = entry.after.findIndex((identity, index) => {
           const shown = shownIn.get(identity);
           if (shown === undefined) return false;
-          // Another copy of the piece itself says nothing of the text around it. A piece that
-          // also holds text without another place goes where that copy is.
-          if (identities.includes(identity) && !identities.some(isHomeless)) return false;
+          // Another copy of the piece itself says nothing of where a join put it, or of the text
+          // around it. A piece that also holds text without another place goes where that copy is.
+          const own = identities.includes(identity);
+          if (own && (entry.otherwise || !identities.some(isHomeless))) return false;
           return entry.ownSource === true || shown.source !== source || !!entry.before?.(index);
         });
         const after = entry.after[at];
         if (after === undefined) next.push(entry);
         else {
-          const following = { ...entry.following, after, before: entry.before?.(at) ?? false };
+          const { joinRank: _rank, atStart: _start, target: _target, ...piece } = entry.following;
+          const following = { ...piece, after, before: entry.before?.(at) ?? false };
           placed.push({ entry, following, target: shownIn.get(after)!.target });
         }
       }
-      if (placed.length === 0) break;
-      for (const { entry, following, target } of placed) {
-        place(entry, following, target);
-      }
-      for (const { following, target } of placed) note(target, following);
       left = next;
+      if (placed.length === 0) {
+        // Each goes where its join put it, and can show what another piece went in after.
+        for (const entry of next) if (entry.otherwise) placed.push({ entry, ...entry.otherwise });
+        if (placed.length === 0) break;
+        left = next.filter((entry) => !entry.otherwise);
+      }
+      for (const { entry, following, target } of placed) place(entry, following, target);
+      for (const { following, target } of placed) note(target, following);
     }
-    return left;
+    // Too deep a nesting must not hide text that its join gave a place.
+    return left.filter((entry) => {
+      if (!entry.otherwise) return true;
+      const { following, target } = entry.otherwise;
+      place(entry, following, target);
+      note(target, following);
+      return false;
+    });
   };
   // A piece that goes with the one it stands behind can hold a character another piece follows.
   const placeBeside = (pieces: readonly Entry[]): readonly Entry[] =>

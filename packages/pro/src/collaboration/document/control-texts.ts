@@ -15,7 +15,8 @@ import { WML_NAMESPACE_URI, type OoxmlNode, type OoxmlTextNode } from '@docx-edi
 import type * as Y from 'yjs';
 import { asLogicalId, type LogicalId } from './identity.ts';
 import { decodeAttributes } from './paragraph-text.ts';
-import type { Token } from './paragraph-text-diff.ts';
+import { tokensOfText, type Token } from './paragraph-text-diff.ts';
+import type { TextIdentities } from './paragraph-text-identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { attributeMapKey, isElementRecord, isNodeMap, namespaceIdOf } from './schema.ts';
 import { mapEntry } from './yjs-items.ts';
@@ -244,6 +245,30 @@ export function isSplit(
     if ((wrap[innermostControl(wrap)]?.id ?? around) !== control) return false;
     return !isSymbol(registry, asLogicalId(insert.n));
   });
+}
+
+/** What a paragraph shows of its own text, in the order the text has. */
+export interface OwnText {
+  readonly tokens: readonly Token[];
+  /** The positions that show nowhere in the paragraph. */
+  readonly hidden: ReadonlySet<number>;
+  readonly identities: TextIdentities;
+}
+
+/**
+ * The text of its own that `paragraph` shows. Text behind a repeated character shows behind the
+ * other copy of that character: the view hides its old place, but the paragraph still shows it.
+ */
+export function ownTextOf(registry: DocumentRegistry, paragraph: LogicalId, text: Y.Text): OwnText {
+  const shown = registry.inline.viewOf(paragraph).shown(text);
+  let { hidden } = shown;
+  const moved = shown.incoming.filter(({ source }) => source === paragraph);
+  if (moved.length > 0) {
+    const still = new Set(hidden);
+    for (const { positions } of moved) for (const position of positions) still.delete(position);
+    hidden = still;
+  }
+  return { tokens: tokensOfText(text, hidden), hidden, identities: shown.identities };
 }
 
 /** The paragraph whose inline text `type` is, or null. */
