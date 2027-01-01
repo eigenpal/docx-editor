@@ -42,6 +42,7 @@ import {
   type WaitingPiece,
 } from './paragraph-text-follow-chain.ts';
 import {
+  anchorsBeyond,
   CachedIdentities,
   DeletionReads,
   byIncomingOrder,
@@ -666,6 +667,7 @@ export class TextFollow {
     let start = 0; // Where the item that holds the position starts.
     this.neighbors.startPass(source);
     const ownCopies = copiesIn(identities);
+    const isHere = (id: Identity): boolean => (this.shownCopy(id) ?? source) === source;
     const movedHere = movedCopiesIn(identities);
     const live = asLive ?? !this.isDeleted(source);
     for (let position = 0; position < identities.ids.length; position += 1) {
@@ -742,7 +744,8 @@ export class TextFollow {
         beside ??
         anchor ??
         (live && !continues && !chain && !this.staysBeside(source, anchors)
-          ? this.leadingAnchor(source, live, identities.behind[position])
+          ? (this.leadingAnchor(source, live, identities.behind[position]) ??
+            this.leadingAnchor(source, true, anchorsBeyond(identities, position, isHere)))
           : undefined) ??
         (live || continues
           ? undefined

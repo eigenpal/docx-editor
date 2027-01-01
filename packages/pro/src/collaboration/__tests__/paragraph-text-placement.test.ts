@@ -38,6 +38,7 @@ function shown(
       origins: own.origins ?? [],
       nodes: new Map(),
       typedBefore: new Map(),
+      beyond: new Map(),
     } as unknown as TextIdentities,
     hidden: new Set(hidden),
     incoming,
