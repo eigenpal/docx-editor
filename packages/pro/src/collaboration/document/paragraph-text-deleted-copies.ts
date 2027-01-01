@@ -52,6 +52,8 @@ interface Search {
   left: number;
   readonly marks: TextMarks;
   readonly read: Set<LogicalId>;
+  /** The client that wrote the text. */
+  readonly author: number;
 }
 
 /** Finds the places, and keeps which sources to place again when what they read changes. */
@@ -60,8 +62,8 @@ export class DeletedCopies {
   private readonly readers = new Map<LogicalId, Set<LogicalId>>();
   /** The paragraphs the searches of a source read. */
   private readonly readBy = new Map<LogicalId, Set<LogicalId>>();
-  /** The sources where a search of the whole text found no place: none of their text has one. */
-  private readonly without = new Set<LogicalId>();
+  /** The authors whose text in a source has no place: a search of the whole text found none. */
+  private readonly without = new Map<LogicalId, Set<number>>();
   /** The copies the last searches could find (`TextMarks.copies`). */
   private copies = -1;
 
@@ -97,12 +99,18 @@ export class DeletedCopies {
   placeOf(source: LogicalId, item: Identity): DeletedCopyPlace | undefined {
     const doc = this.document.textOf(source)?.doc;
     const at = parseClientClock(item);
-    if (!doc || !at || this.without.has(source)) return undefined;
+    if (!doc || !at || this.without.get(source)?.has(at.client)) return undefined;
     const marks = textMarksOf(doc);
     this.copies = marks.copies;
-    const search: Search = { left: MAX_VISITED, marks, read: new Set([source]) };
+    const search: Search = {
+      left: MAX_VISITED,
+      marks,
+      read: new Set([source]),
+      author: at.client,
+    };
     const place = this.followCopies(doc, source, at, search, 0);
-    if (!place && search.left > 0) this.without.add(source);
+    if (!place && search.left > 0)
+      this.without.set(source, (this.without.get(source) ?? new Set()).add(at.client));
     const read = this.readBy.get(source) ?? new Set();
     this.readBy.set(source, read);
     for (const paragraph of search.read) {
@@ -157,6 +165,9 @@ export class DeletedCopies {
     const found: { target: LogicalId; copy: ItemId; live: boolean }[] = [];
     for (const { copy, target } of copies) {
       if (target === null || search.read.has(target)) continue;
+      // Who wrote the text and the copy saw both, and left the text where it is: a split, as by
+      // a paste with more lines. Only a join by someone who did not see the text takes it along.
+      if (depth === 0 && copy.client === search.author) continue;
       const tookAway = back.some(
         ({ copy: { client, clock } }) => client !== copy.client || clock > copy.clock
       );

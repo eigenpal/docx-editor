@@ -209,6 +209,39 @@ for (const order of [
     });
   }
 
+  // A paste splits the paragraph, and its last line goes in front of the letters that move. The
+  // first line stays in the paragraph, so it is deleted with it, and does not follow the letters.
+  test(`a peer deletes the paragraph that a paste splits, client ids alice ${order.alice}, bob ${order.bob}`, async () => {
+    const pair = await harness.pair(
+      zipDocument(`${paragraph('abcd')}${paragraph('Z.')}<w:sectPr/>`)
+    );
+    pair.alice.detach();
+    const alice = createDocxEditor({
+      container: document.createElement('div'),
+      document: pair.alice.room.document,
+      author: 'Alice',
+      modules: [reviewModule(), collaborationModule({ session: pair.alice.room.session })],
+    });
+    editors.push(alice);
+    later();
+    pair.pause();
+    harness.apply(pair.bob, [{ op: 'deleteBlock', blockId: harness.paragraphIdAt(pair.bob, 0) }]);
+    expect(apply(alice, { from: [0, 2], to: [0, 2], lines: ['HH', 'o', 'x'], peer: null })).toBe(
+      true
+    );
+    pair.alice.room.session.flushPendingJournals();
+    pair.resume();
+    pair.alice.room.session.flushPendingJournals();
+    for (const type of [null, 'undo', 'redo'] as const) {
+      later();
+      if (type) alice.exec({ type });
+      pair.alice.room.session.flushPendingJournals();
+      const shown = type === 'undo' ? ['Z.'] : ['o', 'x', 'Z.'];
+      expect(texts(alice.surface!.session.currentPackage())).toEqual(shown);
+      expect(texts(harness.packageOf(pair.bob))).toEqual(shown);
+    }
+  });
+
   // A peer splits the paragraph a paste over a selection created, then the paste is undone.
   // Every character comes back, and the peer's new paragraph shows after the paragraphs the
   // undo lists again, whose text it took a tail of.
