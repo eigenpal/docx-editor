@@ -652,11 +652,11 @@ export class TextFollow {
       const found = this.followingOf(source, identities, undefined, into);
       for (const { chain, adjoins, ...following } of found) {
         const target = following.target ?? (chain ? null : this.shownCopy(following.after));
-        const at = following.positions[0]!;
-        const copied = identities.copiedAfter[at];
-        const anchors = copied ? null : identities.anchors[at];
-        // `movedAfter` can name an anchor no copy shows. Any shown one goes before a recorded join.
-        const waits = target === null || (following.joinRank && (copied ?? anchors)?.length);
+        const copied = identities.copiedAfter[following.positions[0]!];
+        const anchors = copied ? null : identities.anchors[following.positions[0]!];
+        // `movedAfter` can name an anchor no copy shows. Any shown one goes before such a join.
+        const behindText = following.joinRank && !following.atStart;
+        const waits = target === null || (behindText && (copied ?? anchors)?.length);
         if (!waits) place(source, identities, following, target, outgoing);
         else if (this.isDeleted(source)) {
           const after = copied ?? anchors?.map((anchor) => anchor.identity) ?? [following.after];

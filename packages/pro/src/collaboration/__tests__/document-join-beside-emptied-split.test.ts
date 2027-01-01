@@ -159,6 +159,64 @@ const WHILE_ANOTHER_JOINS: readonly {
   },
 ];
 
+const join = (peer: Writer, index: number) => (r: Room) => backspaceAfter(r[peer]!, index);
+const split = (peer: Writer, index: number, offset: number) => (r: Room) =>
+  pressEnter(r[peer]!, index, offset);
+const type = (peer: Writer, index: number, offset: number, text: string) => (r: Room) =>
+  typeAt(r[peer]!, index, offset, text);
+type Writer = 'alice' | 'bob' | 'carol';
+
+/** Joins of paragraphs that are empty. Everyone gets what the others wrote after each round. */
+const EMPTY_JOINS: readonly {
+  name: string;
+  before: readonly string[];
+  rounds: readonly (readonly ((r: Room) => void)[])[];
+  after: readonly string[];
+}[] = [
+  {
+    name: 'text typed in front of a letter that a join brings to an empty line',
+    before: ['abcde', '', 'f', 'gh'],
+    rounds: [
+      [join('alice', 1), type('bob', 2, 0, 'AB'), type('bob', 2, 0, 'CD'), split('carol', 2, 0)],
+      [type('alice', 2, 1, 'Z')],
+    ],
+    after: ['abcde', 'f', 'CDAZBf', 'gh'],
+  },
+  {
+    name: 'a letter typed in front of text that is joined twice',
+    before: ['abc', '', 'f', '', 'hi'],
+    rounds: [
+      [join('alice', 2), join('carol', 3), type('carol', 3, 0, 'M')],
+      [join('carol', 0)],
+      [split('carol', 1, 0)],
+      [join('alice', 1), join('carol', 0)],
+    ],
+    after: ['abcfMhi'],
+  },
+  {
+    name: 'a letter typed between two letters that are joined twice',
+    before: ['abc', '', '', '', 'fg'],
+    rounds: [
+      [join('alice', 2), join('carol', 3), type('carol', 3, 1, 'M')],
+      [join('alice', 0), split('bob', 0, 0)],
+      [join('alice', 0), join('carol', 1)],
+    ],
+    after: ['abcfMg'],
+  },
+  {
+    name: 'lines that several joins and splits move',
+    before: ['abc', '', 'fg', 'hi'],
+    rounds: [
+      [split('carol', 2, 0)],
+      [join('carol', 2), join('bob', 1)],
+      [split('alice', 0, 2)],
+      [split('alice', 1, 0), join('bob', 0), join('carol', 2)],
+      [join('alice', 1), split('carol', 0, 2), join('carol', 1)],
+    ],
+    after: ['ab', 'cfghi'],
+  },
+];
+
 for (const order of Object.keys(THREE_PEER_ORDERS) as Order[]) {
   describe(`${order}: joins on both sides of a paragraph that looks empty`, () => {
     for (const { at, text } of [
@@ -325,6 +383,28 @@ for (const order of Object.keys(THREE_PEER_ORDERS) as Order[]) {
         r.close();
       }
     });
+
+    for (const { name, before, rounds, after } of EMPTY_JOINS)
+      test(`keep the order of ${name}`, async () => {
+        const r = await room(order, [...before, 'end'], true);
+        try {
+          for (const edits of rounds) {
+            r.concurrently(
+              () => {},
+              () => {
+                for (const edit of edits) {
+                  edit(r);
+                  nextStep();
+                }
+              }
+            );
+            deliver(r);
+          }
+          await check(r, [...after, 'end']);
+        } finally {
+          r.close();
+        }
+      });
 
     for (const { name, text, at, joined } of BESIDE_A_TAB)
       test(`keep text and a tab: ${name}`, async () => {

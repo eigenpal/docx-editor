@@ -84,6 +84,8 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
       const at = entry.after.findIndex((identity, index) => {
         const shown = shownIn.get(identity);
         if (shown === undefined) return false;
+        // Another copy of the piece itself says nothing about where a join put it.
+        if (entry.otherwise && entry.following.identities.includes(identity)) return false;
         return entry.ownSource === true || shown.source !== source || !!entry.before?.(index);
       });
       const after = entry.after[at];

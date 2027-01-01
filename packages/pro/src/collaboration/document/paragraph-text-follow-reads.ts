@@ -86,17 +86,47 @@ export function distinctIncoming(
     const at = parseClientClock(item);
     return !!at && marks.origin('move', at.client, at.clock) !== null;
   };
-  const copied = new Set<Identity>();
-  for (const { identities: ids, items } of incoming)
+  // The sources that hold a moved copy of each character.
+  const copied = new Map<Identity, Set<LogicalId>>();
+  for (const { source, identities: ids, items } of incoming)
     ids.forEach((id, at) => {
-      if (id !== null && id !== items[at] && isMoved(items[at]!)) copied.add(id);
+      if (id === null || id === items[at] || !isMoved(items[at]!)) return;
+      const sources = copied.get(id);
+      if (sources) sources.add(source);
+      else copied.set(id, new Set([source]));
     });
+  // A move that took a source's own text took the copies beside it too, so they hide as well.
+  const takers = new Map<LogicalId, Set<LogicalId>>();
+  if (copied.size > 0)
+    for (const { source, identities: ids, items } of incoming)
+      ids.forEach((id, at) => {
+        const sources = id === null ? undefined : copied.get(id);
+        if (!sources || isMoved(items[at]!)) return;
+        const taken = takers.get(source) ?? new Set();
+        for (const taker of sources) if (taker !== source) taken.add(taker);
+        takers.set(source, taken);
+      });
+  const takenOn = (id: Identity, source: LogicalId, item: string): boolean => {
+    const sources = copied.get(id);
+    if (!sources) return false;
+    if (!isMoved(item)) return true;
+    const by = takers.get(source);
+    return !!by && [...by].some((taker) => sources.has(taker));
+  };
+  // Crossed moves can each take the other's text. A character shows even where all were taken.
+  const left = new Set<Identity>();
+  if (copied.size > 0)
+    for (const { source, identities: ids, items } of incoming)
+      ids.forEach((id, at) => {
+        if (id !== null && copied.has(id) && !takenOn(id, source, items[at]!)) left.add(id);
+      });
   const distinct: FollowingText[] = [];
   for (const following of incoming) {
+    const { source, items } = following;
     const kept = following.positions.flatMap((_, at) => {
       const id = following.identities[at] ?? null;
-      if (id !== null && (seen.has(id) || (copied.has(id) && !isMoved(following.items[at]!))))
-        return [];
+      if (id !== null && seen.has(id)) return [];
+      if (id !== null && left.has(id) && takenOn(id, source, items[at]!)) return [];
       if (id !== null) seen.add(id);
       return [at];
     });
