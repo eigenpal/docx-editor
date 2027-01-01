@@ -114,6 +114,8 @@ export class MovedNodes {
 export class NodeSides {
   /** Where each character and node of a source stands, by identity and by item ID. */
   private readonly places = new Map<LogicalId, ReadonlyMap<Identity, number>>();
+  /** What each piece was typed beside, read once for all the nodes it can stand past. */
+  private readonly edges = new Map<PlacedPiece, TypedBeside | null>();
 
   constructor(
     private readonly shownIn: Y.Text,
@@ -135,8 +137,10 @@ export class NodeSides {
     const places = this.placesIn(piece.source, source);
     const at = places.get(origin);
     if (at === undefined) return false;
-    const beside = typedBeside(source, piece, origin);
-    const edge = beside === null ? undefined : places.get(beside);
+    let beside = this.edges.get(piece);
+    if (beside === undefined) this.edges.set(piece, (beside = typedBeside(source, piece)));
+    if (!beside) return false;
+    const edge = places.get(beside.own.get(origin) ?? beside.item);
     if (edge === undefined) return false;
     // A node on the far side of the character the text is placed beside was not between them:
     // the tab in `>dX` stands in front of `d`, and `X` behind it.
@@ -169,36 +173,45 @@ export class NodeSides {
 /** How many characters and markers of its own author a piece can stand behind. */
 const MAX_OWN = 64;
 
+/** What a piece was typed beside. */
+interface TypedBeside {
+  /** The item in front of it, or after it for a piece placed before its anchor. */
+  readonly item: string;
+  /** The nodes among the typist's own items passed on the way, by identity, with their items. */
+  readonly own: ReadonlyMap<Identity, string>;
+}
+
 /**
  * The item that stood in front of a piece when it was typed, or after it for one placed before
  * its anchor. What stands between the two came at the same time or later, as the copies of a
  * join that a peer made: the text was not typed on the far side of those.
  */
-function typedBeside(
-  source: Y.Text,
-  { items, before }: PlacedPiece,
-  node: Identity
-): string | null {
+function typedBeside(source: Y.Text, { items, before }: PlacedPiece): TypedBeside | null {
   const id = parseClientClock(items[before ? items.length - 1 : 0]!);
   const item = id && source.doc ? structAt(source.doc, id) : null;
   if (!id || !item) return null;
   const { client, clock } = id;
-  if (before && clock < item.lastId.clock) return `${client}:${clock + 1}`;
-  if (!before && clock > item.id.clock) return `${client}:${clock - 1}`;
+  if (before && clock < item.lastId.clock) return besideOnly({ client, clock: clock + 1 });
+  if (!before && clock > item.id.clock) return besideOnly({ client, clock: clock - 1 });
   const beside = before ? item.rightOrigin : item.origin;
   if (!beside) return null;
-  const front = before ? beside : behindOwn(source, beside, client, node);
-  return front && `${front.client}:${front.clock}`;
+  return before ? besideOnly(beside) : behindOwn(source, beside, client);
 }
+
+const besideOnly = ({ client, clock }: Y.ID): TypedBeside => ({
+  item: `${client}:${clock}`,
+  own: new Map(),
+});
 
 /**
  * What stands in front of the items `client` wrote right before it typed. Typing in an empty
  * paragraph writes its formatting first, and an undone word stays in front of the next one as
- * deleted text. Neither is what the text was typed beside, but `node` is, also when it is the
+ * deleted text. Neither is what the text was typed beside, but a node is, also when it is the
  * typist's own and a peer's join took it away.
  */
-function behindOwn(source: Y.Text, from: Y.ID, client: number, node: Identity): Y.ID | null {
+function behindOwn(source: Y.Text, from: Y.ID, client: number): TypedBeside {
   const marks = marksOfText(source);
+  const own = new Map<Identity, string>();
   let beside: Y.ID | null = from;
   let left = MAX_OWN;
   while (beside?.client === client) {
@@ -206,13 +219,14 @@ function behindOwn(source: Y.Text, from: Y.ID, client: number, node: Identity): 
     if (!item || !(item.deleted || item.content instanceof Y.ContentFormat)) break;
     // Collection merges deleted items on some replicas, so count and compare each clock.
     for (let clock = beside.clock; clock >= item.id.clock; clock -= 1) {
-      if (nodeIdentity(marks, client, clock) === node) return { client, clock };
+      const identity = nodeIdentity(marks, client, clock);
+      if (!own.has(identity)) own.set(identity, `${client}:${clock}`);
       left -= 1;
-      if (left < 0) return from;
+      if (left < 0) return { ...besideOnly(from), own };
     }
     beside = item.origin;
   }
-  return beside;
+  return { item: beside ? `${beside.client}:${beside.clock}` : '', own };
 }
 
 /** What {@link NodeSides} reads of following text. */

@@ -61,17 +61,12 @@ import { copyPlaceOf, FollowingCopies } from './paragraph-text-following-copies.
 import { ShownNeighbors } from './paragraph-text-neighbors.ts';
 import { MovedNodes, NodeSides } from './paragraph-text-moved-nodes.ts';
 import { MovePriorities, splitReputCopies } from './paragraph-text-reput.ts';
+import { TypedOriginals, type TypedOriginal } from './paragraph-text-typed-originals.ts';
 
 const EMPTY: ReadonlySet<LogicalId> = new Set();
 
 /** Where following text shows: by an anchor, or in a paragraph that `target` names. */
 type Placement = FollowAnchor & Pick<FollowingText, 'target' | 'atStart' | 'joinRank'>;
-
-/** Text typed in a source with the anchors it can follow by. */
-interface TypedOriginal {
-  readonly source: LogicalId;
-  readonly anchors: readonly FollowAnchor[];
-}
 
 /** Negative when paragraph `a` comes before paragraph `b` in the document. */
 export type DocumentOrder = (a: LogicalId, b: LogicalId) => number;
@@ -109,15 +104,12 @@ export class TextFollow {
   /** For each live holder read in one `relocate`, the identities its following text shows. */
   private readonly followingIdsOf = new Map<LogicalId, ReadonlySet<Identity>>();
   private readonly joins: TextJoinTargets;
-  /** Refresh `typedSources` for changed paragraphs only. */
-  private readonly typedAnchored = new Map<Identity, TypedOriginal[]>();
-  /** The identities each source has entries for in `typedAnchored`. */
-  private readonly typedOf = new Map<LogicalId, Identity[]>();
-  /** Sources whose entries are out of date; every source until the first read. */
-  private readonly typedStale = new Set<LogicalId>();
-  private typedBuilt = false;
   /** Keep identities only for sources and recent reads. Writers invalidate changed texts. */
   private readonly identities = new CachedIdentities((id) => this.sources.has(id));
+  private readonly typed = new TypedOriginals(this.sources, (source) => {
+    const text = this.textOf(source);
+    return text ? this.identitiesOf(source, text) : null;
+  });
 
   constructor(
     private readonly textOf: (paragraphId: LogicalId) => Y.Text | null,
@@ -139,7 +131,7 @@ export class TextFollow {
   private readonly neighbors = new ShownNeighbors({
     textOf: (id) => this.textOf(id),
     shownCopy: (identity) => this.shownCopy(identity),
-    shownNode: (id) => this.holders.lastOf(this.nodes.holdersOf(id), id, false),
+    shownNode: (identity) => this.shownNode(identity),
     identitiesOf: (id, text) => this.identitiesOf(id, text),
     holdsCopyIn: (client, start, end) => this.holdsCopyIn(client, start, end),
   });
@@ -449,6 +441,11 @@ export class TextFollow {
     return this.holders.lastOf(moved, identity, true);
   }
 
+  /** The paragraph that shows a node a move wrote again, as a tab, or null. */
+  private shownNode(identity: Identity): LogicalId | null {
+    return this.holders.lastOf(this.nodes.holdersOf(identity), identity, false);
+  }
+
   /** The paragraph that shows a copy of one character, or null when none holds a copy. */
   shownCopy(identity: Identity): LogicalId | null {
     const parsed = parseClientClock(identity);
@@ -500,7 +497,7 @@ export class TextFollow {
   private forgetIdentities(paragraphId: LogicalId): void {
     this.identities.delete(paragraphId);
     this.holders.forget(paragraphId);
-    this.typedStale.add(paragraphId);
+    this.typed.changed(paragraphId);
   }
 
   private identitiesOf(paragraphId: LogicalId, text: Y.Text): TextIdentities {
@@ -522,10 +519,7 @@ export class TextFollow {
     this.pending.clear();
     this.ownChanges.clear();
     this.joins.clear();
-    this.typedAnchored.clear();
-    this.typedOf.clear();
-    this.typedStale.clear();
-    this.typedBuilt = false;
+    this.typed.clear();
   }
 
   /** Place the following text of `sources` again. Returns the targets whose view changed. */
@@ -730,13 +724,14 @@ export class TextFollow {
             !(open.chain && identities.anchors[position])));
       // Behind a picture it was not typed after, it goes along only without a place of its own.
       const continues: boolean = adjoins && typedRightAfter(identities, position);
+      const anchors = identities.anchors[position];
       const anchor: Placement | undefined =
-        this.leadingAnchor(source, live, identities.anchors[position]) ??
+        this.leadingAnchor(source, live, anchors) ??
         (live || continues
           ? undefined
-          : this.movedAfter(source, identities, position, into, anchored, start, behind));
+          : (into && this.nodeAnchor(source, anchors, into.paragraph)) ||
+            this.movedAfter(source, identities, position, into, anchored, start, behind));
       // Its anchors can also show only as following text (`chainAnchorsOf`).
-      const anchors = identities.anchors[position];
       const chain: readonly Identity[] | undefined =
         anchor || continues || !anchors?.length
           ? undefined
@@ -756,7 +751,8 @@ export class TextFollow {
         anchor ??
         (live && !continues && !chain && !this.staysBeside(source, anchors)
           ? this.leadingAnchor(source, live, identities.behind[position])
-          : undefined);
+          : undefined) ??
+        (live || continues ? undefined : this.nodeAnchor(source, anchors));
       if (placement || chain) {
         open = {
           source,
@@ -788,44 +784,6 @@ export class TextFollow {
       open = null;
     }
     return out satisfies FoundFollowing[];
-  }
-
-  /**
-   * For each identity typed with anchors in a source, the sources that hold it so: such text
-   * follows by its own anchors. Sources whose text changed are read again first.
-   */
-  private typedSources(): ReadonlyMap<Identity, readonly TypedOriginal[]> {
-    if (!this.typedBuilt) {
-      this.typedBuilt = true;
-      for (const source of this.sources) this.typedStale.add(source);
-    }
-    for (const source of this.typedStale) this.readTyped(source);
-    this.typedStale.clear();
-    return this.typedAnchored;
-  }
-
-  /** Replace one source's entries in `typedAnchored` with what its text holds now. */
-  private readTyped(source: LogicalId): void {
-    for (const id of this.typedOf.get(source) ?? []) {
-      const kept = (this.typedAnchored.get(id) ?? []).filter((entry) => entry.source !== source);
-      if (kept.length > 0) this.typedAnchored.set(id, kept);
-      else this.typedAnchored.delete(id);
-    }
-    this.typedOf.delete(source);
-    const text = this.sources.has(source) ? this.textOf(source) : null;
-    if (!text) return;
-    const identities = this.identitiesOf(source, text);
-    const ids = new Set<Identity>();
-    let anchors: readonly FollowAnchor[] | null = null;
-    identities.ids.forEach((id, position) => {
-      if (identities.starts[position]) anchors = identities.anchors[position] ?? null;
-      if (!id || isCopyAt(identities, position) || !anchors) return;
-      const holders = this.typedAnchored.get(id) ?? [];
-      holders.push({ source, anchors });
-      this.typedAnchored.set(id, holders);
-      ids.add(id);
-    });
-    if (ids.size > 0) this.typedOf.set(source, [...ids]);
   }
 
   /** A source's following text, placed as out of a live or a deleted paragraph (`behind`). */
@@ -875,13 +833,35 @@ export class TextFollow {
     source: LogicalId,
     live: boolean,
     anchors: readonly FollowAnchor[] | null | undefined
-  ): FollowAnchor | undefined {
+  ): Placement | undefined {
     for (const anchor of anchors ?? []) {
       if (anchor.before && live && !this.isGone(source)) continue;
       const target = this.shownCopy(anchor.identity);
-      if (target === null) continue;
+      if (target === null) {
+        // Text an adoption wrote beside a tab or a picture names that node.
+        const node = live ? this.shownNode(anchor.identity) : null;
+        if (node === null) continue;
+        return node === source ? undefined : { ...anchor, target: node };
+      }
       if (target !== source) return anchor;
       if (this.shownMovedCopy(anchor.identity) === source) return undefined;
+    }
+    return undefined;
+  }
+
+  /**
+   * Last, text in a deleted paragraph goes beside a node it was typed beside and a move took.
+   * Typed after a node that a recorded join took `into` a paragraph, it goes there first.
+   */
+  private nodeAnchor(
+    source: LogicalId,
+    anchors: readonly FollowAnchor[] | null | undefined,
+    into?: LogicalId
+  ): Placement | undefined {
+    for (const anchor of anchors ?? []) {
+      const target = into && anchor.before ? null : this.shownNode(anchor.identity);
+      if (target !== null && target !== source && target === (into ?? target))
+        return { ...anchor, target };
     }
     return undefined;
   }
@@ -959,7 +939,7 @@ export class TextFollow {
     if (node) return node;
     // Without such a place, the copy gives way to an original that follows out of another source.
     if (isCopyAt(identities, position)) {
-      const originals = this.typedSources().get(id) ?? [];
+      const originals = this.typed.of(id);
       if (originals.some((original) => original.source !== source && this.follows(original)))
         return undefined;
     }

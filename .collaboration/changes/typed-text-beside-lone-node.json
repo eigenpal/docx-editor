@@ -2,7 +2,7 @@
   "impact": "compatible",
   "fields": [],
   "before": "Text typed in a paragraph that held only tabs, breaks, or pictures showed nowhere after another participant joined that paragraph to the one before it. Text that one participant joined behind a lone tab was also gone when another participant joined the tab's paragraph at the same time.",
-  "after": "Such text shows beside the nearest tab, break, or picture that moved, on the side where it was typed. A node that a deleted paragraph still shows to others counts only when no live paragraph holds it, so no text shows twice.",
+  "after": "Such text shows beside the nearest tab, break, or picture that moved, on the side where it was typed. A node that a deleted paragraph still shows to others counts only when no live paragraph holds it, so no text shows twice. When the join is undone or the joined paragraph is split again, the text goes with its node.",
   "reason": "The view reads the marks that a join already writes for a moved node (`n` in `dx:tm`). It writes nothing new. Released versions ignore those marks and show the same text as before. In a room with mixed versions, an older version still hides the typed text until it is updated, and shared state keeps it. A node that an older version moves has no mark, so text beside it shows nowhere, as before.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-typing-beside-lone-node.test.ts",

@@ -121,6 +121,8 @@ async function openRoom(ids: Readonly<Record<string, number>>, ...paragraphs: st
       firstId: paragraph(peer, index),
       secondId: paragraph(peer, index + 1),
     });
+  const removeParagraph = (peer: Peer, index: number) =>
+    apply(peer, { op: 'deleteBlock', blockId: paragraph(peer, index) });
   const undo = (peer: Peer) => {
     later();
     expect(peer.room.session.undo()).toBe(true);
@@ -139,7 +141,18 @@ async function openRoom(ids: Readonly<Record<string, number>>, ...paragraphs: st
       expect(linesOf(reopened.package)).toEqual([...lines]);
     }
   };
-  return { ...pair, harness, type, remove, split, join, undo, redo, expectLines };
+  return {
+    ...pair,
+    harness,
+    type,
+    remove,
+    removeParagraph,
+    split,
+    join,
+    undo,
+    redo,
+    expectLines,
+  };
 }
 
 for (const { label, ids } of ORDERS) {
@@ -279,6 +292,122 @@ for (const { label, ids } of ORDERS) {
       const shown = linesOf(room.harness.packageOf(alice));
       expect([...shown.join('')].sort().join('')).toBe('>Caghijmopq');
       expectLines(shown, await room.harness.join(bob, 'carol'));
+    });
+
+    // The joined paragraph was written again after the join, so its copy of the tab is one of
+    // its own. The text goes back with the tab, not to the paragraph that lost it.
+    test.each([
+      { offset: 0, joined: 'zOneQ>', undone: ['zOneQ', '>'] },
+      { offset: 1, joined: 'zOne>Q', undone: ['zOne', '>Q'] },
+    ])(
+      'an edit, then an undone join, typing at offset $offset',
+      async ({ offset, joined, undone }) => {
+        const room = await openRoom(ids, text('One'), TAB, text('end'));
+        const { alice, bob, type, join, undo, redo, expectLines } = room;
+        room.pause();
+        type(alice, 1, offset, 'Q');
+        join(bob, 0);
+        room.resume();
+        type(alice, 0, 0, 'z');
+        expectLines([joined, 'end']);
+        undo(bob);
+        expectLines([...undone, 'end'], await room.harness.join(bob, 'carol'));
+        redo(bob);
+        expectLines([joined, 'end']);
+        undo(bob);
+        expectLines([...undone, 'end']);
+      }
+    );
+
+    test('more text beside the tab, then an undone join', async () => {
+      const room = await openRoom(ids, text('One'), TAB, text('end'));
+      const { alice, bob, type, join, undo, expectLines } = room;
+      room.pause();
+      type(alice, 1, 1, 'Q');
+      join(bob, 0);
+      room.resume();
+      type(alice, 0, 5, 'R');
+      expectLines(['One>QR', 'end']);
+      undo(bob);
+      expectLines(['One', '>QR', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test.each([
+      { name: 'a tab', first: TAB, second: TAB, line: '>>Q' },
+      {
+        name: 'a picture',
+        first: LONE['a picture'].xml,
+        second: LONE['a picture'].xml,
+        line: '**Q',
+      },
+      { name: 'a tab before a letter', first: TAB, second: `${TAB}${text('a')}`, line: '>>Qa' },
+      { name: 'nothing', first: '', second: TAB, line: '>Q' },
+    ])('the paragraph before holds only $name', async ({ first, second, line }) => {
+      const room = await openRoom(ids, first, second, text('end'));
+      const { alice, bob, type, join, undo, redo, expectLines } = room;
+      room.pause();
+      type(alice, 1, 1, 'Q');
+      join(bob, 0);
+      room.resume();
+      expectLines([line, 'end'], await room.harness.join(bob, 'carol'));
+      undo(alice);
+      expectLines([line.replace('Q', ''), 'end']);
+      redo(alice);
+      expectLines([line, 'end']);
+    });
+
+    test('both participants type after their own tab', async () => {
+      const room = await openRoom(ids, TAB, TAB, text('end'));
+      const { alice, bob, type, join, expectLines } = room;
+      room.pause();
+      type(alice, 1, 1, 'Q');
+      join(bob, 0);
+      type(bob, 0, 1, 'Z');
+      room.resume();
+      expectLines(['>Z>Q', 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test.each([
+      { last: '', line: '>>>' },
+      { last: text('ab'), line: '>>>ab' },
+    ])('two participants join three paragraphs to $line', async ({ last, line }) => {
+      const room = await openRoom(ids, TAB, TAB, `${TAB}${last}`, text('end'));
+      const { alice, bob, join, expectLines } = room;
+      room.pause();
+      join(bob, 0);
+      join(alice, 1);
+      room.resume();
+      expectLines([line, 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    test.each([
+      { offset: 0, lines: ['One', 'Q>'] },
+      { offset: 1, lines: ['One', '>Q'] },
+    ])('a join and a split back, typing at offset $offset', async ({ offset, lines }) => {
+      const room = await openRoom(ids, text('One'), TAB, text('end'));
+      const { alice, bob, type, join, split, expectLines } = room;
+      room.pause();
+      type(alice, 1, offset, 'Q');
+      join(bob, 0);
+      split(bob, 0, 3);
+      room.resume();
+      expectLines([...lines, 'end'], await room.harness.join(bob, 'carol'));
+    });
+
+    // A participant splits the paragraph and deletes the first part. Text typed beside the
+    // tab that moved stays. Text typed beside the letter that was deleted goes with it.
+    test.each([
+      { name: 'after the tab', offset: 2, line: '>Q' },
+      { name: 'after the deleted letter', offset: 1, line: '>' },
+    ])('a split and a deleted first part, typing $name', async ({ offset, line }) => {
+      const room = await openRoom(ids, `${text('x')}${TAB}`, text('end'));
+      const { alice, bob, type, split, removeParagraph, expectLines } = room;
+      room.pause();
+      type(alice, 0, offset, 'Q');
+      split(bob, 0, 1);
+      removeParagraph(bob, 0);
+      room.resume();
+      expectLines([line, 'end'], await room.harness.join(bob, 'carol'));
     });
   });
 }
