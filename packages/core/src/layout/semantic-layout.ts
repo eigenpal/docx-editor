@@ -120,6 +120,8 @@ import { shiftAnchoredDrawingY } from './drawing-overlap.ts';
 import { createOwnAnchorPageFit, linesWithOwnAnchorNeeds } from './paragraph-own-anchors.ts';
 import {
   collectAnchoredDrawings as collectAnchoredDrawingRecords,
+  markAnchoredDrawings,
+  republishAnchoredDrawings,
   drawingSourceOrder,
 } from './anchored-drawing-collect.ts';
 import { keptFloatAnchor } from './balanced-float-anchors.ts';
@@ -1219,14 +1221,15 @@ function* layoutBlocksPass(
 
   const sourceOrderOf = drawingSourceOrder(options.inlineDrawingLayout, options.drawingSourceOrder);
 
+  const anchorCollection = () => ({
+    pending: pendingAnchoredDrawings,
+    deferred: deferredAnchoredDrawings,
+    deferCounts: anchorPageDeferCounts,
+  });
   const collectAnchoredDrawings = (drawings: readonly AnchoredDrawingRecord[]): void =>
     collectAnchoredDrawingRecords(
       drawings,
-      {
-        pending: pendingAnchoredDrawings,
-        deferred: deferredAnchoredDrawings,
-        deferCounts: anchorPageDeferCounts,
-      },
+      anchorCollection(),
       sourceOrderOf,
       options.inlineDrawingLayout ? anchorFrameBase : undefined
     );
@@ -1360,14 +1363,8 @@ function* layoutBlocksPass(
           columnBoxForParagraph: anchorColumnBox,
           onAnchorShift: (paragraphId, dy) =>
             shiftAnchoredDrawingRecords(pendingAnchoredDrawings, paragraphId, dy),
-          onAnchorRepublish: (paragraphId, drawings) => {
-            for (let index = pendingAnchoredDrawings.length - 1; index >= 0; index -= 1) {
-              if (pendingAnchoredDrawings[index]!.anchorParagraphId === paragraphId) {
-                pendingAnchoredDrawings.splice(index, 1);
-              }
-            }
-            pendingAnchoredDrawings.push(...drawings);
-          },
+          onAnchorRepublish: (paragraphId, drawings) =>
+            republishAnchoredDrawings(pendingAnchoredDrawings, paragraphId, drawings),
         }
       : {}),
     ...(options.inlineDrawingLayout || furnitureHasWrap
@@ -1732,6 +1729,9 @@ function* layoutBlocksPass(
       compatibilityMode: options.compatibilityMode,
       shiftAnchor: (paragraphId, dy) =>
         shiftAnchoredDrawingRecords(pendingAnchoredDrawings, paragraphId, dy),
+      ...(options.inlineDrawingLayout
+        ? { markAnchors: () => markAnchoredDrawings(anchorCollection()) }
+        : {}),
       // Each page gets a new fragment array. Always append to the current one.
       publishFragment: (fragment, wraps) =>
         carry.published(
