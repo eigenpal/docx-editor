@@ -3,7 +3,7 @@
 // Field instructions are attacker-controlled and MUST NEVER execute. This module recognizes
 // only exact normalized allowlisted `PAGE`, `NUMPAGES`, and `SECTIONPAGES` instructions with
 // the numeric picture and number-format switches `field-page-switches.ts` accepts, and an `=`
-// formula over them that `field-formula.ts` compiles (`= { PAGE } + 1`). Everything else stays
+// formula over them that `field-page-formula.ts` compiles (`= { PAGE } + 1`). Everything else stays
 // inert. Legacy form-field payloads under `w:fldChar` (`w:ffData`, entry/exit
 // macros) are never read or auto-resolved.
 //
@@ -35,7 +35,23 @@ import {
   MAX_FORMULA_OPERANDS,
   type FormulaOperandSlot,
   type PageFormula,
-} from './field-formula.ts';
+} from './field-page-formula.ts';
+
+import type { AllowlistedPageField } from '../store/store/field-arithmetic.ts';
+import {
+  consumeScanNode,
+  createScanBudget,
+  MAX_STORY_FIELD_SCAN_DEPTH,
+  type FieldScanBudget,
+} from '../store/package/field-scan-budget.ts';
+export type { AllowlistedPageField } from '../store/store/field-arithmetic.ts';
+export {
+  consumeScanNode,
+  createScanBudget,
+  MAX_STORY_FIELD_SCAN_DEPTH,
+  MAX_STORY_FIELD_SCAN_NODES,
+  type FieldScanBudget,
+} from '../store/package/field-scan-budget.ts';
 
 /**
  * Caps hostile instruction blobs and nesting depth (fail closed → inert).
@@ -46,16 +62,6 @@ import {
  * identically as a complex field and as a simple field.
  */
 export { MAX_FIELD_INSTRUCTION_CHARS, MAX_FIELD_NESTING };
-
-/**
- * Caps for furniture field-presence scans and paragraph projection walks. Attacker-controlled
- * OOXML can nest arbitrarily under `instrText`; every descendant counts against these budgets.
- * Exceeding any budget fails closed (no detect / no project).
- */
-export const MAX_STORY_FIELD_SCAN_NODES = 4096;
-export const MAX_STORY_FIELD_SCAN_DEPTH = 64;
-
-export type AllowlistedPageField = 'PAGE' | 'NUMPAGES' | 'SECTIONPAGES';
 
 /**
  * Which allowlisted page fields a header/footer story actually contains.
@@ -163,7 +169,7 @@ export function matchAllowlistedPageField(instruction: string): AllowlistedPageF
  * `w:fldChar` (17.16.18, `CT_FldChar`).
  *
  * `instruction` is the formula's own text at its level, without the nested fields, and
- * `capture` holds each operand at its offset in that text (`field-formula.ts` compiles both).
+ * `capture` holds each operand at its offset in that text (`field-page-formula.ts` compiles both).
  * A formula that is one operand (`= { PAGE }`) is that page field. Otherwise the match carries
  * the compiled formula. The formula's `\#` and `\*` switches (17.16.4) render the value. Each
  * operand must carry no switch other than `\* Arabic` or `\* MERGEFORMAT`.
@@ -220,26 +226,6 @@ export function isFldChar(node: OoxmlNode, type: 'begin' | 'separate' | 'end'): 
 
 export function isInstrText(node: OoxmlNode): boolean {
   return isInstrTextHelper(node);
-}
-
-/** Shared node/depth budget for detection and paragraph projection walks. */
-export interface FieldScanBudget {
-  nodes: number;
-  exhausted: boolean;
-}
-
-export function createScanBudget(): FieldScanBudget {
-  return { nodes: 0, exhausted: false };
-}
-
-export function consumeScanNode(budget: FieldScanBudget): boolean {
-  if (budget.exhausted) return false;
-  budget.nodes += 1;
-  if (budget.nodes > MAX_STORY_FIELD_SCAN_NODES) {
-    budget.exhausted = true;
-    return false;
-  }
-  return true;
 }
 
 /**

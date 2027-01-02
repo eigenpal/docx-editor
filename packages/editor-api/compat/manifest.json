@@ -739,11 +739,11 @@
     },
     {
       "uid": "Word.Range#insertText",
-      "note": "Untracked replacements within one legacy text form field preserve its definition and surrounding bookmarks. Use nonempty single-line text. Crossing a form boundary within one paragraph, inserting a paragraph break in a result, or inserting between adjacent fields returns NotSupported with edit.indivisible-content."
+      "note": "Untracked edits inside a legacy text form field can update body arithmetic when the field requests calculation. Untracked replacements within one legacy text form field preserve its definition and surrounding bookmarks. Use nonempty single-line text. Crossing a form boundary within one paragraph, inserting a paragraph break in a result, or inserting between adjacent fields returns NotSupported with edit.indivisible-content."
     },
     {
       "uid": "Word.Range#delete / Word.Range#clear",
-      "note": "In a read-only document, an exception for everyone can permit plain text deletion within one paragraph. Without change tracking, deleting a whole paragraph with a complete, unlocked plain field preserves the following paragraph's formatting. Incomplete fields keep the paragraph join rules."
+      "note": "Untracked edits inside a legacy text form field can update body arithmetic when the field requests calculation. In a read-only document, an exception for everyone can permit plain text deletion within one paragraph. Without change tracking, deleting a whole paragraph with a complete, unlocked plain field preserves the following paragraph's formatting. Incomplete fields keep the paragraph join rules."
     },
     {
       "uid": "Word.Range#expandTo",

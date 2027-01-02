@@ -1,4 +1,4 @@
-// A bounded evaluator for `=` formula fields over page-field operands (`{ = { PAGE } + 1 }`).
+// Shared arithmetic for live page fields, form edits, and explicit formula updates.
 //
 // ECMA-376 Part 1, 17.16.1 defines the `=` field (`"=", expression`), and 17.16.3 defines the
 // expression: constants (17.16.3.1), the operators of 17.16.3.3, grouping parentheses, and
@@ -12,22 +12,17 @@
 //
 // A live page formula needs at least one page operand. An explicit update can also
 // read scalar fields and bookmarks (§17.16.3.2) and evaluate functions (§17.16.3.4).
-// The live page program stays independent of these inputs.
+// A form edit supplies numeric input through matching bookmarks. The live
+// page program stays independent of these inputs.
 //
 // Field instructions are attacker-controlled. The tokenizer is one bounded pass with no regex
 // backtracking, the parser has hard caps on tokens and nesting depth, and evaluation walks a
 // postfix program whose length the token cap bounds. Nothing a file supplies sizes an
 // allocation or a loop.
 
-import { FIELD_OPERAND_SLOT, MAX_FIELD_OPERANDS } from '../store/store/tree-op-field-locate.ts';
-import { MAX_FIELD_INSTRUCTION_CHARS } from '../store/package/field-nodes.ts';
-import type { AllowlistedPageField, AllowlistedPageFieldMatch } from './field-instruction.ts';
-import { formatNumericPicture, MAX_NUMERIC_PICTURE_CHARS } from './field-numeric-picture.ts';
-import {
-  formatPageFieldNumber,
-  parsePageFieldInstruction,
-  type PageFieldSwitches,
-} from './field-page-switches.ts';
+import { FIELD_OPERAND_SLOT, MAX_FIELD_OPERANDS } from './tree-op-field-locate.ts';
+import { MAX_FIELD_INSTRUCTION_CHARS } from '../package/field-nodes.ts';
+export type AllowlistedPageField = 'PAGE' | 'NUMPAGES' | 'SECTIONPAGES';
 
 /** Most tokens one expression may hold; a longer expression stays inert. */
 export const MAX_FORMULA_TOKENS = 64;
@@ -38,7 +33,7 @@ export const MAX_FORMULA_OPERANDS = MAX_FIELD_OPERANDS;
 /** Longest constant, in characters; a longer one stays inert. */
 const MAX_CONSTANT_CHARS = 24;
 /** Most digits after a constant's decimal point; a constant with more stays inert. */
-const MAX_CONSTANT_DECIMALS = 10;
+export const MAX_CONSTANT_DECIMALS = 10;
 /** Largest magnitude a step may produce; a larger one keeps the saved result. */
 const MAX_FORMULA_MAGNITUDE = 1e15;
 /** Division shows at least this many decimal places. */
@@ -54,25 +49,14 @@ export type FormulaStep =
   | { readonly op: 'negate' }
   | { readonly op: 'binary'; readonly operator: BinaryOperator };
 
-/**
- * A compiled formula: its postfix program and the page fields it reads.
- *
- * Plain data, so a body page-field marker can carry it to document finalize.
- */
-export interface PageFormula {
-  readonly program: readonly FormulaStep[];
-  readonly kinds: readonly AllowlistedPageField[];
-}
-
-/** One page-field operand of a formula, at its offset in the formula's own instruction text. */
-export interface FormulaOperandSlot {
+interface FormulaOperand {
   readonly offset: number;
-  readonly match: AllowlistedPageFieldMatch;
+  readonly match: { readonly kind: AllowlistedPageField };
 }
 
 type Token =
   | { readonly type: 'constant'; readonly value: number; readonly decimals: number }
-  | { readonly type: 'field'; readonly match: AllowlistedPageFieldMatch }
+  | { readonly type: 'field'; readonly match: FormulaOperand['match'] }
   | { readonly type: 'call'; readonly name: string }
   | { readonly type: 'unresolvedBookmark' }
   | { readonly type: 'list'; readonly cells: readonly FormulaValue[]; readonly direction: boolean }
@@ -146,7 +130,7 @@ function readConstant(
  */
 function tokenize(
   instruction: string,
-  slots: readonly FormulaOperandSlot[],
+  slots: readonly FormulaOperand[],
   source?: FormulaInput
 ): Tokenized | null {
   let separator = source?.separator;
@@ -383,54 +367,12 @@ function parse(tokens: readonly Token[]): FormulaStep[] | null {
   return program;
 }
 
-/** True when a `\#` picture is one {@link formatPageFormula} can render for any value. */
-function formulaPictureSupported(picture: string): boolean {
-  if (picture.length === 0 || picture.length > MAX_NUMERIC_PICTURE_CHARS) return false;
-  return formatNumericPicture(0, picture) !== null;
-}
-
-/** A compiled `=` formula, or the single page field it reduces to (`= { PAGE }`). */
-export type CompiledPageFormula =
-  | { readonly single: AllowlistedPageFieldMatch; readonly switches: PageFieldSwitches }
-  | { readonly formula: PageFormula; readonly switches: PageFieldSwitches };
-
-/**
- * Compile an `=` formula instruction with its page-field operands, or null when any part falls
- * outside the subset this module evaluates.
- *
- * `instruction` is the formula's own instruction text without the nested operand fields, and
- * each slot's offset is where its operand field began in that text. The switches after the
- * expression go through the page-field switch grammar (`field-page-switches.ts`). Each operand
- * must render as a number: `\* Arabic` or no switch at all.
- */
-export function compilePageFormula(
-  instruction: string,
-  slots: readonly FormulaOperandSlot[]
-): CompiledPageFormula | null {
-  if (slots.length === 0 || slots.length > MAX_FORMULA_OPERANDS) return null;
-  for (const { match } of slots) {
-    if (match.picture !== undefined || match.formula !== undefined) return null;
-    if (match.numberFormat !== undefined && match.numberFormat !== 'decimal') return null;
-  }
-  const tokenized = tokenize(instruction, slots);
-  if (tokenized === null) return null;
-  const collapsed = tokenized.switches.replace(/\s+/g, ' ').trim();
-  const parsed = parsePageFieldInstruction(collapsed.length > 0 ? `= ${collapsed}` : '=');
-  if (parsed === null || parsed.keyword !== '=') return null;
-  const switches: PageFieldSwitches = {
-    ...(parsed.picture !== undefined ? { picture: parsed.picture } : {}),
-    ...(parsed.numberFormat !== undefined ? { numberFormat: parsed.numberFormat } : {}),
-  };
-  const program = parse(tokenized.tokens);
-  if (program === null) return null;
-  const first = program[0];
-  if (program.length === 1 && first?.op === 'field') {
-    return { single: slots[0]!.match, switches };
-  }
-  if (switches.picture !== undefined && !formulaPictureSupported(switches.picture)) return null;
-  const kinds: AllowlistedPageField[] = [];
-  for (const { match } of slots) if (!kinds.includes(match.kind)) kinds.push(match.kind);
-  return { formula: { program, kinds }, switches };
+/** Compile the expression. Layout checks page operands and parses the switches. */
+export function compileArithmetic(instruction: string, slots: readonly FormulaOperand[]) {
+  const tokens = tokenize(instruction, slots);
+  if (!tokens) return null;
+  const program = parse(tokens.tokens);
+  return program ? { program, switches: tokens.switches } : null;
 }
 
 /** The page-field values one page evaluates a formula with. */
@@ -550,7 +492,7 @@ function fieldValue(kind: AllowlistedPageField, values: PageFormulaValues): numb
 }
 
 /** Run a postfix program, or null when a step has no finite value within the magnitude cap. */
-function runProgram(
+export function runProgram(
   program: readonly FormulaStep[],
   values: PageFormulaValues
 ): FormulaValue | null {
@@ -579,7 +521,7 @@ function runProgram(
  * value is first taken to 15 significant digits, so binary noise does not move a half: `10.7 *
  * 3 / 4` is 8.025, not 8.024999999999999.
  */
-function roundDecimal(value: number, decimals: number): number {
+export function roundDecimal(value: number, decimals: number): number {
   const magnitude = Number(Math.abs(value).toPrecision(15));
   const text = String(magnitude);
   const scaled = text.includes('e') ? magnitude * 10 ** decimals : Number(`${text}e${decimals}`);
@@ -590,7 +532,7 @@ function roundDecimal(value: number, decimals: number): number {
 }
 
 /** The default display: rounded to the value's decimal places, without trailing zeros. */
-function formatDefault(result: FormulaValue): string {
+export function formatDefault(result: FormulaValue): string {
   const rounded = roundDecimal(result.value, result.decimals);
   // A nonzero value that rounds to zero shows one decimal place.
   if (rounded === 0) return result.value === 0 ? '0' : '0.0';
@@ -604,43 +546,6 @@ function formatDefault(result: FormulaValue): string {
   return text;
 }
 
-/** True when every character of a picture is a `0` digit position. */
-function onlyRequiredDigits(picture: string): boolean {
-  for (const char of picture) if (char !== '0') return false;
-  return true;
-}
-
-/**
- * The text a compiled formula shows for one page, or null when it has no value there: a
- * division by zero, a step past the magnitude cap, or a result its switches cannot render.
- * The caller then keeps the field's saved result.
- *
- * Without switches the value shows its decimal places, rounded half away from zero, with
- * trailing zeros removed. A `\#` picture rounds to a whole number first; a negative value
- * renders only through a picture of `0` positions, with a leading minus sign. A `\*` number
- * format renders only a whole, non-negative value.
- */
-export function formatPageFormula(
-  formula: PageFormula,
-  values: PageFormulaValues,
-  switches: PageFieldSwitches
-): string | null {
-  const result = runProgram(formula.program, values);
-  if (result === null) return null;
-  if (switches.numberFormat !== undefined) {
-    const whole = roundDecimal(result.value, MAX_CONSTANT_DECIMALS);
-    if (!Number.isInteger(whole) || whole < 0) return null;
-    return formatPageFieldNumber(whole, switches.numberFormat);
-  }
-  if (switches.picture !== undefined) {
-    const whole = roundDecimal(result.value, 0);
-    if (whole >= 0) return formatNumericPicture(whole, switches.picture);
-    if (!onlyRequiredDigits(switches.picture)) return null;
-    const digits = formatNumericPicture(-whole, switches.picture);
-    return digits === null ? null : `-${digits}`;
-  }
-  return formatDefault(result);
-}
 function runConstantProgram(program: readonly FormulaStep[]): FormulaValue | null {
   if (program.some((step) => step.op === 'field')) return null;
   return runProgram(program, { page: 0, numPages: 0, sectionPages: 0 });

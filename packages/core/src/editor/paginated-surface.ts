@@ -173,7 +173,6 @@ import {
   type ContentControlMenuHost,
 } from './content-control-widget-menu.ts';
 import { createLegacyCheckboxInteraction } from './surface-legacy-checkbox.ts';
-import { readDocumentProtection } from '../store/package/document-protection.ts';
 import { createTextFormFieldInteraction, formFieldHost } from './surface-text-form-fields.ts';
 import { createSurfaceCharacterDeletion } from './surface-character-deletion.ts';
 // Engine-owned paginated paragraph surface (composition root).
@@ -3174,10 +3173,6 @@ export function mountPaginatedSurface(
     const attributed = trackedOps(
       checkSelection && textFormInteraction ? textFormInteraction.annotate(ops) : ops
     );
-    const calculate =
-      checkSelection && scope.kind === 'body' && editingMode === 'edit' && !showFieldCodes
-        ? textFormInteraction?.calculation(attributed)
-        : undefined;
     if (scope.kind === 'body') bodySelection.beforeFormat(attributed);
     const result = applyJournaledOps(
       attributed,
@@ -3189,13 +3184,6 @@ export function mountPaginatedSurface(
       capture
     );
     if (checkSelection) textFormInteraction?.afterApply(result.committed);
-    // Reuse this edit's undo group and collaboration gate. A protected
-    // form grants writes to the input alone, never to its dependents.
-    if (result.committed && calculate && !readDocumentProtection(session.settingsRoot()).enforced) {
-      const update = calculate(session.part());
-      if (update && !writeRefusal(true, [update], false))
-        applyJournaledOps([update], selectionAfter, selectionAfter, scope);
-    }
     if (result.committed && attributed.some(isTrackedEdit)) {
       runtimeOptions.onTrackedChange?.();
     }

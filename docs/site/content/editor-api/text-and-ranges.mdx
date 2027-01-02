@@ -102,6 +102,8 @@ For example, a permit code can contain two adjacent fields, `NW` and `38`. Repla
 
 An insertion at the shared boundary cannot identify one field. An untracked insertion there returns `NotSupported` with `debugInfo.innerError.code` set to `edit.indivisible-content`. A paragraph break inside a text form result also returns this error. The same restriction applies when a replacement crosses a field boundary within one paragraph. Select text in one field and use a single line.
 
+A form field can request [automatic calculation](/docs/2.x/guides/fields#legacy-text-form-fields) with `w:calcOnExit`. Changing its value can update arithmetic results in the document body. A protected form limits your edits to the permitted fields. Tracked edits leave the saved results unchanged.
+
 ## Clear or delete content
 
 | Member | Effect |

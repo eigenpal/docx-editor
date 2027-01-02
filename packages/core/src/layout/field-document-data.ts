@@ -10,7 +10,7 @@ import { WML_NAMESPACE_URI as W } from '../store/package/ooxml-shared.ts';
 import { settingsPartOf } from '../store/package/note-properties.ts';
 import { readDocumentProperties } from '../store/package/document-properties.ts';
 import { MAX_FIELD_RESULT_TEXT_CHARS } from '../store/store/tree-op-field-results.ts';
-import { wmlAttribute } from './field-ref-text.ts';
+import { wmlAttribute } from '../store/package/field-ref-text.ts';
 
 const cp = 'http://schemas.openxmlformats.org/package/2006/metadata/core-properties';
 const terms = 'http://purl.org/dc/terms/';

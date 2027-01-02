@@ -17,7 +17,7 @@ import { formatPageRefNumber, pageRefHost, projectPageFieldValue } from './field
 import { parsePropertyUpdate } from './field-property-update.ts';
 import { formatRefText } from './field-ref-format.ts';
 import { parseRefInstruction, refSpecModifiersOf } from './field-ref-parse.ts';
-import { bookmarkRangeText, MAX_REF_TEXT_CHARS } from './field-ref-text.ts';
+import { bookmarkRangeText, MAX_REF_TEXT_CHARS } from '../store/package/field-ref-text.ts';
 import { STYLE_INSTRUCTION, type bodyStyleReader } from './field-style-update.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 import { tableValueReader } from './field-table-values.ts';

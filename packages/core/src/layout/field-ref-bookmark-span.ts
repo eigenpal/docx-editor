@@ -6,7 +6,7 @@
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { bookmarkNameLookup } from '../store/package/bookmark-names.ts';
 import { MAX_REF_BOOKMARK_NAME_CHARS } from './field-ref-parse.ts';
-import { wmlAttribute } from './field-ref-text.ts';
+import { wmlAttribute } from '../store/package/field-ref-text.ts';
 
 /** Node budget for one paragraph's bookmark walk; a larger paragraph counts as not whole. */
 const MAX_NODES = 4096;

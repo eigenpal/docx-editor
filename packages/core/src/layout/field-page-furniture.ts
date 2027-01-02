@@ -17,7 +17,7 @@ import type {
   StoryPageFieldNeeds,
 } from './field-instruction.ts';
 import { NO_STORY_PAGE_FIELDS } from './field-instruction.ts';
-import { formatPageFormula } from './field-formula.ts';
+import { formatPageFormula } from './field-page-formula.ts';
 import { formatNumericPicture } from './field-numeric-picture.ts';
 import {
   formatPageFieldNumber,

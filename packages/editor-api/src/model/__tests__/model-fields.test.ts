@@ -8,6 +8,13 @@ import { DocxEditor, FieldType } from '../../index.ts';
 import { createFixedMeasurer } from '../../../../core/src/layout/semantic-layout.ts';
 import { docx, mainXmlOf, p, reopen, serverRuntime } from './support/documents.ts';
 
+import {
+  formDocument,
+  para,
+  reference,
+  sum,
+} from '../../../../core/src/editor/__tests__/form-settings-fixture.ts';
+
 const FIXTURE = docx(
   p('anchor') +
     '<w:p><w:fldSimple w:instr="DATE"><w:r><w:rPr><w:i/></w:rPr><w:t>preserved cache</w:t></w:r></w:fldSimple></w:p>' +
@@ -242,4 +249,95 @@ test('field result updates cannot mix with layout-changing writes', async () => 
   ).rejects.toMatchObject({ code: 'ConflictingChanges' });
   expect(await mainXmlOf(runtime)).toBe(before);
   runtime.dispose();
+});
+
+test('a server replacement recalculates a changed form value before save and reopen', async () => {
+  for (const settings of ['', '<w:documentProtection w:edit="forms" w:enforcement="1"/>']) {
+    const runtime = await serverRuntime(
+      formDocument(reference() + para(sum('= Liters * 2')) + para(sum()), settings)
+    );
+    try {
+      await runtime.run(async (context) => {
+        context.document.body.search('24').getFirst().insertText('132', 'Replace');
+        await context.sync();
+      });
+      const xml = await mainXmlOf(runtime);
+      expect(xml).toContain('>132<');
+      expect(xml).toContain('w:bookmarkStart');
+      expect(xml).toContain('w:bookmarkEnd');
+      expect(xml).toContain('>264<');
+      expect(xml).toContain('>7<');
+      const saved = await reopen(runtime);
+      try {
+        expect(await mainXmlOf(saved)).toBe(xml);
+      } finally {
+        saved.dispose();
+      }
+    } finally {
+      runtime.dispose();
+    }
+  }
+});
+
+test('an unchanged adjacent value leaves saved results alone until the input changes', async () => {
+  const first = reference('')
+    .replaceAll('Liters', 'Width')
+    .replaceAll('w:id="5"', 'w:id="6"')
+    .replace('>24<', '>12<');
+  const second = reference().replace('>24<', '>38<');
+  const data =
+    first.replace('</w:p>', '') +
+    second.replace('<w:p>', '') +
+    para(sum('= Liters * 2') + sum() + sum('= Width * 3'));
+  for (const settings of ['', '<w:documentProtection w:edit="forms" w:enforcement="1"/>']) {
+    const rt = await serverRuntime(formDocument(data, settings));
+    try {
+      const write = (value: string) =>
+        rt.run(async (c) => {
+          c.document.body.search('38').getFirst().insertText(value, 'Replace');
+          await c.sync();
+        });
+      const original = await mainXmlOf(rt);
+      await write('38');
+      expect(await mainXmlOf(rt)).toBe(original);
+      await write('29');
+      const next = await mainXmlOf(rt);
+      expect(next).toBe(
+        original.replace('>38<', '>29<').replace('>31<', '>58<').replace('>31<', '>7<')
+      );
+      const saved = await reopen(rt);
+      try {
+        expect(await mainXmlOf(saved)).toBe(next);
+      } finally {
+        saved.dispose();
+      }
+    } finally {
+      rt.dispose();
+    }
+  }
+});
+
+test('one server batch uses the final values of both changed inputs', async () => {
+  const width = reference()
+    .replaceAll('Liters', 'Width')
+    .replaceAll('w:id="5"', 'w:id="6"')
+    .replace('>24<', '>12<');
+  const height = reference().replaceAll('Liters', 'Height').replace('>24<', '>38<');
+  const settings = '<w:documentProtection w:edit="forms" w:enforcement="1"/>';
+  const rt = await serverRuntime(
+    formDocument(width + height + para(sum('= Width + Height')), settings)
+  );
+  try {
+    const before = await mainXmlOf(rt);
+    await rt.run(async (c) => {
+      c.document.body.search('12').getFirst().insertText('16', 'Replace');
+      c.document.body.search('38').getFirst().insertText('29', 'Replace');
+      await c.sync();
+    });
+    expect(await mainXmlOf(rt)).toBe(
+      before.replace('>12<', '>16<').replace('>38<', '>29<').replace('>31<', '>45<')
+    );
+  } finally {
+    rt.dispose();
+  }
 });

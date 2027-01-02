@@ -4,7 +4,7 @@
 import { MAX_FIELD_INSTRUCTION_CHARS } from '../store/package/field-nodes.ts';
 import { FIELD_OPERAND_SLOT, MAX_FIELD_OPERANDS } from '../store/store/tree-op-field-locate.ts';
 import { MAX_FIELD_RESULT_TEXT_CHARS } from '../store/store/tree-op-field-results.ts';
-import { calculateField } from './field-formula.ts';
+import { calculateField } from '../store/store/field-arithmetic.ts';
 import { valueFormat, formattedValue } from './field-value-format.ts';
 
 export const EXPRESSION_INSTRUCTION = /^\s*(?:=|(?:IF|COMPARE)(?=\s|$))/i;
