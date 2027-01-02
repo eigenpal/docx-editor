@@ -148,12 +148,12 @@ export interface SurfaceRangeEditOps extends TypingPromptBoundary {
   /**
    * Backspace / Delete beside or over an atomic inline control (see `atomicControlDeletion`),
    * or into a prompt. `reach` is where a word deletion from a caret ends; it asks only about
-   * prompts.
+   * prompts. For a `cut` of a range that involves neither it is null: Cut plans that removal.
    */
   atomicControlDeletion(
     direction: 'backward' | 'forward',
     shown: (position: SemanticPosition) => SemanticPosition,
-    reach?: number
+    reach?: number | 'cut'
   ): AtomicControlDeletion | null;
   /** The selection grown over every prompt it holds part of, or null; copy and cut read it. */
   selectionOverPrompts(): SemanticSelection | null;
@@ -309,16 +309,16 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
   function atomicControlDeletion(
     direction: 'backward' | 'forward',
     shown: (position: SemanticPosition) => SemanticPosition,
-    reach?: number
+    reach?: number | 'cut'
   ): AtomicControlDeletion | null {
     // Queued typing lands first, so the caret and the layout are the ones the reader sees.
     deps.flushPendingInputAndLayout();
     if (deps.cellSelection()) return null;
-    const prompt = promptDeletion(direction, shown, reach);
+    const prompt = promptDeletion(direction, shown, reach === 'cut' ? undefined : reach);
     if (prompt && prompt.kind !== 'plan') return prompt;
     const locked = selectedLockedControlDeletion();
     if (locked) return locked;
-    if (reach !== undefined) return null;
+    if (reach !== undefined && reach !== 'cut') return null;
     const atomic = planAtomicControlDeletion({
       layout: deps.layout(),
       selection: deps.selection(),
@@ -329,7 +329,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     });
     // The range plan the prompt rule already read is the deletion: hand it on, not rebuilt.
     const plan = prompt?.plan;
-    if (atomic || !plan || plan.ops.length === 0) return atomic;
+    if (atomic || reach === 'cut' || !plan || plan.ops.length === 0) return atomic;
     return { kind: 'remove', ops: plan.ops, collapseTo: plan.collapseTo };
   }
 

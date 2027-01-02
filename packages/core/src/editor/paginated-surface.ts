@@ -3328,7 +3328,7 @@ export function mountPaginatedSurface(
   });
 
   /** Backspace / Delete at a chip or a prompt; see `surface-locked-control-delete.ts`. */
-  function deleteAtomicControl(direction: 'backward' | 'forward', reach?: number): boolean {
+  function deleteAtomicControl(direction: 'backward' | 'forward', reach?: number | 'cut'): boolean {
     const step = atomicControlDeletion(direction, (at) => hiddenMarks.shown(at), reach);
     if (step?.kind === 'select') setSelection(step.selection);
     else if (step) {
@@ -4457,7 +4457,7 @@ export function mountPaginatedSurface(
   /** A text drag's cut of the selection as ops, or null when another lane or a refusal owns it. */
   function moveCut(): readonly TreeDocOp[] | null {
     const { ops } = rangeRemoval(true);
-    const atomic = atomicControlDeletion('backward', (at) => hiddenMarks.shown(at));
+    const atomic = atomicControlDeletion('backward', (at) => hiddenMarks.shown(at), 'cut');
     return atomic || textFormInteraction?.fieldId() || writeRefusal(true, ops) ? null : ops;
   }
 
@@ -5381,7 +5381,7 @@ export function mountPaginatedSurface(
       }
       // A range that covers a content-locked control removes it, for every deleting lane.
       const ranged = !selectionsEqual(selection, collapsedAt(selection.head));
-      if (ranged && deleteAtomicControl('backward')) return true;
+      if (ranged && deleteAtomicControl('backward', options?.cut ? 'cut' : undefined)) return true;
       const removal = rangeRemoval(!!options?.cut && ranged);
       const plan = options?.cut ? spacedCutRemoval(session, removal) : removal;
       if (plan.ops.length === 0) return false;

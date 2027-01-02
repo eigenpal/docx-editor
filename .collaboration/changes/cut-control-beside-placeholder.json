@@ -1,0 +1,10 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "When a content control in the document showed its placeholder, Cut used the plan of Delete. It left an emptied control where Cut removes the control in other documents, and it left the extra space of a word.",
+  "after": "Cut uses its own plan in each document. A placeholder changes this plan only when the selection reaches it.",
+  "reason": "Cut sends the same text deletions and control removals that it already sends in a document without a placeholder. Shared data fields and the stored representation stay unchanged.",
+  "tests": ["packages/core/src/editor/__tests__/cut-removes-content-control.test.ts"],
+  "changeset": "cut-control-beside-placeholder",
+  "migration": null
+}
