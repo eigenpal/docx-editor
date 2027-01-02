@@ -22,7 +22,7 @@ Every automatic collaboration repair SHALL be versioned, deterministic, idempote
 #### Scenario: Repair exceeds a resource bound
 
 - **WHEN** a repair would exceed its element, recursion, allocation, or time budget
-- **THEN** the session SHALL stop repair and quarantine the room
+- **THEN** the session SHALL stop repair and enter `error`
 
 ### Requirement: Repair preserves authored semantics
 
@@ -36,7 +36,7 @@ Automatic repair SHALL NOT choose between conflicting user text, invent missing 
 #### Scenario: Ambiguous review structure
 
 - **WHEN** an orphan comment or revision boundary has no single semantics-preserving repair
-- **THEN** the system SHALL quarantine instead of inventing or deleting review intent
+- **THEN** the system SHALL NOT invent or delete review intent
 
 ### Requirement: Registry structural issues have fixed outcomes
 
@@ -50,30 +50,40 @@ Registry materialization SHALL report stable issue codes and SHALL never invent 
 #### Scenario: Content becomes unreachable
 
 - **WHEN** a concurrent delete, move, or cycle leaves live authored content unreachable
-- **THEN** materialization SHALL preserve its shared record, report `orphan-with-content` or `unreachable-cycle`, and quarantine the room
+- **THEN** materialization SHALL preserve its shared record and report `orphan-with-content`, without a status change
 
 #### Scenario: Materialization exceeds depth
 
-- **WHEN** registry traversal exceeds 64 levels
-- **THEN** materialization SHALL report `depth-exceeded` and quarantine the room
+- **WHEN** registry traversal exceeds the configured tree depth
+- **THEN** materialization SHALL report `cycle`, and the session SHALL enter `error`
 
-### Requirement: Quarantine protects the last valid canonical revision
+### Requirement: An error keeps the last valid canonical revision
 
-An unrepairable shared state SHALL never replace a replica's last valid canonical package.
+A shared state that a replica reports as `error` SHALL never replace its last valid canonical package.
 
 #### Scenario: Remote unrepairable update
 
 - **WHEN** validation finds an unrepairable merged state
-- **THEN** the session SHALL retain its previous canonical revision, enter a typed quarantine state, and refuse authoring and export
+- **THEN** the session SHALL retain its previous canonical revision, enter `error` with a typed failure code, and refuse edits, undo, and redo
 
-#### Scenario: Administrator restores room
+#### Scenario: Save in error
 
-- **WHEN** an administrator restores a valid checkpoint or performs an explicit room reset
-- **THEN** the session SHALL validate the replacement before leaving quarantine
+- **WHEN** a person saves the document while the replica is in `error`
+- **THEN** the save SHALL return the last valid canonical package, and the package SHALL open again
 
-### Requirement: Repair and quarantine are auditable
+#### Scenario: A later update completes shared state
 
-The system SHALL publish structured audit facts for every repair, quarantine, restore, migration, and destructive reset without logging document content.
+- **WHEN** the error is marked `recovering` and a later update makes shared state valid
+- **THEN** the session SHALL publish that state and return to its earlier status
+
+#### Scenario: Terminal error
+
+- **WHEN** the error is not marked `recovering`
+- **THEN** the session SHALL stay in `error`, and a new replica SHALL be needed to join the room again
+
+### Requirement: Repairs and errors are auditable
+
+The system SHALL publish structured audit facts for every repair, error, restore, migration, and destructive reset without logging document content.
 
 Managed actor attribution SHALL come from authenticated receipts and the immutable client-ID registry. Yjs origin, awareness identity, and document author strings SHALL NOT serve as trusted audit identity.
 
@@ -82,10 +92,10 @@ Managed actor attribution SHALL come from authenticated receipts and the immutab
 - **WHEN** a repair changes canonical materialization or shared state
 - **THEN** the audit record SHALL include room, rule version, issue codes, origin, actor when applicable, and affected logical IDs
 
-#### Scenario: Quarantine record
+#### Scenario: Error record
 
-- **WHEN** a room enters quarantine
-- **THEN** the audit record SHALL include bounded issue metadata and the last valid checkpoint identity
+- **WHEN** a replica enters `error`
+- **THEN** the status snapshot SHALL include the failure code and a bounded detail, and SHALL keep them as `lastFailure` after recovery
 
 ### Requirement: Actor-scoped collaborative undo
 
