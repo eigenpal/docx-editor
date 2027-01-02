@@ -85,6 +85,31 @@ export function caretCellAfterRowDeletion(
   return cell;
 }
 
+// The store puts the caret in the nearest row above the removed interval,
+// or the row below it. A w:tr (CT_Row, §17.4.78) can have no cells.
+export function rowDeletionCaretCell(
+  rows: EditableTableTopology['rows'],
+  index: number,
+  deleted: ReadonlySet<string>,
+  referenceCellId: string | undefined,
+  allowSource: boolean,
+  previous = index - 1
+) {
+  const source = rows[index]!.cells;
+  const column = referenceCellId ? source.findIndex((cell) => cell.id === referenceCellId) : 0;
+  let nearest = previous;
+  while (nearest >= 0 && !rows[nearest]!.cells.length) nearest--;
+  if (nearest < 0) {
+    nearest = index + 1;
+    while (nearest < rows.length && !rows[nearest]!.cells.length) nearest++;
+  }
+  const survivor = rows[nearest];
+  // A tracked row stays until review. In an ordinary table with only
+  // empty neighbors, keep the existing fallback to the source selection.
+  if (!survivor) return allowSource ? (source[column] ?? source[0]) : undefined;
+  return caretCellAfterRowDeletion(rows, nearest, survivor.cells[column] ? column : 0, deleted);
+}
+
 /** Grid intervals the row's direct w:tc children occupy, in cell order. */
 export function buildRowGridSlots(row: OoxmlTableRowNode): readonly GridCellSlot[] {
   return rowGrid(row).slots;

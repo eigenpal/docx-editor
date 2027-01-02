@@ -238,6 +238,8 @@ export class Table extends ModelObject implements PromisedItem {
   }
   /**
    * Delete consecutive rows from a zero-based index. Defaults to one row.
+   * Indexes include rows in custom XML and content controls. In those tables, only
+   * untracked deletion of direct rows is supported. A paragraph must remain for the caret.
    * Direct deletion keeps column bookmarks on the remaining rows of a plain table.
    * Deleting only one end of a permission refuses with `InvalidArgument`.
    * With `TrackMineOnly`, each row stays as a suggested deletion, and your own suggested row goes

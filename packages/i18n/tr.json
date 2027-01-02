@@ -1408,7 +1408,8 @@
     "mergedColumnSuggesting": "Birleştirilmiş bir hücrenin içinde sütun eklemek veya silmek için öneri modunu kapatın. Bu değişiklik önerilemez.",
     "tableDeleteWrapped": "Bu tablonun silinmesini öneremezsiniz. Bir satır, içerik denetiminin veya özel bir XML öğesinin içinde.",
     "trackedSimpleField": "Önerilen bir değişiklik bu alanı kaldıramaz, çünkü alanın sonucu düz metinden fazlasını içerir. Değiştirmek için düzenleme moduna geçin.",
-    "rowsPasteWrapped": "Buraya satır yapıştıramazsınız. Bir satır, içerik denetiminin veya özel bir XML öğesinin içinde."
+    "rowsPasteWrapped": "Buraya satır yapıştıramazsınız. Bir satır, içerik denetiminin veya özel bir XML öğesinin içinde.",
+    "tableCaretUnavailable": "Tablodaki bu değişiklikten sonra yazı yazılabilecek görünür bir yer kalmaz."
   },
   "equationPopup": {
     "apply": "Uygula",

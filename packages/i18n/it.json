@@ -216,7 +216,8 @@
     "mergedColumnSuggesting": "Disattiva la modalità suggerimenti per inserire o eliminare una colonna all’interno di una cella unita. Questa modifica non può essere suggerita.",
     "tableDeleteWrapped": "Non puoi suggerire di eliminare questa tabella. Una riga si trova in un controllo contenuto o in un elemento XML personalizzato.",
     "trackedSimpleField": "Una modifica suggerita non può rimuovere questo campo, perché il suo risultato contiene più del solo testo normale. Passa alla modalità Modifica per cambiarlo.",
-    "rowsPasteWrapped": "Non puoi incollare righe qui. Una riga si trova in un controllo contenuto o in un elemento XML personalizzato."
+    "rowsPasteWrapped": "Non puoi incollare righe qui. Una riga si trova in un controllo contenuto o in un elemento XML personalizzato.",
+    "tableCaretUnavailable": "Con questa modifica alla tabella non rimarrebbe alcun punto visibile in cui digitare."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

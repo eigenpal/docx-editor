@@ -1408,7 +1408,8 @@
     "mergedColumnSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um eine Spalte innerhalb einer verbundenen Zelle einzufügen oder zu löschen. Diese Änderung lässt sich nicht vorschlagen.",
     "tableDeleteWrapped": "Sie können das Löschen dieser Tabelle nicht vorschlagen. Eine Zeile befindet sich in einem Inhaltssteuerelement oder einem benutzerdefinierten XML-Element.",
     "trackedSimpleField": "Eine vorgeschlagene Änderung kann dieses Feld nicht entfernen, da sein Ergebnis mehr als reinen Text enthält. Wechseln Sie zum Bearbeiten, um es zu ändern.",
-    "rowsPasteWrapped": "Sie können hier keine Zeilen einfügen. Eine Zeile befindet sich in einem Inhaltssteuerelement oder einem benutzerdefinierten XML-Element."
+    "rowsPasteWrapped": "Sie können hier keine Zeilen einfügen. Eine Zeile befindet sich in einem Inhaltssteuerelement oder einem benutzerdefinierten XML-Element.",
+    "tableCaretUnavailable": "Nach dieser Tabellenänderung gäbe es keine sichtbare Stelle für die Texteingabe."
   },
   "equationPopup": {
     "apply": "Übernehmen",

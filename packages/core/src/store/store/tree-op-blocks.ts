@@ -94,6 +94,7 @@ function hasStoryParagraph(block: OoxmlNode): boolean {
 /**
  * Where the caret goes once `blockId` is removed: the start of the first paragraph after the
  * block in story order, otherwise the end of the last paragraph before it.
+ * A caller with a page view can exclude destinations hidden by that view.
  *
  * Either way the caret lands next to the removed block. The search stays inside the story that
  * holds the block: removing a paragraph from a footnote leaves the caret in that footnote, not
@@ -102,7 +103,8 @@ function hasStoryParagraph(block: OoxmlNode): boolean {
  */
 export function caretAfterBlockRemoval(
   part: OoxmlPart,
-  blockId: string
+  blockId: string,
+  accepts?: (paragraphId: string, atEnd: boolean) => boolean
 ): { readonly paragraphId: string; readonly offset: number } | null {
   const block = findNode(part, blockId);
   if (!block) return null;
@@ -115,7 +117,12 @@ export function caretAfterBlockRemoval(
     const children: readonly OoxmlNode[] = story.children;
     const at = children.indexOf(block);
     const next = children[at + 1];
-    if (at >= 0 && next?.kind === 'paragraph' && hasStoryParagraph(block)) {
+    if (
+      at >= 0 &&
+      next?.kind === 'paragraph' &&
+      hasStoryParagraph(block) &&
+      (!accepts || accepts(next.id, false))
+    ) {
       return { paragraphId: next.id, offset: 0 };
     }
   }
@@ -127,11 +134,11 @@ export function caretAfterBlockRemoval(
   );
   for (let i = firstDeletedIndex; i < order.length; i += 1) {
     const id = order[i]!;
-    if (!deleted.has(id)) return { paragraphId: id, offset: 0 };
+    if (!deleted.has(id) && (!accepts || accepts(id, false))) return { paragraphId: id, offset: 0 };
   }
   for (let i = firstDeletedIndex - 1; i >= 0; i -= 1) {
     const id = order[i]!;
-    if (deleted.has(id)) continue;
+    if (deleted.has(id) || (accepts && !accepts(id, true))) continue;
     const before = findNode(part, id);
     const offset = before?.kind === 'paragraph' ? paragraphOffsetIndex(before).length : 0;
     return { paragraphId: id, offset };

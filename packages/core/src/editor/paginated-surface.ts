@@ -300,6 +300,7 @@ import type {
 import { createSelectionPins } from './surface-selection-pins.ts';
 import type { ExecResult, ViewScope } from '../contracts/editor.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
+import { exposedCellCaret } from './table-deletion-caret.ts';
 import {
   suggestingBlocksIn,
   suggestingStructureRefusal,
@@ -5508,7 +5509,15 @@ export function mountPaginatedSurface(
           adopt
             ? () => {
                 const caret = committedCaret.take();
-                const preferred = adopt.caretParagraphId;
+                let preferred = adopt.caretParagraphId;
+                if (adopt.exposedCell) {
+                  // Use the active revision view. The commit paints once,
+                  // after it installs the caret in the updated layout.
+                  flushLayout();
+                  const part = readStoryPart(session, storyScope()) ?? session.part();
+                  preferred =
+                    exposedCellCaret(part, editingLayout(), adopt.exposedCell) ?? preferred;
+                }
                 if (preferred && paragraphOrder().includes(preferred))
                   return collapsedAt({ paragraphId: preferred, offset: 0 });
                 return caret ? collapsedAt(caret) : null;
