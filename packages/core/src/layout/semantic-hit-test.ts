@@ -82,7 +82,7 @@ import {
 import { paragraphContentBounds } from './paragraph-content-bounds.ts';
 import { depthBelowGlyphs } from './run-text-effect-extent.ts';
 import { verticalCellCaretInLayout, pointInVerticalCell } from './table-cell-text-direction.ts';
-import { hitIndex, type MergedCellOrigin } from './semantic-hit-index.ts';
+import { cellTextOrigin, hitIndex, type MergedCellOrigin } from './semantic-hit-index.ts';
 
 /** A point in the coordinate space named by the function taking it. */
 export interface HitPoint {
@@ -299,7 +299,7 @@ export function hitTestPage(
       const at = { ...context, pageIndex: other.index };
       const edge = resolveBlocks(other.fragments, { x: width, y: height }, at, null);
       const found = bottomToTopHit(layout, edge);
-      if (found) return { ...found, contentControlId: null };
+      if (found) return { ...found, onGlyphs: false, contentControlId: null };
     }
   }
 
@@ -318,6 +318,7 @@ export function hitTestPage(
       if (found) {
         return {
           ...found,
+          onGlyphs: false,
           contentControlId: contentControlIdAtPoint(layout, neighbour.index, point),
         };
       }
@@ -630,11 +631,13 @@ function resolveParagraph(
   if (fragment.clipToBox && !insideBox) return null;
   const line = lineAtY(fragment.lines, point.y);
   if (!line || lineSegments(line).length === 0) return null;
-  const resolved = offsetOnLine(line, point.x, point.y, context, paragraphIsRtl(fragment.props));
+  const bidi = nearestBidiSpan(line.spans, point.x);
+  const rtl = paragraphIsRtl(fragment.props);
+  const resolved = offsetOnLine(line, point, context, rtl, bidi?.span);
   // WHICH paragraph the pointer is over, not which one the line is named after. A resolved
   // display mode merges the paragraphs a tracked decision merges, so one line can carry two,
   // and the offset the walk just resolved counts in the one under the pointer.
-  const segment = segmentAtX(line, point.x);
+  const segment = segmentAtX(line, point.x, bidi?.span);
   // The offset comes from a walk over the WHOLE line and the paragraph from the segment under
   // the pointer, so on a merged line the two are counted in different paragraphs. Clamping
   // ties them back together: a click past the end of the line lands at the end of the
@@ -650,6 +653,8 @@ function resolveParagraph(
   );
   if (!caretBox) return null;
   const inBand = point.y >= line.box.y && point.y < line.box.y + line.box.height;
+  // A shaped line clamps x to the nearest span for the caret. Test the original point for selection.
+  const withinSpan = bidi && !resolved.drawing ? bidi.withinSpan : resolved.withinSpan;
   return {
     position,
     caret: {
@@ -665,7 +670,7 @@ function resolveParagraph(
     cell,
     // The LINE's band, not the block's: a paragraph with trailing space is taller than its
     // text, and a point in that space is not on a glyph however far inside the block it is.
-    onGlyphs: insideBox && resolved.withinSpan && inBand,
+    onGlyphs: insideBox && withinSpan && inBand,
     // Filled by {@link hitTestPage} once the point is known; keep null on the inner path.
     contentControlId: null,
     drawing: resolved.drawing && resolved.withinSpan ? drawingHitIdentity(resolved.drawing) : null,
@@ -729,9 +734,8 @@ function drawingHitIdentity(drawing: InlineDrawingRecord): SemanticHitDrawing {
  * last segment that begins at or before the point, so a click past the end of the line lands
  * in the paragraph that ends it rather than the one that starts it.
  */
-function segmentAtX(line: LineRecord, x: number): LineSegment {
+function segmentAtX(line: LineRecord, x: number, bidiSpan?: StyleSpanRecord): LineSegment {
   const segments = lineSegments(line);
-  const bidiSpan = nearestBidiSpan(line.spans, x);
   if (bidiSpan) {
     const owner = segments.find((segment) => segment.paragraphId === bidiSpan.range.paragraphId);
     if (owner) return owner;
@@ -816,10 +820,10 @@ function maxStrokeHalfWidth(drawing: InlineDrawingRecord | AnchoredDrawingRecord
  */
 function offsetOnLine(
   line: LineRecord,
-  x: number,
-  y: number,
+  { x, y }: HitPoint,
   context: HitContext,
-  paragraphRtl = false
+  paragraphRtl: boolean,
+  bidiSpan?: StyleSpanRecord
 ): LineOffset {
   const spans = line.spans;
   for (const drawing of line.drawings ?? []) {
@@ -859,7 +863,6 @@ function offsetOnLine(
     return { offset: line.range.start, x: line.contentX, withinSpan: false };
   }
 
-  const bidiSpan = nearestBidiSpan(spans, x);
   // A picture on a shaped line has its own side to give before the nearest text answers, and
   // so does a point beyond either end of the line; see `beyondLine`.
   if (bidiSpan) {
@@ -878,8 +881,6 @@ function offsetOnLine(
       right: pictureAt(edges.right),
     });
     if (beyond) return beyond;
-  }
-  if (bidiSpan) {
     const candidate = offsetWithinSpan(
       bidiSpan,
       Math.max(bidiSpan.box.x, Math.min(x, bidiSpan.box.x + bidiSpan.box.width)),
@@ -897,7 +898,7 @@ function offsetOnLine(
   }
   // The line starts at its first content, which can be an inline picture before the text. A
   // point over that picture's advance is decided by the drawing checks below.
-  if (x <= line.contentX) return { offset: line.range.start, x: line.contentX, withinSpan: false };
+  if (x < line.contentX) return { offset: line.range.start, x: line.contentX, withinSpan: false };
 
   // The line ends at its last content, which can be an inline picture after the text.
   const rightEdge = lineContentEdges(spans, line.drawings ?? [])!.right;
@@ -1402,10 +1403,7 @@ function resolveTable(
       (item) => item.box.x,
       (item) => item.box.width
     );
-    // A continuation paints its box but holds no blocks, so resolving into it directly would
-    // find no paragraph. Its origin may be on an EARLIER PAGE, which is why the index tracks
-    // merges across the whole layout rather than within this fragment.
-    if (hitCell) candidates.push(originOf(context, row, hitCell));
+    if (hitCell) candidates.push(cellTextOrigin(context.layout, table, row, hitCell));
   }
 
   // Then every other cell that actually holds something, nearest first — an empty cell, or a
@@ -1416,15 +1414,16 @@ function resolveTable(
       if (cell.blocks.length === 0) continue;
       if (candidates.some((entry) => entry.cell === cell)) continue;
       rest.push({
-        entry: { row: candidateRow, cell },
+        entry: { table, row: candidateRow, cell },
         score: weightedDistance(cell.box, point, context.verticalWeight),
       });
     }
   }
   rest.sort((left, right) => left.score - right.score);
 
-  for (const { row: cellRow, cell } of [...candidates, ...rest.map((item) => item.entry)]) {
-    const address = addressOf(table, cellRow, cell);
+  for (const origin of [...candidates, ...rest.map((item) => item.entry)]) {
+    const { cell } = origin;
+    const address = addressOf(table, origin.row, cell);
     // Recursing with the SAME point is what makes cell padding work with no rule of its own:
     // the padding is outside every block box, so the nearest-block rule picks the block beside
     // it and the line clamp finishes the job — bottom padding lands at the end of the last
@@ -1433,18 +1432,9 @@ function resolveTable(
       ? pointInVerticalCell(point, cell.box, cell.textDirection === 'tbRl')
       : point;
     const hit = resolveBlocks(cell.blocks, cellPoint, context, address);
-    if (hit) return hit;
+    // Merged cells can borrow text from a different page at the same local coordinates.
+    if (hit) return origin.table === table ? hit : { ...hit, onGlyphs: false };
   }
   // This fragment paints no text at all. The caller keeps looking.
   return null;
-}
-
-/** The cell whose text is drawn in a cell's box: itself, or the merge it continues. */
-function originOf(
-  context: HitContext,
-  row: TableRowFragmentRecord,
-  cell: TableCellFragmentRecord
-): MergedCellOrigin {
-  if (cell.blocks.length > 0) return { row, cell };
-  return hitIndex(context.layout).mergeOriginOf.get(cell) ?? { row, cell };
 }

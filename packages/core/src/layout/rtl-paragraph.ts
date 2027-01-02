@@ -823,21 +823,24 @@ export function reorderBidiSpans(
   return result;
 }
 
+/** Keep the nearest caret span even when the point falls outside all painted text. */
 export function nearestBidiSpan(
   spans: readonly StyleSpanRecord[],
   x: number
-): StyleSpanRecord | null {
+): { span: StyleSpanRecord; withinSpan: boolean } | null {
   if (!spans.some((span) => span.style.shaping !== undefined)) return null;
   let chosen: StyleSpanRecord | null = null;
   let distance = Infinity;
+  let withinSpan = false;
   for (const span of spans) {
+    if (x >= span.box.x && x < span.box.x + span.box.width) withinSpan = true;
     const gap = Math.max(span.box.x - x, x - span.box.x - span.box.width, 0);
     if (gap < distance) {
       chosen = span;
       distance = gap;
     }
   }
-  return chosen;
+  return chosen ? { span: chosen, withinSpan } : null;
 }
 
 /** Split only after wrapping, so nonbreaking spaces cannot create new break opportunities. */

@@ -608,6 +608,7 @@ describe('editing around a blank parity sheet', () => {
     expect(sheets(layout)).toEqual([expect.any(String), '|', 'Second']);
     const blank = layout.pages[1]!;
     const hit = hitTestSheet(layout, { x: blank.contentBox.x + 10, y: blank.contentBox.y + y });
+    expect(hit!.onGlyphs).toBe(false);
     const paragraphOf = (pageIndex: number, pick: 'first' | 'last') => {
       const paragraphs = layout.pages[pageIndex]!.fragments.filter(
         (fragment) => fragment.kind === 'paragraph'

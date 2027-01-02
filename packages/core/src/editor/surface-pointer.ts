@@ -844,10 +844,11 @@ export function createPointerController(
     gestureDocument.addEventListener('pointercancel', onPointerUp);
 
     const count = clicks();
-    // A repeated press on a picture or a chart keeps it selected, never the word beside it.
-    const onObject = repeatedPressOnObject(layout, hit, target);
+    // Blank space resolves to a nearby caret. Only a press on text can grow that
+    // caret into a word or paragraph selection. Pictures and charts keep their own selection.
+    const onText = hit.onGlyphs && !repeatedPressOnObject(layout, hit, target);
     const granularity =
-      event.shiftKey || onObject ? 'character' : GRANULARITIES[(count - 1) % GRANULARITIES.length]!;
+      event.shiftKey || !onText ? 'character' : GRANULARITIES[(count - 1) % GRANULARITIES.length]!;
 
     const placeholder = placeholderAtHit(layout, hit);
     if (placeholder && !event.shiftKey) {

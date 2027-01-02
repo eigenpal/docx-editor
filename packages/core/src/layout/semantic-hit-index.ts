@@ -5,6 +5,7 @@ import type {
   BlockFragmentRecord,
   SemanticLayout,
   TableCellFragmentRecord,
+  TableFragmentRecord,
   TableRowFragmentRecord,
 } from './semantic-records.ts';
 
@@ -23,8 +24,20 @@ export interface LayoutHitIndex {
 }
 
 export interface MergedCellOrigin {
+  readonly table: TableFragmentRecord;
   readonly row: TableRowFragmentRecord;
   readonly cell: TableCellFragmentRecord;
+}
+
+/** The cell whose text is drawn in a cell's box: itself, or the merge it continues. */
+export function cellTextOrigin(
+  layout: SemanticLayout,
+  table: TableFragmentRecord,
+  row: TableRowFragmentRecord,
+  cell: TableCellFragmentRecord
+): MergedCellOrigin {
+  if (cell.blocks.length > 0) return { table, row, cell };
+  return hitIndex(layout).mergeOriginOf.get(cell) ?? { table, row, cell };
 }
 
 /**
@@ -77,8 +90,9 @@ export function hitIndex(layout: SemanticLayout): LayoutHitIndex {
               if (origin) mergeOriginOf.set(cell, origin);
               if (!cell.vMergeContinue) emptyOwn.push(cell);
             } else {
-              openMerge.set(column, { row, cell });
-              if (!filledById.has(cell.id)) filledById.set(cell.id, { row, cell });
+              const origin = { table: block, row, cell };
+              openMerge.set(column, origin);
+              if (!filledById.has(cell.id)) filledById.set(cell.id, origin);
             }
           }
           visitBlocks(cell.blocks, inHeaderRepeat || row.isHeaderRepeat);
