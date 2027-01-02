@@ -34,7 +34,10 @@ const positionsOf = (copies: readonly ControlText[]): Set<number> => {
   return positions;
 };
 
-/** Delete the placeholder text that typed text replaces, and insert all of the typed text. */
+/**
+ * Delete the placeholder text that typed text replaces, and insert all of the typed text. A
+ * suggestion keeps the placeholder text as struck text (`w:del`, §17.13.5.14), so it replaces none.
+ */
 export function typedOverPrompt(
   registry: DocumentRegistry,
   write: Write,
@@ -50,7 +53,10 @@ export function typedOverPrompt(
   if (prompts.length === 0) return null;
   const after = controlTexts(registry, write.id, write.after);
   const kept = new Set(after.map((copy) => copy.text));
-  const gone = prompts.filter((copy) => !kept.has(copy.text));
+  const suggested = new Set(
+    after.filter((copy) => copy.revision || copy.struck).map((copy) => copy.control)
+  );
+  const gone = prompts.filter((copy) => !kept.has(copy.text) && !suggested.has(copy.control));
   const controls = new Set(gone.map((copy) => copy.control));
   const known = new Set(prompts.map((copy) => copy.text));
   const typed = after.filter((copy) => controls.has(copy.control) && !known.has(copy.text));
