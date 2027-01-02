@@ -9,14 +9,20 @@ import {
   walkNodesSteps,
 } from './clipboard-fragment-walk.ts';
 import { isClipboardDrawing, needsClipboardScan } from './clipboard-deferral-policy.ts';
-import { attributeValueOf } from './tree-op-nodes.ts';
+import { isInlineContainerProperty } from '../package/inline-container-properties.ts';
+import { commentMarkerId } from './clipboard-fragment-comments.ts';
+import { attributeValueOf, contentControlContentOf } from './tree-op-nodes.ts';
+import { holdsContentControl } from './tree-op-restricted-edge.ts';
+import {
+  isParagraph,
+  paragraphLength,
+  paragraphOffsetIndex,
+  type OffsetSpan,
+  type Segment,
+} from './tree-op-segments.ts';
 
 function withChildren(node: OoxmlElement, children: readonly OoxmlNode[]): OoxmlElement {
   return { ...node, children } as OoxmlElement;
-}
-
-function isElementNode(node: OoxmlNode): node is OoxmlElement {
-  return node.kind !== 'textValue';
 }
 
 interface FieldRun {
@@ -141,40 +147,132 @@ export function* balanceFieldsSteps(
   return yield* rewriteBlocksSteps(blocks, (node) => (drop.has(node.id) ? null : node));
 }
 
-/** Sum of addressable-ish text under a node — enough to detect an SDT the trim emptied. */
-export function textishLength(node: OoxmlNode): number {
-  if (node.kind === 'textValue') return node.value.length;
-  let total = 0;
-  for (const child of node.children) total += textishLength(child);
-  return total;
+/** The inline content controls that an edge trim does not leave whole, by node id. */
+export interface TrimmedControls {
+  /** Controls that the range does not touch. */
+  readonly outside: ReadonlySet<string>;
+  /** Controls that the range holds only a part of. */
+  readonly cut: ReadonlySet<string>;
 }
 
 /**
- * Inline-SDT edge rule (review finding 7): a control the trim emptied disappears; one the
- * trim shrank unwraps to its covered runs. Fully covered controls are untouched.
+ * The inline content controls (`w:sdt`, CT_SdtRun, ECMA-376 Part 1, §17.5.2.31) that a copy from
+ * `start` in the paragraph `first` to `end` in the paragraph `last` does not hold whole. Read this
+ * before the trim: a control that loses its text shows its placeholder (§17.5.2.39), so after the
+ * trim it does not look empty.
  */
-export function resolveEdgeInlineSdts(
+export function controlsTrimmedBy(
+  first: OoxmlElement,
+  start: number,
+  last: OoxmlElement,
+  end: number
+): TrimmedControls {
+  const outside = new Set<string>();
+  const cut = new Set<string>();
+  const add = (
+    paragraph: OoxmlElement,
+    misses: (span: OffsetSpan) => boolean,
+    crosses: (span: OffsetSpan) => boolean
+  ): void => {
+    if (!isParagraph(paragraph) || !holdsContentControl(paragraph)) return;
+    const offsets = paragraphOffsetIndex(paragraph);
+    // A complex field (§17.16.18) is one unit at its first node. What its result holds has no
+    // width of its own at the end of the field, so a control there takes the place of the field.
+    const fieldAt = new Map(offsets.segments.map((segment) => [segment.node.id, segment]));
+    let field: Segment | undefined;
+    const visit = (node: OoxmlNode): void => {
+      // A nested paragraph (a text box) is its own story, not this paragraph's offsets.
+      if (node.kind === 'textValue' || node.kind === 'paragraph') return;
+      if (node.kind === 'fldChar') {
+        field ??= fieldAt.get(node.id);
+        if (field?.removeNodeIds?.at(-1) === node.id) field = undefined;
+        return;
+      }
+      const own = node.kind === 'contentControl' && offsets.spanOf(node);
+      const span = own && { start: field?.start ?? own.start, end: own.end };
+      if (span && misses(span)) {
+        outside.add(node.id);
+        return;
+      }
+      if (span) {
+        // A control that this edge leaves whole keeps all that it holds.
+        if (!crosses(span)) return;
+        cut.add(node.id);
+      }
+      node.children.forEach(visit);
+    };
+    paragraph.children.forEach(visit);
+  };
+  if (start > 0)
+    add(
+      first,
+      (span) => span.end <= start,
+      (span) => span.start < start
+    );
+  if (!isParagraph(last) || end < paragraphLength(last))
+    add(
+      last,
+      (span) => span.start >= end,
+      (span) => span.end > end
+    );
+  return { outside, cut };
+}
+
+/** The comment marks in `node` (§§17.13.4.3 to 17.13.4.5), without the content beside them. */
+function commentMarksIn(node: OoxmlNode): readonly OoxmlNode[] {
+  if (node.kind === 'textValue' || node.kind === 'paragraph') return [];
+  if (commentMarkerId(node) !== null) return [node];
+  const marks = node.children.flatMap(commentMarksIn);
+  return node.kind === 'run' && marks.length > 0 ? [withChildren(node, marks)] : marks;
+}
+
+const isCommentMark = (node: OoxmlNode): boolean =>
+  commentMarkerId(node) !== null ||
+  (node.kind === 'run' && node.children.every((child) => commentMarkerId(child) !== null));
+
+/**
+ * Inline-SDT edge rule (review finding 7): a control outside the copied range disappears, and one
+ * that the range cuts unwraps to its covered runs. Fully covered controls are untouched. A comment
+ * on the copied text can have a mark in a control that disappears, so its marks stay.
+ */
+function resolveEdgeInlineSdts(
   paragraph: OoxmlElement,
-  preTrimLengths: ReadonlyMap<string, number>
+  { outside, cut }: TrimmedControls
 ): OoxmlElement {
-  const resolved: OoxmlNode[] = [];
-  for (const child of paragraph.children) {
-    if (child.kind !== 'contentControl') {
-      resolved.push(child);
-      continue;
+  const resolve = (node: OoxmlNode): readonly OoxmlNode[] => {
+    if (node.kind === 'textValue' || node.kind === 'paragraph') return [node];
+    if (outside.has(node.id)) return commentMarksIn(node);
+    if (cut.has(node.id)) {
+      const content = contentControlContentOf(node);
+      if (content) return content.children.flatMap(resolve);
     }
-    const before = preTrimLengths.get(child.id);
-    const after = textishLength(child);
-    if (before === undefined || after >= before) {
-      resolved.push(child);
-      continue;
-    }
-    if (after === 0) continue;
-    const content = child.children.find((inner) => inner.kind === 'contentControlContent');
-    if (content && isElementNode(content)) resolved.push(...content.children);
-    else resolved.push(child);
-  }
-  return withChildren(paragraph, resolved);
+    const children = node.children.flatMap(resolve);
+    if (
+      children.length === node.children.length &&
+      children.every((c, i) => c === node.children[i])
+    )
+      return [node];
+    // A link or a revision that only held a dropped control goes with it.
+    const content = children.filter((child) => !isInlineContainerProperty(node, child));
+    return content.every(isCommentMark) ? content : [withChildren(node, children)];
+  };
+  return withChildren(paragraph, paragraph.children.flatMap(resolve));
+}
+
+/**
+ * Apply the edge rule to the edge paragraphs `edgeIds`. Each one is a block of its own, or is in a
+ * table (`w:tbl`, §17.4.37) or a block control that the range takes a part of.
+ */
+export function* resolveEdgeControlsSteps(
+  blocks: readonly OoxmlNode[],
+  edgeIds: ReadonlySet<string>,
+  trimmed: TrimmedControls
+): Generator<void, readonly OoxmlNode[]> {
+  if (trimmed.outside.size === 0 && trimmed.cut.size === 0) return blocks;
+  return yield* rewriteBlocksSteps(blocks, (node) => {
+    if (node.kind !== 'paragraph') return node;
+    return edgeIds.has(node.id) ? resolveEdgeInlineSdts(node, trimmed) : undefined;
+  });
 }
 
 /**

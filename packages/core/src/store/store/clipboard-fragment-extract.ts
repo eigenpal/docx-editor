@@ -85,7 +85,7 @@ import { cellBlockTableSteps, partialTableBlocksSteps } from './clipboard-fragme
 import {
   balanceBookmarksSteps,
   balanceFieldsSteps,
-  resolveEdgeInlineSdts,
+  resolveEdgeControlsSteps,
   scanFragmentSteps,
 } from './clipboard-fragment-balance.ts';
 import { trimRangeEdgesSteps } from './clipboard-fragment-edges.ts';
@@ -366,7 +366,7 @@ export function* prepareFragmentSteps(
 
   const range = yield* trimRangeEdgesSteps(sourcePart, coverage);
   if (!range.ok) return range;
-  const { part, preTrimSdtLengths, cutComments, ancestors } = range;
+  const { part, trimmedControls, cutComments, ancestors } = range;
   const container = storyContainerOf(part);
   if (!container) return { ok: false, reason: 'unknown-part' };
 
@@ -394,13 +394,14 @@ export function* prepareFragmentSteps(
     sourcePart.root.localName === 'footnotes' || sourcePart.root.localName === 'endnotes';
   const comments = copiedComments(pkg, sourcePart.name, rawBlocks, cutComments);
   const deletions: WeakRef<OoxmlElement>[] = [];
-  let blocks = (yield* rewriteBlocksSteps(
+  const travelling = yield* rewriteBlocksSteps(
     rawBlocks,
     withoutExcluded(sourcePart, comments.ids, inNotes, deletions)
-  )).map((block) =>
-    block.kind === 'paragraph' && (block.id === firstId || block.id === lastId)
-      ? resolveEdgeInlineSdts(block, preTrimSdtLengths)
-      : block
+  );
+  let blocks = yield* resolveEdgeControlsSteps(
+    travelling,
+    new Set([firstId, lastId]),
+    trimmedControls
   );
   // One scan answers every question below while the blocks stay the same objects. A pass that
   // rebuilds a block makes the scan stale, so the next question reads the new blocks.
