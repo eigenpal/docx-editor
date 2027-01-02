@@ -21,6 +21,7 @@ import {
 import { decodeCheckboxGlyph } from './content-control-checkbox.ts';
 import { holdsContent, isPromptText } from './content-control-prompt-restore.ts';
 import { formatContentControlDate, parseIsoDate } from './content-control-dates.ts';
+import { showsOnlyValues } from './placeholder-values.ts';
 import { editedProperties } from './tree-op-content-controls.ts';
 import {
   contentControlContentOf,
@@ -71,25 +72,46 @@ export function decidedControls(
 /**
  * The controls that an acceptance gives a value while they still have `w:showingPlcHdr`
  * (17.5.2.39): a document can hold a pending change inside a prompt. Each change counts for its
- * nearest control. The value is an insertion beside another run, or what stays when the prompt
- * goes first. An insertion that is all the content proposes the prompt itself.
+ * nearest control, and for a control around it that holds nothing else. The value is an insertion
+ * beside another run, or what stays when the prompt goes first. An insertion that is all the
+ * content proposes the prompt itself.
  */
 export function controlsFilledBy(
   before: OoxmlPart,
   decidedIds: Iterable<string>
 ): ReadonlySet<string> {
   const filled = new Set<string>();
+  const seen = new Set<string>();
   for (const id of decidedIds) {
     const kind = findNode(before, id)?.kind;
     const inserted = kind !== undefined && isInsertion(kind);
     if (!inserted && kind !== 'revisionDelete' && kind !== 'revisionMoveFrom') continue;
     let parent = parentNodeOf(before, id);
     while (parent && parent.kind !== 'contentControl') parent = parentNodeOf(before, parent.id);
-    if (!parent || filled.has(parent.id) || !hasPlaceholderFlag(parent)) continue;
-    const content = contentControlContentOf(parent);
-    if (content && holdsRun(content, !inserted)) filled.add(parent.id);
+    // Each scan reads the whole control, so a control with many changes gets one for each kind.
+    if (!parent || seen.has(`${parent.id}${inserted}`)) continue;
+    seen.add(`${parent.id}${inserted}`);
+    if (!isFilled(parent, inserted)) continue;
+    for (let control: OoxmlNode | null = parent; control; control = soleHolderOf(before, control))
+      if (hasPlaceholderFlag(control)) filled.add(control.id);
   }
   return filled;
+}
+
+function isFilled(control: OoxmlNode, inserted: boolean): boolean {
+  const content = contentControlContentOf(control);
+  if (!content) return false;
+  return holdsRun(content, !inserted) || (!inserted && showsOnlyValues(control));
+}
+
+/** The control around `control` that holds no other run, so it showed the same prompt. */
+function soleHolderOf(part: OoxmlPart, control: OoxmlNode): OoxmlNode | null {
+  let parent = parentNodeOf(part, control.id);
+  while (parent && parent.kind !== 'contentControl') parent = parentNodeOf(part, parent.id);
+  const holdsOther = (node: OoxmlNode): boolean =>
+    node.id !== control.id &&
+    (node.kind === 'run' || (node.kind !== 'textValue' && node.children.some(holdsOther)));
+  return parent && !holdsOther(parent) ? parent : null;
 }
 
 const isInsertion = (kind: OoxmlNode['kind']): boolean =>

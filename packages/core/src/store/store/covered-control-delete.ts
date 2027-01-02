@@ -41,6 +41,7 @@ import {
 import { findNode } from '../package/ooxml-edit.ts';
 import type { OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { enclosingContentControls } from './tree-op-content-controls.ts';
+import { isShowingPlaceholder } from './tree-op-nodes.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import type { TreeDocOp } from './tree-op-types.ts';
 
@@ -108,7 +109,7 @@ export function coveredControlDeleteOps(
     const properties = contentControlPropertiesOf(entry.node);
     const before = start < span.start || piece.continuesBefore === true;
     const after = span.end < end || piece.continuesAfter === true;
-    const prompt = properties.showingPlaceholder && !lockForbidsEdit(lock);
+    const prompt = isShowingPlaceholder(entry.node) && !lockForbidsEdit(lock);
     if (prompt && (options.prompts ?? 'skip') === 'skip') continue;
     let action: Action | null;
     if (prompt) action = before || (after && options.prompts === 'remove') ? 'remove' : null;

@@ -8,9 +8,11 @@ import { enclosingContentControls } from './tree-op-content-controls.ts';
 import {
   contentControlPropertiesOf,
   hasPlaceholderFlag,
-  isShowingPlaceholder,
+  holdsNestedValue,
+  showsPlaceholderIn,
 } from './tree-op-nodes.ts';
-import { paragraphOffsetIndex } from './tree-op-segments.ts';
+import { isLastPromptBesideValue } from './placeholder-values.ts';
+import { paragraphLength, paragraphOffsetIndex } from './tree-op-segments.ts';
 import type { TreeDocOp } from './tree-op-types.ts';
 
 /**
@@ -26,7 +28,7 @@ export function namedPlaceholderControl(
 ): { readonly control: OoxmlNode; readonly offset: number } | null {
   const control = findNode(part, controlId);
   if (!control || control.kind !== 'contentControl') return null;
-  if (!isShowingPlaceholder(control)) return null;
+  if (!showsPlaceholderIn(control, paragraphId)) return null;
   if (isStruckControl(part, control.id)) return null;
   // A block or cell control around the paragraph takes the insert at the paragraph start.
   if (enclosingContentControls(part, paragraphId).some((entry) => entry.id === control.id))
@@ -39,7 +41,7 @@ export function namedPlaceholderControl(
 
 /**
  * The part and the paragraph without `w:showingPlcHdr` on `control`, or null when the control does
- * not have it. An outer control can keep the flag around a nested value (`isShowingPlaceholder`).
+ * not have it. An outer control can keep the flag around a value (`isShowingPlaceholder`).
  * When that control gets content of its own, the flag goes, so a later insertion does not replace
  * this content.
  */
@@ -66,9 +68,10 @@ function withoutFlag(part: OoxmlPart, control: OoxmlNode, options?: EditOptions)
 
 /**
  * The part without `w:showingPlcHdr` on each control around the place of `op` that has the flag and
- * does not show a prompt (`isShowingPlaceholder`). `op` can remove the nested control that is the
- * reason for this. The outer control would then show a prompt again, and the next insertion would
- * replace user content. Operations that cannot do so return the part as it is.
+ * holds more than its prompt. `op` can remove the nested control (`holdsNestedValue`) or the prompt
+ * paragraph (`isLastPromptBesideValue`) that is the reason for this. The control would then show its
+ * value as a prompt, and the next insertion would replace user content. Operations that cannot do
+ * so return the part as it is.
  */
 export function withoutStaleFlags(
   part: OoxmlPart,
@@ -76,8 +79,24 @@ export function withoutStaleFlags(
   options?: EditOptions
 ): OoxmlPart {
   return controlsAroundEdit(part, op)
-    .filter((control) => hasPlaceholderFlag(control) && !isShowingPlaceholder(control))
+    .filter(
+      (control) =>
+        hasPlaceholderFlag(control) &&
+        (holdsNestedValue(control) || removesLastPrompt(part, op, control))
+    )
     .reduce((next, { id }) => withoutFlag(next, findNode(next, id)!, options) ?? next, part);
+}
+
+/** Whether `op` removes all the text of the one paragraph that shows the prompt beside a value. */
+function removesLastPrompt(part: OoxmlPart, op: TreeDocOp, control: OoxmlNode): boolean {
+  if (op.op === 'deleteBlock') return isLastPromptBesideValue(control, op.blockId);
+  if (op.op !== 'deleteText' || op.revision || op.start > 0) return false;
+  const paragraph = findNode(part, op.paragraphId);
+  return (
+    paragraph?.kind === 'paragraph' &&
+    op.end >= paragraphLength(paragraph) &&
+    isLastPromptBesideValue(control, paragraph.id)
+  );
 }
 
 /** The controls that stay around content that `op` removes, or around a picture or a fragment. */

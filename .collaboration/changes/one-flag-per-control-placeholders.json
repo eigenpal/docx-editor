@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The placeholder flag of a block, table row, or table cell content control applied to all of its text. A direct edit in one paragraph removed the values in the other paragraphs of a block or cell control, or the value in the same cell of a row control, and a suggested value struck them or stayed beside an unstruck placeholder. An acceptance left the flag on a control that holds only another control.",
+  "after": "The local operation reads which paragraphs show a placeholder and which hold a value. A direct edit or a suggestion over a placeholder removes or strikes only the paragraphs that show a placeholder. A direct value still removes the flag from the control. An acceptance also removes the flag when the control then shows only values, and from each outer control that holds no other text.",
+  "reason": "The peer that edits or decides sends the same text deletions, node deletion marks, insertions, and property changes as before, for fewer paragraphs. Earlier versions read all of these records. Shared data fields and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/mixed-placeholder-control.test.ts",
+    "packages/core/src/editor/__tests__/accepted-placeholder-value.test.ts",
+    "packages/core/src/editor/__tests__/content-control-prompt-typing-suggesting.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-suggested-control-value.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-unstyled-placeholder-suggestion.test.ts"
+  ],
+  "changeset": "one-flag-per-control-placeholders",
+  "migration": null
+}

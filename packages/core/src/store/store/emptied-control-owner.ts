@@ -10,6 +10,7 @@ import {
   contentControlValueTypeOf,
   isBoundContentControl,
   isShowingPlaceholder,
+  showsPlaceholderIn,
   refusesTypedContent,
 } from './tree-op-nodes.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
@@ -34,13 +35,13 @@ export function emptiedControlAt(
   const paragraph = findNode(after, paragraphId);
   if (paragraph?.kind !== 'paragraph') return undefined;
   const around = enclosingContentControls(after, paragraphId).filter((node) =>
-    showsFreePrompt(after, node)
+    showsFreePrompt(after, node, paragraphId)
   );
   const offsets = paragraphOffsetIndex(paragraph);
   const within = contentControlsIn(paragraph)
     .map(({ node }) => node)
     .filter((node) => offsets.spanOf(node)?.start === offset)
-    .filter((node) => showsFreePrompt(after, node) && !refusesTypedContent(node));
+    .filter((node) => showsFreePrompt(after, node, paragraphId) && !refusesTypedContent(node));
   if (within.length === 0 || before.root === after.root) return around.at(-1)?.id;
   const held = within.filter(({ id }) => {
     const earlier = findNode(before, id);
@@ -51,9 +52,9 @@ export function emptiedControlAt(
   return (held.at(-1) ?? around.at(-1))?.id;
 }
 
-/** Whether `control` shows a prompt that new content can replace. */
-const showsFreePrompt = (part: OoxmlPart, control: OoxmlNode): boolean =>
-  isShowingPlaceholder(control) &&
+/** Whether `control` shows a prompt in the paragraph that new content can replace. */
+const showsFreePrompt = (part: OoxmlPart, control: OoxmlNode, paragraphId: string): boolean =>
+  showsPlaceholderIn(control, paragraphId) &&
   !isBoundContentControl(control) &&
   !isStruckControl(part, control.id);
 
@@ -93,7 +94,7 @@ export function drawingPlacementAt(
   const prompt = contentControlsIn(paragraph)
     .map((control) => ({ node: control.node, span: offsets.spanOf(control.node) }))
     .filter(({ span }) => span && span.start <= offset && offset < span.end)
-    .filter(({ node }) => showsFreePrompt(after, node))
+    .filter(({ node }) => showsFreePrompt(after, node, paragraphId))
     .at(-1);
   if (!prompt) return beside;
   // At the start of locked content, the drawing goes before the control.

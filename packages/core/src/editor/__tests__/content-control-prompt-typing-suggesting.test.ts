@@ -221,16 +221,16 @@ describe('a prompt in a prompt', () => {
     ] as const) {
       const { typeEach, saved, decide } = open(same, from, to);
       typeEach('Ann');
-      expect(await saved()).toBe('A [[-~Type here-+Ann+]] Z');
+      expect(await saved()).toBe('A [prompt:[-~Type here-+Ann+]] Z');
       expect(await decide('acceptAllRevisions')).toBe('A [[Ann]] Z');
-      expect(await decide('rejectAllRevisions')).toBe('A [[prompt:~Type here]] Z');
+      expect(await decide('rejectAllRevisions')).toBe('A [prompt:[prompt:~Type here]] Z');
     }
   });
 
   test('a value that a command sets is kept too', async () => {
     const { editor, saved, decide } = open(same, 6);
     expect(editor.exec({ type: 'setContentControlValue', value: 'Ann' }).ok).toBe(true);
-    expect(await saved()).toBe('A [[-~Type here-+Ann+]] Z');
+    expect(await saved()).toBe('A [prompt:[-~Type here-+Ann+]] Z');
     expect(await decide('acceptAllRevisions')).toBe('A [[Ann]] Z');
   });
 

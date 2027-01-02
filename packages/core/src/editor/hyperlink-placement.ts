@@ -16,7 +16,7 @@ import { inlineWrapperHost } from '../store/store/tree-op-inline-control-spans.t
 import {
   effectiveContentLockAt,
   holdsInlineWrappers,
-  isShowingPlaceholder,
+  showsPlaceholderIn,
   isTemporaryControl,
 } from '../store/store/tree-op-nodes.ts';
 import { isStruckControl } from '../store/store/struck-control-owner.ts';
@@ -97,7 +97,8 @@ export function linkCaretAt(
     // still replaces a prompt that only touches the caret.
     const prompt =
       controls.find(
-        (entry) => control && isShowingPlaceholder(entry) && containsNode(entry, control.id)
+        (entry) =>
+          control && showsPlaceholderIn(entry, paragraphId) && containsNode(entry, control.id)
       ) ??
       (tracked ? null : placeholderControlForInsertion(part, paragraphId, offset, bias)?.control);
     if (prompt) {

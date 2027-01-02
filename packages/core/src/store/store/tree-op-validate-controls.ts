@@ -56,6 +56,7 @@ import {
   isContentControlNode,
   isRepeatingSectionControl,
   isShowingPlaceholder,
+  showsPlaceholderIn,
   isTemporaryControl,
   leavesInlineContainer,
   listItemsOf,
@@ -168,7 +169,7 @@ export function controlTakingText(
   if (inside === undefined) return contentControlAtCaret(part, paragraph, offset, offset, bias);
   const owner = findNode(part, inside);
   if (!owner || owner.kind === 'textValue') return null;
-  if (isShowingPlaceholder(owner)) return owner;
+  if (showsPlaceholderIn(owner, paragraph.id)) return owner;
   const { landingNodeId } = insertionDestination(paragraph, offset, owner, bias);
   return innermostContentControlAround(part, landingNodeId);
 }

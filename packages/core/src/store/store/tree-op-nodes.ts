@@ -26,6 +26,7 @@ import {
   type OoxmlParagraphNode,
 } from '../package/ooxml-tree.ts';
 import { DEPENDENCY_KEY_IDS } from '../registry/frozen-ids.ts';
+import { isRunContent, valueParagraphsOf } from './placeholder-values.ts';
 import { sameChangeAcross } from './same-revision.ts';
 import type { TreeOpEffect, TreeOpResult } from './tree-op-types.ts';
 
@@ -261,13 +262,26 @@ export function isRepeatingSectionControl(control: OoxmlNode): boolean {
 }
 
 /**
- * Whether `control` shows its prompt (`w:showingPlcHdr`, ECMA-376 Part 1, §17.5.2.39) and an edit
- * can replace all of its content. A nested control (`CT_SdtContentBlock`, §17.5.2.34) can take a
- * value while the outer control keeps the flag. That value, a nested control around paragraphs,
- * and a nested control with a lock (`w:lock`, §17.5.2.23) are not part of the prompt.
+ * Whether all the content of `control` is its prompt (`w:showingPlcHdr`, ECMA-376 Part 1,
+ * §17.5.2.39) and an edit can replace it. Content that is not part of the prompt is a value in one of
+ * its paragraphs (`valueParagraphsOf`), or in a nested control (`holdsNestedValue`).
  */
 export function isShowingPlaceholder(control: OoxmlNode): boolean {
-  return hasPlaceholderFlag(control) && !holdsMoreThanPrompt(control);
+  return (
+    hasPlaceholderFlag(control) &&
+    !holdsNestedValue(control) &&
+    valueParagraphsOf(control).size === 0
+  );
+}
+
+/**
+ * {@link isShowingPlaceholder} for one paragraph. A control can show a prompt there while another
+ * of its paragraphs holds a value.
+ */
+export function showsPlaceholderIn(control: OoxmlNode, paragraphId: string): boolean {
+  if (!hasPlaceholderFlag(control) || holdsNestedValue(control)) return false;
+  const values = valueParagraphsOf(control);
+  return !values.has(paragraphId) && !values.has(control.id);
 }
 
 /** `w:showingPlcHdr` is present and on. */
@@ -276,8 +290,13 @@ export function hasPlaceholderFlag(control: OoxmlNode): boolean {
   return properties ? readOnOffChild(properties, 'showingPlcHdr') : false;
 }
 
-/** Whether `control` holds a nested value, a nested control with a lock, or one with paragraphs. */
-function holdsMoreThanPrompt(control: OoxmlNode): boolean {
+/**
+ * Whether `control` holds a nested value, a nested control with a lock, or one with paragraphs. A
+ * nested control (`CT_SdtContentBlock`, §17.5.2.34) can take a value while the outer control keeps
+ * the flag. That value, a nested control around paragraphs, and a nested control with a lock
+ * (`w:lock`, §17.5.2.23) are not part of the prompt.
+ */
+export function holdsNestedValue(control: OoxmlNode): boolean {
   const pending = [{ node: control, nested: false, value: false }];
   for (let next = pending.pop(); next; next = pending.pop()) {
     const { node, nested, value } = next;
@@ -298,15 +317,6 @@ function holdsMoreThanPrompt(control: OoxmlNode): boolean {
     }
   }
   return false;
-}
-
-/** Whether a run child is content: not the run properties, and not empty text. */
-export function isRunContent(child: OoxmlNode): boolean {
-  if (child.kind === 'textValue' || child.kind === 'runProperties') return false;
-  return (
-    child.kind !== 'text' ||
-    child.children.some((text) => text.kind === 'textValue' && text.value.length > 0)
-  );
 }
 
 /** `w:temporary` is present and on — first successful content edit unwraps the wrapper. */
