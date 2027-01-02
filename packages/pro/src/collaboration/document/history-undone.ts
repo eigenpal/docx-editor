@@ -27,6 +27,7 @@ import {
 import { hasQueuedTyping, separateQueuedTyping } from './queued-text-history.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { followShownValues } from './control-value-attributes.ts';
+import { hideReturnedPrompts, promptsOff } from './control-returned-prompts.ts';
 import { collapseBesidePutBack } from './control-value-copies.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
 import { FIRST_STATE, recordRestoredOutsideStrikes } from './paragraph-text-restored-strikes.ts';
@@ -489,6 +490,7 @@ export function stepHistory(
     (popped?.meta.get(PICTURES) as KeptPictures | undefined) ??
     (direction === 'undo' ? picturesOfStep(registry, popped as YjsStep | undefined) : null);
   const before = opposite.length;
+  const valued = promptsOff(registry, textsOfStep(registry, popped));
   // The nodes the step's own deletion writes name: the redo deletes them again, whatever a
   // peer wrote over those writes meanwhile (`tombstone-guard.ts`).
   const ownDeletes =
@@ -675,6 +677,9 @@ export function stepHistory(
   // were typed after, unless a copy a later split left behind shows them.
   if (texts.length > 0) repair(() => removeStrandedCopies(registry, texts));
   repair(() => collapseBesidePutBack(registry, history as unknown as Y.UndoManager, from));
+  repair(() =>
+    hideReturnedPrompts(registry, valued, () => (pushed ??= pushCopiesOnly(opposite)) as never)
+  );
   repair(giveShownValuesTheirAttributes);
   if (alone) {
     // The step that undoes this undo is the group's step too, even when it changes nothing.

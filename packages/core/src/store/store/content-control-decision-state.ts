@@ -19,13 +19,14 @@ import {
   contentControlsIn,
 } from '../package/content-control-nodes.ts';
 import { decodeCheckboxGlyph } from './content-control-checkbox.ts';
-import { isPromptText } from './content-control-prompt-restore.ts';
+import { holdsContent, isPromptText } from './content-control-prompt-restore.ts';
 import { formatContentControlDate, parseIsoDate } from './content-control-dates.ts';
 import { editedProperties } from './tree-op-content-controls.ts';
 import {
   contentControlContentOf,
   contentControlPropertiesOf,
   formatSdtDateDisplay,
+  hasPlaceholderFlag,
 } from './tree-op-nodes.ts';
 
 /** Controls with a recorded value, and the text controls whose prompt a decision restores. */
@@ -52,9 +53,8 @@ function shownText(node: OoxmlNode): string {
   return node.children.map(shownText).join('');
 }
 
-/** Locate enclosing w:sdt before the edit transfers the parent index.
- * CT_SdtBlock, CT_SdtRow, CT_SdtRun, CT_SdtCell, ECMA-376 Part 1
- * §§17.5.2.29, 17.5.2.30, 17.5.2.31, 17.5.2.32. */
+/** Locate enclosing w:sdt before the edit transfers the parent index. CT_SdtBlock,
+ * CT_SdtRow, CT_SdtRun, CT_SdtCell, ECMA-376 Part 1 §§17.5.2.29, 17.5.2.30, 17.5.2.31, 17.5.2.32. */
 export function decidedControls(
   before: OoxmlPart,
   decidedIds: Iterable<string>
@@ -68,6 +68,43 @@ export function decidedControls(
   return [...ids];
 }
 
+/**
+ * The controls that an acceptance gives a value while they still have `w:showingPlcHdr`
+ * (17.5.2.39): a document can hold a pending change inside a prompt. Each change counts for its
+ * nearest control. The value is an insertion beside another run, or what stays when the prompt
+ * goes first. An insertion that is all the content proposes the prompt itself.
+ */
+export function controlsFilledBy(
+  before: OoxmlPart,
+  decidedIds: Iterable<string>
+): ReadonlySet<string> {
+  const filled = new Set<string>();
+  for (const id of decidedIds) {
+    const kind = findNode(before, id)?.kind;
+    const inserted = kind !== undefined && isInsertion(kind);
+    if (!inserted && kind !== 'revisionDelete' && kind !== 'revisionMoveFrom') continue;
+    let parent = parentNodeOf(before, id);
+    while (parent && parent.kind !== 'contentControl') parent = parentNodeOf(before, parent.id);
+    if (!parent || filled.has(parent.id) || !hasPlaceholderFlag(parent)) continue;
+    const content = contentControlContentOf(parent);
+    if (content && holdsRun(content, !inserted)) filled.add(parent.id);
+  }
+  return filled;
+}
+
+const isInsertion = (kind: OoxmlNode['kind']): boolean =>
+  kind === 'revisionInsert' || kind === 'revisionMoveTo';
+
+/** Whether `node` holds a live run in an insertion (`inserted`), or any run outside each one. */
+function holdsRun(node: OoxmlNode, inserted: boolean, within = false): boolean {
+  if (node.kind === 'textValue') return false;
+  if (inserted && (node.kind === 'revisionDelete' || node.kind === 'revisionMoveFrom'))
+    return false;
+  if (node.kind === 'run') return within === inserted;
+  const inside = within || isInsertion(node.kind);
+  return node.children.some((child) => holdsRun(child, inserted, inside));
+}
+
 /** The live runs that show text, struck ones left out. */
 function liveTextRuns(node: OoxmlNode, out: OoxmlElement[] = []): OoxmlElement[] {
   if (node.kind === 'textValue') return out;
@@ -78,6 +115,23 @@ function liveTextRuns(node: OoxmlNode, out: OoxmlElement[] = []): OoxmlElement[]
   }
   for (const child of node.children) liveTextRuns(child, out);
   return out;
+}
+
+/** What a run shows beside text: a break, a picture, or an object (CT_R, 17.3.2.25). */
+const SHOWN_OBJECTS = new Set(['br', 'drawing', 'pict', 'object', 'AlternateContent']);
+
+/** The paragraphs under `node` that hold content: live text, or a live object without text. */
+function paragraphContents(node: OoxmlNode): readonly ('text' | 'object')[] {
+  if (node.kind === 'textValue') return [];
+  if (node.kind !== 'paragraph') return node.children.flatMap(paragraphContents);
+  if (shownText(node) !== '') return ['text'];
+  return showsObject(node) ? ['object'] : [];
+}
+
+function showsObject(node: OoxmlNode): boolean {
+  if (node.kind === 'textValue') return false;
+  if (node.kind === 'revisionDelete' || node.kind === 'revisionMoveFrom') return false;
+  return SHOWN_OBJECTS.has(node.localName) || node.children.some(showsObject);
 }
 
 const childNamed = (node: OoxmlNode | undefined, localName: string): OoxmlNode | undefined =>
@@ -108,12 +162,44 @@ function showsPrompt(
 ): boolean {
   if (properties.showingPlaceholder || text === '') return false;
   if (contentControlsIn(content).length > 0) return false;
+  // A picture or a break alone in a paragraph is not part of the prompt text.
+  if (paragraphContents(content).includes('object')) return false;
   const runs = liveTextRuns(content);
   if (runs.length > 0 && runs.every((run) => runStyleOf(run) === 'PlaceholderText')) return true;
   const items = properties.listItems.filter((item) => item.displayText === text);
   if (items.some((item) => item.value !== '' && item.value !== text)) return false;
   if (items.some((item) => item.value === '')) return true;
   return isPromptText(properties, text, options);
+}
+
+/** `node` as a rejection leaves it: struck runs are back, and inserted ones are gone. */
+function asRejected(node: OoxmlNode): readonly OoxmlNode[] {
+  if (node.kind === 'textValue') return [node];
+  if (node.kind === 'revisionInsert' || node.kind === 'revisionMoveTo') return [];
+  const children = node.children.flatMap(asRejected);
+  if (node.kind === 'revisionDelete' || node.kind === 'revisionMoveFrom') return children;
+  // `w:delText` is `w:t` again (17.3.3.7 and 17.3.3.31).
+  const text = node.kind === 'deletedText' ? { kind: 'text', localName: 't' } : {};
+  return [{ ...node, ...text, children } as OoxmlNode];
+}
+
+/**
+ * Whether a control can lose `w:showingPlcHdr` when a suggestion gives it a value: a rejection
+ * finds the prompt again (`showsPrompt`). Otherwise the flag must stay, because no other record
+ * says that the text is a prompt. A row control (CT_SdtRow, 17.5.2.30) with text in another cell
+ * is such a control. The flag also stays when the prompt has more than one paragraph: the others
+ * still show it, and the next direct edit there must replace it. An empty prompt has no text to
+ * protect.
+ */
+export function canDropPromptFlag(control: OoxmlNode, options: EditOptions | undefined): boolean {
+  const properties = { ...readControl(control), showingPlaceholder: false };
+  const content = contentControlContentOf(control);
+  if (!content || properties.type === 'checkbox' || !STATEFUL_TYPES.has(properties.type))
+    return false;
+  const rejected = { ...content, children: content.children.flatMap(asRejected) } as OoxmlNode;
+  if (!holdsContent(rejected, 0)) return true;
+  if (paragraphContents(rejected).length > 1) return false;
+  return showsPrompt(properties, rejected, shownText(rejected), options);
 }
 
 /** The recorded state the shown text stands for, or null when it already agrees. */
@@ -201,15 +287,22 @@ export function syncDecidedControlStates(
   controls: readonly string[],
   after: OoxmlPart,
   action: 'accept' | 'reject',
+  filled: ReadonlySet<string>,
   options?: EditOptions
 ): OoxmlPart {
   let current = after;
-  for (const controlId of controls) {
+  for (const controlId of new Set([...controls, ...(action === 'accept' ? filled : [])])) {
     const control = findNode(current, controlId);
     if (!control || control.kind !== 'contentControl') continue;
-    const edits = stateEdits(control, action, options);
     const sdtPr = contentControlPropertiesOf(control);
-    if (!edits || !sdtPr) continue;
+    if (!sdtPr) continue;
+    const value = action === 'accept' && filled.has(controlId) && hasPlaceholderFlag(control);
+    const state = STATEFUL_TYPES.has(readControl(control).type)
+      ? stateEdits(control, action, options)
+      : null;
+    const edits =
+      value && typeof state !== 'string' ? { ...state, showingPlaceholder: false } : state;
+    if (!edits) continue;
     const next =
       edits === 'dropDate'
         ? withoutRecordedValue(sdtPr)

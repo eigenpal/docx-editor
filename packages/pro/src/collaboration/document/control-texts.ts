@@ -80,7 +80,9 @@ const isWmlName = (node: Element, name: string): boolean =>
 
 const inlineProperties = new WeakMap<object, ControlProperties>();
 
-function propertiesOfShell(shell: object & { children?: readonly OoxmlNode[] }): ControlProperties {
+export function propertiesOfShell(
+  shell: object & { children?: readonly OoxmlNode[] }
+): ControlProperties {
   let read = inlineProperties.get(shell);
   if (read) return read;
   const sdtPr = elementsOf(shell.children).find((child) => isWmlName(child, 'sdtPr'));
@@ -96,17 +98,27 @@ function propertiesOfShell(shell: object & { children?: readonly OoxmlNode[] }):
   return read;
 }
 
-/** The control whose content the paragraph is, also through the table cell that holds it. */
+/** The control whose content the paragraph is, also through the table cell and row that hold it. */
 function controlAround(
   registry: DocumentRegistry,
   paragraph: LogicalId
 ): { readonly id: LogicalId; readonly properties: ControlProperties } | null {
   let content = registry.parentOf(paragraph);
-  if (content && registry.kindOf(content) === 'tableCell') content = registry.parentOf(content);
+  for (const holder of ['tableCell', 'tableRow'])
+    if (content && registry.kindOf(content) === holder) content = registry.parentOf(content);
   if (!content || registry.kindOf(content) !== 'contentControlContent') return null;
   const id = registry.parentOf(content);
-  const control = id && registry.record(id);
-  if (!id || !control || !isElementRecord(control)) return null;
+  const properties = id && propertiesOfControl(registry, id);
+  return id && properties ? { id, properties } : null;
+}
+
+/** What the `w:sdtPr` of a control around a paragraph, a cell or a row says. */
+export function propertiesOfControl(
+  registry: DocumentRegistry,
+  id: LogicalId
+): (ControlProperties & { readonly shared: SharedProperties }) | null {
+  const control = registry.record(id);
+  if (!control || !isElementRecord(control)) return null;
   const prompts: LogicalId[] = [];
   const deletedPrompts: LogicalId[] = [];
   const valueKeys: string[] = [];
@@ -138,15 +150,12 @@ function controlAround(
     }
   }
   return {
-    id,
-    properties: {
-      choice,
-      symbol,
-      bound,
-      prompt: (client) =>
-        prompts.some((flag) => mapEntry(registry.schema.nodes, flag)?.id.client === client),
-      shared: { prompts, deletedPrompts, valueKeys },
-    },
+    choice,
+    symbol,
+    bound,
+    prompt: (client) =>
+      prompts.some((flag) => mapEntry(registry.schema.nodes, flag)?.id.client === client),
+    shared: { prompts, deletedPrompts, valueKeys },
   };
 }
 
@@ -159,7 +168,7 @@ const REVISIONS: ReadonlyMap<string, ControlText['revision']> = new Map([
 ]);
 
 /** The tracked change inside the control that `wrap[control]` is, or null. */
-function revisionInside(wrap: readonly Element[], control: number): ControlText['revision'] {
+export function revisionInside(wrap: readonly Element[], control: number): ControlText['revision'] {
   let revision: ControlText['revision'] = null;
   for (const { localName, namespaceUri } of wrap.slice(control + 1)) {
     const found = namespaceUri === WML_NAMESPACE_URI ? REVISIONS.get(localName) : undefined;

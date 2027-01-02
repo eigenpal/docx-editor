@@ -13,9 +13,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *
  * The control around the text (`w:sdt`, §17.5.2.31) is also such a marker. The one of placeholder
  * text says `w:showingPlcHdr` (§17.5.2.39), and the next letter typed in the control then deletes
- * all its text. So the peer's text keeps a control without that flag.
+ * all its text. So the peer's text keeps a control without that flag, or stays outside.
  */
 import * as Y from 'yjs';
+import { parseClientClock } from './identity.ts';
+import { textDeletionsOf } from './paragraph-text-deletions.ts';
+import { itemIdentity } from './paragraph-text-identity.ts';
 import { isFormattingKey, isRunIdentityKey } from './paragraph-text.ts';
 import { structAt } from './yjs-items.ts';
 
@@ -31,23 +34,68 @@ const KEY_WRAP = 'w';
 const KEY_RUN = 'r';
 const PROMPT_FLAG = 'showingPlcHdr';
 
+/** The wrappers without the flag, and without the names of revisions unless `named`. */
+function withoutFlag(wrap: string, named: boolean): string {
+  try {
+    return JSON.stringify(
+      JSON.parse(wrap, (key, value: unknown) => {
+        if (key === 'r' && !named) return undefined;
+        if (!Array.isArray(value)) return value;
+        return value.filter((child: { l?: unknown } | null) => child?.l !== PROMPT_FLAG);
+      })
+    );
+  } catch {
+    // Another participant wrote it, and it can be malformed.
+    return wrap;
+  }
+}
+
+/**
+ * Take `w:showingPlcHdr` from the control around characters that are a value. `positions` are
+ * those of the characters in the shared text, in order.
+ */
+export function dropPromptFlag(text: Y.Text, positions: readonly number[]): void {
+  const flagged: { readonly index: number; readonly wrap: string }[] = [];
+  let wrap: unknown = null;
+  let index = 0;
+  let next = 0;
+  for (let item = text._start; item && next < positions.length; item = item.right) {
+    if (item.deleted) continue;
+    if (item.content instanceof Y.ContentFormat) {
+      if (item.content.key === KEY_WRAP) wrap = item.content.value;
+      continue;
+    }
+    if (!item.countable) continue;
+    index += item.length;
+    for (; next < positions.length && positions[next]! < index; next += 1)
+      if (typeof wrap === 'string' && wrap.includes(PROMPT_FLAG))
+        flagged.push({ index: positions[next]!, wrap });
+  }
+  for (let at = 0; at < flagged.length;) {
+    const { index: from, wrap: value } = flagged[at]!;
+    let length = 1;
+    while (flagged[at + length]?.index === from + length && flagged[at + length]!.wrap === value)
+      length += 1;
+    text.format(from, length, { [KEY_WRAP]: withoutFlag(value, true) });
+    at += length;
+  }
+}
+
 const isKept = (key: string): boolean =>
   isFormattingKey(key) || isRunIdentityKey(key) || key === KEY_WRAP;
 
-/** Whether `now` is the wrapper `before` of the same text, with only `w:showingPlcHdr` added. */
-function addsPromptFlag(before: unknown, now: unknown): boolean {
-  if (typeof before !== 'string' || typeof now !== 'string' || !now.includes(PROMPT_FLAG))
-    return false;
-  const withoutFlag = (wrap: string): string =>
-    JSON.stringify(
-      JSON.parse(wrap, (_key, value: unknown) =>
-        Array.isArray(value)
-          ? value.filter((child: { l?: unknown } | null) => child?.l !== PROMPT_FLAG)
-          : value
-      )
-    );
+/**
+ * Whether the text joined placeholder text: `now` is a control with `w:showingPlcHdr`, and
+ * `before` is no control, or the same one without the flag. The names of the revisions inside
+ * (`r`) do not count: the undo of a suggestion removes one.
+ */
+function joinsPrompt(before: unknown, now: unknown): boolean {
+  if (typeof now !== 'string' || !now.includes(PROMPT_FLAG)) return false;
+  if (typeof before !== 'string' || !before.includes('"sdt"')) return true;
   return (
-    before !== now && !before.includes(PROMPT_FLAG) && withoutFlag(now) === withoutFlag(before)
+    before !== now &&
+    !before.includes(PROMPT_FLAG) &&
+    withoutFlag(now, false) === withoutFlag(before, false)
   );
 }
 
@@ -114,6 +162,9 @@ const sameValues = (a: Record<string, unknown>, b: Record<string, unknown>): boo
 /** Give text whose formatting the undo changed the attributes it had. */
 export function keepTypedFormats(formats: readonly TypedFormat[]): void {
   for (const { text, held } of formats) {
+    const deletions = text.doc && textDeletionsOf(text.doc);
+    /** The controls of text that shows to the left, without their flags. */
+    const unflagged = new Set<string>();
     const changes: { index: number; length: number; values: Record<string, unknown> }[] = [];
     const current = new Map<string, unknown>();
     let index = 0;
@@ -125,11 +176,23 @@ export function keepTypedFormats(formats: readonly TypedFormat[]): void {
       }
       if (!item.countable) continue;
       const before = held.get(item);
+      const wrap = current.get(KEY_WRAP);
+      if (typeof wrap === 'string' && wrap.includes('"sdt"') && !wrap.includes(PROMPT_FLAG)) {
+        const place = parseClientClock(itemIdentity(text, item, 0));
+        if (!place || !deletions?.isDeleted(place.client, place.clock))
+          unflagged.add(withoutFlag(wrap, false));
+      }
       if (before) {
         const values: Record<string, unknown> = {};
         for (const key of new Set([...before.keys(), ...current.keys()])) {
           const value = before.get(key) ?? null;
-          if (key === KEY_WRAP && !addsPromptFlag(value, current.get(key))) continue;
+          // The first part of a control says whether it shows a placeholder. A new wrapper here
+          // would also take the flag from deleted placeholder text in front of this text.
+          if (
+            key === KEY_WRAP &&
+            (!joinsPrompt(value, wrap) || unflagged.has(withoutFlag(wrap as string, false)))
+          )
+            continue;
           if (value !== (current.get(key) ?? null)) values[key] = value;
         }
         const last = changes[changes.length - 1];

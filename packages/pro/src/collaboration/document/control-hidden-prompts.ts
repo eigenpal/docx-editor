@@ -15,8 +15,9 @@ import * as Y from 'yjs';
 import type { Place } from './control-partial-deletions.ts';
 import { ControlRemovals } from './control-removals.ts';
 import { ShownControls, type PromptPlace, type ShownCharacter } from './control-shown-text.ts';
+import { shownInControl } from './control-shown-values.ts';
 import { controlTexts, ownTextOf } from './control-texts.ts';
-import { parseClientClock, type LogicalId } from './identity.ts';
+import { asLogicalId, parseClientClock, type LogicalId } from './identity.ts';
 import { TEXT_DELETIONS_KEY, deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { NODE_DELETED_FIELD } from './schema.ts';
@@ -36,6 +37,8 @@ interface HiddenPrompt extends PromptPlace {
   readonly flags: readonly LogicalId[];
   /** The text that stood beside it in the control when it went. */
   value: readonly Place[];
+  /** Another record hides the text, and this session hid only the flags that came back. */
+  flagsOnly?: boolean;
 }
 const hiddenOf = new WeakMap<Y.Doc, Map<string, HiddenPrompt>>();
 
@@ -77,14 +80,33 @@ export function hidePrompt(
 ): void {
   const { doc } = registry;
   const rest = identities.flatMap((identity) => parseClientClock(identity) ?? []);
-  if (rest.length === 0) return;
-  let all = hiddenOf.get(doc);
-  if (!all) hiddenOf.set(doc, (all = new Map()));
   const value = placesOf(shown.of({ ...place, rest }).value);
   const keys = hide(registry, rest, flags, step);
-  const name = identities[0]!;
+  remember(doc, identities[0]!, { ...place, rest, keys, flags, value });
+}
+
+/**
+ * Delete the flags of placeholder text that another participant's deletion hides, and remember
+ * them. They must show again with the text. Call it in a transaction.
+ */
+export function hidePromptFlags(
+  registry: DocumentRegistry,
+  place: Omit<PromptPlace, 'rest'>,
+  identities: readonly string[],
+  flags: readonly LogicalId[],
+  step: Step
+): void {
+  const rest = identities.flatMap((identity) => parseClientClock(identity) ?? []);
+  hide(registry, [], flags, step);
+  const entry = { ...place, rest, keys: [], flags, value: [], flagsOnly: true };
+  remember(registry.doc, identities[0]!, entry);
+}
+
+function remember(doc: Y.Doc, name: string, entry: HiddenPrompt): void {
+  let all = hiddenOf.get(doc);
+  if (!all) hiddenOf.set(doc, (all = new Map()));
   all.delete(name);
-  all.set(name, { ...place, rest, keys, flags, value });
+  all.set(name, entry);
   if (all.size > MAX_HIDDEN) all.delete(all.keys().next().value!);
 }
 
@@ -96,6 +118,8 @@ export function hidePrompt(
 function showsAround(registry: DocumentRegistry, place: PromptPlace): boolean {
   const { inline, limits } = registry;
   if (inline.textOf(place.paragraph) !== place.text) return false;
+  const around = asLogicalId(place.control);
+  if (registry.kindOf(around)) return shownInControl(registry, around).next().done !== true;
   for (const paragraph of new Set([place.paragraph, ...inline.holdersOf(place.control)])) {
     const text = registry.isTombstoned(paragraph) ? null : inline.textOf(paragraph);
     if (!text) continue;
@@ -109,6 +133,17 @@ function showsAround(registry: DocumentRegistry, place: PromptPlace): boolean {
       return true;
   }
   return false;
+}
+
+/** Whether all that the control around the paragraph shows is the placeholder text of `entry`. */
+function showsOnlyPrompt(registry: DocumentRegistry, { control, rest }: HiddenPrompt): boolean {
+  const prompt = new Set(rest.map(({ client, clock }) => `${client}:${clock}`));
+  let found = false;
+  for (const { key, suggested } of shownInControl(registry, asLogicalId(control))) {
+    if (suggested || !prompt.has(key)) return false;
+    found = true;
+  }
+  return found;
 }
 
 /**
@@ -133,11 +168,18 @@ export function showHiddenPrompts(
   const shown = new ShownControls(registry);
   const removals = new ControlRemovals(registry);
   const again: HiddenPrompt[] = [];
+  const unflagged: HiddenPrompt[] = [];
   const beside: HiddenPrompt[] = [];
   for (const entry of all.values()) {
-    const { client, clock } = entry.rest[0]!;
+    // Text that somebody typed beside it can be part of it. Its author can delete that text.
+    const first = entry.rest.find(({ client, clock }) =>
+      deletions.recordsOf(client, clock).every((key) => entry.keys.includes(key))
+    );
+    if (!first) continue;
+    const { client, clock } = first;
     const records = deletions.recordsOf(client, clock);
     if (records.length === 0) {
+      if (entry.flagsOnly && showsOnlyPrompt(registry, entry)) unflagged.push(entry);
       if (!step) continue;
       const { prompt, value } = shown.of(entry);
       const own = `${client}:${clock}`;
@@ -146,21 +188,28 @@ export function showHiddenPrompts(
         beside.push(entry);
       }
     } else if (
-      records.every((key) => map.has(key) && entry.keys.includes(key)) &&
+      records.every((key) => map.has(key)) &&
       shown.isEmpty(entry) &&
       !showsAround(registry, entry) &&
       !removals.isRemoved(entry.text, [...entry.rest, ...entry.value])
     )
       again.push(entry);
   }
-  if (again.length + beside.length === 0) return shownAgain;
+  if (again.length + unflagged.length + beside.length === 0) return shownAgain;
   doc.transact(() => {
     for (const { control, keys, flags } of again) {
       shownAgain.add(control);
       deletions.withdraw(keys);
       for (const id of flags) registry.schema.nodes.get(id)?.set(NODE_DELETED_FIELD, false);
     }
-    for (const entry of beside) entry.keys = hide(registry, entry.rest, entry.flags, step!);
+    for (const entry of unflagged) {
+      entry.flagsOnly = false;
+      for (const id of entry.flags) registry.schema.nodes.get(id)?.set(NODE_DELETED_FIELD, false);
+    }
+    for (const entry of beside) {
+      entry.keys = hide(registry, entry.rest, entry.flags, step!);
+      entry.flagsOnly = false;
+    }
     registry.inline.noteDrift();
   }, HIDDEN_PROMPT);
   return shownAgain;

@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A suggestion that replaced the placeholder of a table row or table cell content control left the placeholder flag on the control. A tab, a break, a picture, or formatted text in a block control did the same. The next direct edit then removed the suggested or accepted content. An undo of such a suggestion returned the placeholder and its flag beside text that another person had added, and the next letter removed that text.",
+  "after": "The local operation that adds the suggested content also removes the placeholder character style of the new runs, if the control still has the placeholder flag. It removes the flag if the control is empty, or if the placeholder is one paragraph that a rejection can recognize again. Otherwise, the flag stays until an acceptance leaves the suggested content in the control. A rejection sets the flag again only if all the remaining text has the placeholder style or is the placeholder text of the control. When an undo or a redo returns a placeholder to a control that has a value from another person, the session that undoes deletes the placeholder text and its flag again with the same records as for a deletion. It shows both again when the control is empty. The other person's text keeps the wrapper that it had before the undo.",
+  "reason": "The peer that edits or decides sends the same kinds of node changes as a suggested value in a block text control already does. The repair after an undo uses the text deletion records, node deletion marks, and format changes that earlier versions read. Shared data fields and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/accepted-placeholder-value.test.ts",
+    "packages/core/src/editor/__tests__/block-placeholder-edits.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-suggested-control-value.test.ts"
+  ],
+  "changeset": "accepted-placeholder-value",
+  "migration": null
+}
