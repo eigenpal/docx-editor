@@ -648,16 +648,27 @@ const DocxEditorFrame = defineComponent({
                 ]),
                 h('div', { style: TOOLBAR_ROW_STYLE }, [
                   // One place for the reason: the notice below, or the bar when it is removed.
-                  h(DocxEditorToolbar, { t, writeLockStatus: writeLockNotice.value === false }),
+                  h(
+                    DocxEditorToolbar,
+                    { t, writeLockStatus: writeLockNotice.value === false },
+                    {
+                      // It draws along the bottom edge of the toolbar, so the page stays in place.
+                      default: () =>
+                        loadingBar.value === false
+                          ? []
+                          : [
+                              h(
+                                DocxEditorLoadingBar,
+                                {
+                                  t,
+                                  ...(typeof loadingBar.value === 'object' ? loadingBar.value : {}),
+                                },
+                                slots.loadingBar ? { default: slots.loadingBar } : undefined
+                              ),
+                            ],
+                    }
+                  ),
                 ]),
-                // It hangs over the seam below the toolbar, so the page stays in place.
-                loadingBar.value === false
-                  ? null
-                  : h(
-                      DocxEditorLoadingBar,
-                      { t, ...(typeof loadingBar.value === 'object' ? loadingBar.value : {}) },
-                      slots.loadingBar ? { default: slots.loadingBar } : undefined
-                    ),
               ]),
               rulers.value
                 ? h('div', { style: RULER_ROW_STYLE, 'data-testid': 'docx-editor-ruler-row' }, [

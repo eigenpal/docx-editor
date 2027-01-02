@@ -76,11 +76,13 @@ const mine = ({ progress, label }: DocxEditorLoadingBarContext) => [
 ];
 
 describe('<DocxEditor loadingBar>', () => {
-  test('sits directly below the toolbar and is hidden from assistive technology at rest', async () => {
+  test('sits alone in a toolbar group and is hidden from assistive technology at rest', async () => {
     const { container } = await mount();
     const bar = container.querySelector(BAR)!;
-    expect(bar.previousElementSibling?.querySelector('.docx-toolbar')).not.toBeNull();
-    expect(bar.nextElementSibling).toBeNull();
+    // The stylesheet takes the box of a group with only the bar in it, so the row keeps its width.
+    expect(bar.parentElement?.parentElement?.className).toContain('docx-toolbar');
+    expect(bar.parentElement?.className).toBe('docx-toolbar__group');
+    expect(bar.parentElement?.childElementCount).toBe(1);
     expect(bar.getAttribute('aria-hidden')).toBe('true');
     expect(bar.hasAttribute('data-loading')).toBe(false);
     expect(bar.hasAttribute('role')).toBe(false);

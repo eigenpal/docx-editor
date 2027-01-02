@@ -428,17 +428,18 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
               t={translate}
               // One place for the reason: the notice below, or the bar when it is removed.
               writeLockStatus={writeLockNotice === false}
-            />
+            >
+              {/* Fills along the bottom edge of the toolbar while the pages after the first
+                ones load, so the page stays in place. `loadingBar={false}` removes it. */}
+              {loadingBar === false ? null : (
+                <DocxEditorLoadingBar
+                  t={translate}
+                  {...(typeof loadingBar === 'object' ? loadingBar : {})}
+                  {...(renderLoadingBar ? { children: renderLoadingBar } : {})}
+                />
+              )}
+            </DocxEditorToolbar>
           </div>
-          {/* Fills while the pages after the first ones load. It hangs over the seam, so the
-            page stays in place. `loadingBar={false}` removes it. */}
-          {loadingBar === false ? null : (
-            <DocxEditorLoadingBar
-              t={translate}
-              {...(typeof loadingBar === 'object' ? loadingBar : {})}
-              {...(renderLoadingBar ? { children: renderLoadingBar } : {})}
-            />
-          )}
         </div>
         {/* The ruler belongs to the packaged frame: every editor this component is
           modelled on shows one, and a host that had to mount it by hand got the

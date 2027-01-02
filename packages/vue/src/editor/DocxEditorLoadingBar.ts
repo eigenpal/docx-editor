@@ -36,18 +36,19 @@ export interface DocxEditorLoadingBarProps {
   t?: TFunction;
   /**
    * Your own bar, in place of the packaged one. The default slot does the same and wins over
-   * this prop. It renders only while later pages load, in an element without height, so it
-   * covers the edge below it and does not move the page. Clicks go through it. It replaces
-   * the packaged bar, so `className` and `style` do not apply.
+   * this prop. It renders only while later pages load, in an element without height below the
+   * toolbar, so it does not move the page. Clicks go through it. It replaces the packaged bar,
+   * so `className` and `style` do not apply.
    */
   children?: (context: DocxEditorLoadingBarContext) => DocxEditorChildren;
 }
 
 /**
  * The thin bar that fills while a long document loads the pages after its first ones
- * (`snapshot().loadingProgress`). Put it directly below your toolbar: it takes no space, so
- * the page does not move when the bar shows or goes. Fill the default slot to render your own
- * bar from the same state.
+ * (`snapshot().loadingProgress`). Put it in your `DocxEditorToolbar`: it draws along the bottom
+ * edge of the toolbar and follows its corners. Anywhere else it is a strip as wide as its
+ * container. It takes no space, so the page does not move when the bar shows or goes. Fill the
+ * default slot to render your own bar from the same state.
  *
  * @public
  */

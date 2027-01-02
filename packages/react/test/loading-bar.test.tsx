@@ -79,11 +79,13 @@ async function mount(props: Partial<DocxEditorProps> = {}) {
 }
 
 describe('<DocxEditor loadingBar>', () => {
-  test('sits directly below the toolbar and is hidden from assistive technology at rest', async () => {
+  test('sits alone in a toolbar group and is hidden from assistive technology at rest', async () => {
     const { container } = await mount();
     const bar = container.querySelector(BAR)!;
-    expect(bar.previousElementSibling?.querySelector('.docx-toolbar')).not.toBeNull();
-    expect(bar.nextElementSibling).toBeNull();
+    // The stylesheet takes the box of a group with only the bar in it, so the row keeps its width.
+    expect(bar.parentElement?.parentElement?.className).toContain('docx-toolbar');
+    expect(bar.parentElement?.className).toBe('docx-toolbar__group');
+    expect(bar.parentElement?.childNodes.length).toBe(1);
     expect(bar.getAttribute('aria-hidden')).toBe('true');
     expect(bar.hasAttribute('data-loading')).toBe(false);
     expect(bar.hasAttribute('role')).toBe(false);
@@ -115,6 +117,8 @@ describe('<DocxEditor loadingBar>', () => {
     const hidden = await mount({ loadingBar: false });
     await hidden.progress(0.5);
     expect(hidden.container.querySelector(BAR)).toBeNull();
+    // No empty group stays in the toolbar.
+    expect(hidden.container.querySelector('.docx-toolbar > .docx-toolbar__group:empty')).toBeNull();
     cleanup();
     const styled = await mount({ loadingBar: { className: 'mine', style: { color: 'teal' } } });
     const bar = styled.container.querySelector<HTMLElement>(BAR)!;
@@ -134,7 +138,7 @@ describe('<DocxEditor loadingBar>', () => {
     const mine = () => container.querySelector('[data-testid="mine"]');
     // The stylesheet gives this element no height. It stays, so the page never moves.
     const host = container.querySelector(HOST)!;
-    expect(host.previousElementSibling?.querySelector('.docx-toolbar')).not.toBeNull();
+    expect(host.closest('.docx-toolbar')).not.toBeNull();
     expect(host.childElementCount).toBe(0);
     expect(host.hasAttribute('data-loading')).toBe(false);
     await progress(0.4);

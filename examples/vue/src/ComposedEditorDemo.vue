@@ -46,8 +46,6 @@
         <div class="demo-workspace">
           <section ref="pane" class="demo-docpane" aria-label="Document">
             <DocumentDock :title="title" />
-            <!-- Fills below the toolbar while the pages after the first ones load. -->
-            <DocxEditorLoadingBar />
             <!-- The rulers are off until the reader turns them on in Settings. -->
             <div v-if="rulers" class="demo-ruler-row">
               <DocxEditorHorizontalRuler />
@@ -134,7 +132,6 @@ import {
   DocxEditorWriteLockNotice,
   DocxEditorRefusalNotice,
   DocxEditorLoading,
-  DocxEditorLoadingBar,
   LocaleProvider,
   useFonts,
   type EditorFontError,

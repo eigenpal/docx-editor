@@ -115,8 +115,7 @@ const reload = () => location.reload();
           <span>Copy the page address to invite a person.</span>
           <DocxEditorCollaboration.Avatars :identify="identify" />
         </div>
-        <DocxEditorToolbar />
-        <DocxEditorLoadingBar />
+        <DocxEditorToolbar><DocxEditorLoadingBar /></DocxEditorToolbar>
         <DocxEditorViewport style="flex: 1; min-height: 0">
           <DocxEditorContent />
           <DocxEditorCollaboration.CaretLabels :identify="identify" />

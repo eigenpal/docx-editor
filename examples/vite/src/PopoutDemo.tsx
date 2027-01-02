@@ -67,8 +67,9 @@ export function PopoutDemo({ fixtureUrl }: { fixtureUrl: string }) {
               </button>
               <UndoStatus />
             </div>
-            <DocxEditor.Toolbar />
-            <DocxEditor.LoadingBar />
+            <DocxEditor.Toolbar>
+              <DocxEditor.LoadingBar />
+            </DocxEditor.Toolbar>
             <DocxEditor.Viewport style={{ flex: 1, minHeight: 0 }}>
               <DocxEditor.HeaderFooterChrome />
               <DocxEditor.Content />

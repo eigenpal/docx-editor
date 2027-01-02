@@ -2,8 +2,7 @@
   <div class="docx-editor refresh-demo">
     <DocxEditorRoot :document="bytes" :fonts="fonts" mode="edit">
       <RefreshDemoControls />
-      <DocxEditorToolbar />
-      <DocxEditorLoadingBar />
+      <DocxEditorToolbar><DocxEditorLoadingBar /></DocxEditorToolbar>
       <DocxEditorViewport style="flex: 1; min-height: 0"><DocxEditorContent /></DocxEditorViewport>
     </DocxEditorRoot>
   </div>

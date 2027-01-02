@@ -30,9 +30,9 @@ export interface DocxEditorLoadingBarProps {
   t?: TFunction;
   /**
    * Your own bar, in place of the packaged one. It renders only while later pages load, in an
-   * element without height, so it covers the edge below it and does not move the page. Clicks
-   * go through it. It replaces the packaged bar, so `className` and `style` do not apply. The
-   * function can call hooks.
+   * element without height below the toolbar, so it does not move the page. Clicks go through
+   * it. It replaces the packaged bar, so `className` and `style` do not apply. The function
+   * can call hooks.
    *
    * ```tsx
    * <DocxEditor.LoadingBar>
@@ -58,8 +58,16 @@ function CustomLoadingBar({
  * Loading bar.
  *
  * A long document shows its first pages at once and loads the rest behind them
- * (`snapshot().loadingProgress`). This thin bar fills meanwhile. Put it directly below your
- * toolbar: it takes no space, so the page does not move when the bar shows or goes.
+ * (`snapshot().loadingProgress`). This thin bar fills meanwhile. Put it in your
+ * `DocxEditor.Toolbar`: it draws along the bottom edge of the toolbar and follows its corners.
+ * Anywhere else it is a strip as wide as its container. It takes no space, so the page does
+ * not move when the bar shows or goes.
+ *
+ * ```tsx
+ * <DocxEditor.Toolbar>
+ *   <DocxEditor.LoadingBar />
+ * </DocxEditor.Toolbar>
+ * ```
  *
  * @public
  */

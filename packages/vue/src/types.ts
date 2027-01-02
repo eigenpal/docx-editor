@@ -113,8 +113,8 @@ export interface DocxEditorProps {
    */
   fieldUpdateNotice?: boolean | DocxEditorFieldUpdateNoticeProps;
   /**
-   * The thin bar directly below the toolbar that fills while a long document loads the pages
-   * after its first ones, on by default with the packaged chrome. It shows only while
+   * The thin line along the bottom edge of the toolbar that fills while a long document loads
+   * the pages after its first ones, on by default with the packaged chrome. It shows only while
    * `snapshot().loadingProgress` is set, and it never moves the page. `false` removes it. An
    * object is `DocxEditorLoadingBarProps`, passed straight through: restyle the bar with
    * `className` and `style`. Fill the `loadingBar` slot to replace it. Requires `chrome`;
