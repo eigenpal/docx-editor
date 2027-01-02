@@ -12,8 +12,10 @@
 // items afterwards. A number whose width moves still changes the key and is laid out again.
 
 import { listItemNumberSource } from './cell-list-marker.ts';
+import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import { carryPageOrder } from './document-order.ts';
 import { framedTokenJoin } from './framed-token.ts';
+import { numberedParagraphsOfBlock } from './list-block-paragraphs.ts';
 import { rtlListMarkerPieces } from './list-marker-bidi.ts';
 import { markerComplexStyle, markerComplexStyleFor } from './list-marker-complex-face.ts';
 import { ltrListMarkerPieces } from './list-marker-script.ts';
@@ -29,6 +31,7 @@ import { carryPageLines } from './paragraph-lines.ts';
 import { carryPagePlacedIds } from './paragraph-range-rects.ts';
 import { carryPageTableContributions } from './table-caret-context.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
+import type { StyleCascadeTable } from './style-cascade.ts';
 import type {
   BlockFragmentRecord,
   ListMarkerRecord,
@@ -74,19 +77,48 @@ function sameSize(a: MarkerSize, b: MarkerSize): boolean {
   return a === b || (a.width === b.width && a.ascent === b.ascent && a.descent === b.descent);
 }
 
+/** The body blocks that a pass lays out, and the cascade that says which paragraphs number. */
+export interface LaidOutListBlocks {
+  readonly blocks: readonly OoxmlElement[];
+  readonly styleCascade: StyleCascadeTable | undefined;
+}
+
+/** The items of `listItems` that the paragraphs of `laidOut` carry. */
+function* laidOutItems(
+  listItems: ReadonlyMap<string, ResolvedListItem>,
+  { blocks, styleCascade }: LaidOutListBlocks
+): Generator<ResolvedListItem, void> {
+  for (const block of blocks) {
+    // A paragraph that a hidden mark joined to the one before it numbers under its own id.
+    const own = listItems.get(block.id);
+    if (own) yield own;
+    for (const paragraph of numberedParagraphsOfBlock(block, styleCascade)) {
+      const item = paragraph.id === block.id ? undefined : listItems.get(paragraph.id);
+      if (item) yield item;
+    }
+  }
+}
+
 /**
  * Key every item of `listItems` on its marker geometry under `measurer`.
  *
  * Called once per layout pass, before anything reads {@link listLayoutToken}, so a token
  * always describes the measurer of the pass that reads it. A picture marker keeps its text
  * token: its slot comes from the image, and nothing here relabels one.
+ *
+ * With `laidOut`, only the items of those blocks. A large open lays out a prefix of `w:body`
+ * (`CT_Body`, ECMA-376 Part 1 §17.2.2) while the list walk covers all of it. Measuring a later
+ * marker there used its `w:rFonts` face (`CT_Fonts`, §17.3.2.26) before the opening asked for
+ * that face (`opening-font-scan.ts`), so the answer replaced a face that the layout had
+ * measured, and every page laid out so far was laid out again.
  */
 export function registerListGeometry(
   listItems: ReadonlyMap<string, ResolvedListItem> | undefined,
-  measurer: TextMeasurer | undefined
+  measurer: TextMeasurer | undefined,
+  laidOut?: LaidOutListBlocks
 ): void {
-  if (!listItems || !measurer) return;
-  for (const item of listItems.values()) {
+  if (!listItems?.size || !measurer) return;
+  for (const item of laidOut ? laidOutItems(listItems, laidOut) : listItems.values()) {
     if (item.picBullet) continue;
     const keys = itemKeys.get(item);
     if (keys === undefined || keys.measurer === measurer) continue;

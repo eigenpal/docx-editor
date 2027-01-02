@@ -27,6 +27,12 @@ import type { PaginatedSurfaceRuntimeOptions } from './surface-runtime-options.t
 /** About how long one font warm-up step runs, in milliseconds. */
 const FONT_WARM_STEP_MS = 40;
 
+/**
+ * About how long one read step runs while the first page waits for its fonts, in milliseconds.
+ * The fonts arrive over several short tasks, and each of them waits for the read step before it.
+ */
+const FONT_WAIT_STEP_MS = 4;
+
 /** What font resolution reads from a session, whether prepared or mounted. */
 export type FontSession = Pick<
   TreeDocxSessionView,
@@ -128,7 +134,8 @@ export function createPreparedOpens(
     const reader = readDocumentSteps(bytes, room, options.limits, early?.onPrefix);
     const step: Step = () => {
       if (early?.runNext()) return step;
-      const deadline = performance.now() + FONT_WARM_STEP_MS;
+      const deadline =
+        performance.now() + (early?.isWaiting() ? FONT_WAIT_STEP_MS : FONT_WARM_STEP_MS);
       for (;;) {
         const next = reader.next();
         if (next.done) {
@@ -233,6 +240,8 @@ interface EarlyPageTasks {
   readonly onPrefix: OoxmlPackagePrefixListener;
   /** Whether a task waits, so a read step ends early for it. */
   isDue(): boolean;
+  /** Whether the page waits for its fonts, so a read step leaves them the main thread. */
+  isWaiting(): boolean;
   /** Run the next task when one is due, and answer whether one ran. */
   runNext(): boolean;
 }
@@ -249,25 +258,29 @@ function earlyPageTasks(
   show: (opened: OpenTreeSessionViewResult) => void
 ): EarlyPageTasks {
   let next: (() => void) | null = null;
+  let waiting = false;
   const open = (prefix: OoxmlPackage): void => {
     const opened = openTreeSessionViewFromPackage({ ok: true, package: prefix }, options);
     const current = opened.ok ? adopt(opened.session) : null;
     if (!opened.ok || !current) return;
     for (const read of firstFontCalls(opened.session)) read();
     const ready = (): void => {
+      waiting = false;
       next = () => {
         if (current()) show(opened);
       };
     };
     const fonts = startFonts();
-    if (fonts) void fonts.then(ready, ready);
-    else ready();
+    if (!fonts) return ready();
+    waiting = true;
+    void fonts.then(ready, ready);
   };
   return {
     onPrefix: (prefix) => {
       next = () => open(prefix);
     },
     isDue: () => next !== null,
+    isWaiting: () => waiting,
     runNext() {
       const task = next;
       if (!task) return false;

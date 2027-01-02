@@ -17,10 +17,14 @@ export const WIDE_SUBTREE_CHILDREN = 16;
 /** True for an element grandchild or a wide child. Bounds the policy scan as well. */
 function hasElementGrandchild(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return false;
-  for (const child of node.children) {
+  for (let index = 0; index < node.children.length; index += 1) {
+    const child = node.children[index]!;
     if (child.kind === 'textValue') continue;
     if (child.children.length >= WIDE_SUBTREE_CHILDREN) return true;
-    for (const grandchild of child.children) if (grandchild.kind !== 'textValue') return true;
+    for (let at = 0; at < child.children.length; at += 1) {
+      const grandchild = child.children[at]!;
+      if (grandchild.kind !== 'textValue') return true;
+    }
   }
   return false;
 }

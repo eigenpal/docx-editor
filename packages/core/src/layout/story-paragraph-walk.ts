@@ -143,7 +143,8 @@ function rowMergePlan(row: OoxmlElement): RowMergePlan {
   let column = readGridSkip(rowProperties, 'gridBefore');
   const cells: { cell: OoxmlElement; column: number; continues: boolean }[] = [];
   const merged = new Set<number>();
-  for (const cell of children) {
+  for (let index = 0; index < children.length; index += 1) {
+    const cell = children[index]!;
     if (cell.kind !== 'tableCell') continue;
     const cellProperties = elementNamed(cell.children, 'tcPr');
     const vMerge = readVMerge(cellProperties);

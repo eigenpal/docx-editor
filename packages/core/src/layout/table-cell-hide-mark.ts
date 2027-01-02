@@ -3,7 +3,8 @@ import type { CascadedTableFormatting } from './style-cascade.ts';
 
 function childNamed(node: OoxmlElement | undefined, name: string): OoxmlElement | undefined {
   if (!node) return undefined;
-  for (const child of node.children) {
+  for (let index = 0; index < node.children.length; index += 1) {
+    const child = node.children[index]!;
     if (
       child.kind !== 'textValue' &&
       child.namespaceUri === WML_NAMESPACE_URI &&
@@ -38,10 +39,14 @@ function cellFlag(
   for (const properties of style.tableCellPropertyNodes ?? []) {
     on = optionalFlag(properties, name) ?? on;
   }
-  for (const condition of conditions) {
+  for (let index = 0; index < conditions.length; index += 1) {
+    const condition = conditions[index]!;
     const layers = style.conditionalStyleLayers?.get(condition);
     if (layers) {
-      for (const layer of layers) on = optionalFlag(childNamed(layer, 'tcPr'), name) ?? on;
+      for (let at = 0; at < layers.length; at += 1) {
+        const layer = layers[at]!;
+        on = optionalFlag(childNamed(layer, 'tcPr'), name) ?? on;
+      }
     } else {
       on = optionalFlag(childNamed(style.conditional.get(condition), 'tcPr'), name) ?? on;
     }

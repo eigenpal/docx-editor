@@ -67,6 +67,8 @@ export interface TrackedListNumbersContext {
   readonly authorFilter: RevisionAuthorFilter | undefined;
   /** The All Markup blocks the body's walk counted. */
   readonly blocks: readonly OoxmlElement[];
+  /** The blocks of `blocks` that the pass lays out. */
+  readonly laidOut: readonly OoxmlElement[];
   /** The layout session, which keeps each view's walk for the next pass. */
   readonly session: object | undefined;
 }
@@ -187,7 +189,15 @@ export function withTrackedListNumbers<T extends ListWalkInputs>(
   lastResults.set(listItems, { listItems, original, proposed, filter, result });
   if (result === listItems) return resolved;
   // Only a session keys layout on marker geometry: it relabels the markers it reuses.
-  if (context.session) registerListGeometry(result, resolved.measurer);
+  if (context.session) {
+    registerListGeometry(
+      result,
+      resolved.measurer,
+      context.laidOut === context.blocks
+        ? undefined
+        : { blocks: context.laidOut, styleCascade: inputs.styleCascade }
+    );
+  }
   return { ...resolved, listItems: result };
 }
 

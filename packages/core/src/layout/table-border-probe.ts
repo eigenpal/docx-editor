@@ -49,14 +49,16 @@ export function physicalCells(row: SemanticTableRow): SemanticTableRow['cells'] 
 /** Text-only rows keep the candidate probe independent of drawing and note publication. */
 export function canProbeBorderRows(rows: readonly SemanticTableRow[], columns: number): boolean {
   let visited = 0;
-  for (const row of rows) {
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]!;
     let end = 0;
     for (const cell of physicalCells(row)) {
       if (cell.vMergeContinue || cell.textDirection !== 'horizontal' || cell.gridColumn !== end)
         return false;
       end += cell.gridSpan;
       if (end > columns) return false;
-      for (const block of cell.blocks) {
+      for (let at = 0; at < cell.blocks.length; at += 1) {
+        const block = cell.blocks[at]!;
         if (block.kind !== 'paragraph') return false;
         const stack: { node: OoxmlNode; depth: number; properties: boolean }[] = [
           { node: block, depth: 0, properties: false },
@@ -93,8 +95,10 @@ export function canProbeBorderRows(rows: readonly SemanticTableRow[], columns: n
             node.localName === 'pPr' ||
             node.localName === 'rPr' ||
             node.localName === 'ffData';
-          for (const child of node.children)
+          for (let position = 0; position < node.children.length; position += 1) {
+            const child = node.children[position]!;
             stack.push({ node: child, depth: depth + 1, properties: childProperties });
+          }
         }
       }
     }

@@ -66,7 +66,8 @@ export function isValidParaId(value: string): boolean {
 /** The authored `w14:paraId` value of an element, verbatim, or null. */
 export function paraIdOf(node: OoxmlNode): string | null {
   if (node.kind === 'textValue') return null;
-  for (const attribute of node.attributes) {
+  for (let index = 0; index < node.attributes.length; index += 1) {
+    const attribute = node.attributes[index]!;
     if (attribute.namespaceUri === W14_NAMESPACE_URI && attribute.localName === 'paraId')
       return attribute.value;
   }
@@ -554,6 +555,9 @@ function normalizeUncached(part: OoxmlPart): OoxmlPart {
   // not the whole part a second time.
   const spine = new Set<OoxmlNode>();
   const path: OoxmlElement[] = [];
+  // The ids on other elements, such as w:tr (CT_Row, ECMA-376 Part 1 §17.4.78), for the set that
+  // the first split mints against (`usedParaIds`). Null when this scan can miss one.
+  let others: string[] | null = part.root.kind === 'document' ? [] : null;
   // The same document-order walk as `scanParagraphIdentity`, inlined for opening: it
   // visits every element once, reads each paragraph's attributes once, and skips text
   // values without a call. Generated documents reach hundreds of thousands of elements, and
@@ -577,8 +581,12 @@ function normalizeUncached(part: OoxmlPart): OoxmlPart {
         for (let index = path.length - 1; index >= 0 && !spine.has(path[index]!); index -= 1)
           spine.add(path[index]!);
       }
+    } else if (others && node.attributes.length > 0) {
+      const value = paraIdOf(node);
+      if (value !== null && isValidParaId(value)) others.push(value.toUpperCase());
     }
     if (foreign && knownToOmit(node, NESTED_PARAGRAPH)) {
+      if (others && !knownToOmit(node, PARAGRAPH_ID)) others = null;
       path.pop();
       return;
     }
@@ -593,7 +601,10 @@ function normalizeUncached(part: OoxmlPart): OoxmlPart {
 
   const rootPrefix = w14RootPrefix(part.root);
   // Preserve the bytes of fully identified parts, even under local prefix overrides.
-  if (toMint.length === 0 && !(keptAny && rootPrefix === null)) return part;
+  if (toMint.length === 0 && !(keptAny && rootPrefix === null)) {
+    rememberUsedParaIds(part.root, seen, others);
+    return part;
+  }
 
   // A root prefix that some descendant rebinds to another URI is unusable: minting
   // under it fails validation for every paragraph inside the shadow, and the fail-open
@@ -683,7 +694,25 @@ function normalizeUncached(part: OoxmlPart): OoxmlPart {
   // Frozen like every part the edit primitives publish — layout memos key on part identity,
   // and the freeze discipline is what makes that identity trustworthy.
   const normalized: OoxmlPart = Object.freeze({ ...part, root });
-  return validNormalization(part, baseline, normalized) ? normalized : part;
+  if (!validNormalization(part, baseline, normalized)) return part;
+  rememberUsedParaIds(root, seen, others);
+  return normalized;
+}
+
+/**
+ * Keep the ids that the identity scan of an opened main story met, so that {@link usedParaIds}
+ * does not walk the same story again. Only the main story: each header and note part is scanned
+ * too, and the cache holds few roots. `paragraphs` becomes the kept set.
+ */
+function rememberUsedParaIds(
+  root: OoxmlElement,
+  paragraphs: Set<string>,
+  others: readonly string[] | null
+): void {
+  if (!others) return;
+  const size = paragraphs.size + others.length;
+  for (const id of others) paragraphs.add(id);
+  usedParaIdCache.set(root, { ids: paragraphs, unique: paragraphs.size === size });
 }
 
 /**

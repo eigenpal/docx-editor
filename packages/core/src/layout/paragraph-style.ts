@@ -286,7 +286,8 @@ function hexColor(raw: string | undefined): string | null {
 }
 
 function childNamed(node: OoxmlElement, localName: string): OoxmlElement | undefined {
-  for (const child of node.children) {
+  for (let index = 0; index < node.children.length; index += 1) {
+    const child = node.children[index]!;
     if (child.kind !== 'textValue' && child.localName === localName) return child;
   }
   return undefined;
@@ -702,12 +703,14 @@ export function cascadedParagraphBorders(
   paragraphPropertyNodes: readonly OoxmlNode[]
 ): ParagraphBorders {
   let borders: ParagraphBorders = NO_PARAGRAPH_BORDERS;
-  for (const node of paragraphPropertyNodes) {
+  for (let index = 0; index < paragraphPropertyNodes.length; index += 1) {
+    const node = paragraphPropertyNodes[index]!;
     if (!node || node.kind === 'textValue') continue;
     const pBdr = childNamed(node, 'pBdr');
     if (!pBdr) continue;
     let next: { -readonly [Side in ParagraphBorderSide]?: ParagraphBorderEdge } | undefined;
-    for (const side of PARAGRAPH_BORDER_SIDES) {
+    for (let at = 0; at < PARAGRAPH_BORDER_SIDES.length; at += 1) {
+      const side = PARAGRAPH_BORDER_SIDES[at]!;
       const element = edgeElementOf(pBdr, side);
       if (!element) continue;
       next ??= { ...borders };

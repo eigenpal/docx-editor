@@ -12,7 +12,8 @@ import {
 import { gridCountValue, MAX_TABLE_COLUMNS } from '../store/store/table-constraints.ts';
 
 function childNamed(node: OoxmlElement, localName: string): OoxmlElement | undefined {
-  for (const child of node.children) {
+  for (let index = 0; index < node.children.length; index += 1) {
+    const child = node.children[index]!;
     if (
       child.kind !== 'textValue' &&
       child.namespaceUri === WML_NAMESPACE_URI &&

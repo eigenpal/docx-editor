@@ -101,17 +101,20 @@ export function knownPlainTableParagraphs(table: OoxmlTableNode) {
 function tableParagraphs(table: OoxmlTableNode, deleted: string[]): boolean {
   const known = flatTables.get(table);
   if (known) {
-    for (const id of known) deleted.push(id);
+    for (let index = 0; index < known.length; index += 1) deleted.push(known[index]!);
     return true;
   }
   const before = deleted.length;
-  for (const row of table.children) {
+  for (let index = 0; index < table.children.length; index += 1) {
+    const row = table.children[index]!;
     if (row.kind === 'tableProperties' || row.kind === 'tableGrid') continue;
     if (row.kind !== 'tableRow') return false;
-    for (const cell of row.children) {
+    for (let at = 0; at < row.children.length; at += 1) {
+      const cell = row.children[at]!;
       if (cell.localName === 'trPr' && cell.namespaceUri === WML_NAMESPACE_URI) continue;
       if (cell.kind !== 'tableCell') return false;
-      for (const p of cell.children) {
+      for (let position = 0; position < cell.children.length; position += 1) {
+        const p = cell.children[position]!;
         if (p.localName === 'tcPr' && p.namespaceUri === WML_NAMESPACE_URI) continue;
         if (p.kind !== 'paragraph' || paragraphContentFlags(p) !== 0) return false;
         if (!plainParagraph(p, false)) return false;
@@ -129,14 +132,16 @@ function tableParagraphs(table: OoxmlTableNode, deleted: string[]): boolean {
 // check below also requires complete, editable w:fldChar (CT_FldChar,
 // §17.16.18) sequences including w:instrText (CT_Text, §17.16.23).
 function plainParagraph(p: OoxmlParagraphNode, allowFields: boolean): boolean {
-  for (const child of p.children) {
+  for (let index = 0; index < p.children.length; index += 1) {
+    const child = p.children[index]!;
     if (child.kind === 'paragraphProperties') {
       if (
         child.children.some((prop) => prop.localName === 'sectPr' || prop.localName === 'pPrChange')
       )
         return false;
     } else if (child.kind === 'run') {
-      for (const item of child.children) {
+      for (let at = 0; at < child.children.length; at += 1) {
+        const item = child.children[at]!;
         if (item.namespaceUri !== WML_NAMESPACE_URI) return false;
         switch (item.localName) {
           case 'rPr':

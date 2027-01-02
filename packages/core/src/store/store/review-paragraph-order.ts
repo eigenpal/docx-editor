@@ -104,7 +104,8 @@ function subtreeDeepParagraphIds(node: OoxmlNode, depth: number): readonly strin
     for (const id of nestedParagraphIdsOf(node, depth)) found.push(id);
     return found;
   }
-  for (const child of node.children) {
+  for (let index = 0; index < node.children.length; index += 1) {
+    const child = node.children[index]!;
     if (child.kind === 'paragraph' && depth + 1 <= MAX_DEEP_PARAGRAPH_DEPTH) {
       // A paragraph is its own id and the few it nests: read from its memo, not its runs.
       (found ??= []).push(child.id);
@@ -114,7 +115,7 @@ function subtreeDeepParagraphIds(node: OoxmlNode, depth: number): readonly strin
     const ids = subtreeDeepParagraphIds(child, depth + 1);
     if (ids.length === 0) continue;
     found ??= [];
-    for (const id of ids) found.push(id);
+    for (let at = 0; at < ids.length; at += 1) found.push(ids[at]!);
   }
   // A run answers from its few children again: an entry per run is most of the memo.
   if (node.kind !== 'run' && keepsSubtreeMemo(node))

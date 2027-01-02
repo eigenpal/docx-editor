@@ -37,7 +37,8 @@ export function attributeValue(node: OoxmlElement, localName: string): string | 
 }
 
 export function childNamed(parent: OoxmlElement, localName: string): OoxmlElement | undefined {
-  for (const child of parent.children) {
+  for (let index = 0; index < parent.children.length; index += 1) {
+    const child = parent.children[index]!;
     if (isElement(child) && child.localName === localName) return child;
   }
   return undefined;
@@ -55,7 +56,8 @@ export function isDefaultFlag(raw: string | undefined): boolean {
 
 export function findRunProperties(container: OoxmlElement | undefined): OoxmlElement | undefined {
   if (!container) return undefined;
-  for (const child of container.children) {
+  for (let index = 0; index < container.children.length; index += 1) {
+    const child = container.children[index]!;
     if (isElement(child) && (child.kind === 'runProperties' || child.localName === 'rPr')) {
       return child;
     }

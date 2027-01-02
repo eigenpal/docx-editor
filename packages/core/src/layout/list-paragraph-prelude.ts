@@ -19,14 +19,16 @@ function isElement(node: OoxmlNode): node is OoxmlElement {
 }
 
 function attrVal(node: OoxmlElement, localName: string): string | undefined {
-  for (const a of node.attributes) {
+  for (let index = 0; index < node.attributes.length; index += 1) {
+    const a = node.attributes[index]!;
     if (a.localName === localName) return a.value;
   }
   return undefined;
 }
 
 function childNamed(node: OoxmlElement, localName: string): OoxmlElement | undefined {
-  for (const child of node.children) {
+  for (let index = 0; index < node.children.length; index += 1) {
+    const child = node.children[index]!;
     if (isElement(child) && child.localName === localName) return child;
   }
   return undefined;
@@ -82,7 +84,8 @@ export function readNumPr(
 ): { numId: string; ilvl: number } | null {
   let numId: string | null = null;
   let ilvl = 0;
-  for (const node of paragraphPropertyNodes) {
+  for (let index = 0; index < paragraphPropertyNodes.length; index += 1) {
+    const node = paragraphPropertyNodes[index]!;
     const fields = numPrFieldsOf(node);
     if (!fields) continue;
     if (fields.numId !== undefined) numId = fields.numId;
@@ -142,7 +145,8 @@ export function listWalkPrelude(
   if (!styles) return paragraphListPrelude(paragraph, styles);
   const pPr = paragraph.children.find((child) => child.kind === 'paragraphProperties');
   if (pPr && isElement(pPr)) {
-    for (const child of pPr.children) {
+    for (let index = 0; index < pPr.children.length; index += 1) {
+      const child = pPr.children[index]!;
       if (isElement(child) && (child.localName === 'numPr' || child.localName === 'outlineLvl'))
         return paragraphListPrelude(paragraph, styles);
     }

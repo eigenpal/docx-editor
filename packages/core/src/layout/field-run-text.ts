@@ -58,7 +58,8 @@ export function hyphenDisplayOf(
 export function propertiesOfRunContainer(container: OoxmlNode | undefined): OoxmlProperty[] {
   if (!container || container.kind === 'textValue') return [];
   const props: OoxmlProperty[] = [];
-  for (const child of container.children) {
+  for (let index = 0; index < container.children.length; index += 1) {
+    const child = container.children[index]!;
     if (child.kind === 'textValue') continue;
     // `w14` children have namespace-checked readers of their own.
     if (child.localName === 'ligatures') {
@@ -84,7 +85,8 @@ export function propertiesOfRunContainer(container: OoxmlNode | undefined): Ooxm
       continue;
     }
     const attributes: Record<string, string> = {};
-    for (const entry of child.attributes) {
+    for (let at = 0; at < child.attributes.length; at += 1) {
+      const entry = child.attributes[at]!;
       if (entry.namespaceUri === WML_NAMESPACE_URI) attributes[entry.localName] = entry.value;
     }
     const hasAttributes = Object.keys(attributes).length > 0;

@@ -229,7 +229,10 @@ function subtreeIsPlain(root: OoxmlNode): boolean {
     if (node !== root && isWmlElement(node, 'tbl')) continue;
     if (isPropertyRecord(node)) continue;
     plain = !isRevision(node) && (node.kind !== 'tableRow' || rowIsPlain(node));
-    for (const child of node.children) if (!isRowRevision(node, child)) pending.push(child);
+    for (let index = 0; index < node.children.length; index += 1) {
+      const child = node.children[index]!;
+      if (!isRowRevision(node, child)) pending.push(child);
+    }
   }
   plainSubtrees.set(root, plain);
   return plain;

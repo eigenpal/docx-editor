@@ -36,7 +36,8 @@ export function cascadedShadingFill(
   layers: readonly (OoxmlElement | undefined)[]
 ): string | undefined {
   let fill: string | null | undefined;
-  for (const layer of layers) {
+  for (let index = 0; index < layers.length; index += 1) {
+    const layer = layers[index]!;
     const stated = statedShadingFill(layer && childNamed(layer, 'shd'));
     if (stated !== undefined) fill = stated;
   }

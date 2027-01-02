@@ -1,0 +1,19 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An opening long document measured list markers that the pass did not lay out, measured table text twice, and repeated several scans of the whole document.",
+  "after": "Each pass measures only the markers that it lays out, and the editor reuses measured widths, paragraph IDs, and style answers.",
+  "reason": "Layout results, minted paragraph IDs, operations, and the room format stay the same. Only the work to compute them changes.",
+  "tests": [
+    "packages/core/src/store/__tests__/para-id.test.ts",
+    "packages/core/src/store/__tests__/para-id-normalize-differential.test.ts",
+    "packages/core/src/layout/__tests__/list-marker-sizes.test.ts",
+    "packages/core/src/layout/__tests__/shaped-width-clock.test.ts",
+    "packages/core/src/layout/__tests__/cell-end-paragraph-content.test.ts",
+    "packages/core/src/editor/__tests__/prepared-open-steps.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-split-collaboration.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-new-notes-part-para-ids.test.ts"
+  ],
+  "changeset": "faster-long-documents",
+  "migration": null
+}
