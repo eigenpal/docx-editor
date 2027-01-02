@@ -5514,7 +5514,7 @@ export function mountPaginatedSurface(
                   // Use the active revision view. The commit paints once,
                   // after it installs the caret in the updated layout.
                   flushLayout();
-                  const part = session.partFor(storyScope()) ?? session.part();
+                  const part = readStoryPart(session, storyScope()) ?? session.part();
                   preferred =
                     exposedCellCaret(part, editingLayout(), adopt.exposedCell) ?? preferred;
                 }
