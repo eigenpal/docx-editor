@@ -10,7 +10,7 @@
         <DocxEditorToolbarFontFamilyTrigger class="demo-font-trigger" />
         <DocxEditorToolbarFontFamilyContent class="demo-font-menu" />
       </DocxEditorToolbarFontFamily>
-      <!-- Fills along the bottom edge of the dock while the pages after the first ones load. -->
+      <!-- Fills along the bottom edge of the dock while a long document loads. -->
       <DocxEditorLoadingBar />
     </DocxEditorToolbar>
   </div>

@@ -70,6 +70,41 @@ describe('a scheduled open that throws', () => {
     expect(events).toEqual(['scheduled', 'scheduled']);
   });
 
+  test('an observer that throws between prepare steps does not stop the open', () => {
+    const values: (number | null)[] = [];
+    let mounted = false;
+    let steps = 0;
+    const prepare = (): void | (() => void) => {
+      const end = performance.now() + 25;
+      while (performance.now() < end);
+      return ++steps < 4 ? (prepare as () => void) : undefined;
+    };
+    const scheduler = createOpenScheduler({
+      mount: () => {
+        mounted = true;
+      },
+      prepare,
+      scheduled: () => values.push(scheduler.progress()),
+      progressed: () => {
+        values.push(scheduler.progress());
+        throw new Error('observer failed');
+      },
+    });
+    expect(scheduler.progress()).toBeNull();
+    scheduler.schedule(new Uint8Array(1));
+    let thrown = 0;
+    while (runTasks() !== null) thrown += 1;
+    expect(steps).toBe(4);
+    expect(mounted).toBe(true);
+    // One report for each step that moved the progress, and the end.
+    const reported = values.filter((value) => value !== null);
+    expect(thrown).toBe(reported.length - 1);
+    expect(reported[0]).toBeGreaterThan(0);
+    expect(reported.length).toBeGreaterThan(2);
+    expect(reported).toEqual([...new Set(reported)].sort((a, b) => a - b));
+    expect(values.at(-1)).toBeNull();
+  });
+
   test('a throwing layout slice ends the open and publishes it', () => {
     const events: string[] = [];
     const scheduler = createOpenScheduler({

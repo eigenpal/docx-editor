@@ -1,13 +1,16 @@
-// `snapshot().loadingProgress`: how much of a long document has pages while the rest of them load
-// behind the first ones. A loading bar reads it, so it moves forward only, counts text and not
-// blocks, and ends with `null` and a notification.
+// `snapshot().loadingProgress`: how far a long document has loaded. A loading bar reads it, so it
+// starts above zero as soon as the editor gets the document, moves forward only, counts text and
+// not blocks once pages show, and ends with `null` and a notification.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
+import { loadingProgressOf, preparingProgress } from '../docx-editor-loading-progress.ts';
+import { createOpenScheduler } from '../docx-editor-open-scheduler.ts';
 import { createDocxEditor } from '../docx-editor.ts';
+import { createDocumentRefresh } from '../document-refresh.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import {
   completeProgressiveOpen,
@@ -16,6 +19,7 @@ import {
   progressiveOpenProgress,
   registerProgressiveOpen,
 } from '../surface-progressive-open.ts';
+import { refreshFixture } from './document-refresh-fixture.ts';
 import { docx, paragraph } from './paginated-surface-fixtures.ts';
 
 type Editor = ReturnType<typeof createDocxEditor>;
@@ -141,17 +145,73 @@ describe('the progress of a long open', () => {
   });
 });
 
+describe('the progress before the first pages', () => {
+  const waiting = (progress: number) => ({
+    progress: () => progress,
+    isWaitingForMount: () => true,
+  });
+  const idle = { progress: () => null, isWaitingForMount: () => false };
+
+  test('starts above zero, slows down, and stays below the first pages', () => {
+    const values = [0, 40, 200, 1000, 5000, 600_000].map(preparingProgress);
+    expect(values[0]).toBeGreaterThan(0);
+    expect(values).toEqual([...new Set(values)].sort((a, b) => a - b));
+    const surface = slicedMount(lines(900, LINE.repeat(8)));
+    const firstPages = loadingProgressOf(idle, surface)!;
+    expect(values.at(-1)).toBeLessThanOrEqual(firstPages);
+    while (!continueProgressiveOpen(surface, 0))
+      expect(loadingProgressOf(idle, surface)).toBeGreaterThanOrEqual(firstPages);
+    expect(loadingProgressOf(idle, surface)).toBeNull();
+  }, 60_000);
+
+  test('a document that waits for its mount counts, not the pages still on screen', () => {
+    const surface = slicedMount(lines(900, LINE.repeat(8)));
+    for (let slice = 0; slice < 8; slice += 1) continueProgressiveOpen(surface, 0);
+    expect(loadingProgressOf(idle, surface)).toBeGreaterThan(0.1);
+    expect(loadingProgressOf(waiting(0.02), surface)).toBe(0.02);
+  }, 60_000);
+
+  test('moves while the mount waits for fonts, and stops with the wait', async () => {
+    const values: (number | null)[] = [];
+    let mounted = 0;
+    const record = () => values.push(scheduler.progress());
+    const scheduler = createOpenScheduler({
+      mount: () => (mounted = values.length),
+      prepare: () => new Promise((resolve) => setTimeout(resolve, 450)),
+      scheduled: record,
+      progressed: record,
+    });
+    scheduler.schedule(longDocx());
+    await until(() => !scheduler.isScheduled());
+    // The start, and more than one report during the wait.
+    expect(mounted).toBeGreaterThan(2);
+    expectForward(values);
+    expect(values.at(-1)).toBeNull();
+    const reports = values.length;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(values.length).toBe(reports);
+  });
+});
+
 describe('snapshot().loadingProgress', () => {
-  test('a host hears it move while pages load, and null at the end', async () => {
+  test('a host hears it from the start of the load to null at the end', async () => {
     const editor = openLong();
     const values = heard(editor);
     expect(editor.snapshot().loadingProgress).toBeNull();
     editor.attach(document.createElement('div'));
-    // The first pages are not there yet: `isOpening` covers this time.
-    expect(editor.snapshot()).toMatchObject({ isOpening: true, loadingProgress: null });
+    // At once, before the first frame: nothing is read yet.
+    const start = preparingProgress(0);
+    expect(values).toContain(start);
+    expect(editor.snapshot()).toMatchObject({ isOpening: true, loadingProgress: start });
+    const opening: (number | null)[] = [];
+    editor.on('selectionChange', () => {
+      if (editor.snapshot().isOpening) opening.push(editor.snapshot().loadingProgress ?? null);
+    });
     await until(() => editor.surface !== null && !progressiveOpenPending(editor.surface));
     await until(() => values.at(-1) === null);
-    expect(values.some((value) => value !== null)).toBe(true);
+    // It moves while the document is read, and never leaves the host without a value.
+    expect(new Set(opening).size).toBeGreaterThan(1);
+    expect(opening).not.toContain(null);
     expectForward(values);
     // A later read agrees with the last notification.
     expect(editor.snapshot()).toMatchObject({ isOpening: false, loadingProgress: null });
@@ -178,7 +238,7 @@ describe('snapshot().loadingProgress', () => {
     const values = heard(editor);
     let replaced = false;
     editor.on('selectionChange', () => {
-      if (replaced || editor.snapshot().loadingProgress == null) return;
+      if (replaced || !editor.surface || editor.snapshot().loadingProgress == null) return;
       replaced = true;
       queueMicrotask(() => editor.load(docx(paragraph('Small'))));
     });
@@ -187,6 +247,93 @@ describe('snapshot().loadingProgress', () => {
     expect(editor.surface!.session.paragraphIds()).toHaveLength(1);
     expect(editor.snapshot().loadingProgress).toBeNull();
   }, 60_000);
+
+  test('an observer can replace a document that is still being read', async () => {
+    const editor = openLong();
+    const values = heard(editor);
+    const start = preparingProgress(0);
+    let replaced = false;
+    editor.on('selectionChange', () => {
+      // A later report than the first, so a read step is what told it.
+      if (replaced || (editor.snapshot().loadingProgress ?? 0) <= start) return;
+      replaced = true;
+      editor.load(docx(paragraph('Small')));
+    });
+    editor.attach(document.createElement('div'));
+    await until(() => replaced);
+    expect(editor.surface!.session.paragraphIds()).toHaveLength(1);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(editor.surface!.session.paragraphIds()).toHaveLength(1);
+    expect(values.at(-1)).toBeNull();
+  }, 60_000);
+
+  test('each long document starts again, also over an open one', async () => {
+    const editor = openLong();
+    const values = heard(editor);
+    const ended = () =>
+      editor.surface !== null && !progressiveOpenPending(editor.surface) && values.at(-1) === null;
+    editor.attach(document.createElement('div'));
+    await until(ended);
+    values.length = 0;
+    editor.load(longDocx());
+    expect(editor.snapshot()).toMatchObject({
+      isOpening: true,
+      loadingProgress: preparingProgress(0),
+    });
+    await until(ended);
+    expect(values.find((value) => value !== null)).toBe(preparingProgress(0));
+    expectForward(values);
+  }, 60_000);
+
+  test('a refresh of a large document reports it, with the old pages on screen', async () => {
+    const editor = createDocxEditor({ document: refreshFixture(), fonts: [] });
+    cleanups.push(() => editor.destroy());
+    editor.attach(document.createElement('div'));
+    const refresh = createDocumentRefresh(editor);
+    const submission = await refresh.capture();
+    const before = editor.surface;
+    const values = heard(editor);
+    const shown: (number | null)[] = [];
+    editor.on('selectionChange', () => {
+      if (editor.surface === before) shown.push(editor.snapshot().loadingProgress ?? null);
+    });
+    const bytes = refreshFixture(1, true);
+    expect(await refresh.applyUpdate({ submission, sequence: 1, bytes })).toMatchObject({
+      ok: true,
+    });
+    expect(shown).toContain(preparingProgress(0));
+    expectForward(values);
+    expect(editor.snapshot().loadingProgress).toBeNull();
+    await until(() => values.at(-1) === null);
+  }, 60_000);
+
+  test('ends with the failure of a large file that does not open', async () => {
+    const broken = longDocx();
+    // The directory at the end still tells the size; the parts do not unpack.
+    broken.fill(0, 40, broken.length >> 1);
+    const editor = createDocxEditor({ document: broken, fonts: [] });
+    cleanups.push(() => editor.destroy());
+    const values = heard(editor);
+    editor.attach(document.createElement('div'));
+    expect(editor.snapshot().loadingProgress).toBe(preparingProgress(0));
+    await until(() => editor.snapshot().openFailure != null);
+    await until(() => values.at(-1) === null);
+    expect(editor.snapshot()).toMatchObject({ isOpening: false, loadingProgress: null });
+    // The next document starts again, without the failure.
+    editor.load(longDocx());
+    expect(editor.snapshot()).toMatchObject({
+      openFailure: null,
+      loadingProgress: preparingProgress(0),
+    });
+  }, 60_000);
+
+  test('ends when the container goes before the first page', () => {
+    const editor = openLong();
+    editor.attach(document.createElement('div'));
+    expect(editor.snapshot().loadingProgress).not.toBeNull();
+    editor.detach();
+    expect(editor.snapshot().loadingProgress).toBeNull();
+  });
 
   test('ends when a later step fails, with the failure', async () => {
     const editor = openLong();
@@ -208,7 +355,7 @@ describe('snapshot().loadingProgress', () => {
     };
     let broken = false;
     editor.on('selectionChange', () => {
-      if (broken || editor.snapshot().loadingProgress == null) return;
+      if (broken || !editor.surface || editor.snapshot().loadingProgress == null) return;
       broken = true;
       registerProgressiveOpen(editor.surface!, () => {
         throw new Error('layout');

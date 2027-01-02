@@ -111,7 +111,9 @@ In JavaScript, you can import `blankDocumentBytes` and `customFonts` before load
 
 A very long document shows its first page before the editor reads the rest. This page is read-only, and `isOpening` stays `true` until the document accepts edits. If you show your own loading screen while `isOpening` is `true`, make it transparent to keep the first page visible.
 
-For long documents, the first pages can accept edits while the editor lays out later pages. The page count can increase during this time. A thin line along the bottom edge of the toolbar fills until all pages are ready. To change it, see [Customize the loading bar](#customize-the-loading-bar).
+For long documents, the first pages can accept edits while the editor lays out later pages. The page count can increase during this time.
+
+A thin line along the bottom edge of the toolbar shows when a long document starts to load. It fills until all pages are ready. To change it, see [Customize the loading bar](#customize-the-loading-bar).
 
 ### Load fonts and languages
 
@@ -153,7 +155,7 @@ Pass `loadingIndicator` in React, or fill the `#loadingIndicator` slot in Vue. T
 
 ### Customize the loading bar
 
-While the editor lays out later pages, a thin line along the bottom edge of the toolbar fills and pulses. The bar follows the corners of the toolbar. It takes no space, so the page does not move when the bar appears or disappears. Short documents don't show it.
+While a long document loads, a thin line along the bottom edge of the toolbar fills and pulses. The bar shows a small part when the load starts, and it stays until all pages are ready. It follows the corners of the toolbar. It takes no space, so the page does not move when the bar appears or disappears. Small files open in one step and don't show it.
 
 | Goal | React | Vue |
 | --- | --- | --- |
@@ -174,7 +176,7 @@ Outside a toolbar, the bar is as wide as its container.
 
 To change the height, set the `--docx-loading-bar-size` CSS variable. The default is `2px`.
 
-Your own bar receives `progress`, from 0 to 1, and a translated `label`. It renders only while later pages load:
+Your own bar receives `progress`, from 0 to 1, and a translated `label`. It renders only while a long document loads:
 
 ```tsx
 <DocxEditor
@@ -187,7 +189,7 @@ Your own bar receives `progress`, from 0 to 1, and a translated `label`. It rend
 
 Your own bar starts below the toolbar and is as wide as the toolbar. It also takes no space. Clicks go through it to the page. To make a control in the bar clickable, set `pointer-events: auto` on that control.
 
-To show progress elsewhere, read `loadingProgress` from the snapshot. It is a number from 0 to 1 while later pages load, and `null` at all other times:
+To show progress elsewhere, read `loadingProgress` from the snapshot. It is a number from 0 to 1 while a long document loads, and `null` at all other times. While the editor reads the document, the number is an estimate. Then it measures how much of the document has pages:
 
 ```ts
 const percent = Math.round((editor.snapshot().loadingProgress ?? 1) * 100);

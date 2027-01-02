@@ -1,5 +1,5 @@
 // The loading bar in the packaged `<DocxEditor>` frame, and `DocxEditorLoadingBar`. The twin of
-// the React suite: the bar fills while a long document loads the pages after its first ones and
+// the React suite: the bar fills from the start of a long load until all pages are ready and
 // keeps its element, without a role, when they are ready. `loadingBar: false` removes it, an
 // object restyles it, and the `loadingBar` slot or `children` replaces it.
 
@@ -16,6 +16,7 @@ import {
   DocxEditorLoadingBar,
   type DocxEditorLoadingBarContext,
 } from '../src/editor/DocxEditorLoadingBar';
+import { flushUntil } from './helpers/fixtures';
 import { flush, mountSugarAsync, nextTick } from './helpers/mount';
 
 /** Long enough to mount behind a painted frame and to load its later pages in steps. */
@@ -24,6 +25,8 @@ const LONG = docx(
     paragraph(`${'A line of ordinary text in a long document. '.repeat(8)}${index}`)
   ).join('')
 );
+/** The same file with damaged parts. The directory at its end still tells the size. */
+const BROKEN = LONG.slice().fill(0, 40, LONG.length >> 1);
 const BAR = '.docx-loading-bar';
 const FILL = '.docx-loading-bar__fill';
 const HOST = '.docx-loading-bar-host';
@@ -35,6 +38,21 @@ afterEach(() => {
 async function settle(): Promise<void> {
   await flush();
   await nextTick();
+}
+
+/**
+ * Waits for a state of the editor. The host gets the editor with the `ready` event, and a busy
+ * machine can fire that event some time after the mount.
+ */
+async function until(
+  editor: () => Editor | undefined,
+  check: (snapshot: EditorSnapshot) => boolean
+): Promise<void> {
+  await flushUntil(() => {
+    const snapshot = editor()?.snapshot();
+    return snapshot !== undefined && check(snapshot);
+  }, 40_000);
+  await settle();
 }
 
 /** Reports `loadingProgress` from `editor` as the test sets it, as a long open does. */
@@ -100,14 +118,24 @@ describe('<DocxEditor loadingBar>', () => {
     expect(bar.getAttribute('aria-valuenow')).toBe('25');
     expect(bar.hasAttribute('aria-hidden')).toBe(false);
     expect(bar.hasAttribute('data-loading')).toBe(true);
-    const fill = container.querySelector<HTMLElement>(FILL)!;
-    expect(fill.style.transform).toBe('scaleX(0.25)');
+    const fill = () => container.querySelector<HTMLElement>(FILL)!;
+    const filling = fill();
+    expect(filling.style.transform).toBe('scaleX(0.25)');
+    await progress(0.5);
+    expect(fill()).toBe(filling);
+    expect(filling.style.transform).toBe('scaleX(0.5)');
     await progress(null);
     expect(container.querySelector(BAR)).toBe(bar);
-    expect(fill.style.transform).toBe('scaleX(1)');
+    const full = fill();
+    expect(full.style.transform).toBe('scaleX(1)');
     expect(bar.hasAttribute('data-loading')).toBe(false);
     expect(bar.hasAttribute('role')).toBe(false);
     expect(bar.getAttribute('aria-hidden')).toBe('true');
+    // The next load fills another element, so it does not shrink from the full one.
+    await progress(0.02);
+    expect(container.querySelector(BAR)).toBe(bar);
+    expect(fill()).not.toBe(full);
+    expect(fill().style.transform).toBe('scaleX(0.02)');
   });
 
   test('loadingBar false removes it, and an object restyles it', async () => {
@@ -151,16 +179,23 @@ describe('<DocxEditor loadingBar>', () => {
         return [h('i', { class: 'mine' })];
       },
     } as never);
-    const done = () =>
-      view.editor().snapshot().page.total > 50 && view.editor().snapshot().loadingProgress === null;
     // Poll the engine and not the DOM: a failed DOM assertion formats the whole page tree.
-    for (let turn = 0; turn < 4000 && !done(); turn += 1)
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    await settle();
-    expect(done()).toBe(true);
-    expect(values.length).toBeGreaterThan(0);
+    await until(
+      view.editor,
+      (snapshot) => snapshot.page.total > 50 && snapshot.loadingProgress === null
+    );
+    // It is there from the start of the load, before the first page.
+    expect(values[0]).toBeLessThan(0.1);
     expect(values).toEqual([...values].sort((a, b) => a - b));
     expect(view.container.querySelector('.mine') === null).toBe(true);
+    view.unmount();
+  }, 45_000);
+
+  test('a document that does not open ends the bar without a full fill', async () => {
+    const view = await mount({ document: BROKEN });
+    await until(view.editor, (snapshot) => snapshot.openFailure != null);
+    expect(view.container.querySelector(BAR)!.hasAttribute('data-loading')).toBe(false);
+    expect(view.container.querySelector<HTMLElement>(FILL)!.style.transform).toBe('scaleX(0)');
     view.unmount();
   }, 45_000);
 });
