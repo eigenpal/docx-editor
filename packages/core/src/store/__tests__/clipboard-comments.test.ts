@@ -150,6 +150,19 @@ describe('comments on the clipboard', () => {
     expect(copied(6, 10)).toEqual(THREAD.slice(0, 2));
   });
 
+  test('a comment on the copied text stays when a control beside the text holds its end mark', () => {
+    const control = `<w:sdt><w:sdtPr/><w:sdtContent>${end(3)}${text('Ada')}</w:sdtContent></w:sdt>`;
+    const link = `<w:hyperlink w:anchor="a">${control}</w:hyperlink>`;
+    const source = doc({ ...commented, body: para(`${start(3)}${text('Bob')}${link}`) });
+    const copied = extractFragmentPackage(source, { ...fullBodyCoverage(source), endOffset: 3 });
+    if (!copied.ok) throw new Error(copied.reason);
+    const { pkg, blocks } = pasteInto(blank(), copied.bytes, 'own');
+    expect(withoutIds(pkg)).toEqual([THREAD[2]!]);
+    const ids = comments(pkg).map(({ id }) => id);
+    expect(marks(blocks)).toEqual([ids, ids, ids]);
+    expect([...all(blocks, 'sdt'), ...all(blocks, 'hyperlink')]).toEqual([]);
+  });
+
   test('a header takes the text without the comments', () => {
     const target = doc({
       body: para(''),

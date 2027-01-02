@@ -1,7 +1,7 @@
 // The edges of a copied range: the first and last paragraphs, and the trim that leaves out what
 // the range does not cover. Split out of `clipboard-fragment-extract.ts`.
 
-import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import type { OoxmlElement, OoxmlPart } from '../package/ooxml-tree.ts';
 import {
   cachedUniqueNode,
   carryIndexToHistoryRoot,
@@ -9,7 +9,7 @@ import {
   nodeIndexSteps,
   parentNodeOf,
 } from '../package/ooxml-edit.ts';
-import { textishLength } from './clipboard-fragment-balance.ts';
+import { controlsTrimmedBy, type TrimmedControls } from './clipboard-fragment-balance.ts';
 import { commentsCutBy } from './clipboard-fragment-comments.ts';
 import type { FragmentCoverage } from './clipboard-fragment-extract.ts';
 import { completeClipboardSteps, walkNodesSteps } from './clipboard-fragment-walk.ts';
@@ -111,8 +111,8 @@ export interface TrimmedRange {
   readonly ok: true;
   /** The source part, or a private copy whose edge paragraphs hold only the range. */
   readonly part: OoxmlPart;
-  /** Text lengths of the edge paragraphs' inline controls before the trim, by control id. */
-  readonly preTrimSdtLengths: ReadonlyMap<string, number>;
+  /** The edge paragraphs' inline controls that the range misses or cuts, before the trim. */
+  readonly trimmedControls: TrimmedControls;
   /** The comments whose range reaches out of the copied range, before the trim closed it. */
   readonly cutComments: ReadonlySet<string>;
   /** Every element that holds a selected paragraph, when a short copy can tell. */
@@ -137,14 +137,6 @@ export function* trimRangeEdgesSteps(
   const [first, last] = yield* paragraphsByIdSteps(root, [firstId, lastId]);
   if (!first || !last) return { ok: false, reason: 'empty-range' };
 
-  // Pre-trim inline-SDT lengths on the edge paragraphs, for the shrink/empty rule.
-  const preTrimSdtLengths = new Map<string, number>();
-  for (const paragraph of new Set<OoxmlNode>([first, last])) {
-    if (paragraph.kind === 'textValue') continue;
-    for (const child of paragraph.children)
-      if (child.kind === 'contentControl') preTrimSdtLengths.set(child.id, textishLength(child));
-  }
-
   // Trim the edges through the ordinary op machinery, so runs split, wrappers divide and
   // atoms hold exactly as they do for every other range gesture.
   // `deferValidation`: the trimmed part is only serialized into the fragment zip, and the
@@ -154,6 +146,7 @@ export function* trimRangeEdgesSteps(
   const lastLength = paragraphLength(last as never);
   if (startOffset > 0 || endOffset < lastLength) yield* indexSteps(root);
   const cutComments = commentsCutBy(first, startOffset, last, endOffset);
+  const trimmedControls = controlsTrimmedBy(first, startOffset, last, endOffset);
   // From here to the return there is no yield: the trim borrows the source's id index, and an
   // edit between steps must find it in its place.
   const ancestors = copyAncestors(sourcePart, paragraphIds);
@@ -173,5 +166,5 @@ export function* trimRangeEdgesSteps(
     // The preview borrows the id index. Return it before cut or the next keystroke.
     if (part !== sourcePart) carryIndexToHistoryRoot(part.root, sourcePart.root);
   }
-  return { ok: true, part, preTrimSdtLengths, cutComments, ...(ancestors ? { ancestors } : {}) };
+  return { ok: true, part, trimmedControls, cutComments, ...(ancestors ? { ancestors } : {}) };
 }

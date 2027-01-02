@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A copy of text beside an inline content control also held an empty copy of the control.",
+  "after": "The copy holds only the content that the selection covers. A control that the selection cuts becomes text, also inside another control.",
+  "reason": "Only the clipboard data changes. A paste uses the same operations as before. Shared data, shared operation fields, and the stored representation stay unchanged.",
+  "tests": ["packages/core/src/store/__tests__/clipboard-fragment-edge-controls.test.ts"],
+  "changeset": "copy-beside-control",
+  "migration": null
+}
