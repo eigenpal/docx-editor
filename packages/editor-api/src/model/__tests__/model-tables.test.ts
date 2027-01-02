@@ -311,13 +311,17 @@ test('deleting the listed row cannot remove another row inside a control', async
   );
   try {
     const before = await mainXmlOf(runtime);
-    await expect(
+    const removeFirst = () =>
       runtime.run(async (context) => {
         context.document.body.tables.getFirst().deleteRows(0, 1);
         await context.sync();
-      })
-    ).rejects.toMatchObject({ code: 'InvalidArgument' });
-    expect(await mainXmlOf(runtime)).toBe(before);
+      });
+    await removeFirst();
+    const expected = before.replace(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/, '');
+    expect(await mainXmlOf(runtime)).toBe(expected);
+    // The control now holds the first and only row.
+    await expect(removeFirst()).rejects.toMatchObject({ code: 'InvalidArgument' });
+    expect(await mainXmlOf(runtime)).toBe(expected);
   } finally {
     runtime.dispose();
   }

@@ -22,6 +22,7 @@ import { usedParaIds } from '../package/para-id.ts';
 import { wmlFreshNamespaceContextAt } from '../package/wml-namespace.ts';
 import { readEditableTableTopology } from './tree-op-table-topology.ts';
 import { cellsFitGrid } from './tree-op-table-vmerge.ts';
+import { columnDeletionCaret } from './tree-op-table-column-caret.ts';
 import { paragraphIdsWithin } from './tree-op-blocks.ts';
 import { fromEdit, TEXT_DEPS } from './tree-op-nodes.ts';
 import type { PlacedCell } from './tree-op-table-cell-properties.ts';
@@ -150,11 +151,6 @@ export function columnCrossesMergedCell(part: OoxmlPart, op: ColumnOp): boolean 
   );
 }
 
-/** The first paragraph of a cell in document order: its first block can be a control (§17.4.65). */
-function firstParagraphIdOf(cell: OoxmlTableCellNode): string | undefined {
-  return paragraphIdsWithin(cell)[0];
-}
-
 function covering(cells: readonly PlacedCell[], column: number): PlacedCell | undefined {
   return cells.find((entry) => entry.startCol <= column && entry.endCol >= column);
 }
@@ -187,17 +183,20 @@ export function applyMergedColumnOp(
   const planned = planColumn(part, op);
   if (!planned.ok) return { ok: false, reason: planned.reason };
   const { table, column, boundary } = planned.plan;
+  const inserting = op.op === 'insertTableColumn';
+  let caret = inserting
+    ? undefined
+    : columnDeletionCaret(table.topology, [op.gridColumnId], !!op.revision)?.paragraphId;
+  if (!inserting && !caret) return { ok: false, reason: 'tree-invariant' };
   const { topology } = table;
   const wml = wmlFreshNamespaceContextAt(part, topology.table);
   const nextId = createNodeIdAllocator(part);
   const used = new Set(usedParaIds(part.root));
   const tableNode = tableWithDeclaredWmlBinding(topology.table, part, wml);
   const width = table.gridWidths![column]!;
-  const inserting = op.op === 'insertTableColumn';
   const created: string[] = [];
   const deleted: string[] = [];
   const dirty = new Set<string>([topology.table.id, topology.grid!.id]);
-  let caret: string | undefined;
 
   const rows = new Map<string, OoxmlTableRowNode>();
   topology.rows.forEach((entry, rowIndex) => {
@@ -242,20 +241,15 @@ export function applyMergedColumnOp(
       const cell = covering(cells, column);
       // A short row that ends before the column loses nothing.
       if (!cell) {
-        if (rowIndex === 0) caret = firstParagraphIdOf(cells[0]!.cell);
         rows.set(entry.row.id, entry.row);
         return;
       }
-      let landing = cell;
       if (cell.span > 1)
         changed.set(cell.cell.id, withSpan(table, cell, cell.span - 1, -width, nextId, wml));
       else {
         changed.set(cell.cell.id, null);
         deleted.push(cell.cell.id, ...paragraphIdsWithin(cell.cell));
-        landing = cells.find((other) => other.startCol > column) ?? cells.at(-2)!;
       }
-      // The caret lands where the deleted column was, in the first row.
-      if (rowIndex === 0) caret = firstParagraphIdOf(landing.cell);
     }
     const children: OoxmlNode[] = [];
     for (const child of entry.row.children) {

@@ -1408,7 +1408,8 @@
     "mergedColumnSuggesting": "Désactivez le mode suggestion pour insérer ou supprimer une colonne à l’intérieur d’une cellule fusionnée. Cette modification ne peut pas être suggérée.",
     "tableDeleteWrapped": "Vous ne pouvez pas suggérer la suppression de ce tableau. Un contrôle de contenu ou un élément XML personnalisé contient une ligne.",
     "trackedSimpleField": "Une modification suggérée ne peut pas retirer ce champ, car son résultat contient plus que du texte brut. Passez en mode Édition pour le modifier.",
-    "rowsPasteWrapped": "Vous ne pouvez pas coller de lignes ici. Un contrôle de contenu ou un élément XML personnalisé contient une ligne."
+    "rowsPasteWrapped": "Vous ne pouvez pas coller de lignes ici. Un contrôle de contenu ou un élément XML personnalisé contient une ligne.",
+    "tableCaretUnavailable": "Après cette modification du tableau, il ne resterait aucun emplacement visible pour saisir du texte."
   },
   "equationPopup": {
     "apply": "Appliquer",

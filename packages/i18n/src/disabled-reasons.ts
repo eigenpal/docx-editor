@@ -208,6 +208,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'selecting a table column is not supported yet': 'disabledReason.selectTableColumnUnsupported',
   'this table uses a legacy horizontal merge the editor cannot change':
     'disabledReason.legacyMerge',
+  'this table change would leave no visible place to type': 'disabledReason.tableCaretUnavailable',
   'this table has a cell the editor cannot place in the grid':
     'disabledReason.tableGridUnplaceable',
   'image changes are not supported in suggesting mode': 'disabledReason.imageSuggesting',

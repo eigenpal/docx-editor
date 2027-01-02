@@ -30,7 +30,7 @@ import type {
   FinishColumnCell,
   InsertTableColumnOp,
 } from './table-column-op-types.ts';
-import { paragraphIdsWithin } from './tree-op-blocks.ts';
+import { columnDeletionCaret } from './tree-op-table-column-caret.ts';
 import { tableHidesRows } from './tree-op-move-table-rows.ts';
 import { fromEdit, TEXT_DEPS } from './tree-op-nodes.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
@@ -249,18 +249,6 @@ function applyDirect(
     : applyTableColumnOp(part, op, options, joined);
 }
 
-/** The first paragraph the caret can take beside a deleted column: to its right, else left. */
-function caretBeside(
-  topology: EditableTableTopology,
-  deleted: readonly (OoxmlTableCellNode | undefined)[]
-): string | undefined {
-  const { cells } = topology.rows[0]!;
-  const at = deleted[0] ? cells.indexOf(deleted[0]) : -1;
-  const beside = at === -1 ? cells : [...cells.slice(at + 1), ...cells.slice(0, at).reverse()];
-  const stays = beside.find((cell) => !isCellPendingDeletion(cell)) ?? beside[0];
-  return stays && paragraphIdsWithin(stays)[0];
-}
-
 function applyTrackedDeletion(
   part: OoxmlPart,
   op: DeleteTableColumnOp,
@@ -273,7 +261,7 @@ function applyTrackedDeletion(
   const planned = planDeletion(topology, op.gridColumnId, revision.author);
   if (planned.kind === 'refuse') return { ok: false, reason: planned.reason };
   if (planned.kind === 'remove') return applyDirect(part, op, options);
-  const caret = caretBeside(topology, planned.cells);
+  const caret = columnDeletionCaret(topology, [op.gridColumnId], true)?.paragraphId;
   if (!caret) return { ok: false, reason: 'tree-invariant' };
 
   const wml = wmlFreshNamespaceContextAt(part, topology.table);

@@ -191,6 +191,7 @@ test.each([
     'a row or cell inside a content control or custom XML prevents this table change',
     'tablePartWrapped',
   ],
+  ['this table change would leave no visible place to type', 'tableCaretUnavailable'],
   ['rows cannot be pasted at this selection', 'rowsPasteUnavailable'],
   [
     'rows cannot be pasted into a table whose rows are inside a content control or custom XML',

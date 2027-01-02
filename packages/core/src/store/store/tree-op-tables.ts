@@ -46,6 +46,8 @@ import {
   patchTcPrChild,
 } from './tree-op-table-properties.ts';
 import { readTwipsMeasure } from '../units.ts';
+import { columnDeletionCaret } from './tree-op-table-column-caret.ts';
+import { firstStoryParagraphId } from '../package/story-blocks.ts';
 import { paragraphIdsWithin } from './tree-op-blocks.ts';
 import { fromEdit, TEXT_DEPS } from './tree-op-nodes.ts';
 import { isWmlElement, wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
@@ -55,7 +57,7 @@ import {
   type EditableTableTopology,
 } from './tree-op-table-topology.ts';
 import {
-  caretCellAfterRowDeletion,
+  rowDeletionCaretCell,
   cellsFitGrid,
   rowHasVerticalMerge,
   rowHidesCellInWrapper,
@@ -682,7 +684,15 @@ export function validateTableRowOp(
         return cutsTableRange(part, [topology.rows[rowIndex]!.row]) ? 'unsupported' : null;
       }
     }
-    if (topology.rows.length === 1) return 'block-required';
+    if (topology.rows.length === 1) {
+      // The last direct row can leave when another w:tr in the same
+      // w:tbl (CT_Tbl, §17.4.37) remains visible inside a wrapper.
+      if (op.revision) return 'block-required';
+      const content = tableContentOf(part.root, topology, resolved);
+      if (!content.ok) return mapTopologyRejection(content.reason);
+      if (!content.topology.rows.some(({ row, cells }) => row.id !== op.rowId && cells.length))
+        return 'block-required';
+    }
     const removal = planTableRowRemoval(part, topology.rows[rowIndex]!.row);
     return removal.ok ? null : removal.reason;
   }
@@ -749,13 +759,6 @@ export function applyInsertTableRow(
   );
 }
 
-/** The row that takes the caret of `rows[index]`: above it, else below. `CT_Row` can be empty. */
-function nearestRowWithCells(rows: EditableTableTopology['rows'], index: number): number {
-  for (let at = index - 1; at >= 0; at -= 1) if (rows[at]!.cells.length > 0) return at;
-  for (let at = index + 1; at < rows.length; at += 1) if (rows[at]!.cells.length > 0) return at;
-  return index;
-}
-
 export function applyDeleteTableRow(
   part: OoxmlPart,
   op: Extract<TableRowDocOp, { op: 'deleteTableRow' }>,
@@ -782,17 +785,14 @@ export function applyDeleteTableRow(
   const at =
     content.wrapped === 'rows' ? visible.findIndex((entry) => entry.row.id === op.rowId) : rowIndex;
   if (at < 0) return { ok: false, reason: 'unknown-row' };
-  const nearest = nearestRowWithCells(visible, at);
-  const anchorIndex = op.referenceCellId
-    ? visible[at]!.cells.findIndex((cell) => cell.id === op.referenceCellId)
-    : 0;
-  const caretCell = caretCellAfterRowDeletion(
+  const caretCell = rowDeletionCaretCell(
     visible,
-    nearest,
-    visible[nearest]!.cells[anchorIndex] ? anchorIndex : 0,
-    new Set([op.rowId])
+    at,
+    new Set([op.rowId]),
+    op.referenceCellId,
+    !!op.revision || content.wrapped !== 'rows'
   );
-  const caretParagraphId = caretCell ? firstParagraphId(caretCell) : null;
+  const caretParagraphId = caretCell && firstStoryParagraphId(caretCell);
   if (!caretParagraphId) return { ok: false, reason: 'tree-invariant' };
 
   if (op.revision) {
@@ -1012,15 +1012,6 @@ function directCellInsertIndex(row: OoxmlTableRowNode, cellIndex: number): numbe
     seen += 1;
   }
   return row.children.length;
-}
-
-/**
- * The first paragraph of a cell in document order. A cell holds block-level content (`tc`,
- * ECMA-376 Part 1 §17.4.65), so its first block can be a content control (`sdt`, §17.5.2.29)
- * or a nested table rather than a paragraph.
- */
-function firstParagraphId(cell: OoxmlTableCellNode): string | null {
-  return paragraphIdsWithin(cell)[0] ?? null;
 }
 
 export function tableWithDeclaredWmlBinding(
@@ -1300,9 +1291,11 @@ export function applyDeleteTableColumn(
 
   const deletedCells = topology.rows.map((entry) => entry.cells[columnIndex]!);
   const deletedParagraphs = deletedCells.flatMap((cell) => paragraphIdsWithin(cell));
-  const caretSourceIndex =
-    columnIndex < topology.gridColumns.length - 1 ? columnIndex + 1 : columnIndex - 1;
-  const caretParagraphId = firstParagraphId(topology.rows[0]!.cells[caretSourceIndex]!);
+  const caretParagraphId = columnDeletionCaret(
+    topology,
+    [op.gridColumnId],
+    !!op.revision
+  )?.paragraphId;
   if (!caretParagraphId) return { ok: false, reason: 'tree-invariant' };
 
   const gridPatch = patchTblGridColumn(topology.grid, op.gridColumnId, null);

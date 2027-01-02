@@ -12,6 +12,7 @@ import {
   type OoxmlTableRowNode,
 } from '../package/ooxml-tree.ts';
 import { validateOoxmlPart } from '../package/ooxml-validate.ts';
+import { canDeleteDirectRows } from './table-row-removal.ts';
 import { safeRowInsertion } from './table-authoring-row-insertion.ts';
 import { cellsFitGrid, rowGrid, tableHidesRows } from './tree-op-table-vmerge.ts';
 import {
@@ -311,8 +312,8 @@ export function planTableMutation(
   const initial = topology;
   if (!initial.ok) return { ok: false, reason: initial.reason };
   // A text write addresses the original w:p (CT_P, §17.3.1.22) by id.
-  // Never splice a row by its position in a flattened table. Headers
-  // are safe when only cells are wrapped. The store checks the rows.
+  // An untracked deletion also names each row by id. Check the original
+  // parents after range validation, before planning any removal.
   if (initial.wrapped) {
     const rowEdit = ['addRows', 'insertRows', 'deleteRows'].includes(mutation.kind);
     const cellEdit =
@@ -322,6 +323,7 @@ export function planTableMutation(
         (mutation.shadingColor === undefined && mutation.verticalAlignment === undefined));
     if (
       !(rowEdit && initial.wrapped === 'cells') &&
+      !(mutation.kind === 'deleteRows' && !revision) &&
       !cellEdit &&
       !['values', 'delete', 'properties'].includes(mutation.kind)
     )
@@ -547,7 +549,10 @@ export function planTableMutation(
     )
       return { ok: false, reason: 'invalid-table-index' };
     const end = mutation.index + mutation.count;
-    if (mutation.kind === 'deleteRows' && tableHidesRows(current.table))
+    if (
+      mutation.kind === 'deleteRows' &&
+      (tableHidesRows(current.table) || (initial.wrapped === 'rows' && mutation.count === size))
+    )
       return { ok: false, reason: 'row-hides-cell' };
     if (
       mutation.kind === 'deleteColumns' &&
@@ -558,6 +563,8 @@ export function planTableMutation(
     if (mutation.count === size) error = deleteTable();
     else if (mutation.kind === 'deleteRows') {
       const named = current.rows.slice(mutation.index, end).map(({ row }) => row.id);
+      if (initial.wrapped === 'rows' && !canDeleteDirectRows(part, current, named))
+        return { ok: false, reason: 'row-hides-cell' };
       // Under tracking, a row that is marked already keeps the mark that it has.
       const rowIds = revision ? rowsLeftToMark(current.rows, named) : named;
       error = deleteRows(

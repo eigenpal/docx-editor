@@ -1408,7 +1408,8 @@
     "mergedColumnSuggesting": "请关闭建议模式以在合并单元格内插入或删除列。此更改无法作为建议。",
     "tableDeleteWrapped": "无法建议删除此表格。内容控件或自定义 XML 元素中包含表格行。",
     "trackedSimpleField": "此域的结果包含纯文本以外的内容，因此建议的更改无法移除它。请切换到编辑模式进行更改。",
-    "rowsPasteWrapped": "无法在此处粘贴行。内容控件或自定义 XML 元素中包含表格行。"
+    "rowsPasteWrapped": "无法在此处粘贴行。内容控件或自定义 XML 元素中包含表格行。",
+    "tableCaretUnavailable": "这样更改表格后，将没有可见的文本输入位置。"
   },
   "equationPopup": {
     "apply": "应用",

@@ -87,6 +87,7 @@
     "selectTableRowUnsupported": "Selecting a whole table row is unavailable",
     "selectTableColumnUnsupported": "Selecting a whole table column is unavailable",
     "legacyMerge": "This table uses an older kind of merged cell that can't be changed here",
+    "tableCaretUnavailable": "This table change would leave no visible place to type.",
     "tableGridUnplaceable": "This table has a cell that doesn't fit its column grid",
     "imageSuggesting": "Image changes are unavailable in suggesting mode",
     "imageTrackedReplace": "This picture can't be replaced as a suggestion",

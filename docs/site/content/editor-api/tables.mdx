@@ -90,7 +90,8 @@ await runtime.run(async (context) => {
 - Column changes that would assign a saved permission to different cells also return `InvalidArgument`.
 - A cell can extend past the saved grid. In that case, deleting every listed column returns `InvalidArgument`.
 - Column deletion requires a known position for each cell. Compatibility markup can hide a cell position.
-- If custom XML or a content control encloses a row, row insertion, deletion, and header count changes are unavailable.
+- If custom XML or a content control encloses a row, you cannot insert rows or change the header count.
+- With tracking off, `Table.deleteRows()` counts enclosed rows but deletes only rows directly under the table. If the selection includes an enclosed row, the call returns `InvalidArgument` and keeps all rows. The table must retain a paragraph for the caret. A deletion cannot change a vertical merge across a custom XML boundary. Select one row at a time if the selection starts a vertical merge.
 - If either encloses rows or cells, you cannot add, delete, or resize columns, merge cells, or split cells.
 - You can still edit plain text in unlocked cells. Unsupported structural edits leave the table unchanged.
 - Use `Table.delete()` to remove the entire table. Tracked deletion requires each row to be a direct child of the table.
@@ -178,7 +179,7 @@ Set `TrackMineOnly` before `Table.addRows()`, `TableRow.insertRows()`, `Table.de
 | Aspect | Behavior |
 | --- | --- |
 | Revision types | Row revisions appear in `revisions.items` as `Insert` or `Delete` |
-| Rows in custom XML or content controls | `Table.delete()` returns `NotSupported`. Another row that you proposed does not make the entire table your proposal. |
+| Rows in custom XML or content controls | `Table.delete()` and `Table.deleteRows()` return `NotSupported`. Another row that you proposed does not make the entire table your proposal. |
 | Persistence | Row revisions survive save and reopen |
 | Text edits | A pending row revision blocks tracked text edits in that row |
 | Another author's suggested row | Your deletion goes beside their insertion, and each is a separate decision |

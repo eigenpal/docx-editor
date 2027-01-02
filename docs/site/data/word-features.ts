@@ -561,7 +561,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/customization/table-menus',
     notes:
-      'You can resize merged cells, but split rows have no height handle. Extra cells limit column deletion, and merges or repeating headers can limit moves and shifts. Suggesting mode refuses cell shifts, column moves, column changes inside merged cells, and whole-table moves.',
+      'You can delete ordinary rows beside rows inside custom XML or content controls with tracking off. Merges, extra cells, repeating headers, and split rows can limit moves, deletions, and resizing. Suggesting mode restricts shifts, column changes, and whole-table moves.',
   },
   {
     id: 'tables.borders-shading',
