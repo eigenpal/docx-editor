@@ -76,6 +76,14 @@ export interface CommentPosition {
   readonly offset: number;
 }
 
+// The physical edge belongs only to this read. Keep it off the public
+// position, which counts UTF-16 characters even when tags are visible.
+const displacedEdges = new WeakMap<CommentPosition, number>();
+
+export function commentXmlDepth(position: CommentPosition): number | undefined {
+  return displacedEdges.get(position);
+}
+
 /**
  * Where a comment is anchored, as a range.
  *
@@ -391,10 +399,13 @@ function visitAnchors(
           previousEnd = source.paragraph;
           length = offsetsOf(previousEnd).length;
         }
-        put(source.commentId, source.kind, {
+        const position = {
           paragraphId: source.paragraph.id,
           offset: source.kind === 'start' ? 0 : length,
-        });
+        };
+        if (retainAcrossReads && source.xmlDepth !== undefined)
+          displacedEdges.set(position, source.xmlDepth);
+        put(source.commentId, source.kind, position);
       }
     }
     for (const [commentId, start] of open) range(commentId, start, start, 'incomplete');
@@ -415,6 +426,7 @@ interface BlockEdge {
   readonly commentId: string;
   readonly marker: OoxmlNode;
   readonly paragraph?: OoxmlParagraphNode;
+  readonly xmlDepth?: number;
 }
 
 // A w:commentRangeStart / w:commentRangeEnd (CT_MarkupRange, ECMA-376
@@ -467,16 +479,25 @@ function resolveBlockEdges(
   if (!sources.some((s) => s.kind === 'start' || s.kind === 'end')) return sources;
   const edges = new Map<OoxmlNode, OoxmlParagraphNode>();
   const pending = new Map<string, OoxmlNode>();
+  let displaced: Map<OoxmlNode, number> | undefined;
   let previous: OoxmlParagraphNode | undefined;
-  function visit(node: OoxmlNode, level: number) {
+  let previousXmlDepth = 0;
+  function visit(node: OoxmlNode, level: number, xmlDepth: number) {
     if (level > MAX_STORY_WALK_DEPTH || node.kind === 'textValue') return;
     if (node.kind === 'paragraph') {
       // A drawing's text box inside this w:p (CT_P, §17.3.1.22) has its own story.
       if (pending.size) {
-        for (const marker of pending.values()) edges.set(marker, node);
+        for (const marker of pending.values()) {
+          edges.set(marker, node);
+          // No opening block tag intervenes when the paragraph is
+          // already inside the same XML as the start marker.
+          const outer = displaced?.get(marker);
+          if (outer !== undefined && xmlDepth <= outer) displaced!.delete(marker);
+        }
         pending.clear();
       }
       previous = node;
+      previousXmlDepth = xmlDepth;
       return;
     }
     if (node.kind === 'commentRangeStart' || node.kind === 'commentRangeEnd') {
@@ -484,9 +505,13 @@ function resolveBlockEdges(
       if (commentId === undefined) return;
       if (node.kind === 'commentRangeStart') {
         pending.set(commentId, node);
+        if (wml(node, 'displacedByCustomXml') === 'next')
+          (displaced ??= new Map()).set(node, xmlDepth);
       } else if (!pending.delete(commentId) && previous) {
         // With no intervening paragraph, a pair cannot cover neighboring text.
         edges.set(node, previous);
+        if (previousXmlDepth > xmlDepth && wml(node, 'displacedByCustomXml') === 'prev')
+          (displaced ??= new Map()).set(node, xmlDepth);
       }
       return;
     }
@@ -494,11 +519,14 @@ function resolveBlockEdges(
       if (separateStory(node)) return;
       if (!blockContainer(node) && !isContentControlNode(node)) return;
     }
-    for (const child of node.children) visit(child, level + 1);
+    if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'customXml') xmlDepth++;
+    for (const child of node.children) visit(child, level + 1, xmlDepth);
   }
-  visit(root, depth);
+  visit(root, depth, 0);
   return sources.map((s) =>
-    s.kind === 'start' || s.kind === 'end' ? { ...s, paragraph: edges.get(s.marker) } : s
+    s.kind === 'start' || s.kind === 'end'
+      ? { ...s, paragraph: edges.get(s.marker), xmlDepth: displaced?.get(s.marker) }
+      : s
   );
 }
 

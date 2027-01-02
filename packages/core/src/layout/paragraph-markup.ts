@@ -1,10 +1,16 @@
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
+import { settingsAttributeValue } from '../store/package/settings-onoff.ts';
 import { paragraphCues, proofType } from './story-markup.ts';
 import type { DisplayWalkInput } from './field-display-input.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
 import { resolveLayoutRunStyle } from './run-style.ts';
 import { hasRun, isCustomXml, xmlLabels, type XmlLabel } from './screen-markup.ts';
-import { mark, type Mark, type ProofError } from './paragraph-markup-metadata.ts';
+import {
+  mark,
+  type InlineCommentOrder,
+  type Mark,
+  type ProofError,
+} from './paragraph-markup-metadata.ts';
 
 // w:proofErr (CT_ProofErr, ECMA-376 Part 1 §17.13.8.1). Pair starts and
 // ends of each ST_ProofErr kind (§17.18.70) in order. Never extend an unmatched
@@ -52,10 +58,15 @@ export function paragraphMarkup(
   let spelling = edges?.spelling?.incoming ? new ProofRanges(edges.spelling.incoming) : undefined;
   let grammar = edges?.grammar?.incoming ? new ProofRanges(edges.grammar.incoming) : undefined;
   let labels: FieldAwarePiece[] | undefined;
+  // An inline tag can sit between a comment marker and a block tag
+  // at the same offset. Keep their source order in this projection only.
+  const blockTags = settings.tags && (edges?.before.length || edges?.after.length);
+  let inlineComments: Map<string, InlineCommentOrder> | undefined;
   let ordinal = 0;
   const props = input.inheritedRunProperties ?? [];
   function push(cue: XmlLabel, at: number) {
-    const order = input.nextXmlOrdinal?.() ?? ordinal++;
+    const order = input.nextXmlOrdinal?.() ?? ordinal;
+    ordinal = order + 1;
     if (order < (input.placedXml ?? 0)) return;
     const base = resolveLayoutRunStyle(props, input.themeFonts);
     if (base.hidden) return;
@@ -95,13 +106,30 @@ export function paragraphMarkup(
       start: at,
       end: at,
       projected: true,
-      [mark]: { kind: cue.kind, text, ordinal: order, block: edges?.block },
+      [mark]: {
+        ...cue,
+        text,
+        ordinal: order,
+        block: edges?.block,
+        inlineComments:
+          blockTags && cue.xmlDepth === undefined ? (inlineComments ??= new Map()) : undefined,
+      },
     };
     noteLabel();
     (labels ??= []).push(box);
   }
   for (const cue of edges?.before ?? []) push(cue, 0);
   function anchor(node: OoxmlNode, at: number) {
+    if (blockTags && (node.kind === 'commentRangeStart' || node.kind === 'commentRangeEnd')) {
+      const id = settingsAttributeValue(node, 'id');
+      if (id !== undefined) {
+        const markers = (inlineComments ??= new Map());
+        const pair = markers.get(id) ?? {};
+        if (node.kind === 'commentRangeStart') pair.start = ordinal;
+        else pair.end = ordinal;
+        markers.set(id, pair);
+      }
+    }
     const type = proofType(node);
     if (settings.spelling && (type === 'spellStart' || type === 'spellEnd'))
       (spelling ??= new ProofRanges()).add(type === 'spellStart', at);

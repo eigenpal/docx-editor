@@ -11,6 +11,14 @@ If a DOCX stores a comment reference without range markers, select its card to m
 
 If you use `commentAnchorsOfStory()` from `@docx-editor.dev/core/store`, check `CommentAnchor.referenceOnly` to identify a standalone reference. A range can also start and end at the same position.
 
+## Comments around custom XML
+
+Use `w:showXMLTags` to see the boundaries of block-level custom XML. A comment normally highlights the enclosed text without the opening and closing tags.
+
+A `w:commentRangeStart` with `w:displacedByCustomXml="next"` includes the following opening tag. A `w:commentRangeEnd` with `w:displacedByCustomXml="prev"` includes the preceding closing tag. Each setting applies only when the corresponding block tag occurs at that edge.
+
+The tags do not add characters to the comment range. Selecting or copying the text leaves the labels out.
+
 ## Add a comment
 
 `comment(text, author?)` comments on the current selection. This example keeps the draft when the editor refuses the write:

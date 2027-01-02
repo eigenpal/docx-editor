@@ -1008,7 +1008,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'The EigenPal Pro License supports comments, replies, and resolutions in body text, headers, footers, and supported text boxes. Edit your own supported body comments and replies as plain text through the interface or API. Cards can switch sides and follow text ranges or single positions, including inside custom XML.',
+      'The EigenPal Pro License supports comments, replies, and resolutions in body text, headers, footers, and supported text boxes. Edit your own supported body comments and replies as plain text through the interface or API. Cards can switch sides and follow points or ranges, including highlighted block XML tags.',
     docsLink: '/docs/2.x/pro/comments',
   },
   {

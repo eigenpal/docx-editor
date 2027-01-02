@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Comment highlights could cover the wrong block XML tag even when the file specified the boundary.",
+  "after": "Each highlight follows the saved relationship between its range markers and visible block XML tags.",
+  "reason": "Only screen geometry changes. Clients use the same text offsets, document operations, and stored markers.",
+  "tests": [
+    "packages/core/src/editor/__tests__/comment-xml-highlights.test.ts",
+    "packages/core/src/store/__tests__/comment-anchor-memo.test.ts",
+    "packages/core/src/editor/__tests__/screen-markup.test.ts"
+  ],
+  "changeset": "comment-xml-highlights",
+  "migration": null
+}

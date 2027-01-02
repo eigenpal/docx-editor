@@ -282,7 +282,13 @@ export function storyWithMarkup(
   // The XML reader bounds physical depth. A block w:sdt (CT_SdtBlock, §17.5.2.29)
   // and its w:sdtContent (CT_SdtContentBlock, §17.5.2.34) count as one control
   // in the story walk, but occupy two physical levels here.
-  function visit(parent: OoxmlElement, depth: number, above?: Set<number>, inContinuation = false) {
+  function visit(
+    parent: OoxmlElement,
+    depth: number,
+    above?: Set<number>,
+    inContinuation = false,
+    xmlDepth = 0
+  ) {
     if (depth >= MAX_XML_DEPTH) return;
     if (checkMerges && parent.kind === 'table') above = new Set();
     if (above && parent.kind === 'tableRow') markContinuations(parent, above, hidden);
@@ -311,8 +317,15 @@ export function storyWithMarkup(
         continue;
       }
       if (!isBlockContainer(node)) continue;
-      visit(node, depth + 1, above, inContinuation || hidden.has(node));
-      if (!isCustomXml(node) || inContinuation) continue;
+      const xml = isCustomXml(node);
+      visit(
+        node,
+        depth + 1,
+        above,
+        inContinuation || hidden.has(node),
+        xml ? xmlDepth + 1 : xmlDepth
+      );
+      if (!xml || inContinuation) continue;
       plain = false;
       const empty = !hasRun(node);
       const { name, text } = xmlLabels(node, view, empty);
@@ -328,10 +341,10 @@ export function storyWithMarkup(
       while (start <= end && hidden.has(paragraphs[start]!)) start++;
       while (end >= start && hidden.has(paragraphs[end]!)) end--;
       if (start > end) continue;
-      if (text) at(start).before.unshift({ kind: 'placeholder', text });
+      if (text) at(start).before.unshift({ kind: 'placeholder', text, xmlDepth });
       if (name) {
-        at(start).before.unshift({ kind: 'start', text: name });
-        at(end).after.push({ kind: 'end', text: name });
+        at(start).before.unshift({ kind: 'start', text: name, xmlDepth });
+        at(end).after.push({ kind: 'end', text: name, xmlDepth });
       }
     }
   }
