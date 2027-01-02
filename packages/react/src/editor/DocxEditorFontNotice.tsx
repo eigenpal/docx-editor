@@ -4,7 +4,6 @@ import type { EditorSnapshot, LocalFontAccess } from '@docx-editor.dev/core/cont
 import type { TFunction } from '@docx-editor.dev/i18n';
 import type { DocxEditorChildren } from '../docx-editor-children';
 import { useTranslation } from '../i18n';
-import { isDevelopment } from '../lib/is-development';
 import { useDocxEditor } from './context';
 import { useEditorState } from './useEditorState';
 
@@ -82,41 +81,6 @@ export interface DocxEditorFontNoticeProps {
    * ```
    */
   children?: (context: DocxEditorFontNoticeContext) => DocxEditorChildren;
-}
-
-const RENDER_WARNINGS = {
-  both: '[docx-editor] renderFontNotice replaces fontNotice.children. Pass only one.',
-  disabled:
-    '[docx-editor] renderFontNotice is ignored with fontNotice={false}, which renders no ' +
-    'font notice.',
-  noChrome:
-    '[docx-editor] renderFontNotice is ignored with chrome={false}, which renders no font ' +
-    'notice. Compose <DocxEditor.FontNotice> yourself instead.',
-} as const;
-
-const warnedRender = new Set<keyof typeof RENDER_WARNINGS>();
-
-/**
- * Warn once, in development, when `renderFontNotice` cannot do what it says: it replaces
- * `fontNotice.children`, and neither `fontNotice={false}` nor `chrome={false}` renders a
- * notice for it.
- */
-export function warnFontNoticeRender(
-  fontNotice: boolean | DocxEditorFontNoticeProps,
-  hasRenderProp: boolean,
-  chrome: boolean
-): void {
-  if (!hasRenderProp || !isDevelopment()) return;
-  const kind = !chrome
-    ? 'noChrome'
-    : fontNotice === false
-      ? 'disabled'
-      : typeof fontNotice === 'object' && fontNotice.children
-        ? 'both'
-        : null;
-  if (kind === null || warnedRender.has(kind)) return;
-  warnedRender.add(kind);
-  console.warn(RENDER_WARNINGS[kind]);
 }
 
 /**

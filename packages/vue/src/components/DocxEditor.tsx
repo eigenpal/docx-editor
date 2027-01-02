@@ -66,6 +66,11 @@ import {
   type DocxEditorFieldUpdateNoticeProps,
 } from '../editor/DocxEditorFieldUpdateNotice';
 import {
+  DocxEditorLoadingBar,
+  type DocxEditorLoadingBarContext,
+  type DocxEditorLoadingBarProps,
+} from '../editor/DocxEditorLoadingBar';
+import {
   DocxEditorWriteLockNotice,
   type DocxEditorWriteLockNoticeProps,
 } from '../editor/DocxEditorWriteLockNotice';
@@ -241,6 +246,7 @@ export interface DocxEditorNamespace {
         titleBarLeft?: () => VNode[];
         titleBarRight?: () => VNode[];
         loadingIndicator?: () => VNode[];
+        loadingBar?: (context: DocxEditorLoadingBarContext) => VNode[];
         openFailureActions?: (context: DocxEditorOpenFailureContext) => VNode[];
         fontNotice?: (context: DocxEditorFontNoticeContext) => VNode[];
       };
@@ -336,6 +342,8 @@ export interface DocxEditorNamespace {
   readonly FieldUpdateNotice: typeof DocxEditorFieldUpdateNotice;
   /** Why the editor refuses edits at the selection, from `snapshot().writeLock`. */
   readonly WriteLockNotice: typeof DocxEditorWriteLockNotice;
+  /** The thin bar that fills while later pages load, from `snapshot().loadingProgress`. */
+  readonly LoadingBar: typeof DocxEditorLoadingBar;
   readonly RefusalNotice: typeof DocxEditorRefusalNotice;
   /** The dialog that explains a file the editor refused to open. Mounted by default. */
   readonly OpenFailure: typeof DocxEditorOpenFailure;
@@ -406,6 +414,10 @@ const docxEditorFrameProps = {
   },
   fieldUpdateNotice: {
     type: [Boolean, Object] as PropType<boolean | DocxEditorFieldUpdateNoticeProps>,
+    default: undefined,
+  },
+  loadingBar: {
+    type: [Boolean, Object] as PropType<boolean | DocxEditorLoadingBarProps>,
     default: undefined,
   },
   writeLockNotice: {
@@ -504,6 +516,7 @@ const DocxEditorFrame = defineComponent({
     const openFailure = computed(() => props.openFailure ?? true);
     const fontNotice = computed(() => props.fontNotice ?? true);
     const fieldUpdateNotice = computed(() => props.fieldUpdateNotice ?? true);
+    const loadingBar = computed(() => props.loadingBar ?? true);
     const writeLockNotice = computed(() => props.writeLockNotice ?? true);
     const refusalNotice = computed(() => props.refusalNotice ?? true);
     const rulers = computed(() => props.rulers ?? true);
@@ -635,7 +648,26 @@ const DocxEditorFrame = defineComponent({
                 ]),
                 h('div', { style: TOOLBAR_ROW_STYLE }, [
                   // One place for the reason: the notice below, or the bar when it is removed.
-                  h(DocxEditorToolbar, { t, writeLockStatus: writeLockNotice.value === false }),
+                  h(
+                    DocxEditorToolbar,
+                    { t, writeLockStatus: writeLockNotice.value === false },
+                    {
+                      // It draws along the bottom edge of the toolbar, so the page stays in place.
+                      default: () =>
+                        loadingBar.value === false
+                          ? []
+                          : [
+                              h(
+                                DocxEditorLoadingBar,
+                                {
+                                  t,
+                                  ...(typeof loadingBar.value === 'object' ? loadingBar.value : {}),
+                                },
+                                slots.loadingBar ? { default: slots.loadingBar } : undefined
+                              ),
+                            ],
+                    }
+                  ),
                 ]),
               ]),
               rulers.value
@@ -845,6 +877,7 @@ const DocxEditorImpl = defineComponent({
               titleBarLeft: slots.titleBarLeft,
               titleBarRight: slots.titleBarRight,
               loadingIndicator: slots.loadingIndicator,
+              loadingBar: slots.loadingBar,
               openFailureActions: slots.openFailureActions,
               fontNotice: slots.fontNotice,
             }
@@ -910,6 +943,7 @@ export const DocxEditor = Object.assign(DocxEditorImpl, {
   FontNotice: DocxEditorFontNotice,
   FieldUpdateNotice: DocxEditorFieldUpdateNotice,
   WriteLockNotice: DocxEditorWriteLockNotice,
+  LoadingBar: DocxEditorLoadingBar,
   RefusalNotice: DocxEditorRefusalNotice,
   OpenFailure: DocxEditorOpenFailure,
   HeaderFooterChrome: DocxEditorHeaderFooterChrome,

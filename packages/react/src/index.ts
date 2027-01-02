@@ -213,6 +213,11 @@ export {
   type DocxEditorFieldUpdateNoticeProps,
 } from './editor/DocxEditorFieldUpdateNotice';
 export {
+  DocxEditorLoadingBar,
+  type DocxEditorLoadingBarContext,
+  type DocxEditorLoadingBarProps,
+} from './editor/DocxEditorLoadingBar';
+export {
   DocxEditorWriteLockNotice,
   type DocxEditorWriteLockNoticeContext,
   type DocxEditorWriteLockNoticeProps,

@@ -83,6 +83,7 @@ Wrap resolvers such as `packagedFonts()` in `useFonts()` to keep one identity. F
 | `hyperlinkPopup` | `boolean` | Shows or hides the hyperlink popover. |
 | `contextMenu` | `boolean \| DocxEditorContextMenuProps` | Toggles or configures the context menu. |
 | `popups` | `DocxEditorPopups` | Replaces automatic popups with `definePopup(MyPopup)` or render callbacks. See [Customize popups](/docs/2.x/guides/customize-dialogs). |
+| `loadingBar` | `boolean \| DocxEditorLoadingBarProps` | Toggles or configures the bar that fills while later pages load. See [loading bar](/docs/2.x/guides/loading-and-saving#customize-the-loading-bar). |
 | `openFailure` | `boolean \| DocxEditorOpenFailureProps` | Configures the dialog for a file that does not open. See [open failures](/docs/2.x/guides/open-failures). |
 | `fontNotice` | `boolean \| DocxEditorFontNoticeProps` | Toggles or configures the bar that lists substituted font families. See [the font notice](/docs/2.x/guides/fonts#customize-the-font-notice). |
 | `fieldUpdateNotice` | `boolean \| DocxEditorFieldUpdateNoticeProps` | Toggles or configures the bar that offers a field update when the document asks for one. See [Update cross-reference fields](/docs/2.x/guides/fields#update-cross-reference-fields). |
@@ -110,6 +111,7 @@ Wrap resolvers such as `packagedFonts()` in `useFonts()` to keep one identity. F
 | `#titleBarLeft` | none | Host content before the title. |
 | `#titleBarRight` | none | Host content after the title. |
 | `#loadingIndicator` | none | Replaces the loading spinner. See [loading indicator](/docs/2.x/guides/loading-and-saving#show-your-own-loading-indicator). |
+| `#loadingBar` | `{ progress, label }` | Replaces the bar that fills while later pages load. See [loading bar](/docs/2.x/guides/loading-and-saving#customize-the-loading-bar). |
 | `#openFailureActions` | `{ failure, message, dismiss }` | Adds buttons to the dialog for a file that does not open. See [open failures](/docs/2.x/guides/open-failures). |
 | `#fontNotice` | `{ fonts, message, dismiss }` | Replaces the bar that lists substituted font families. See [the font notice](/docs/2.x/guides/fonts#customize-the-font-notice). |
 

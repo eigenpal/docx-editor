@@ -1466,6 +1466,11 @@ export interface EditorSnapshot {
    * false when the first pages take input. Optional and additive: absent reads as `false`.
    */
   readonly isOpening?: boolean;
+  /**
+   * How much of a long document has pages, from 0 to 1, while the first pages already take
+   * input and the rest load behind them. `null` at all other times. Optional and additive.
+   */
+  readonly loadingProgress?: number | null;
   readonly parseError: string | null;
   /**
    * Why the last supplied document did not open, or `null` while it opens or after it opened.

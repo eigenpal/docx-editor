@@ -644,6 +644,8 @@ function DocumentDock({ title }: { title: string }) {
       <DocxEditor.Toolbar className="demo-docbar" onSave={saveDocument} writeLockStatus={false}>
         <DocxEditor.Toolbar.EditingMode hidden />
         <DocxEditor.Toolbar.Zoom hidden />
+        {/* Fills along the bottom edge of the dock while the pages after the first ones load. */}
+        <DocxEditor.LoadingBar />
       </DocxEditor.Toolbar>
     </div>
   );

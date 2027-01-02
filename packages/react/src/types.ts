@@ -42,6 +42,10 @@ import type {
   DocxEditorFontNoticeProps,
 } from './editor/DocxEditorFontNotice';
 import type { DocxEditorFieldUpdateNoticeProps } from './editor/DocxEditorFieldUpdateNotice';
+import type {
+  DocxEditorLoadingBarContext,
+  DocxEditorLoadingBarProps,
+} from './editor/DocxEditorLoadingBar';
 import type { DocxEditorWriteLockNoticeProps } from './editor/DocxEditorWriteLockNotice';
 import type { DocxEditorRefusalNoticeProps } from './editor/DocxEditorRefusalNotice';
 import type {
@@ -155,6 +159,32 @@ export interface DocxEditorProps {
    * ```
    */
   readonly loadingIndicator?: DocxEditorChildren;
+  /**
+   * The thin line along the bottom edge of the toolbar that fills while a long document loads
+   * the pages after its first ones, on by default with the packaged chrome. It shows only while
+   * `snapshot().loadingProgress` is set, and it never moves the page. Requires `chrome`;
+   * without it, compose `DocxEditor.LoadingBar` yourself.
+   *
+   * `false` removes it. An object is `DocxEditorLoadingBarProps`, passed straight through:
+   * restyle the bar with `className` and `style`. To replace it, use `renderLoadingBar`.
+   */
+  loadingBar?: boolean | DocxEditorLoadingBarProps;
+  /**
+   * Your own loading bar, in place of the packaged one. It renders in the same place, only
+   * while later pages load. It is the same as `loadingBar.children`; pass only one. The
+   * function can call hooks. It renders nothing with `loadingBar={false}`, and nothing with
+   * `chrome={false}`: compose `DocxEditor.LoadingBar` yourself there.
+   *
+   * ```tsx
+   * <DocxEditor
+   *   document={bytes}
+   *   renderLoadingBar={({ progress, label }) => (
+   *     <MyProgress value={progress} aria-label={label} />
+   *   )}
+   * />
+   * ```
+   */
+  readonly renderLoadingBar?: (context: DocxEditorLoadingBarContext) => DocxEditorChildren;
   /**
    * Chrome colour mode. `'system'` follows the OS and re-resolves when it changes.
    * Only the editor CHROME is themed — the document canvas stays faithful to the file.

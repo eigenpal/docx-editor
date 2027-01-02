@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A long document gave no sign at its top that later pages were still loading.",
+  "after": "A line along the bottom edge of the toolbar fills while later pages load, and the snapshot reports the progress.",
+  "reason": "The progress comes from the layout of each editor. Operations, stored state and the document format do not change.",
+  "tests": [
+    "packages/core/src/editor/__tests__/loading-progress.test.ts",
+    "packages/pro/src/collaboration/__tests__/loading-progress-editors.test.ts",
+    "packages/react/test/loading-bar.test.tsx",
+    "packages/vue/test/loading-bar.test.ts"
+  ],
+  "changeset": "loading-bar",
+  "migration": null
+}

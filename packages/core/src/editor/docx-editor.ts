@@ -957,7 +957,11 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
             current: () => surface,
             view: () => hostWindowOf(container),
             slice: (run) => diagnostics.continueOpen(run),
-            settled: () => diagnostics.openSettled(opened),
+            settled: () => {
+              diagnostics.openSettled(opened);
+              bump(); // The last publish still read the opening as pending.
+              emitSelectionChange();
+            },
           },
           {
             take: () => [openingRefreshBytes, (openingRefreshBytes = null)][0],
@@ -1492,6 +1496,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // A supplied document on its way to painted pages. OVERLAY state only — gate
       // chrome on it, never the mount point; `isLoading` remains the gate-safe flag.
       isOpening: openScheduler.isScheduled() && !refreshHost?.source,
+      loadingProgress: openFailure.failure ? null : preparedOpen.openingProgress(surface),
       parseError: openFailure.parseError,
       openFailure: openFailure.failure,
       // The LIVE mode, not only the construction-time one (`write-lock.ts`).

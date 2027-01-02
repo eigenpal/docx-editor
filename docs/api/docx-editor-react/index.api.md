@@ -1466,6 +1466,23 @@ export interface DocxEditorInvalidTextFormFieldDialogProps {
 export const DocxEditorLoading: DocxEditorLoadingComponent;
 
 // @public
+export function DocxEditorLoadingBar(input: DocxEditorLoadingBarProps): react.JSX.Element;
+
+// @public
+export interface DocxEditorLoadingBarContext {
+    readonly label: string;
+    readonly progress: number;
+}
+
+// @public
+export interface DocxEditorLoadingBarProps {
+    children?: (context: DocxEditorLoadingBarContext) => DocxEditorChildren;
+    className?: string;
+    style?: CSSProperties;
+    t?: TFunction;
+}
+
+// @public
 export interface DocxEditorLoadingComponent {
     (props: DocxEditorLoadingProps): ReactNode;
     readonly Spinner: typeof DocxEditorLoadingSpinner;
@@ -1600,6 +1617,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     // (undocumented)
     readonly InvalidTextFormFieldDialog: typeof DocxEditorInvalidTextFormFieldDialog;
     readonly Loading: typeof DocxEditorLoading;
+    readonly LoadingBar: typeof DocxEditorLoadingBar;
     readonly Menu: typeof DocxEditorMenu;
     readonly Navigation: typeof Navigation_2;
     // (undocumented)
@@ -2061,6 +2079,7 @@ export interface DocxEditorProps {
     imageDecodePort?: ImageDecodePort;
     languages?: ReadonlyArray<string | LanguageOption>;
     limits?: OoxmlPackageLimits;
+    loadingBar?: boolean | DocxEditorLoadingBarProps;
     readonly loadingIndicator?: DocxEditorChildren;
     locale?: string;
     localFonts?: LocalFontsMode;
@@ -2081,6 +2100,7 @@ export interface DocxEditorProps {
     popups?: DocxEditorPopups;
     refusalNotice?: boolean | DocxEditorRefusalNoticeProps;
     readonly renderFontNotice?: (context: DocxEditorFontNoticeContext) => DocxEditorChildren;
+    readonly renderLoadingBar?: (context: DocxEditorLoadingBarContext) => DocxEditorChildren;
     readonly renderOpenFailureActions?: (context: DocxEditorOpenFailureContext) => DocxEditorChildren;
     readonly renderTitleBarLeft?: () => DocxEditorChildren;
     // (undocumented)

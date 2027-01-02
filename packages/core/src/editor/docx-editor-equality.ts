@@ -236,6 +236,7 @@ const SNAPSHOT_FIELDS = {
   scope: 'compared',
   isLoading: 'compared',
   isOpening: 'compared',
+  loadingProgress: 'compared',
   parseError: 'compared',
   openFailure: 'compared',
   editable: 'compared',

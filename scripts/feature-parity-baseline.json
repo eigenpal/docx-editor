@@ -40,6 +40,7 @@
     "editor/revision-markup-fields",
     "hooks/useFixedDropdown",
     "index",
+    "lib/render-prop-warnings",
     "managers/ErrorManager",
     "managers/Subscribable",
     "managers/types",
@@ -258,6 +259,22 @@
     "editor/DocxEditorInvalidTextFormFieldDialog": {
       "propsAddedInReact": [],
       "propsAddedInVue": ["name"],
+      "emitsAddedInReact": [],
+      "emitsAddedInVue": []
+    },
+    "editor/DocxEditorLoadingBar": {
+      "propsAddedInReact": [],
+      "propsAddedInVue": [
+        "children",
+        "children",
+        "default",
+        "default",
+        "inheritAttrs",
+        "name",
+        "props",
+        "slots",
+        "type"
+      ],
       "emitsAddedInReact": [],
       "emitsAddedInVue": []
     },
@@ -729,6 +746,7 @@
         "i18n",
         "languages",
         "limits",
+        "loadingBar",
         "locale",
         "lockedControlNavigation",
         "measurementUnit",

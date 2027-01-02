@@ -4,6 +4,7 @@
 import { computed, reactive, ref, watch, watchEffect } from 'vue';
 import {
   DocxEditorContent,
+  DocxEditorLoadingBar,
   DocxEditorToolbar,
   DocxEditorViewport,
   useFonts,
@@ -114,7 +115,7 @@ const reload = () => location.reload();
           <span>Copy the page address to invite a person.</span>
           <DocxEditorCollaboration.Avatars :identify="identify" />
         </div>
-        <DocxEditorToolbar />
+        <DocxEditorToolbar><DocxEditorLoadingBar /></DocxEditorToolbar>
         <DocxEditorViewport style="flex: 1; min-height: 0">
           <DocxEditorContent />
           <DocxEditorCollaboration.CaretLabels :identify="identify" />

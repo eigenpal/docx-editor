@@ -10,12 +10,14 @@
         <DocxEditorToolbarFontFamilyTrigger class="demo-font-trigger" />
         <DocxEditorToolbarFontFamilyContent class="demo-font-menu" />
       </DocxEditorToolbarFontFamily>
+      <!-- Fills along the bottom edge of the dock while the pages after the first ones load. -->
+      <DocxEditorLoadingBar />
     </DocxEditorToolbar>
   </div>
 </template>
 
 <script setup lang="ts">
-import { DocxEditorToolbar } from '@docx-editor.dev/vue';
+import { DocxEditorLoadingBar, DocxEditorToolbar } from '@docx-editor.dev/vue';
 import { useSaveDocument } from './downloadDocx';
 
 const props = defineProps<{ title: string }>();
