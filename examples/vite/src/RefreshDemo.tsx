@@ -24,6 +24,7 @@ export function RefreshDemo() {
       <DocxEditor.Root document={document} fonts={fonts} mode="edit">
         <Controls />
         <DocxEditor.Toolbar />
+        <DocxEditor.LoadingBar />
         <DocxEditor.Viewport style={{ flex: 1, minHeight: 0 }}>
           <DocxEditor.Content />
         </DocxEditor.Viewport>

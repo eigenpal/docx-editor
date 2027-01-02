@@ -7478,6 +7478,68 @@ export interface DocxEditorInvalidTextFormFieldDialogProps {
 // @public (undocumented)
 export const DocxEditorLoading: DocxEditorLoadingComponent;
 
+// @public
+export const DocxEditorLoadingBar: vue.DefineComponent<{
+    children: {
+        default: undefined;
+        type: PropType<DocxEditorLoadingBarProps['children']>;
+    };
+    className: {
+        default: undefined;
+        type: StringConstructor;
+    };
+    style: {
+        default: undefined;
+        type: PropType<CSSProperties>;
+    };
+    t: {
+        default: undefined;
+        type: PropType<TFunction>;
+    };
+}, () => VNode<vue.RendererNode, vue.RendererElement, {
+    [key: string]: any;
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
+    children: {
+        default: undefined;
+        type: PropType<DocxEditorLoadingBarProps['children']>;
+    };
+    className: {
+        default: undefined;
+        type: StringConstructor;
+    };
+    style: {
+        default: undefined;
+        type: PropType<CSSProperties>;
+    };
+    t: {
+        default: undefined;
+        type: PropType<TFunction>;
+    };
+}>>, {
+    children: ((context: DocxEditorLoadingBarContext) => DocxEditorChildren) | undefined;
+    className: string;
+    style: CSSProperties;
+    t: TFunction;
+}, SlotsType<{
+    default?: (context: DocxEditorLoadingBarContext) => VNode[];
+}>>;
+
+// @public
+export interface DocxEditorLoadingBarContext {
+    readonly label: string;
+    readonly progress: number;
+}
+
+// @public
+export interface DocxEditorLoadingBarProps {
+    children?: (context: DocxEditorLoadingBarContext) => DocxEditorChildren;
+    className?: string;
+    // (undocumented)
+    style?: CSSProperties;
+    // (undocumented)
+    t?: TFunction;
+}
+
 // @public (undocumented)
 export interface DocxEditorLoadingComponent {
     // (undocumented)
@@ -7622,6 +7684,7 @@ export interface DocxEditorNamespace {
         slots: {
             default?: () => VNode[];
             fontNotice?: (context: DocxEditorFontNoticeContext) => VNode[];
+            loadingBar?: (context: DocxEditorLoadingBarContext) => VNode[];
             loadingIndicator?: () => VNode[];
             openFailureActions?: (context: DocxEditorOpenFailureContext) => VNode[];
             titleBarLeft?: () => VNode[];
@@ -7678,6 +7741,7 @@ export interface DocxEditorNamespace {
     readonly InvalidTextFormFieldDialog: typeof DocxEditorInvalidTextFormFieldDialog;
     // (undocumented)
     readonly Loading: typeof DocxEditorLoading;
+    readonly LoadingBar: typeof DocxEditorLoadingBar;
     // (undocumented)
     readonly Menu: typeof DocxEditorMenu;
     // (undocumented)
@@ -8830,6 +8894,7 @@ export interface DocxEditorProps {
     imageDecodePort?: ImageDecodePort;
     languages?: ReadonlyArray<string | LanguageOption>;
     limits?: OoxmlPackageLimits;
+    loadingBar?: boolean | DocxEditorLoadingBarProps;
     locale?: string;
     localFonts?: LocalFontsMode;
     lockedControlNavigation?: LockedControlNavigation;

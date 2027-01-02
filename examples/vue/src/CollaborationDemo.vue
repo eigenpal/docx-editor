@@ -4,6 +4,7 @@
 import { computed, reactive, ref, watch, watchEffect } from 'vue';
 import {
   DocxEditorContent,
+  DocxEditorLoadingBar,
   DocxEditorToolbar,
   DocxEditorViewport,
   useFonts,
@@ -115,6 +116,7 @@ const reload = () => location.reload();
           <DocxEditorCollaboration.Avatars :identify="identify" />
         </div>
         <DocxEditorToolbar />
+        <DocxEditorLoadingBar />
         <DocxEditorViewport style="flex: 1; min-height: 0">
           <DocxEditorContent />
           <DocxEditorCollaboration.CaretLabels :identify="identify" />

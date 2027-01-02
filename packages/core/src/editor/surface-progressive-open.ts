@@ -31,6 +31,8 @@ interface MotionCut {
 const steps = new WeakMap<object, OpeningStep>();
 /** What a surface's opening waits for before its next step can go on. */
 const waits = new WeakMap<object, () => Promise<void> | null>();
+/** How much of the body a surface's opening has laid out. */
+const laidOut = new WeakMap<object, () => number>();
 
 /** A reveal waiting for the opening to lay out its target; see {@link revealWhenLaidOut}. */
 interface PendingReveal {
@@ -112,6 +114,15 @@ export function openingInputWait(timers: Pick<HostTimers, 'setTimeout'>, now: ()
 /** Whether `surface` is still laying out its opening slices. */
 export function progressiveOpenPending(surface: object): boolean {
   return steps.has(surface);
+}
+
+/**
+ * The share of the body that `surface`'s opening has laid out, from 0 to 1 in hundredths, or
+ * null once every page is there. Text measures it, as it sizes the steps, so one long table
+ * counts for what it holds. It never goes back when an edit adds blocks.
+ */
+export function progressiveOpenProgress(surface: object | null): number | null {
+  return surface && steps.has(surface) ? (laidOut.get(surface)?.() ?? 0) : null;
 }
 
 /**
@@ -418,6 +429,26 @@ export function startOpeningSlices(
   let showsNewBlocks = false;
   /** That previous cut; null for the first pass, which keeps its cut on an edit. */
   let rollbackLimit: number | null = null;
+  /** The weight of each body block, read once in short turns; an edit later moves it little. */
+  const weights: number[] = [];
+  let bodyWeight = 0;
+  let weighed = false;
+  let counted = 0;
+  let laidOutWeight = 0;
+  let reached = 0;
+  /** Weigh the body for {@link progressiveOpenProgress}. Sizing the steps reuses each weight. */
+  const weighBody = (deadline: number): boolean => {
+    const total = host.bodyBlockCount() ?? 0;
+    const start = weights.length;
+    while (weights.length < total) {
+      const turn = weights.length > start && (weights.length - start) % 64 === 0;
+      if (turn && (host.now() >= deadline || host.inputPending())) return false;
+      const weight = bodyBlockWeight(host.bodyBlock(weights.length));
+      weights.push(weight);
+      bodyWeight += weight;
+    }
+    return (weighed = true);
+  };
   const finishPaused = (intent?: 'replace'): void => {
     const paused = pass;
     if (!paused) return;
@@ -433,6 +464,7 @@ export function startOpeningSlices(
     if (!force && host.composing()) return false;
     const deadline =
       host.now() + (pendingReveals.has(surface) ? Math.max(budgetMs, REVEAL_SLICE_MS) : budgetMs);
+    if (!force && !weighBody(deadline)) return false;
     while (host.limit() !== null && !host.destroyed()) {
       if (!pass) {
         if (host.busy()) {
@@ -586,6 +618,7 @@ export function startOpeningSlices(
     stopped = true;
     steps.delete(surface);
     waits.delete(surface);
+    laidOut.delete(surface);
     // Release the paused pass, which keeps the old revision alive.
     pass = null;
     rollback = null;
@@ -597,6 +630,15 @@ export function startOpeningSlices(
       container().removeAttribute('data-docx-layout-pending');
     indicator.remove();
   };
+  laidOut.set(surface, () => {
+    // A part of the body is no measure: its laid-out share would be too high, and stay.
+    if (!weighed || bodyWeight === 0) return 0;
+    // A paused pass has only its previous cut complete, and the first pass has none.
+    const done = (pass ? rollbackLimit : host.limit()) ?? 0;
+    while (counted < done && counted < weights.length) laidOutWeight += weights[counted++]!;
+    reached = Math.max(reached, laidOutWeight / bodyWeight);
+    return Math.floor(reached * 100) / 100;
+  });
   waits.set(surface, () => {
     const fonts = host.fontsWaiting?.();
     if (fonts) return fonts;

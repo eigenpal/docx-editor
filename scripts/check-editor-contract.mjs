@@ -42,6 +42,8 @@ const REACT_FRAMEWORK_EQUIVALENTS = new Set([
   'renderOpenFailureActions',
   // A custom font notice; Vue uses the `fontNotice` named slot.
   'renderFontNotice',
+  // A custom loading bar; Vue uses the `loadingBar` named slot.
+  'renderLoadingBar',
 ]);
 
 function extractInterfaceBody(source, name) {

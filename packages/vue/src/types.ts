@@ -35,6 +35,7 @@ import type { DocxEditorFieldUpdateNoticeProps } from './editor/DocxEditorFieldU
 import type { DocxEditorNavigationProps } from './editor/navigation';
 import type { DocxEditorOpenFailureProps } from './editor/DocxEditorOpenFailure';
 import type { DocxEditorFontNoticeProps } from './editor/DocxEditorFontNotice';
+import type { DocxEditorLoadingBarProps } from './editor/DocxEditorLoadingBar';
 import type { DocxEditorWriteLockNoticeProps } from './editor/DocxEditorWriteLockNotice';
 import type { DocxEditorRefusalNoticeProps } from './editor/DocxEditorRefusalNotice';
 
@@ -111,6 +112,15 @@ export interface DocxEditorProps {
    * Requires `chrome`; without it, compose `DocxEditorFieldUpdateNotice` yourself.
    */
   fieldUpdateNotice?: boolean | DocxEditorFieldUpdateNoticeProps;
+  /**
+   * The thin bar directly below the toolbar that fills while a long document loads the pages
+   * after its first ones, on by default with the packaged chrome. It shows only while
+   * `snapshot().loadingProgress` is set, and it never moves the page. `false` removes it. An
+   * object is `DocxEditorLoadingBarProps`, passed straight through: restyle the bar with
+   * `className` and `style`. Fill the `loadingBar` slot to replace it. Requires `chrome`;
+   * without it, compose `DocxEditorLoadingBar` yourself.
+   */
+  loadingBar?: boolean | DocxEditorLoadingBarProps;
   /**
    * The notice that says why the editor refuses edits at the selection, on by default with
    * the packaged chrome. It shows only while `snapshot().writeLock` is set. The default

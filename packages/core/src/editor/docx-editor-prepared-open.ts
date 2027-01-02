@@ -208,7 +208,10 @@ export function createPreparedOpens(
   };
 }
 
-export { progressiveOpenPending as stillOpening } from './surface-progressive-open.ts';
+export {
+  progressiveOpenPending as stillOpening,
+  progressiveOpenProgress as openingProgress,
+} from './surface-progressive-open.ts';
 
 /** The host's opening indicator, kept across the surfaces the facade mounts. */
 export function openingIndicatorChrome(current: () => object | null) {

@@ -3,12 +3,14 @@
     <DocxEditorRoot :document="bytes" :fonts="fonts" mode="edit">
       <RefreshDemoControls />
       <DocxEditorToolbar />
+      <DocxEditorLoadingBar />
       <DocxEditorViewport style="flex: 1; min-height: 0"><DocxEditorContent /></DocxEditorViewport>
     </DocxEditorRoot>
   </div>
 </template>
 <script setup lang="ts">
 import {
+  DocxEditorLoadingBar,
   DocxEditorRoot,
   DocxEditorToolbar,
   DocxEditorViewport,

@@ -842,6 +842,8 @@ const DemoSurface = memo(function DemoSurface({
             <div className="demo-workspace">
               <section ref={watchZoomCorner} className="demo-docpane" aria-label="Document">
                 <DocumentDock title={title} />
+                {/* Fills below the toolbar while the pages after the first ones load. */}
+                <DocxEditor.LoadingBar />
                 {rulers ? <RulerRow /> : null}
                 {/* The viewport stays FULL-WIDTH so the vertical ruler (an absolute
               child of the scroll container, pinned at left: 0) never moves. The

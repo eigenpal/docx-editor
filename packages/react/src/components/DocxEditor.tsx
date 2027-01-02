@@ -47,8 +47,10 @@ import { DocxEditorPageNumbersDialog } from '../editor/DocxEditorPageNumbers';
 import { DocxEditorDeleteCellsDialog } from '../editor/DocxEditorDeleteCellsDialog';
 import { DocxEditorParagraphDialog } from '../editor/DocxEditorParagraphDialog';
 import { DocxEditorPageNumber, PageNumberTranslationContext } from '../editor/DocxEditorPageNumber';
-import { DocxEditorFontNotice, warnFontNoticeRender } from '../editor/DocxEditorFontNotice';
+import { DocxEditorFontNotice } from '../editor/DocxEditorFontNotice';
 import { DocxEditorFieldUpdateNotice } from '../editor/DocxEditorFieldUpdateNotice';
+import { DocxEditorLoadingBar } from '../editor/DocxEditorLoadingBar';
+import { warnRenderProp } from '../lib/render-prop-warnings';
 import { DocxEditorWriteLockNotice } from '../editor/DocxEditorWriteLockNotice';
 import { DocxEditorRefusalNotice } from '../editor/DocxEditorRefusalNotice';
 import { DocxEditorOpenFailure, warnOpenFailureActions } from '../editor/DocxEditorOpenFailure';
@@ -276,6 +278,7 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
       renderTitleBarRight,
       renderOpenFailureActions,
       renderFontNotice,
+      renderLoadingBar,
       loadingIndicator,
       colorMode = 'light',
       author,
@@ -309,13 +312,15 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
       openFailure = true,
       fontNotice = true,
       fieldUpdateNotice = true,
+      loadingBar = true,
       writeLockNotice = true,
       refusalNotice = true,
       rulers = true,
     } = props;
     if (!chrome && loadingIndicator !== undefined) warnLoadingIndicatorWithoutChrome();
     warnOpenFailureActions(openFailure, renderOpenFailureActions !== undefined);
-    warnFontNoticeRender(fontNotice, renderFontNotice !== undefined, chrome);
+    warnRenderProp('FontNotice', fontNotice, renderFontNotice !== undefined, chrome);
+    warnRenderProp('LoadingBar', loadingBar, renderLoadingBar !== undefined, chrome);
 
     // Chrome colour mode: 'system' subscribes to the OS setting. The same rule `Root`
     // applies, which this also hands the mode to for the parts that scope themselves.
@@ -425,6 +430,15 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
               writeLockStatus={writeLockNotice === false}
             />
           </div>
+          {/* Fills while the pages after the first ones load. It hangs over the seam, so the
+            page stays in place. `loadingBar={false}` removes it. */}
+          {loadingBar === false ? null : (
+            <DocxEditorLoadingBar
+              t={translate}
+              {...(typeof loadingBar === 'object' ? loadingBar : {})}
+              {...(renderLoadingBar ? { children: renderLoadingBar } : {})}
+            />
+          )}
         </div>
         {/* The ruler belongs to the packaged frame: every editor this component is
           modelled on shows one, and a host that had to mount it by hand got the
@@ -598,6 +612,8 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
   readonly Menu: typeof DocxEditorMenu;
   /** Conditional loading screen: renders while there is no document to paint. */
   readonly Loading: typeof DocxEditorLoading;
+  /** The thin bar that fills while later pages load, from `snapshot().loadingProgress`. */
+  readonly LoadingBar: typeof DocxEditorLoadingBar;
   readonly ColorByChangeType: typeof DocxEditorColorByChangeType;
   readonly RevisionMarkupDialog: typeof DocxEditorRevisionMarkupDialog;
   readonly CompareDocumentsDialog: typeof DocxEditorCompareDocumentsDialog;
@@ -743,6 +759,7 @@ export const DocxEditor: DocxEditorNamespace = Object.assign(DocxEditorImpl, {
   Toolbar: DocxEditorToolbar,
   Menu: DocxEditorMenu,
   Loading: DocxEditorLoading,
+  LoadingBar: DocxEditorLoadingBar,
   ColorByChangeType: DocxEditorColorByChangeType,
   RevisionMarkup: DocxEditorRevisionMarkup,
   RevisionMarkupDialog: DocxEditorRevisionMarkupDialog,

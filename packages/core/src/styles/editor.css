@@ -6881,6 +6881,108 @@ a.docx-hyperlink:focus-visible,
   }
 }
 
+/* ---------------------------------------------------------------------------
+   Loading bar (`DocxEditor.LoadingBar`)
+   --------------------------------------------------------------------------- */
+
+/* A thin bar directly below the toolbar while the pages after the first ones load. The
+   negative margin takes its height back, so it covers the edge below it and moves nothing.
+   It draws in `color`, so one property restyles it. Every animation is an opacity or a
+   transform, which the compositor runs while the layout is busy. */
+.docx-loading-bar {
+  position: relative;
+  z-index: var(--doc-z-chrome);
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--docx-loading-bar-size, 3px);
+  margin-bottom: calc(-1 * var(--docx-loading-bar-size, 3px));
+  overflow: hidden;
+  color: var(--doc-primary);
+  pointer-events: none;
+  opacity: 0;
+  /* The pages are ready: fill first, then fade. */
+  transition: opacity 0.3s ease-out 0.25s;
+  transform: var(--docx-chrome-mirror, none);
+}
+
+/* Holds the host's own bar. It has no height, so a bar of any size hangs over the edge below
+   it, and the page does not move when the bar shows or goes. Grid keeps the height of the bar,
+   which a flex column would shrink to nothing. */
+.docx-loading-bar-host {
+  position: relative;
+  z-index: var(--doc-z-chrome);
+  display: grid;
+  flex: none;
+  width: 100%;
+  height: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* The delay keeps a load that ends within a few frames from a flash. */
+.docx-loading-bar[data-loading],
+.docx-loading-bar-host[data-loading] {
+  opacity: 1;
+  transition: opacity 0.2s linear 0.3s;
+}
+
+/* The full track pulses, so the bar shows work also while one long table holds the fill. */
+.docx-loading-bar::before,
+.docx-loading-bar__fill {
+  position: absolute;
+  inset: 0;
+  background-color: currentColor;
+}
+
+.docx-loading-bar::before {
+  content: '';
+  opacity: 0.15;
+}
+
+.docx-loading-bar__fill {
+  transform-origin: left;
+  transition: transform 0.3s ease-out;
+}
+
+.docx-loading-bar[data-loading]::before {
+  animation: docx-loading-bar-track-pulse 1.4s ease-in-out infinite;
+}
+
+.docx-loading-bar[data-loading] > .docx-loading-bar__fill {
+  animation: docx-loading-bar-fill-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes docx-loading-bar-track-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes docx-loading-bar-fill-pulse {
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docx-loading-bar[data-loading]::before,
+  .docx-loading-bar[data-loading] > .docx-loading-bar__fill {
+    animation: none;
+  }
+
+  .docx-loading-bar__fill {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .docx-loading-bar {
+    color: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
 /* ─── Hyperlink popover (DocxEditor.HyperLink) ────────────────────────────────────────
  *
  * A small panel under the clicked link, showing the target

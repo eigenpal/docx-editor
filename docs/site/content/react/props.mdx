@@ -90,6 +90,8 @@ Wrap resolvers such as `packagedFonts()` in `useFonts` to keep one identity. For
 | `contextMenu` | `boolean \| DocxEditorContextMenuProps` | Toggles or configures the context menu. |
 | `popups` | `DocxEditorPopups` | Replaces automatic popups with `definePopup(MyPopup)` or render callbacks. See [Customize popups](/docs/2.x/guides/customize-dialogs). |
 | `loadingIndicator` | `ReactNode` | Replaces the loading spinner. See [loading indicator](/docs/2.x/guides/loading-and-saving#show-your-own-loading-indicator). |
+| `loadingBar` | `boolean \| DocxEditorLoadingBarProps` | Toggles or configures the bar that fills while later pages load. See [loading bar](/docs/2.x/guides/loading-and-saving#customize-the-loading-bar). |
+| `renderLoadingBar` | `(context) => ReactNode` | Replaces that bar with your own component. |
 | `openFailure` | `boolean \| DocxEditorOpenFailureProps` | Configures the dialog for a file that does not open. See [open failures](/docs/2.x/guides/open-failures). |
 | `renderOpenFailureActions` | `(context) => ReactNode` | Adds buttons to that dialog, built from `DocxEditor.OpenFailure.Action`. |
 | `fontNotice` | `boolean \| DocxEditorFontNoticeProps` | Toggles or configures the bar that lists substituted font families. See [the font notice](/docs/2.x/guides/fonts#customize-the-font-notice). |

@@ -1877,6 +1877,7 @@ export interface EditorSnapshot {
     readonly isLoading: boolean;
     readonly isOpening?: boolean;
     readonly lastRejection?: string | null;
+    readonly loadingProgress?: number | null;
     readonly localFontAccess?: LocalFontAccess;
     readonly openFailure?: DocumentOpenFailure | null;
     // (undocumented)
