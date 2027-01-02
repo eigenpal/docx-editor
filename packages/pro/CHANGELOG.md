@@ -1,5 +1,43 @@
 # @docx-editor.dev/pro
 
+## 2.48.0
+
+### Minor Changes
+
+- e1a512e: Collaboration avatars and caret labels accept an `identify` function, so your app can show verified names and pictures instead of the names that participants publish. The React and Vue collaboration hooks also accept `licenseKey`. Fixes #535
+- 9915128: When you undo a paste in a shared document, a picture, style, footnote, or endnote that another participant's content uses stays in the document. `OoxmlPackage` has an optional `hiddenRelationships` field, which lists the relationships that shared state holds and the document does not show. Fixes #3344
+
+### Patch Changes
+
+- a24cec1: Keep the right value in each content control when people suggest values in adjacent controls, or when one person undoes a suggestion that another person accepts. Fixes #3367. Fixes #3369.
+- 2758301: Collaborative sessions no longer stop when two people change the title, tag, or lock of one content control at the same time, or both clear its value. An undo during concurrent formatting no longer hides another property of the same paragraph or content control from one participant.
+- d29b4f8: When two people set the same dropdown, combo box, date, or checkbox content control at the same time, one of the two values stays. The values no longer join, and placeholder text no longer becomes part of a value. Fixes #3301
+- df3fb5f: Collaborative sessions no longer stop when two people crop, rotate, or flip one picture at the same time. Two people who set the link or the locks of one picture at the same time no longer leave a duplicate element in the saved document.
+- dd774cf: Collaborative sessions no longer stop when one person rotates or locks a picture while another changes its text wrap.
+- f829ce8: A content control within a line stays and shows its placeholder text when two people each delete a different part of its value at the same time, and an undo returns the deleted text. Sessions no longer exchange updates without end when one person clears a control in which two others set values. Fixes #3363, fixes #3366, fixes #3419
+- 67e6c57: A picture that you move to another paragraph stays in the document when another participant joins that paragraph to the one before it at the same time. Fixes #3331
+- f829ce8: Text that one person types or joins to a paragraph stays when another person joins that paragraph to the one before it and deletes the letters beside the new text. Text in a joined paragraph no longer appears twice when two people type there at the same time. Fixes #3388, #3393, and #3408.
+- f829ce8: Text no longer disappears when two participants join paragraphs on both sides of one that looks empty after an Enter met another participant's typing. Fixes #3427.
+- 53a62bb: When two people join neighboring paragraphs at the same time, text next to deleted or replaced characters no longer disappears. Text typed in a paragraph that another person joined no longer appears twice after a split. Fixes #3380 and #3391.
+- 2f4886f: A picture that you move to another paragraph stays in the document when another participant deletes the whole paragraph it left at the same time. Fixes #3364.
+- 705a252: When two people delete overlapping parts of the same text and both undo, the text returns in its original order. Before, the text that followed the deleted part could move into the middle of a word. Fixes #3414
+- d4ddcda: In a shared document, undoing a paste no longer breaks another participant's link to the same address. Fixes #3322
+- f829ce8: A tab, line break, or picture no longer moves away from its text when several participants split or type in the same paragraph at the same time, and it stays when one of them joins those paragraphs while another edits the line before. Deleting it on its own removes it everywhere, but deleting a whole paragraph can still leave it in another one. Fixes #3420 and #3423.
+- f829ce8: A collaboration room created from a document now shows the placeholder text of an empty content control to every participant, as a document opened without collaboration does. Fixes #3384.
+- 45689c1: Values that two people suggest for one content control at the same time stay in one control. When one person accepts a suggested value while another rejects it, the control stays and keeps one of the two values. Fixes #3350, fixes #3351
+- f829ce8: Undoing a typed letter no longer removes or moves the text after a tab or picture when other participants joined paragraphs at the same time. Text typed in joined words no longer hides the letters behind it. Fixes #3416 and #3417.
+- 46374e4: Keep typed text in front of a content control when another person changes the control's value, and keep the formatting of text typed after text that another person undoes. Fixes #3406. Fixes #3451. Fixes #3452.
+- 758cace: In a shared document, text typed over the placeholder of a content control now keeps every letter when two people type at once, and an undo returns the complete placeholder. Before, a letter that the text and the placeholder both had could be lost. Fixes #3497
+- f829ce8: Text that one person types after joined text stays in its place when that person deletes the joined text and another person splits the paragraph at the same time. Fixes #3386.
+- c4f27f7: Text that you type in a joined paragraph stays after the join was undone and done again. Before, the text could disappear and the collaboration session could stop. Fixes #3404.
+- f829ce8: Text that one person types stays when another person empties its paragraph and joins it to a paragraph that holds only a tab, break, or picture, and that paragraph is joined further up at the same time. Fixes #3412.
+- f829ce8: Text that one person types in a paragraph stays when another person joins that paragraph to the one before it. This includes text typed next to a tab, break, picture, field, link, content control, or deleted letter in a paragraph that also has other text, and in an empty paragraph. An undo of a join beside a picture no longer stops the session. A letter typed after an undone join and a split stays in its paragraph. A tab or picture that is deleted after two people joined its paragraph at the same time stays deleted. Fixes #3362, #3383, #3387, #3392, #3403, and #3405.
+- f829ce8: Text that one person types in a paragraph that holds only a tab, a break, or a picture stays when another person joins that paragraph to the one before it. Text joined behind such a tab also stays. Fixes #3401.
+- 551cb80: Text typed inside or right behind a paragraph that two participants joined at the same time stays beside the letter it follows. Before, later typing could move in front of it, or the letter could show outside the word. Fixes #3418.
+- 61de38e: Undoing text typed in a content control placeholder no longer puts the placeholder back over text that another person added to the control. Fixes #3474
+- 18476df: A tab, a break, or a picture stays in the document when two people join the same paragraphs at the same time, another person types there, and one of the joins is undone. Fixes #3410
+- Updated dependencies: @docx-editor.dev/core@2.48.0, @docx-editor.dev/react@2.48.0, @docx-editor.dev/vue@2.48.0
+
 ## 2.47.0
 
 ### Minor Changes

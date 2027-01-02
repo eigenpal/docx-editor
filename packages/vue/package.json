@@ -3,7 +3,7 @@
   "sideEffects": [
     "**/*.css"
   ],
-  "version": "2.47.0",
+  "version": "2.48.0",
   "description": "Open-source DOCX editor SDK for Vue 3. Embed a WYSIWYG .docx editor component that opens, edits, and saves documents in the browser.",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -31,7 +31,7 @@
     "api:check": "bun ../../scripts/api-extractor.mjs --package @docx-editor.dev/vue"
   },
   "peerDependencies": {
-    "@docx-editor.dev/core": "~2.47.0",
+    "@docx-editor.dev/core": "~2.48.0",
     "vue": "^3.3.0"
   },
   "peerDependenciesMeta": {
@@ -46,7 +46,7 @@
     "typescript7": "npm:typescript@^7.0.2"
   },
   "dependencies": {
-    "@docx-editor.dev/i18n": "^2.47.0"
+    "@docx-editor.dev/i18n": "^2.48.0"
   },
   "keywords": [
     "docx",

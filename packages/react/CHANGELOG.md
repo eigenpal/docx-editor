@@ -1,5 +1,20 @@
 # @eigenpal/docx-js-editor
 
+## 2.48.0
+
+### Minor Changes
+
+- 0749566: Long documents show a thin loading bar along the bottom edge of the toolbar until all pages are ready. Hide or restyle it with the `loadingBar` prop, replace it with `renderLoadingBar` in React or the `loadingBar` slot in Vue, or read `loadingProgress` from the editor snapshot.
+- e1acded: Arrow keys move a floating picture that uses an alignment, such as centered. `nudgedImagePosition` gives custom overlays the same result. Fixes #3330.
+
+### Patch Changes
+
+- 8bf54f6: A crop now sizes the picture to the part that stays visible, so the picture no longer stretches. A floating picture keeps the visible part in place, and removing the crop restores the size. The line height around a turned picture now follows its new size. The natural size of a cropped picture is the size of its visible part. In `setImageProperties`, size and position fields in the same command replace the values that the crop gives.
+- 5d86d22: The loading bar and `loadingProgress` in the editor snapshot cover the whole load of a long document, from the start of the load to the last page.
+- 41e5eeb: A click on a selected floating picture, or on one of its resize handles, no longer moves or resizes the picture when the pointer shifts by less than four pixels.
+- 9817af6: A click on a selected floating picture, or on one of its resize handles, no longer adds an empty undo step or clears the redo history.
+- Updated dependencies: @docx-editor.dev/core@2.48.0, @docx-editor.dev/i18n@2.48.0
+
 ## 2.47.0
 
 ### Patch Changes
