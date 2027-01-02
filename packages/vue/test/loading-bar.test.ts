@@ -16,6 +16,7 @@ import {
   DocxEditorLoadingBar,
   type DocxEditorLoadingBarContext,
 } from '../src/editor/DocxEditorLoadingBar';
+import { flushUntil } from './helpers/fixtures';
 import { flush, mountSugarAsync, nextTick } from './helpers/mount';
 
 /** Long enough to mount behind a painted frame and to load its later pages in steps. */
@@ -37,6 +38,21 @@ afterEach(() => {
 async function settle(): Promise<void> {
   await flush();
   await nextTick();
+}
+
+/**
+ * Waits for a state of the editor. The host gets the editor with the `ready` event, and a busy
+ * machine can fire that event some time after the mount.
+ */
+async function until(
+  editor: () => Editor | undefined,
+  check: (snapshot: EditorSnapshot) => boolean
+): Promise<void> {
+  await flushUntil(() => {
+    const snapshot = editor()?.snapshot();
+    return snapshot !== undefined && check(snapshot);
+  }, 40_000);
+  await settle();
 }
 
 /** Reports `loadingProgress` from `editor` as the test sets it, as a long open does. */
@@ -163,13 +179,11 @@ describe('<DocxEditor loadingBar>', () => {
         return [h('i', { class: 'mine' })];
       },
     } as never);
-    const done = () =>
-      view.editor().snapshot().page.total > 50 && view.editor().snapshot().loadingProgress === null;
     // Poll the engine and not the DOM: a failed DOM assertion formats the whole page tree.
-    for (let turn = 0; turn < 4000 && !done(); turn += 1)
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    await settle();
-    expect(done()).toBe(true);
+    await until(
+      view.editor,
+      (snapshot) => snapshot.page.total > 50 && snapshot.loadingProgress === null
+    );
     // It is there from the start of the load, before the first page.
     expect(values[0]).toBeLessThan(0.1);
     expect(values).toEqual([...values].sort((a, b) => a - b));
@@ -179,11 +193,7 @@ describe('<DocxEditor loadingBar>', () => {
 
   test('a document that does not open ends the bar without a full fill', async () => {
     const view = await mount({ document: BROKEN });
-    const failed = () => view.editor().snapshot().openFailure != null;
-    for (let turn = 0; turn < 4000 && !failed(); turn += 1)
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    await settle();
-    expect(failed()).toBe(true);
+    await until(view.editor, (snapshot) => snapshot.openFailure != null);
     expect(view.container.querySelector(BAR)!.hasAttribute('data-loading')).toBe(false);
     expect(view.container.querySelector<HTMLElement>(FILL)!.style.transform).toBe('scaleX(0)');
     view.unmount();
