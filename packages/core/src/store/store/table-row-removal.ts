@@ -10,10 +10,9 @@ import {
   type OoxmlEditResult,
 } from '../package/ooxml-edit.ts';
 import type { OoxmlElement, OoxmlPart, OoxmlTableRowNode } from '../package/ooxml-tree.ts';
-import { MAX_CONTENT_CONTROL_NESTING } from '../package/content-control-nodes.ts';
-import { isTableWrapper } from './revision-table-children.ts';
+import { sameRowOrder } from './table-range-grid.ts';
 import type { EditableTableTopology } from './tree-op-table-topology.ts';
-import { rowHasVerticalMerge, subtreeHolds } from './tree-op-table-vmerge.ts';
+import { rowHasVerticalMerge } from './tree-op-table-vmerge.ts';
 import { DEFAULT_TABLE_TOPOLOGY_TRAVERSAL_BUDGET } from './table-constraints.ts';
 import { crossingEdges } from './table-range-markers.ts';
 import { cellHasRevision } from './tree-op-table-cell-shape.ts';
@@ -24,26 +23,6 @@ import {
   verticalMergeHeadRepairDirtyIds,
 } from './tree-op-table-vmerge-removal.ts';
 import type { TreeOpRejection } from './tree-op-types.ts';
-
-// Check the source, including siblings of w:sdtContent. Filtering a
-// control down to its known content first can hide a compatibility branch
-// with an extra row. Stop at each row so nested tables keep their own grid.
-function sameRowOrder(table: OoxmlElement, rows: EditableTableTopology['rows']): boolean {
-  let index = 0;
-  function visit(parent: OoxmlElement, depth: number): boolean {
-    // Each control can add two levels, w:sdt and w:sdtContent.
-    if (depth > 2 * MAX_CONTENT_CONTROL_NESTING) return false;
-    for (const child of parent.children) {
-      if (child.kind === 'tableRow') {
-        if (rows[index++]?.row.id !== child.id) return false;
-      } else if (isTableWrapper(child)) {
-        if (!visit(child, depth + 1)) return false;
-      } else if (subtreeHolds(child, 'row')) return false;
-    }
-    return true;
-  }
-  return visit(table, 0) && index === rows.length;
-}
 
 // w:customXml (CT_CustomXmlRow, §17.5.1.5) and w:sdt (CT_SdtRow,
 // §17.5.2.30) contribute rows to the visible order. Only delete direct
@@ -113,6 +92,9 @@ function survivingEdges(
     if (!plainEdge(part, edge, row)) return null;
     const range = bookmarkColumnRange(part, pair);
     if (!range || range.firstRow === range.lastRow || range.table.topology.hasMerge) return null;
+    // A grid that flattens rows or cells is only for reading. Moving a
+    // marker in it could change which control or XML element owns it.
+    if (parentNodeOf(part, row.id) !== range.table.topology.table) return null;
     const { rows } = range.table.topology;
     const source = start ? range.firstRow : range.lastRow;
     if (rows[source]?.row !== row) return null;

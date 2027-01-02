@@ -91,11 +91,15 @@ An author can permit edits inside part of a read-only document. The editor check
 - Select plain text inside one body paragraph or table cell. Type, delete, or paste a single line.
 - You can type at either edge of the range, including after you delete all its text.
 - Apply character formatting to selected text if the document permits formatting. The paragraph mark keeps its formatting.
-- A table range can cover specific grid columns. A merged cell must fit entirely inside the permitted rows and columns.
+- A table range can cover specific grid columns. The editor counts rows and cells inside custom XML and content controls. A merged cell must fit entirely inside the permitted rows and columns.
+
+For example, an author can permit edits to the middle column of a three-column table. You can edit the middle cell when a rich-text control contains the row. The editor treats a control without a specified type as rich text.
+
+Plain-text controls require uniform formatting, so their contents stay read-only. Content locks, data bindings, placeholder text, temporary controls, and unsupported control properties also prevent edits. If a row skips leading columns, the file must declare the table grid for column permissions to apply.
 
 The range needs a matching `w:permStart` and `w:permEnd` with the same ID. The start must specify `w:edGrp="everyone"` without `w:ed`. An author name does not authenticate a user or prove group membership. Named users and other groups get no additional access.
 
-The editor skips exceptions in paragraphs with fields, controls, drawings, links, or revisions. You cannot change paragraph boundaries, table structure, or comments through a text range. An explicit viewing mode or a request to track revisions keeps these edits unavailable.
+The editor skips exceptions in paragraphs with fields, inline controls, drawings, links, or revisions. You cannot change paragraph boundaries, table structure, or comments through a text range. An explicit viewing mode or a request to track revisions keeps these edits unavailable.
 
 ## Limits
 

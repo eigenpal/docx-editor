@@ -27,7 +27,7 @@ import {
   type ColumnRange,
   columnRange,
   type BookmarkColumns,
-  type BookmarkGrids,
+  type ColumnGrids,
 } from './bookmark-columns.ts';
 import { bookmarkNameKey, isHiddenBookmarkName } from './bookmark-names.ts';
 
@@ -108,7 +108,7 @@ interface PairView {
   readonly removedCount: number;
   list?: readonly BookmarkRecord[];
   /** One bounded grid read per bookmarked table, including tables without w:tblPr. */
-  grids?: BookmarkGrids;
+  grids?: ColumnGrids;
 }
 
 const pairsByMode = {
@@ -279,7 +279,9 @@ export function hasBookmarkColumns(pair: PairedBookmark): boolean {
 
 export function bookmarkColumnRange(part: OoxmlPart, pair: PairedBookmark) {
   if (!pair.columns) return undefined;
-  return columnRange(part, pair, pair.columns, (pairView(part).grids ??= new Map()));
+  const view = pairView(part);
+  view.grids ??= { purpose: 'bookmark', tables: new Map() };
+  return columnRange(part, pair, pair.columns, view.grids);
 }
 
 // A w:gridCol (CT_TblGridCol, §17.4.16) moves with its cells. The
@@ -297,7 +299,11 @@ export function affectsColumnBookmark(
     if (!hasBookmarkColumns(pair) || tableAncestorOf(part, pair.startNodeId)?.id !== tableId)
       return false;
     const range = bookmarkColumnRange(part, pair);
-    return range === null || (range !== undefined && affected(range, pair));
+    // Structural commands must see the actual children, never a flattened grid.
+    return (
+      range === null ||
+      (range !== undefined && (range.table.topology.table !== table || affected(range, pair)))
+    );
   });
 }
 

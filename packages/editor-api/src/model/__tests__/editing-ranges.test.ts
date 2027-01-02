@@ -201,3 +201,54 @@ test('the full formatting range needs one permission in one paragraph', async ()
     }
   }
 });
+
+test('a protected column inside a row control keeps its permissions across sync and reopen', async () => {
+  const start = '<w:permStart w:id="7" w:edGrp="everyone" w:colFirst="1" w:colLast="1"/>';
+  const end = '<w:permEnd w:id="7"/>';
+  const cell = (text: string) => `<w:tc>${p(text)}</w:tc>`;
+  const bytes = buildDocx({
+    settings: '<w:documentProtection w:edit="readOnly" w:enforcement="1"/>',
+    body:
+      '<w:tbl><w:tblPr/><w:tblGrid>' +
+      '<w:gridCol w:w="1500"/>'.repeat(3) +
+      '</w:tblGrid><w:sdt><w:sdtContent><w:tr>' +
+      `<w:tc>${start}${p('West')}</w:tc>` +
+      `<w:customXml w:element="total">${cell('Five')}</w:customXml>` +
+      `<w:tc>${p('East')}${end}</w:tc>` +
+      '</w:tr></w:sdtContent></w:sdt></w:tbl><w:p/>',
+  });
+  const api = await serverRuntime(bytes);
+  try {
+    const original = await mainXmlOf(api);
+    const replace = (words: string[]) =>
+      api.run(async (ctx) => {
+        for (const word of words)
+          ctx.document.body.search(word).getFirst().insertText('Six', 'Replace');
+        await ctx.sync();
+      });
+    await expect(replace(['Five', 'West'])).rejects.toMatchObject(refused);
+    expect(await mainXmlOf(api)).toBe(original);
+    await replace(['Five']);
+    expect(await mainXmlOf(api)).toBe(original.replace('>Five</w:t>', '>Six</w:t>'));
+    const copy = await reopen(api);
+    try {
+      await expect(
+        copy.run(async (ctx) => {
+          ctx.document.body.search('East').getFirst().delete();
+          await ctx.sync();
+        })
+      ).rejects.toMatchObject(refused);
+      await copy.run(async (ctx) => {
+        ctx.document.body.search('Six').getFirst().font.italic = true;
+        await ctx.sync();
+      });
+      expect(await mainXmlOf(copy)).toMatch(
+        /<w:customXml [^>]+><w:tc>.*?<w:i[ />].*?>Six<\/w:t>.*?<\/w:customXml>/s
+      );
+    } finally {
+      copy.dispose();
+    }
+  } finally {
+    api.dispose();
+  }
+});

@@ -496,6 +496,47 @@ describe('table column bookmarks', () => {
       expect(excludedNames.value).toEqual([]);
     });
   });
+  test('a column bookmark inside a row control only formats the selected custom XML cells', async () => {
+    const start = '<w:bookmarkStart w:id="7" w:name="Band" w:colFirst="1" w:colLast="1"/>';
+    const middle = (text: string) => `<w:customXml w:element="item">${cell(text)}</w:customXml>`;
+    const input = docx(
+      `<w:tbl><w:tblPr/><w:tblGrid>${'<w:gridCol w:w="1500"/>'.repeat(3)}</w:tblGrid>` +
+        `<w:sdt><w:sdtContent><w:tr>${start}${cell('West')}${middle('One')}${cell('East')}</w:tr></w:sdtContent></w:sdt>` +
+        `<w:tr>${cell('North')}${middle('Two')}${cell('South')}<w:bookmarkEnd w:id="7"/></w:tr></w:tbl><w:p/>`
+    );
+    const runtime = await serverRuntime(input);
+    try {
+      await runtime.run(async (ctx) => {
+        const band = ctx.document.getBookmarkRange('Band');
+        band.load('text');
+        const inside = ctx.document.body.search('One').getFirst().getBookmarks();
+        const outside = ctx.document.body.search('East').getFirst().getBookmarks();
+        await ctx.sync();
+        expect(band.text).toBe('One\rTwo');
+        expect(inside.value).toEqual(['Band']);
+        expect(outside.value).toEqual([]);
+        band.font.bold = true;
+        await ctx.sync();
+      });
+      const copy = await reopen(runtime);
+      try {
+        await copy.run(async (ctx) => {
+          const band = ctx.document.getBookmarkRangeOrNullObject('Band');
+          const other = ctx.document.body.search('East').getFirst();
+          band.font.load('bold');
+          other.font.load('bold');
+          await ctx.sync();
+          expect(band.font.bold).toBe(true);
+          expect(other.font.bold).not.toBe(true);
+        });
+      } finally {
+        copy.dispose();
+      }
+    } finally {
+      runtime.dispose();
+    }
+  });
+
   test('cell collections find bookmarks even when both markers are in other cells', async () => {
     const runtime = await serverRuntime(bytes);
     await runtime.run(async (context) => {

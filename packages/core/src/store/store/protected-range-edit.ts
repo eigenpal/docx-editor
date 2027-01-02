@@ -10,6 +10,7 @@ import { settingsAttributeValue, settingsChildNamed } from '../package/settings-
 import { readTrackingSettings } from '../package/tracking-settings.ts';
 import { editingRange, replacementEdges, type TextGrant } from './editing-ranges.ts';
 import { applyTreeOp } from './tree-op-apply.ts';
+import { enclosingContentControls } from './tree-op-content-controls.ts';
 import { textWithHyphens } from './tree-op-inline-elements.ts';
 import { fromEdit, TEXT_DEPS } from './tree-op-nodes.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
@@ -142,11 +143,7 @@ function protectedRangeEdit(
       (op.positionalTabIds || op.continuesBefore || op.continuesAfter || op.start >= op.end)
     )
       return null;
-    if (
-      op.op === 'insertText' &&
-      (op.inside !== undefined || !op.text || /[\t\n\v\r]/.test(op.text))
-    )
-      return null;
+    if (op.op === 'insertText' && (!op.text || /[\t\n\v\r]/.test(op.text))) return null;
   }
   const match = editingRange(
     part,
@@ -172,6 +169,15 @@ function protectedRangeEdit(
       return result;
     };
   }
+  // A caret at the edge of a cell may name the cell or its row
+  // (w:sdt, CT_SdtCell, CT_SdtRow, §§17.5.2.32, 17.5.2.30). Accept
+  // only an ancestor already checked by the column permission.
+  if (
+    op.inside !== undefined &&
+    (!match.inTableControl ||
+      !enclosingContentControls(part, id).some((owner) => owner.id === op.inside))
+  )
+    return null;
   // A plain replacement inserts before deleting.
   // At a shared edge, a right bias targets the first replaced character.
   // Prefer its permission over an earlier grant that ends at this offset.
@@ -189,17 +195,23 @@ function protectedRangeEdit(
       }
     : grant;
   const empty = slot.start === slot.end && (slot.opening || slot.closing);
-  const bias =
-    slot.opening && op.offset === slot.start
-      ? 'right'
-      : slot.closing && op.offset === slot.end
-        ? 'preceding'
-        : op.bias;
+  const atEnd = slot.closing && op.offset === slot.end;
+  const bias = slot.opening && op.offset === slot.start ? 'right' : atEnd ? 'preceding' : op.bias;
   return (options) => {
+    let insert = op;
+    if (!empty && atEnd && op.inside !== undefined) {
+      // A named owner takes precedence over the preceding run. Validate
+      // the owner first. Then use the paragraph to stay before w:permEnd
+      // (CT_Perm, §17.13.7.1). The row or cell still encloses that run.
+      const refusal = validateTreeOp(part, op, options);
+      if (refusal) return { ok: false, reason: refusal };
+      const { inside: _inside, ...atParagraph } = op;
+      insert = atParagraph;
+    }
     const result = checked(
       empty
         ? insertAtMarker(part, op, slot, options)
-        : applyTreeOp(part, bias === undefined ? op : { ...op, bias }, options),
+        : applyTreeOp(part, bias === undefined ? insert : { ...insert, bias }, options),
       id,
       grant,
       op.text.length

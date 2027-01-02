@@ -392,3 +392,20 @@ test('a shift or merge can pass a complete range that stays in place', async () 
     }
   }
 });
+
+test('selecting a column through enclosed rows does not allow moving its markers into them', async () => {
+  for (const middle of [
+    `<w:customXml w:element="item">${second}</w:customXml>`,
+    `<w:sdt><w:sdtContent>${second}</w:sdtContent></w:sdt>`,
+  ]) {
+    for (const at of [0, 6]) {
+      const editor = open(table().replace(second, middle), at);
+      const before = xml(await saved(editor));
+      expect(editor.can(remove).ok).toBe(false);
+      expect(editor.exec(remove).ok).toBe(false);
+      expect(xml(await saved(editor))).toBe(before);
+      expect(editor.exec(go).ok).toBe(true);
+      expect(editor.surface!.selectedText()).toBe('B\nE\nH');
+    }
+  }
+});

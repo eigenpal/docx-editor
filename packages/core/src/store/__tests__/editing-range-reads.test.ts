@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlPart, WML_NAMESPACE_URI } from '../package/ooxml-tree.ts';
 import { editingRange, hasEditingRange } from '../store/editing-ranges.ts';
 import { applyTreeOp } from '../store/tree-ops.ts';
+import { withRepeated } from './repeated-node-support.ts';
 
 const paragraph = (at: number) =>
   `<w:p><w:r><w:t>[</w:t></w:r><w:permStart w:id="${at}" w:edGrp="everyone"/>` +
@@ -87,5 +88,30 @@ test('repeated or misordered ends in another paragraph invalidate the pair', () 
     );
     if (!read.ok) throw new Error(read.reason);
     expect(hasEditingRange(read.part)).toBe(false);
+  }
+});
+
+test('a column grant needs the original row and cell properties before any repair', () => {
+  const grant = '<w:permStart w:id="7" w:edGrp="everyone" w:colFirst="0" w:colLast="0"/>';
+  const content = `<w:tc><w:tcPr/><w:p>${grant}<w:r><w:t>April</w:t></w:r><w:permEnd w:id="7"/></w:p></w:tc>`;
+  const wrap = (xml: string) => `<w:customXml w:element="item">${xml}</w:customXml>`;
+  const row = (cells: string) => `<w:tr><w:trPr/>${cells}</w:tr>`;
+  const other = row('<w:tc><w:p/></w:tc>');
+  // The XML reader already combines repeated containers. Put them into
+  // the live tree to exercise the distinction from a structural edit.
+  for (const body of [
+    row(content),
+    wrap(row(content)),
+    row(wrap(content)),
+    row(content) + wrap(other),
+  ]) {
+    const read = readOoxmlPart(
+      `<w:document xmlns:w="${WML_NAMESPACE_URI}"><w:body><w:tbl><w:tblPr/>${body}</w:tbl></w:body></w:document>`,
+      { name: '/word/document.xml', contentType: 'application/xml' }
+    );
+    if (!read.ok) throw new Error(read.reason);
+    expect(hasEditingRange(read.part)).toBe(true);
+    for (const name of ['trPr', 'tcPr'])
+      expect(hasEditingRange(withRepeated(read.part, name))).toBe(false);
   }
 });

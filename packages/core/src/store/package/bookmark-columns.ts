@@ -5,10 +5,11 @@ import type { OoxmlElement, OoxmlParagraphNode, OoxmlPart } from './ooxml-tree.t
 import { storyParagraphs } from './story-blocks.ts';
 import { tableAncestorOf, wmlAttributeValue } from '../store/tree-op-table-shared.ts';
 import {
-  readMergeableTable,
+  readTableSelectionGrid,
   visualCellOf,
   type MergeableTable,
 } from '../store/tree-op-table-cell-shape.ts';
+import { validRangeGrid } from '../store/table-range-grid.ts';
 import { paragraphOffsetIndex } from '../store/tree-op-segments.ts';
 import type { BookmarkPosition, BookmarkRecord } from './bookmark-list.ts';
 
@@ -59,23 +60,26 @@ export interface ColumnRange extends BookmarkColumns {
 // w:bookmarkEnd (CT_MarkupRange, §17.13.6.1) can follow the last cell, so
 // look up the rows through the resolved paragraphs. Null means the grid
 // cannot safely represent this bookmark. Undefined means a normal range.
-export type BookmarkGrids = Map<string, ReturnType<typeof readMergeableTable>>;
+export interface ColumnGrids {
+  readonly purpose: 'bookmark' | 'permission';
+  readonly tables: Map<string, MergeableTable | null>;
+}
 
 export function columnRange(
   part: OoxmlPart,
   pair: Pick<BookmarkRecord, 'startNodeId' | 'endNodeId' | 'start' | 'end'>,
   limits: BookmarkColumns,
-  grids: BookmarkGrids
+  grids: ColumnGrids
 ): ColumnRange | null | undefined {
   const owner = tableAncestorOf(part, pair.startNodeId);
   if (!owner || tableAncestorOf(part, pair.endNodeId)?.id !== owner.id) return undefined;
-  let read = grids.get(owner.id);
-  if (!read) {
-    read = readMergeableTable(part, owner.id);
-    grids.set(owner.id, read);
+  let table = grids.tables.get(owner.id);
+  if (table === undefined) {
+    const read = readTableSelectionGrid(part, owner.id);
+    table = read.ok && validRangeGrid(owner, read.table, grids.purpose) ? read.table : null;
+    grids.tables.set(owner.id, table);
   }
-  if (!read.ok) return null;
-  const { table } = read;
+  if (!table) return null;
   const start = containingCell(part, pair.start.paragraphId, table);
   const end = containingCell(part, pair.end.paragraphId, table);
   if (!start || !end || start.rowIndex > end.rowIndex) return null;
@@ -91,13 +95,11 @@ export function columnRange(
 /** A membership query needs only the cell at the caret, even for a long bookmark. */
 export function columnContains(part: OoxmlPart, range: ColumnRange, paragraphId: string): boolean {
   const cell = containingCell(part, paragraphId, range.table);
-  return (
-    !!cell &&
-    cell.rowIndex >= range.firstRow &&
-    cell.rowIndex <= range.lastRow &&
-    cell.startCol >= range.first &&
-    cell.endCol <= range.last
-  );
+  if (!cell || cell.startCol < range.first || cell.endCol > range.last) return false;
+  // Match navigation for both the owner and continuation of a w:vMerge
+  // (CT_VMerge, §17.4.84) that crosses a row boundary of the bookmark.
+  const visual = visualCellOf(range.table, cell);
+  return visual.rowFrom >= range.firstRow && visual.rowTo <= range.lastRow;
 }
 
 /** Resolve the cell contents only for a range the caller actually opens. */

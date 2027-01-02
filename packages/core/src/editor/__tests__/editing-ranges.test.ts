@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { TreeDocumentStore } from '../../store/index.ts';
+import { contentControlsIn } from '../../store/package/content-control-nodes.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { docx } from './replace-all-matches-fixture.ts';
 import { reviewModule } from '../../../../pro/src/review/review-module.ts';
@@ -292,7 +293,7 @@ function checkColumnGrant(body: string, permitted: boolean) {
   const result = store.transact((ctx) => {
     ctx.apply({ op: 'insertText', paragraphId, offset: 0, text: 'X' });
   });
-  expect(result.ok).toBe(permitted);
+  expect(result.ok, body).toBe(permitted);
   if (!permitted) expect(store.part).toBe(before);
   expect(editor.can(write).ok).toBe(permitted);
   expect(editor.exec(write).ok).toBe(permitted);
@@ -664,4 +665,191 @@ test('deleting granted text keeps pre-existing empty runs and their session attr
     expect(text()).toBe(after);
     expect(xml(await editor.save())).toContain(empty);
   }
+});
+
+const wrap = (children: string) => `<w:customXml w:element="item">${children}</w:customXml>`;
+const sdt = (children: string, props = '') =>
+  `<w:sdt><w:sdtPr>${props}</w:sdtPr><w:sdtContent>${children}</w:sdtContent></w:sdt>`;
+
+test('column permissions follow row and cell controls and keep the original lock scope', async () => {
+  const grant = columns('1', '1');
+  const body = table(
+    sdt(row(cell('a', grant) + cell('b') + cell('c')), '<w:lock w:val="contentLocked"/>') +
+      wrap(row(cell('d') + sdt(wrap(cell('e')), '<w:lock w:val="sdtLocked"/>') + cell('f'))) +
+      sdt(row(cell('g') + sdt(cell('h'), '<w:lock w:val="sdtContentLocked"/>') + cell('i'))) +
+      wrap(
+        sdt(row(wrap(cell('j')) + cell('k', '', end), '<w:trPr><w:gridBefore w:val="1"/></w:trPr>'))
+      )
+  );
+  const { editor, select, text } = open(body);
+  const original = xml(await editor.save());
+  for (let i = 0; i < 11; i++) {
+    select(0, 1, i);
+    const allowed = i === 4 || i === 9;
+    expect(editor.can(write).ok, String(i)).toBe(allowed);
+    expect(editor.exec(write).ok, String(i)).toBe(allowed);
+  }
+  expect(text().trim()).toBe('a\nb\nc\nd\nMon\nf\ng\nh\ni\nMon\nk');
+  const saved = await editor.save();
+  expect(xml(saved)).toBe(
+    original.replace('>e</w:t>', '>Mon</w:t>').replace('>j</w:t>', '>Mon</w:t>')
+  );
+  expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(text().trim().endsWith('\nj\nk')).toBe(true);
+  expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+  expect(xml(await editor.save())).toBe(xml(saved));
+  editor.load(saved);
+  select(0, 1, 1);
+  expect(editor.exec(write)).toMatchObject(locked);
+  select(0, 3, 4);
+  expect(editor.exec(bold).ok).toBe(true);
+});
+
+test('column permissions cannot use hidden cells, ambiguous properties, or partial merges', () => {
+  const grant = columns('0', '0');
+  const single = cell('a', grant, end);
+  const other = cell('b');
+  const extra = (content: string) => `<x:extra xmlns:x="urn:extra">${content}</x:extra>`;
+  for (const body of [
+    row(sdt(single).replace('<w:sdt>', '<w:sdt>' + extra(other))),
+    sdt(row(single)).replace('<w:sdt>', '<w:sdt>' + extra(row(other))),
+    wrap(row(cell('a', grant, end, '<w:gridSpan w:val="2"/>'))),
+    sdt(row(cell('a', grant, end, '<w:vMerge w:val="restart"/>'))) +
+      wrap(row(cell('', '', '', '<w:vMerge/>'))),
+    wrap(row(cell('a', grant, end, extra('<w:gridSpan w:val="2"/>')))),
+    sdt(row(single)).replace('<w:sdtContent>', '<w:sdtContent/><w:sdtContent>'),
+    row(wrap(single)) + extra(row(other)),
+  ])
+    checkColumnGrant(table(body), false);
+});
+
+test('leading columns inferred for a bookmark cannot supply an editing permission', () => {
+  const first = row(cell('a', columns('1', '1')) + cell('b') + cell('c'));
+  const last = row(cell('d') + cell('e', '', end), '<w:trPr><w:gridBefore w:val="1"/></w:trPr>');
+  for (const rows of [first + last, wrap(first) + sdt(last)]) {
+    const { editor, select } = open('<w:tbl>' + rows + '</w:tbl>');
+    for (const index of [1, 3]) {
+      select(0, 1, index);
+      expect(editor.exec(write)).toMatchObject(locked);
+    }
+  }
+});
+
+test('only untyped and rich-text cell controls accept edits in permitted columns', () => {
+  const single = cell('a', columns('0', '0'), end);
+  for (const props of ['', '<w:richText/>', '<w:temporary w:val="0"/><w:richText/>'])
+    checkColumnGrant(table(row(sdt(single, props))), true);
+  for (const props of [
+    '<w:text/>',
+    '<w:richText/><w:text/>',
+    '<w:temporary w:val="0"/><w:temporary/>',
+  ])
+    checkColumnGrant(table(row(sdt(single, props))), false);
+});
+
+test('typing inside a permitted cell honors both control boundaries and refuses other owners', async () => {
+  const grant = columns('0', '0');
+  const body = table(sdt(row(sdt(cell('Apr', grant, end)) + sdt(cell('Jun')))));
+  const { editor, select, surface, text } = open(body);
+  const store = new TreeDocumentStore(surface().session.currentPackage());
+  const original = store.part;
+  const paragraphId = surface().session.paragraphIds()[0]!;
+  const controls = contentControlsIn(original.root);
+  expect(controls).toHaveLength(3);
+  const inside = controls[2]!.node.id;
+  const refused = store.transact((ctx) => {
+    ctx.apply({ op: 'insertText', paragraphId, offset: 1, inside, text: 'X' });
+  });
+  expect(refused).toMatchObject({ ok: false, reason: 'locked' });
+  expect(store.part).toBe(original);
+  for (const [offset, expected] of [
+    [0, 'MonApr'],
+    [1, 'AMonpr'],
+    [3, 'AprMon'],
+  ] as const) {
+    select(offset);
+    expect(editor.can(write).ok).toBe(true);
+    expect(editor.exec(write)).toMatchObject({ ok: true, changed: true });
+    expect(text().trim()).toBe(expected + '\nJun');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(text().trim()).toBe('Apr\nJun');
+  }
+  expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+  editor.load(await editor.save());
+  expect(text().trim()).toBe('AprMon\nJun');
+  select(0, 0, 1);
+  expect(editor.exec(write)).toMatchObject(locked);
+});
+
+test('typing at the end of a permitted run stays before the next run in a row or cell control', async () => {
+  const grant = columns('0', '0');
+  const content = '<w:tc>' + p(grant + run('Apr') + end + run('Jun')) + '</w:tc>';
+  for (const body of [sdt(row(content)), row(sdt(content)), sdt(row(sdt(content)))]) {
+    const { editor, select, text } = open(table(body));
+    select(3);
+    expect(editor.can(write).ok).toBe(true);
+    expect(editor.exec(write)).toMatchObject({ ok: true, changed: true });
+    expect(text().trim()).toBe('AprMonJun');
+    const saved = await editor.save();
+    const permitted = xml(saved).split('<w:permEnd')[0]!.split('<w:permStart')[1]!;
+    expect(permitted).toContain('Mon');
+    expect(permitted).not.toContain('Jun');
+    editor.load(saved);
+    select(6, 7);
+    expect(editor.exec(write)).toMatchObject(locked);
+    select(6);
+    expect(editor.exec(write).ok).toBe(true);
+    expect(text().trim()).toBe('AprMonMonJun');
+  }
+});
+
+test('column permissions require unambiguous row and cell control properties', () => {
+  const single = cell('a', columns('0', '0'), end);
+  const lock = '<w:lock w:val="contentLocked"/>';
+  const branch = (s: string) =>
+    '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
+    'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">' +
+    '<mc:Choice Requires="w14">' +
+    s +
+    '</mc:Choice><mc:Fallback>' +
+    s +
+    '</mc:Fallback></mc:AlternateContent>';
+  const bound = '<w:dataBinding w:xpath="/entry"/>';
+  const process =
+    '<x:wrap xmlns:x="urn:other" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
+    'mc:Ignorable="x" mc:ProcessContent="x:wrap">' +
+    bound +
+    '</x:wrap>';
+  for (const properties of [branch(lock), branch(bound), process]) {
+    checkColumnGrant(table(sdt(row(single), properties)), false);
+    checkColumnGrant(table(row(sdt(single, properties))), false);
+  }
+  const outer = sdt(row(single)).replace(
+    '<w:sdtPr></w:sdtPr>',
+    branch('<w:sdtPr>' + lock + '</w:sdtPr>')
+  );
+  checkColumnGrant(table(outer), false);
+});
+
+test('a range cannot override a protected control or include unrelated controls', () => {
+  const grant = columns('0', '0');
+  const single = cell('a', grant, end);
+  for (const props of [
+    '<w:lock w:val="contentLocked"/>',
+    '<w:lock w:val="sdtContentLocked"/>',
+    '<w:lock w:val="unlocked"/><w:lock w:val="contentLocked"/>',
+    '<w:showingPlcHdr/>',
+    '<w:temporary/>',
+    '<w:dataBinding w:xpath="/entry"/>',
+  ])
+    checkColumnGrant(table(sdt(row(sdt(single)), props)), false);
+  checkColumnGrant(sdt(table(row(single))), false);
+  checkColumnGrant(table(row('<w:tc>' + sdt(p(grant + run('a') + end)) + '</w:tc>')), false);
+  checkColumnGrant(table(sdt(row(cell('a', start(), end)))), false);
+  checkColumnGrant(table(sdt(row(cell('a', grant.replace('everyone', 'editors'), end)))), false);
+  checkColumnGrant(
+    table(sdt(row(cell('a', grant.replace('w:edGrp', 'w:ed="Reader" w:edGrp'), end)))),
+    false
+  );
+  checkColumnGrant(table(sdt(row(cell('a', grant)))), false);
 });
