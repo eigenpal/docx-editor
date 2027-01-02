@@ -2,12 +2,19 @@
 
 import { contentControlsIn } from '../package/content-control-nodes.ts';
 import { findNode, replaceChildren, type EditOptions } from '../package/ooxml-edit.ts';
-import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import type {
+  OoxmlElement,
+  OoxmlNode,
+  OoxmlParagraphNode,
+  OoxmlPart,
+} from '../package/ooxml-tree.ts';
+import { withoutPlaceholderStyle } from './content-control-checkbox.ts';
 import { isStruckControl } from './struck-control-owner.ts';
 import { enclosingContentControls } from './tree-op-content-controls.ts';
 import {
   contentControlPropertiesOf,
   hasPlaceholderFlag,
+  holdsMoreThanPrompt,
   isShowingPlaceholder,
 } from './tree-op-nodes.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
@@ -49,9 +56,43 @@ export function withoutPlaceholderFlag(
   paragraphId: string,
   options?: EditOptions
 ): { readonly part: OoxmlPart; readonly paragraph: OoxmlParagraphNode } | null {
-  const edited = withoutFlag(part, control, options);
+  const unflagged = withoutFlag(part, control, options);
+  const edited = unflagged && withoutPromptStyle(unflagged, paragraphId, options);
   const paragraph = edited && findNode(edited, paragraphId);
   return paragraph?.kind === 'paragraph' ? { part: edited!, paragraph } : null;
+}
+
+/**
+ * The part without the prompt's character style on the live runs of the paragraph. Text typed
+ * there takes the style of its neighbour, and a rejection would then read it as the prompt.
+ */
+function withoutPromptStyle(
+  part: OoxmlPart,
+  paragraphId: string,
+  options?: EditOptions
+): OoxmlPart {
+  const paragraph = findNode(part, paragraphId);
+  if (paragraph?.kind !== 'paragraph') return part;
+  return paragraph.children.reduce<OoxmlPart>(
+    (current, child) =>
+      child.kind === 'run' ? withoutRunPromptStyle(current, child, options) : current,
+    part
+  );
+}
+
+/** The part without the prompt's character style on `run`. */
+export function withoutRunPromptStyle(
+  part: OoxmlPart,
+  run: OoxmlElement,
+  options?: EditOptions
+): OoxmlPart {
+  const all: readonly OoxmlNode[] = run.children;
+  const properties = all.find((child) => child.kind === 'runProperties');
+  const kept = withoutPlaceholderStyle(properties);
+  if (!properties || kept === properties) return part;
+  const children = all.flatMap((child) => (child === properties ? (kept ? [kept] : []) : [child]));
+  const edited = replaceChildren(part, run.id, children, options);
+  return edited.ok ? edited.part : part;
 }
 
 function withoutFlag(part: OoxmlPart, control: OoxmlNode, options?: EditOptions): OoxmlPart | null {
@@ -66,7 +107,7 @@ function withoutFlag(part: OoxmlPart, control: OoxmlNode, options?: EditOptions)
 
 /**
  * The part without `w:showingPlcHdr` on each control around the place of `op` that has the flag and
- * does not show a prompt (`isShowingPlaceholder`). `op` can remove the nested control that is the
+ * holds more than a prompt (`holdsMoreThanPrompt`). `op` can remove the nested control that is the
  * reason for this. The outer control would then show a prompt again, and the next insertion would
  * replace user content. Operations that cannot do so return the part as it is.
  */
@@ -76,7 +117,7 @@ export function withoutStaleFlags(
   options?: EditOptions
 ): OoxmlPart {
   return controlsAroundEdit(part, op)
-    .filter((control) => hasPlaceholderFlag(control) && !isShowingPlaceholder(control))
+    .filter((control) => hasPlaceholderFlag(control) && holdsMoreThanPrompt(control))
     .reduce((next, { id }) => withoutFlag(next, findNode(next, id)!, options) ?? next, part);
 }
 

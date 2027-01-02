@@ -25,6 +25,7 @@
 import { CONTROL, knownToOmit, paragraphContentFlags } from './paragraph-content-flags.ts';
 import { inlineCharacterValueOf } from './hyphen-text.ts';
 import { hardBreakKind } from './hard-break.ts';
+import { holdsPendingValue } from './pending-control-value.ts';
 import { nextStripedDecimalId, resolveAllocationActor } from './actor-scoped-ids.ts';
 import { isInlineRunContainer, W14_NAMESPACE_URI, WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type {
@@ -512,7 +513,8 @@ export function contentControlPropertiesOf(control: OoxmlNode): ContentControlPr
     lock,
     ...(placeholderDocPart === undefined ? {} : { placeholderDocPart }),
     temporary: onOff(namedChild(sdtPr, WML_NAMESPACE_URI, 'temporary')),
-    showingPlaceholder: onOff(namedChild(sdtPr, WML_NAMESPACE_URI, 'showingPlcHdr')),
+    showingPlaceholder:
+      onOff(namedChild(sdtPr, WML_NAMESPACE_URI, 'showingPlcHdr')) && !holdsPendingValue(control),
     ...(bindingElement === undefined
       ? {}
       : {

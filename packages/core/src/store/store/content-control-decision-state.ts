@@ -71,8 +71,9 @@ export function decidedControls(
 /**
  * The controls that an acceptance gives a value while they still have `w:showingPlcHdr`
  * (17.5.2.39): a document can hold a pending change inside a prompt. Each change counts for its
- * nearest control. The value is an insertion beside another run, or what stays when the prompt
- * goes first. An insertion that is all the content proposes the prompt itself.
+ * nearest control, and for each control around it that holds nothing else. The value is an insertion
+ * beside another run, or what stays when the prompt goes first. An insertion that is all the
+ * content proposes the prompt itself.
  */
 export function controlsFilledBy(
   before: OoxmlPart,
@@ -83,14 +84,23 @@ export function controlsFilledBy(
     const kind = findNode(before, id)?.kind;
     const inserted = kind !== undefined && isInsertion(kind);
     if (!inserted && kind !== 'revisionDelete' && kind !== 'revisionMoveFrom') continue;
-    let parent = parentNodeOf(before, id);
-    while (parent && parent.kind !== 'contentControl') parent = parentNodeOf(before, parent.id);
-    if (!parent || filled.has(parent.id) || !hasPlaceholderFlag(parent)) continue;
-    const content = contentControlContentOf(parent);
-    if (content && holdsRun(content, !inserted)) filled.add(parent.id);
+    let inner: OoxmlNode | undefined;
+    for (let node = parentNodeOf(before, id); node; node = parentNodeOf(before, node.id)) {
+      if (node.kind !== 'contentControl') continue;
+      if (inner && holdsRunOutside(node, inner)) break;
+      inner = node;
+      if (filled.has(node.id) || !hasPlaceholderFlag(node)) continue;
+      const content = contentControlContentOf(node);
+      if (content && holdsRun(content, !inserted)) filled.add(node.id);
+    }
   }
   return filled;
 }
+
+const holdsRunOutside = (node: OoxmlNode, inner: OoxmlNode): boolean =>
+  node.kind !== 'textValue' &&
+  node.id !== inner.id &&
+  (node.kind === 'run' || node.children.some((child) => holdsRunOutside(child, inner)));
 
 const isInsertion = (kind: OoxmlNode['kind']): boolean =>
   kind === 'revisionInsert' || kind === 'revisionMoveTo';

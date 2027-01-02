@@ -1,10 +1,9 @@
 // A tracked insertion that gives a control its value, after its prompt is struck.
 
-import { findNode, replaceChildren, type EditOptions } from '../package/ooxml-edit.ts';
+import { findNode, type EditOptions } from '../package/ooxml-edit.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
-import { withoutPlaceholderStyle } from './content-control-checkbox.ts';
 import { canDropPromptFlag } from './content-control-decision-state.ts';
-import { withoutPlaceholderFlag } from './named-placeholder-control.ts';
+import { withoutPlaceholderFlag, withoutRunPromptStyle } from './named-placeholder-control.ts';
 import { enclosingContentControls } from './tree-op-content-controls.ts';
 import { hasPlaceholderFlag, isRunContent } from './tree-op-nodes.ts';
 import type { TreeDocOp, TreeOpResult } from './tree-op-types.ts';
@@ -68,15 +67,6 @@ export function withProposedControlValues(
     if (!unflagged) return result;
     current = unflagged.part;
   }
-  for (const run of added) {
-    const properties = run.children.find((child) => child.kind === 'runProperties');
-    const kept = withoutPlaceholderStyle(properties);
-    if (!properties || kept === properties) continue;
-    const children = run.children.flatMap((child) =>
-      child === properties ? (kept ? [kept] : []) : [child]
-    );
-    const styled = replaceChildren(current, run.id, children, options);
-    if (styled.ok) current = styled.part;
-  }
+  for (const run of added) current = withoutRunPromptStyle(current, run, options);
   return { ...result, part: current };
 }

@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A suggested value in a block or inline control removed the placeholder flag, also when a rejection could not recognize the placeholder without it. The rejected placeholder then became normal text. Suggestions of other content kept the flag, and the next direct edit replaced the pending suggestion.",
+  "after": "A suggestion keeps the placeholder flag when nothing else identifies the placeholder. A control that has this flag and a pending suggestion does not show its placeholder, so a direct edit goes beside the suggestion and removes the flag. An acceptance removes the flag from the control and from each control around it that holds nothing else. Direct text that goes into a placeholder loses the placeholder character style. An undo of such a suggestion can show the placeholder again beside text that another person typed, as a rejection does.",
+  "reason": "The flag is an existing element that earlier versions read and write. The change sends fewer flag removals and no new kinds of records. Shared data fields and the stored representation stay unchanged. An earlier version that edits a pending suggestion with the flag replaces it, as it already does for a suggested tab.",
+  "tests": [
+    "packages/core/src/editor/__tests__/accepted-placeholder-value.test.ts",
+    "packages/core/src/editor/__tests__/content-control-prompt-typing-suggesting.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-unstyled-placeholder-suggestion.test.ts"
+  ],
+  "changeset": "unstyled-placeholder-suggestions",
+  "migration": null
+}

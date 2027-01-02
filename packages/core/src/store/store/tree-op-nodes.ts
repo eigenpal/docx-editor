@@ -12,6 +12,7 @@ import {
   parentNodeOf,
   type OoxmlEditResult,
 } from '../package/ooxml-edit.ts';
+import { holdsPendingValue } from '../package/pending-control-value.ts';
 import {
   isInlineRunContainer,
   MAX_INLINE_CONTAINER_DEPTH,
@@ -264,10 +265,13 @@ export function isRepeatingSectionControl(control: OoxmlNode): boolean {
  * Whether `control` shows its prompt (`w:showingPlcHdr`, ECMA-376 Part 1, §17.5.2.39) and an edit
  * can replace all of its content. A nested control (`CT_SdtContentBlock`, §17.5.2.34) can take a
  * value while the outer control keeps the flag. That value, a nested control around paragraphs,
- * and a nested control with a lock (`w:lock`, §17.5.2.23) are not part of the prompt.
+ * and a nested control with a lock (`w:lock`, §17.5.2.23) are not part of the prompt. A suggested
+ * value is not a prompt either (`holdsPendingValue`).
  */
 export function isShowingPlaceholder(control: OoxmlNode): boolean {
-  return hasPlaceholderFlag(control) && !holdsMoreThanPrompt(control);
+  return (
+    hasPlaceholderFlag(control) && !holdsMoreThanPrompt(control) && !holdsPendingValue(control)
+  );
 }
 
 /** `w:showingPlcHdr` is present and on. */
@@ -277,7 +281,7 @@ export function hasPlaceholderFlag(control: OoxmlNode): boolean {
 }
 
 /** Whether `control` holds a nested value, a nested control with a lock, or one with paragraphs. */
-function holdsMoreThanPrompt(control: OoxmlNode): boolean {
+export function holdsMoreThanPrompt(control: OoxmlNode): boolean {
   const pending = [{ node: control, nested: false, value: false }];
   for (let next = pending.pop(); next; next = pending.pop()) {
     const { node, nested, value } = next;

@@ -53,9 +53,7 @@ describe.each(CASES)('%s over the placeholder of %s', (_, place, content, edit, 
     [1, 1],
     [0, 4],
   ])('stays when you type after it (%i to %i)', async (from, to) => {
-    // The second prompt keeps the flag on the control, so a direct edit replaces all of it.
-    const direct = place === 'two paragraphs' ? [] : (['editing'] as const);
-    for (const mode of ['suggesting', ...direct] as const) {
+    for (const mode of ['suggesting', 'editing'] as const) {
       const { editor, saved, type } = await suggest(from, to);
       editor.setEditingMode(mode);
       type('Q');
@@ -89,7 +87,7 @@ describe.each(CASES)('%s over the placeholder of %s', (_, place, content, edit, 
 
 // A rejection knows the prompt by its text or its character style. Without them, or with a nested
 // prompt, only the flag says that the text is a prompt, so the flag must be back after a rejection.
-// Plain text in a control with one paragraph is a value change, which does not keep the flag.
+// Until then the control holds the suggestion, so direct text goes beside it.
 describe.each([
   [
     'a row with a plain cell',
@@ -102,6 +100,9 @@ describe.each([
     table(`<w:tr>${control(cell(inline(run('Hint', '<w:rStyle w:val="Tip"/>'))), FLAG)}</w:tr>`),
     1,
   ],
+  ['a nested block prompt without a style', control(control(inline(run('Hint')), FLAG), FLAG), 1],
+  ['a locked block', control(inline(run('Hint')), `${FLAG}<w:lock w:val="sdtLocked"/>`), 4],
+  ['an inline prompt without a style', inline(control(run('Hint'), `${FLAG}<w:text/>`)), 1],
   ['a block prompt with a nested prompt', control(inline(hint()), FLAG), 0],
   ['an empty prompt with text beside it', control(inline('') + HINT, FLAG), 0],
 ])('%s', (_, content, at) => {
@@ -110,12 +111,37 @@ describe.each([
     return strFromU8(files['word/document.xml']!).split('<w:showingPlcHdr').length - 1;
   };
 
-  test.each(EDITS.slice(2))('has its flag again when you reject %s', async (_, edit) => {
+  // The outer one of two nested controls does not need its flag: the inner one has the prompt.
+  const nested = content.split(FLAG).length > 2;
+  test.each(EDITS)('has its flag again when you reject %s', async (_, edit) => {
     const { editor, surface, saved, ...rest } = open(content, at, at, 'suggesting');
     const before = [await saved(), await flags(editor)];
     await edit({ editor, surface, saved, ...rest });
     expect(editor.exec({ type: 'rejectAllRevisions' })).toMatchObject({ ok: true });
-    expect([await saved(), await flags(editor)]).toEqual(before);
+    expect(await saved()).toBe(before[0]);
+    if (nested) return expect(await flags(editor)).toBeGreaterThan(0);
+    expect(await flags(editor)).toBe(before[1]);
+    editor.setEditingMode('editing');
+    rest.type('Q');
+    expect(await saved()).not.toContain(before[0]!.slice(1, -1));
+  });
+
+  const filled = content.includes('Tip') || !content.includes('rStyle');
+  const inText = content.includes('<w:p><w:sdt>')
+    ? EDITS.slice(0, 2)
+    : EDITS.filter(([name]) => at < 4 || name !== 'a picture');
+  test.each(filled ? inText : [])('keeps %s when you type after it', async (_, edit, value) => {
+    for (const action of ['', 'acceptAllRevisions', 'rejectAllRevisions'] as const) {
+      const { editor, surface, saved, type, ...rest } = open(content, at, at, 'suggesting');
+      await edit({ editor, surface, saved, type, ...rest });
+      editor.setEditingMode('editing');
+      type('Q');
+      if (action) editor.exec({ type: action });
+      const text = shown(await saved()).replace(/[[\]|]/g, '');
+      expect(text).toBe(
+        action === 'rejectAllRevisions' ? 'HintQ' : `${value}Q`.replaceAll('|', '')
+      );
+    }
   });
 
   test.each(EDITS.slice(1, 7))('keeps %s when you accept and then type', async (_, edit, value) => {

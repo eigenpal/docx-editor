@@ -21,7 +21,10 @@ import type {
   OoxmlParagraphNode,
   OoxmlPart,
 } from '../package/ooxml-tree.ts';
-import { contentControlPropertiesOf as readControl } from '../package/content-control-nodes.ts';
+import {
+  contentControlPropertiesOf as readControl,
+  orderedContentControlProperties,
+} from '../package/content-control-nodes.ts';
 import {
   decodeCheckboxGlyph,
   isInlineControl,
@@ -35,7 +38,13 @@ import {
   textRun,
 } from './tree-op-content-controls.ts';
 import { soleParagraphOf } from './content-control-value-content.ts';
-import { contentControlContentOf, contentControlPropertiesOf, fromEdit } from './tree-op-nodes.ts';
+import { canDropPromptFlag } from './content-control-decision-state.ts';
+import {
+  contentControlContentOf,
+  contentControlPropertiesOf,
+  fromEdit,
+  hasPlaceholderFlag,
+} from './tree-op-nodes.ts';
 import { namedPlaceholderControl } from './named-placeholder-control.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { paragraphLength, paragraphOffsetIndex } from './tree-op-segments.ts';
@@ -204,13 +213,18 @@ function withdrawnProposal(
  * deletion that removes it. The proposal gives the control a value, so its prompt is struck as
  * content is: from inside. A control around it that holds nothing else shows the same prompt, so
  * it has a value now too.
+ *
+ * `kept` holds these flags when a rejection could not find the prompt of `control` again without
+ * them (`canDropPromptFlag`). The caller puts them back after the strike.
  */
 function withoutPromptFlag(
   part: OoxmlPart,
   control: OoxmlNode,
   options: EditOptions | undefined
-): OoxmlPart | null {
+): { readonly part: OoxmlPart; readonly kept: ReadonlyMap<string, OoxmlNode> } | null {
   const site = contentSite(part, control);
+  const keptFlags = new Map<string, OoxmlNode>();
+  const keeps = readControl(control).type !== 'checkbox' && !canDropPromptFlag(control, options);
   let current = part;
   for (let node: OoxmlNode | null = control; node; node = parentNodeOf(part, node.id)) {
     if (node.kind !== 'contentControl') continue;
@@ -218,16 +232,28 @@ function withoutPromptFlag(
     // A control around this one holds more, and so does each control around that one.
     if (!sameSite(own, site)) break;
     const properties = contentControlPropertiesOf(node);
-    if (!properties || !readControl(node).showingPlaceholder) continue;
-    const kept = properties.children.filter(
-      (child) => child.kind === 'textValue' || child.localName !== 'showingPlcHdr'
-    );
-    const cleared = replaceChildren(current, properties.id, kept, options);
+    if (!properties || !hasPlaceholderFlag(node)) continue;
+    const flag = properties.children.find(isPromptFlag);
+    if (flag && keeps) keptFlags.set(node.id, flag);
+    const rest = properties.children.filter((child) => !isPromptFlag(child));
+    const cleared = replaceChildren(current, properties.id, rest, options);
     if (!cleared.ok) return null;
     current = cleared.part;
   }
-  return current;
+  return { part: current, kept: keptFlags };
 }
+
+const isPromptFlag = (node: OoxmlNode): boolean => isWml(node, 'showingPlcHdr');
+
+/** `properties` with the flag that a control had before (CT_SdtPr, §17.5.2.38). */
+const withPromptFlag = (properties: OoxmlElement, flag: OoxmlNode): OoxmlElement =>
+  ({
+    ...properties,
+    children: orderedContentControlProperties([
+      ...properties.children.filter((child) => !isPromptFlag(child)),
+      flag,
+    ]),
+  }) as OoxmlElement;
 
 const sameSite = (a: ReturnType<typeof contentSite>, b: ReturnType<typeof contentSite>): boolean =>
   a?.paragraphId === b?.paragraphId && a?.start === b?.start && a?.end === b?.end;
@@ -405,7 +431,7 @@ function applyTrackedValue(
   const unflagged = withoutPromptFlag(part, control, options);
   let current =
     unflagged &&
-    withMarkersBesideWrappers(unflagged, contentSite(part, control)!.container, options);
+    withMarkersBesideWrappers(unflagged.part, contentSite(part, control)!.container, options);
   const shown = current && findNode(current, controlId);
   const site = current && shown && contentSite(current, shown);
   if (!current || !site) return { ok: false, reason: 'unsupported' };
@@ -442,15 +468,21 @@ function applyTrackedValue(
   if (!inserted.ok) return fromEdit(inserted, contentControlEffect(controlId, 'flow-structural'));
   const oldProperties = contentControlPropertiesOf(findNode(inserted.part, controlId)!);
   if (!oldProperties) return { ok: false, reason: 'unsupported' };
-  return fromEdit(
-    replaceNode(
-      inserted.part,
-      oldProperties.id,
-      keepingIds(nextProperties, heldIds, mint),
-      options
-    ),
-    contentControlEffect(controlId, 'flow-structural')
+  const { kept } = unflagged!;
+  const ownFlag = kept.get(controlId);
+  const valued = keepingIds(nextProperties, heldIds, mint) as OoxmlElement;
+  let edited = replaceNode(
+    inserted.part,
+    oldProperties.id,
+    ownFlag ? withPromptFlag(valued, ownFlag) : valued,
+    options
   );
+  for (const [id, flag] of kept) {
+    if (id === controlId || !edited.ok) continue;
+    const around = contentControlPropertiesOf(findNode(edited.part, id)!);
+    if (around) edited = replaceNode(edited.part, around.id, withPromptFlag(around, flag), options);
+  }
+  return fromEdit(edited, contentControlEffect(controlId, 'flow-structural'));
 }
 
 /**
