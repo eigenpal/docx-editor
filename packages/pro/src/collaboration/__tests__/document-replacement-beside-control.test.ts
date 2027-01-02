@@ -172,3 +172,26 @@ test.each([
   converge();
   expect(await shape(bob)).toBe(merged);
 });
+
+test('a peer that types in the placeholder after a replaced temporary control (§17.5.2.43)', async () => {
+  const control = (content: string, properties: string) =>
+    `<w:sdt><w:sdtPr>${properties}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
+  const body = `<w:p>${control(run('x') + control(run('mn'), '<w:temporary/>'), '<w:richText/>')}${control(
+    run('Hint'),
+    '<w:showingPlcHdr/><w:text/>'
+  )}</w:p>`;
+  const { pair, alice, bob, converge } = await peers('edit', body);
+  pair.pause();
+  select(alice, 1, 3);
+  for (const letter of 'Bo') alice.surface!.type(letter);
+  pair.alice.room.session.flushPendingJournals();
+  select(bob, 5);
+  bob.surface!.type('!');
+  pair.bob.room.session.flushPendingJournals();
+  pair.resume();
+  converge();
+  expect(await shape(alice)).toBe('[xBo][!]');
+  while (alice.surface!.state().canUndo) alice.surface!.undo();
+  converge();
+  expect(await shape(bob)).toBe('[x[mn]][!]');
+});
