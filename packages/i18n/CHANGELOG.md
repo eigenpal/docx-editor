@@ -1,5 +1,13 @@
 # @docx-editor.dev/i18n
 
+## 2.48.0
+
+### Patch Changes
+
+- 68b9b70: Adding a link to part of an inline content control no longer splits the control or changes its data-bound value. The link goes inside a rich text control, and the editor refuses it in a plain text control. Custom nodes inserted in a control follow the same rule. When the selection cannot hold a link, the link popup no longer blames the address. Fixes #3281
+- 8b4222e: Replace, crop, rotate, and flip now change pictures that a document stores with alternate content, and pictures without a saved transform. Pictures in alternate content also show their saved rotation and flips. A picture that stands in for other content refuses these edits with a reason. Replace also refuses a picture with a resize lock when it suggests changes, and reports the lock before it runs.
+- 846213a: In suggesting mode, `can()` and `exec()` now give the same `replaceMatch` refusal for a simple field whose result holds more than text, and the reason tells the reader to switch to editing. Fixes #3312
+
 ## 2.47.0
 
 No changes in this release.

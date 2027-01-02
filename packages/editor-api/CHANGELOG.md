@@ -1,5 +1,12 @@
 # @docx-editor.dev/editor-api
 
+## 2.48.0
+
+### Patch Changes
+
+- 295155c: `Range` edits that replace or delete text in a field no longer remove a picture or an equation that the field also holds and `range.text` does not show. They fail with `NotSupported` and the diagnostic code `edit.field-structure`.
+- Updated dependencies: @docx-editor.dev/core@2.48.0
+
 ## 2.47.0
 
 ### Patch Changes

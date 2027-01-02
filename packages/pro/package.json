@@ -1,6 +1,6 @@
 {
   "name": "@docx-editor.dev/pro",
-  "version": "2.47.0",
+  "version": "2.48.0",
   "description": "Tracked changes, comments, realtime collaboration, custom inline nodes, advanced drawing rendering, and automatic hyphenation for the @docx-editor.dev React and Vue DOCX editors. Commercial license.",
   "sideEffects": false,
   "type": "module",
@@ -85,9 +85,9 @@
     "license:add": "license-check-and-add add -f license-check.json"
   },
   "peerDependencies": {
-    "@docx-editor.dev/core": "~2.47.0",
-    "@docx-editor.dev/react": "~2.47.0",
-    "@docx-editor.dev/vue": "~2.47.0",
+    "@docx-editor.dev/core": "~2.48.0",
+    "@docx-editor.dev/react": "~2.48.0",
+    "@docx-editor.dev/vue": "~2.48.0",
     "react": "^18.0.0 || ^19.0.0",
     "react-dom": "^18.0.0 || ^19.0.0",
     "vue": "^3.3.0",
