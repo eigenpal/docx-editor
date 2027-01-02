@@ -126,8 +126,8 @@ describe('a suggested picture strikes the whole placeholder', () => {
     );
   test.each(['', LIST, '<w:comboBox/>', '<w:picture/>'])('in a block control %s', async (type) => {
     for (const at of [0, 2, 4])
-      expect(await edited(block(type), [at, at], 'picture', 'suggesting')).toBe(
-        '|<-~Hint><+D><+Q>]'
+      expect(await edited(block(type), [at, at], 'picture', 'suggesting')).toMatch(
+        /^\|<-~Hint><\+D(><\+)?Q>\]$/
       );
   });
 

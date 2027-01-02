@@ -19,7 +19,11 @@ import { tableHistoryDecisions } from './revision-table-unbound-history.ts';
 import { alignedTables, keepAlignmentRows } from './revision-table-alignment-rows.ts';
 import { trimDecidedExceptions } from './revision-row-exceptions.ts';
 import { restoreDecisionEmptiedControls } from './content-control-prompt-restore.ts';
-import { decidedControls, syncDecidedControlStates } from './content-control-decision-state.ts';
+import {
+  controlsFilledBy,
+  decidedControls,
+  syncDecidedControlStates,
+} from './content-control-decision-state.ts';
 import { implicitTableRowProperties } from './revision-table-implicit-height.ts';
 import { ordinaryMoveRanges, planOrdinaryMoves } from './revision-move-ranges.ts';
 import {
@@ -952,6 +956,7 @@ export function resolveRevisions(
   const rowHistory = alignedTables(part, boundAlignments);
   const decided = new Set(matched.map((site) => site.node.id));
   const controls = decidedControls(part, decided);
+  const filled = controlsFilledBy(part, decided);
   const replaced = replaceChildren(part, part.root.id, root.children, options);
   const kept = new Set(rejected.map((site) => site.node.id));
   const aligned =
@@ -965,6 +970,7 @@ export function resolveRevisions(
     controls,
     restoreDecisionEmptiedControls(part, decided, settled, options),
     action,
+    filled,
     options
   );
   capture?.finish(finalPart);

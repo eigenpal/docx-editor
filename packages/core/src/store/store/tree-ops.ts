@@ -19,6 +19,7 @@ import {
 } from './field-result-edits.ts';
 import { complexFieldFromSimple } from './field-simple-to-complex.ts';
 import { withoutStaleFlags } from './named-placeholder-control.ts';
+import { withProposedControlValues } from './proposed-control-value.ts';
 import { applyTreeOp as applyTreeOpInMode } from './tree-op-apply.ts';
 import type { TreeDocOp, TreeOpResult } from './tree-op-validate.ts';
 //
@@ -75,7 +76,9 @@ export function applyTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOption
       created.push(...rewritten.created);
       deleted.push(...rewritten.deleted);
     }
-    const result = applyTreeOpInMode(target, op, options);
+    const result = withProposedControlValues(target, op, options, () =>
+      applyTreeOpInMode(target, op, options)
+    );
     if (!result.ok || deleted.length === 0) return result;
     // The rewrite replaced the simple field: its node is gone and the marker runs are new.
     return {

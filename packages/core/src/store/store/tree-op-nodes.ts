@@ -301,7 +301,7 @@ function holdsMoreThanPrompt(control: OoxmlNode): boolean {
 }
 
 /** Whether a run child is content: not the run properties, and not empty text. */
-function isRunContent(child: OoxmlNode): boolean {
+export function isRunContent(child: OoxmlNode): boolean {
   if (child.kind === 'textValue' || child.kind === 'runProperties') return false;
   return (
     child.kind !== 'text' ||

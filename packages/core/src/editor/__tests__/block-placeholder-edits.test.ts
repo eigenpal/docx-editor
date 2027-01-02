@@ -17,10 +17,10 @@ const CELL =
 type Edit = (surface: PaginatedSurface) => void;
 const EDITS: readonly (readonly [string, Edit, edited: string, suggested: string])[] = [
   ['text', (surface) => surface.type('X'), 'XQ', '<+XQ>'],
-  ['a tab', (surface) => surface.insertTab(), '→Q', '<+~→Q>'],
-  ['a line break', (surface) => surface.insertLineBreak(), '/Q', '<+~/Q>'],
+  ['a tab', (surface) => surface.insertTab(), '→Q', '<+→Q>'],
+  ['a line break', (surface) => surface.insertLineBreak(), '/Q', '<+/Q>'],
   ['Enter', (surface) => surface.splitParagraph(), '|Q', '|<+Q>'],
-  ['pasted lines', (surface) => surface.insertPlainText('X\nY'), 'X|YQ', '<+~X>|<+~YQ>'],
+  ['pasted lines', (surface) => surface.insertPlainText('X\nY'), 'X|YQ', '<+X>|<+YQ>'],
 ];
 /** A caret at the start, inside, and at the end, then a selection of a part and of the whole. */
 const PLACES = [
@@ -68,16 +68,14 @@ describe('a block placeholder', () => {
   test.each(EDITS)('%s in a table cell', async (_, run, edited, suggested) => {
     for (const place of PLACES) {
       expect(await edit(CELL, place, 'editing', run)).toEndWith(`|${edited}]`);
-      expect(await edit(CELL, place, 'suggesting', run)).toEndWith(
-        `|<-~Hint>${suggested.replace('<+XQ>', '<+~XQ>')}]`
-      );
+      expect(await edit(CELL, place, 'suggesting', run)).toEndWith(`|<-~Hint>${suggested}]`);
     }
   });
 
   test.each(EDITS)('%s changes only its own paragraph', async (_, run, __, suggested) => {
     for (const place of PLACES) {
       const after = await edit(block(HINT + HINT), place, 'suggesting', run);
-      expect(after).toBe(`|<-~Hint>${suggested.replace('<+XQ>', '<+~XQ>')}|~Hint]`);
+      expect(after).toBe(`|<-~Hint>${suggested}|~Hint]`);
     }
   });
 
