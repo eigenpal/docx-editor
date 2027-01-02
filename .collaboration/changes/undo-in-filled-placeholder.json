@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An undo of text in a placeholder shows the placeholder and its flag again beside text that another person added, and the next letter deletes that text.",
+  "after": "The undo or redo hides the returned placeholder and its flag while the control holds text from another person.",
+  "reason": "The repair writes the same text deletion records, node tombstones, and format marks that replicas already read. No field or format changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-undo-filled-placeholder.test.ts"
+  ],
+  "changeset": "undo-in-filled-placeholder",
+  "migration": null
+}

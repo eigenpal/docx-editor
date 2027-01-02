@@ -383,6 +383,11 @@ const hasArrived = (item: Y.Item, { beforeState }: Y.Transaction): boolean =>
 const isBlank = (text: Y.Text, copy: Copy): boolean =>
   copy.empty || copy.properties.prompt(copy.client) || promptedHere(text, copy.text);
 
+/** Whether an undo or redo put back placeholder text, also when somebody else wrote it first. */
+const isReturnedPrompt = (text: Y.Text, copy: Copy): boolean =>
+  copy.putBack &&
+  (isBlank(text, copy) || copy.properties.prompt(identityOf(text, copy.items[0]!)[0]));
+
 /** Whether an undo or redo put back a copy that its writer had not written. */
 const isReturned = (text: Y.Text, { items, client, putBack }: Copy): boolean =>
   putBack && items.every((item) => identityOf(text, item)[0] !== client);
@@ -486,6 +491,23 @@ function besideOwnPrompt(text: Y.Text, mine: Copy, theirs: Copy): 'value' | 'the
   if (prompt.revision || value.empty || value.revision === 'deleted') return null;
   if (value.revision && prompt.struck) return null;
   return shows ? 'theirs' : 'value';
+}
+
+/**
+ * What becomes of placeholder text that an undo or redo returned beside text, after a step of
+ * this replica. The author of the text can have left, so this replica does not wait for them.
+ */
+function besideReturnedPrompt(
+  text: Y.Text,
+  mine: Copy,
+  theirs: Copy,
+  decided: ReturnType<typeof compare>
+): 'value' | 'theirs' | null {
+  if (theirs.client === mine.client) return null;
+  const shows = (copy: Copy): boolean => !copy.revision && !copy.empty && !copy.struck;
+  // One placeholder text is enough for a control, so beside another one it goes too.
+  if (isReturnedPrompt(text, mine)) return decided !== 'value' && shows(theirs) ? 'theirs' : null;
+  return !decided && mine.putBack && shows(mine) && isReturnedPrompt(text, theirs) ? 'value' : null;
 }
 
 /** Placeholder text of this replica beside returned text. */
@@ -625,17 +647,27 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
       for (const theirs of copies) {
         if (theirs.control !== mine.control || theirs.text === mine.text) continue;
         if (theirs.partial || !theirs.items.some(brought)) continue;
-        const outcome =
+        const decided =
           theirs.client === mine.client
             ? besideOwnPrompt(type, mine, theirs)
             : compare(type, doc, mine, theirs, () =>
                 isSplit(registry, paragraph, tokens, mine.control)
               );
+        const returned =
+          !transaction && !(wrote && isReturnedPrompt(type, mine))
+            ? besideReturnedPrompt(type, mine, theirs, decided)
+            : null;
+        const outcome = returned ?? decided;
         // Text that several people typed is no choice. It only removes placeholder text.
         if (!outcome || (mine.partial && outcome !== 'value')) continue;
-        if (!wrote && !(outcome === 'value' && isBlank(type, theirs))) continue;
+        if (!wrote && !returned && !(outcome === 'value' && isBlank(type, theirs))) continue;
         // A step of this replica decides only about placeholder text, its own one too.
-        if (!transaction && outcome !== 'value' && !(outcome === 'theirs' && isBlank(type, mine)))
+        if (
+          !transaction &&
+          !returned &&
+          outcome !== 'value' &&
+          !(outcome === 'theirs' && isBlank(type, mine))
+        )
           continue;
         if (outcome === 'repeat') {
           repeats.push({ step, text: type, theirs });
@@ -647,9 +679,13 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
         if (outcome === 'theirs') {
           // The person who put the text back deletes this one, and their redo shows it again. On
           // an earlier version they do not when they have no step for it, so its author does too.
-          if (!isBlank(type, mine)) continue;
-          if (theirs.client !== mine.client && !isReturned(type, theirs)) continue;
-          const flags = flagsBy(mine.client, shared?.prompts);
+          if (!returned && !isBlank(type, mine)) continue;
+          if (theirs.client !== mine.client && !returned && !isReturned(type, theirs)) continue;
+          // The undo returned the flag too. Beside other placeholder text, the control needs it.
+          const flags =
+            returned && !isBlank(type, theirs)
+              ? (shared?.prompts ?? [])
+              : flagsBy(mine.client, returned ? [] : shared?.prompts);
           if (theirs.client === mine.client || isEmbedded(mine)) {
             losses.drop(step, type, mine);
             for (const flag of flags) losses.nodes.set(flag, { step });
@@ -658,14 +694,16 @@ function collapse(change: Change, registry: DocumentRegistry, history: Y.UndoMan
           }
           continue;
         }
-        const blank = isBlank(type, theirs);
+        const blank = returned !== null || isBlank(type, theirs);
         const again = blank && wrote ? againOf(mine) : undefined;
         losses.drop(step, type, theirs, again);
         if (outcome === 'choice') losses.choose(step, theirs.client);
         for (const [key, value] of values ?? [])
           if (value !== null) losses.attributes.set(key, { step, value });
         if (!blank) continue;
-        for (const flag of flagsBy(theirs.client, shared?.prompts))
+        for (const flag of returned
+          ? (shared?.prompts ?? [])
+          : flagsBy(theirs.client, shared?.prompts))
           losses.nodes.set(flag, { step, again });
       }
     }
