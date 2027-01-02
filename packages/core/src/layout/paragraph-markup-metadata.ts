@@ -2,7 +2,18 @@ import type { XmlLabel } from './screen-markup.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
 
 export type ProofError = 'spelling' | 'grammar' | 'spelling grammar';
-export type Mark = (XmlLabel & { readonly ordinal: number; readonly block?: boolean }) | ProofError;
+export interface InlineCommentOrder {
+  start?: number;
+  end?: number;
+}
+
+export type Mark =
+  | (XmlLabel & {
+      readonly ordinal: number;
+      readonly block?: boolean;
+      readonly inlineComments?: ReadonlyMap<string, InlineCommentOrder>;
+    })
+  | ProofError;
 export const mark = Symbol('paragraph-markup');
 
 export function paragraphMarkOf(value: object): Mark | undefined {

@@ -11,6 +11,8 @@ import { MAX_XML_DEPTH } from '../store/package/xml-reader.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 
 export interface XmlLabel {
+  /** Number of enclosing block-level XML elements. Inline tags have no depth. */
+  readonly xmlDepth?: number;
   readonly kind: 'start' | 'end' | 'placeholder';
   readonly text: string;
 }

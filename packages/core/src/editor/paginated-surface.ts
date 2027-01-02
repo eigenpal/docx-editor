@@ -3800,7 +3800,7 @@ export function mountPaginatedSurface(
    * because the caret moved would re-walk the document on every arrow key. What the caret
    * changes is which band is the active one, and that is a class.
    */
-  const readBandRects = createBandRectReader();
+  const readBandRects = createBandRectReader(pageView.proofing.tags);
   let commentRectCache: {
     layout: SemanticLayout;
     revision: number;

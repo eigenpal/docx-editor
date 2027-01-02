@@ -4,6 +4,7 @@
 // this answers "which pixels does this range cover". They meet at `segmentOverlap`, which is
 // the one part of both that has to know a line can carry more than one paragraph.
 
+import { isCommentXmlLabel, xmlCommentBands, xmlCommentEdges } from './xml-comment-bands.ts';
 import { lineContentEdges } from './pending-line.ts';
 import {
   type LineSegment,
@@ -389,6 +390,7 @@ interface SegmentRects {
 
 export interface ParagraphRanges {
   readonly measured?: WeakMap<LineSegment, SegmentRects>;
+  xmlComments?: boolean;
   readonly ranges: KeyedRange[];
   ordered: boolean;
 }
@@ -397,12 +399,17 @@ export interface ParagraphRanges {
 // ECMA-376 Part 1 §17.13.5.31). With both endpoints in order, ignore
 // ranges ending before the line and stop at the first one starting after it.
 // Nested, unordered or cross-paragraph ranges still use the full scan.
-function firstRangeEndingAfter(ranges: readonly KeyedRange[], start: number): number {
+function firstRangeEndingAfter(
+  ranges: readonly KeyedRange[],
+  start: number,
+  includeBoundary: boolean
+): number {
   let lo = 0;
   let hi = ranges.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (ranges[mid]!.to.offset <= start) lo = mid + 1;
+    const end = ranges[mid]!.to.offset;
+    if (end < start || (!includeBoundary && end === start)) lo = mid + 1;
     else hi = mid;
   }
   return lo;
@@ -443,7 +450,13 @@ export function keyedRangeRects(
       bucket.ordered &&=
         previous.from.offset <= range.from.offset && previous.to.offset <= range.to.offset;
       bucket.ranges.push(range);
-    } else byParagraph.set(id, { ranges: [range], ordered: true });
+      if (xmlCommentEdges(range)) bucket.xmlComments = true;
+    } else
+      byParagraph.set(id, {
+        ranges: [range],
+        ordered: true,
+        xmlComments: !!xmlCommentEdges(range),
+      });
   }
   return measureKeyedRanges(layout, pages, measurer, byParagraph);
 }
@@ -473,6 +486,10 @@ export function measureKeyedRanges(
           const bucket = local?.get(segment.paragraphId);
           if (local && !bucket) continue;
           const candidates = bucket?.ranges ?? ranges;
+          // A tag can occupy a whole line at one offset. Do not skip a
+          // range that ends or starts exactly there.
+          const includeBoundary = !!bucket?.xmlComments;
+          let hasTags: boolean | undefined;
           const ordered = bucket?.ordered && candidates.length >= 8;
           // Only complete w:r (CT_R, ECMA-376 Part 1 §17.3.2.25) spans
           // need no measurement. A segment fixes both the offsets and its
@@ -487,20 +504,31 @@ export function measureKeyedRanges(
             }
             continue;
           }
-          const first = ordered ? firstRangeEndingAfter(candidates, segment.start) : 0;
+          const first = ordered
+            ? firstRangeEndingAfter(candidates, segment.start, includeBoundary)
+            : 0;
           const wholeSpan = ordered ? orderedSpanBands(segment) : undefined;
           let entries: { key: string; rect: SelectionRect }[] | undefined =
             memo && wholeSpan ? [] : undefined;
           for (let i = first; i < candidates.length; i++) {
             const range = candidates[i]!;
-            if (ordered && range.from.offset >= segment.end) break;
-            const overlap = segmentOverlap(layout, segment, range.from, range.to, order);
+            if (
+              ordered &&
+              (range.from.offset > segment.end ||
+                (!includeBoundary && range.from.offset === segment.end))
+            )
+              break;
+            const depth = xmlCommentEdges(range);
+            const overlap = segmentOverlap(layout, segment, range.from, range.to, order, !!depth);
             if (!overlap) continue;
+            const tags = depth && (hasTags ??= segment.spans.some(isCommentXmlLabel));
+            if (!tags && overlap.start === overlap.end) continue;
             const rects = found.get(range.key) ?? [];
             const exact = wholeSpan?.(overlap.start, overlap.end);
             if (!exact) entries = undefined;
-            const bands =
+            const text =
               exact ?? rangeBandsWithinLine(line, overlap.start, overlap.end, measurer, segment);
+            const bands = tags ? xmlCommentBands(range, depth, segment.spans, overlap, text) : text;
             for (const band of bands) {
               const clipped = clipParagraphBox(
                 {

@@ -26,6 +26,7 @@ import {
   rangesOnPages,
   type ParagraphRanges,
 } from '../layout/selection-rects.ts';
+import { xmlCommentRange } from '../layout/xml-comment-bands.ts';
 import { pageNamedParagraphs } from '../layout/story-fragments.ts';
 import { keyedRangeRectsWithTextboxes, textboxOnlyPage } from './textbox-presence-layout.ts';
 import { reviewItemAuthor } from './surface-review-authors.ts';
@@ -116,14 +117,15 @@ function visibleSlots(
  */
 export function bandRanges(
   items: readonly ReviewItem[],
-  onScreen: (fromParagraphId: string, toParagraphId: string) => boolean
+  onScreen: (fromParagraphId: string, toParagraphId: string) => boolean,
+  showXmlTags = false
 ): KeyedRange[] {
   const ranges: KeyedRange[] = [];
   const slots = visibleSlots(items, onScreen);
   const count = slots?.length ?? items.length;
   for (let at = 0; at < count; at++) {
     const item = items[slots ? slots[at]! : at]!;
-    addBandRanges(ranges, item, onScreen);
+    addBandRanges(ranges, item, onScreen, showXmlTags);
   }
   return ranges;
 }
@@ -131,7 +133,8 @@ export function bandRanges(
 function addBandRanges(
   ranges: KeyedRange[],
   item: ReviewItem,
-  onScreen: (from: string, to: string) => boolean
+  onScreen: (from: string, to: string) => boolean,
+  showXmlTags = false
 ): void {
   const itemRanges = item.kind === 'revision' ? item.ranges : item.range ? [item.range] : [];
   // A comment has one range and its key is never suffixed.
@@ -140,6 +143,10 @@ function addBandRanges(
   for (const [index, range] of itemRanges.entries()) {
     if (!onScreen(range.start.paragraphId, range.end.paragraphId)) continue;
     key ??= reviewItemKey(item);
+    if (showXmlTags && item.kind === 'comment' && !item.orphaned) {
+      ranges.push(xmlCommentRange(key, item.id, range.start, range.end));
+      continue;
+    }
     ranges.push({
       key: suffixed ? `${key}${RANGE_SUFFIX}${index}` : key,
       from: { paragraphId: range.start.paragraphId, offset: range.start.offset },
@@ -176,7 +183,7 @@ function visibleBandFilter(layout: SemanticLayout, pages: ReadonlySet<number>) {
 /** A w:rPrChange (CT_RPrChange, ECMA-376 Part 1 §17.13.5.31) stays with
  * its run, but typing may move either end. Reuse a paragraph's ranges
  * only when every item at its endpoint slots is unchanged. */
-export function createBandRectReader() {
+export function createBandRectReader(showXmlTags = false) {
   let previous = new Map<readonly number[], VisibleRanges>();
   const seen = new WeakSet<readonly ReviewItem[]>();
   return (
@@ -194,7 +201,7 @@ export function createBandRectReader() {
     // large group once in queue order instead of once for each endpoint.
     if (!index || index.hasComments || index.crossesParagraphs || index.longestItem > 64) {
       previous.clear();
-      const ranges = bandRanges(items, visibleBandFilter(layout, pages));
+      const ranges = bandRanges(items, visibleBandFilter(layout, pages), showXmlTags);
       return keyedRangeRectsWithTextboxes(layout, ranges, pages, measurer);
     }
     const current = new Map<readonly number[], VisibleRanges>();

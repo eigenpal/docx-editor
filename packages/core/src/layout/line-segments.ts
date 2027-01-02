@@ -221,13 +221,14 @@ export function segmentOverlap(
   segment: LineSegment,
   from: SemanticPosition,
   to: SemanticPosition,
-  index?: ReadonlyMap<string, number>
+  index?: ReadonlyMap<string, number>,
+  includeBoundary = false
 ): { start: number; end: number } | null {
   if (from.paragraphId === to.paragraphId) {
     if (segment.paragraphId !== from.paragraphId) return null;
     const start = Math.max(segment.start, from.offset),
       end = Math.min(segment.end, to.offset);
-    return end > start ? { start, end } : null;
+    return end > start || (includeBoundary && end === start) ? { start, end } : null;
   }
   index ??= documentOrderIndex(layout);
   const lineParagraph = index.get(segment.paragraphId);
@@ -240,7 +241,7 @@ export function segmentOverlap(
   const start =
     lineParagraph === fromParagraph ? Math.max(segment.start, from.offset) : segment.start;
   const end = lineParagraph === toParagraph ? Math.min(segment.end, to.offset) : segment.end;
-  return end > start ? { start, end } : null;
+  return end > start || (includeBoundary && end === start) ? { start, end } : null;
 }
 
 /**

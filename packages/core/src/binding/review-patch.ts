@@ -307,8 +307,9 @@ function remappedComments(
       ...item,
       range: {
         ...range,
-        start: { ...range.start, offset: start },
-        end: { ...range.end, offset: end },
+        // The other endpoint can still own a block XML boundary.
+        start: start === range.start.offset ? range.start : { ...range.start, offset: start },
+        end: end === range.end.offset ? range.end : { ...range.end, offset: end },
       },
     });
   }
