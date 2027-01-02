@@ -817,7 +817,6 @@ test('row and column commands cannot drop a row inside custom XML', () => {
   surface.setSelection({ anchor: point, head: point });
   const original = surface.session.part();
   for (const command of [
-    { type: 'deleteRow' },
     { type: 'deleteColumn' },
     { type: 'insertColumn', where: 'right' },
     { type: 'moveColumn', direction: 'right' },
@@ -827,6 +826,15 @@ test('row and column commands cannot drop a row inside custom XML', () => {
     expect(editor.exec(command).ok).toBe(false);
     expect(surface.session.part()).toBe(original);
   }
+  const remove = { type: 'deleteRow' } as const;
+  expect(editor.can(remove).ok).toBe(true);
+  expect(editor.exec(remove).ok).toBe(true);
+  expect(surface.session.bodyText()).toBe('North\nNoon\nEnd');
+  expect(editor.can(remove).ok).toBe(false);
+  expect(editor.exec(remove).ok).toBe(false);
+  expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(surface.session.bodyText()).toBe('West\nDusk\nNorth\nNoon\nEnd');
+  surface.setSelection({ anchor: point, head: point });
   expect(editor.exec({ type: 'selectTableRegion', region: 'column' }).ok).toBe(true);
   expect(surface.selectedText()).toBe('West\nNorth');
   expect(editor.exec({ type: 'deleteColumn' }).ok).toBe(false);

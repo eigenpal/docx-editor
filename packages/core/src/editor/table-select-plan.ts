@@ -81,5 +81,5 @@ export function wholeTableDeletionPlan(
   if (surface.editingMode() === 'suggest' && !suggestingAuthor) return null;
   const { tableId } = cellSelection;
   const part = partOfNodeId(surface.session, tableId) ?? surface.session.part();
-  return planTableBackspace(part, tableId, suggestingAuthor);
+  return planTableBackspace(part, layout, tableId, suggestingAuthor);
 }

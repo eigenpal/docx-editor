@@ -26,7 +26,13 @@ If a row spans pages, you can resize its columns. You can't set the row's height
 
 ## Delete rows and columns
 
-A merged cell can extend past the last column in the saved grid. The editor keeps the table if it cannot verify that the selected columns cover every cell. Use **Delete table** to remove the entire table.
+With tracking off, you can delete ordinary rows next to rows inside custom XML or content controls. Select consecutive rows outside the enclosing element. A rectangle that skips a short row cannot remove rows in this table. The table must retain a paragraph for the caret. The editor cannot change a vertical merge across a custom XML row boundary. Delete one row at a time if the selection starts a vertical merge. Use **Delete table** to remove the entire table.
+
+After you delete a row or column, the caret skips hidden rows and rows pending deletion. If only hidden rows remain, the caret moves to a paragraph beside the table. The caret also moves there if the destination starts with directly formatted hidden text. In **All Markup**, a proposed row deletion can leave a merged cell covered. Typing then starts beside the table. After deletion or a cell split, typing also skips paragraphs in XML that the editor does not display. If the editor cannot place the caret in visible text, it leaves the table unchanged.
+
+A merged cell can extend past the last column in the saved grid. The editor keeps the table if it cannot verify that the selected columns cover every cell.
+
+In suggesting mode, you cannot shift cells, move columns, change columns inside merged cells, or move an entire table.
 
 ## Default rows
 

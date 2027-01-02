@@ -18,13 +18,9 @@ import {
   readTableContentTopology,
   type EditableTableTopology,
 } from '../store/store/tree-op-table-topology.ts';
+import { canDeleteDirectRows } from '../store/store/table-row-removal.ts';
 import { rowsLeftToMark } from '../store/store/tree-op-table-tracked-deletion.ts';
-import {
-  caretCellAfterRowDeletion,
-  cellsFitGrid,
-  rowGrid,
-  tableHidesRows,
-} from '../store/store/tree-op-table-vmerge.ts';
+import { cellsFitGrid, rowGrid, tableHidesRows } from '../store/store/tree-op-table-vmerge.ts';
 import { deletingColumnsEmptiesRow } from '../store/store/tree-op-table-tracked-columns.ts';
 import {
   asSuggested,
@@ -36,9 +32,13 @@ import {
   MAX_TABLE_BORDER_SIZE_EIGHTHS,
   MIN_TABLE_BORDER_SIZE_EIGHTHS,
 } from '../store/store/table-constraints.ts';
-import { rowCellAtGridColumn, tableAnchorAt } from '../layout/semantic-cell-selection.ts';
+import { tableAnchorAt } from '../layout/semantic-cell-selection.ts';
 import { tableHeaderRowIds } from '../layout/table-caret-context.ts';
-import { paragraphIdsWithin } from '../store/store/tree-op-blocks.ts';
+import {
+  caretAfterDeletedRows,
+  caretAfterDeletedColumns,
+  splitCaretOverride,
+} from './table-deletion-caret.ts';
 import type { CellSelection } from '../layout/semantic-cell-selection.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import type { SemanticSelection } from '../layout/semantic-interaction.ts';
@@ -61,10 +61,16 @@ import {
   validateColumnOccurrenceTarget,
   validateRowOccurrenceTarget,
 } from './table-command-shape.ts';
-import { mapStoreRejection, refusal, WRAPPED_TABLE_REASON } from './table-command-refusal.ts';
+import {
+  mapStoreRejection,
+  refusal,
+  TABLE_CARET_REASON,
+  type TableCommandRefusal,
+  WRAPPED_TABLE_REASON,
+} from './table-command-refusal.ts';
 import { isVisualRtlTable, visualBorderTarget } from './table-visual-rtl.ts';
 import { planDeleteCells } from './table-delete-cells-plan.ts';
-import { planTableDeletion } from './table-delete-plan.ts';
+import { hasRowDeletionCarets, planTableDeletion } from './table-delete-plan.ts';
 import { planToggleHeaderRow } from './table-header-rows.ts';
 
 export { TABLE_LOCKED_REASON } from './table-command-refusal.ts';
@@ -110,6 +116,8 @@ export type TableCommandSelectionPolicy =
       readonly kind: 'adoptCommittedCaret';
       /** A paragraph that survives the edit, preferred to the caret the ops publish. */
       readonly caretParagraphId?: string;
+      /** A vertical merge can expose this cell only after the rows change. */
+      readonly exposedCell?: { readonly tableId: string; readonly cellId: string };
       /** A refused commit keeps the selected cells, as for a cut (`SurfaceCommitOptions`). */
       readonly refusalKeepsCells?: boolean;
     }
@@ -121,11 +129,7 @@ export type TableCommandPlan =
       readonly ops: readonly TreeDocOp[];
       readonly selection: TableCommandSelectionPolicy;
     }
-  | {
-      readonly ok: false;
-      readonly code: 'unsupported' | 'invalidArgs' | 'locked';
-      readonly reason: string;
-    };
+  | TableCommandRefusal;
 
 interface ResolvedAnchor {
   readonly tableId: string;
@@ -179,39 +183,6 @@ function columnOccurrenceTargetOf(command: EditorCommand): TableColumnOccurrence
 }
 
 /**
- * Where the caret goes after Delete rows (`w:tr`, 17.4.78): the row that takes the deleted
- * rows' place, in the grid column of the anchor cell, so the reader can keep deleting or
- * typing there. When the deleted rows end the table, use the row above them.
- */
-function caretAfterDeletedRows(
-  part: OoxmlPart,
-  layout: SemanticLayout,
-  anchor: ResolvedAnchor,
-  rowIds: readonly string[]
-): string | undefined {
-  const topo = readTableContentTopology(part.root, anchor.tableId);
-  if (!topo.ok) return undefined;
-  const { rows } = topo.topology;
-  const deleted = new Set(rowIds);
-  let first = -1;
-  let last = -1;
-  rows.forEach((entry, index) => {
-    if (!deleted.has(entry.row.id)) return;
-    if (first === -1) first = index;
-    last = index;
-  });
-  if (first === -1) return undefined;
-  const index = last + 1 < rows.length ? last + 1 : first - 1;
-  const next = rows[index];
-  if (!next) return undefined;
-  const cell = rowCellAtGridColumn(layout, anchor.tableId, next.row.id, anchor.gridColumnIndex);
-  if (!cell) return undefined;
-  const at = next.cells.findIndex((node) => node.id === cell.id);
-  const target = caretCellAfterRowDeletion(rows, index, at, deleted);
-  return target ? paragraphIdsWithin(target)[0] : undefined;
-}
-
-/**
  * The rows a cell RECTANGLE covers, in table order.
  *
  * A rectangle is a set of cells, and Delete Rows read only the row of its first one — so
@@ -222,24 +193,34 @@ function rowIdsOfSelection(
   part: OoxmlPart,
   anchor: ResolvedAnchor,
   suggestingAuthor: string | undefined
-): { readonly rowIds: readonly string[]; readonly wholeTable: boolean } | 'wrapped' | null {
+): { readonly rowIds: readonly string[]; readonly wholeTable: boolean } | TableCommandRefusal {
   const topo = readTableContentTopology(part.root, anchor.tableId);
-  if (!topo.ok) return null;
-  if (topo.wrapped === 'rows') return 'wrapped';
+  if (!topo.ok) return mapStoreRejection('row-hides-cell');
   const selected = new Set(anchor.cellIds);
   const rowIds = topo.topology.rows
     .filter((entry) => entry.cells.some((cell) => selected.has(cell.id)))
     .map((entry) => entry.row.id);
+  if (
+    topo.wrapped === 'rows' &&
+    (suggestingAuthor !== undefined || !canDeleteDirectRows(part, topo.topology, rowIds))
+  )
+    return refusal('unsupported', WRAPPED_TABLE_REASON);
   if (rowIds.length === 0) return { rowIds: [anchor.rowId], wholeTable: false };
   // A table has to keep one row (`CT_Tbl`), and an untracked `deleteTableRow` says so by
   // refusing the last one — a refusal that takes the whole transaction, so selecting every row
   // and pressing Delete Rows would delete NOTHING. Deleting every row must delete the table.
   const { rows } = topo.topology;
-  if (rowIds.length === rows.length && tableHidesRows(topo.topology.table)) return null;
-  return {
-    rowIds: suggestingAuthor ? rowsLeftToMark(rows, rowIds) : rowIds,
-    wholeTable: rowIds.length === rows.length,
-  };
+  if (rowIds.length === rows.length && tableHidesRows(topo.topology.table))
+    return mapStoreRejection('row-hides-cell');
+  const wholeTable = rowIds.length === rows.length;
+  const targets = suggestingAuthor ? rowsLeftToMark(rows, rowIds) : rowIds;
+  if (
+    !wholeTable &&
+    targets.length &&
+    !hasRowDeletionCarets(rows, targets, anchor.cellId, topo.wrapped === 'rows', suggestingAuthor)
+  )
+    return refusal('unsupported', TABLE_CARET_REASON);
+  return { rowIds: targets, wholeTable };
 }
 
 /** The grid columns a cell rectangle covers, by id, left to right. */
@@ -269,7 +250,13 @@ function gridColumnIdsOfSelection(
   // transaction with it. Deleting every column must delete the table.
   const wholeTable = columns.size > 0 && columns.size === topo.topology.gridColumns.length;
   if (wholeTable && !cellsFitGrid(topo.topology)) return null;
-  return { gridColumnIds: [...columns], wholeTable };
+  const gridColumnIds =
+    columns.size > 1
+      ? topo.topology.gridColumns
+          .filter((column) => columns.has(column.id))
+          .map((column) => column.id)
+      : [...columns];
+  return { gridColumnIds, wholeTable };
 }
 
 function gridColumnIdAt(part: OoxmlPart, tableId: string, columnIndex: number): string | null {
@@ -623,6 +610,20 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
       const planned = cellStructureOp(command, anchor, input.cellSelection !== null);
       if (!planned.ok) return refusal(planned.code, planned.reason);
+      if (command.type === 'splitCell') {
+        const caretParagraphId = splitCaretOverride(
+          part,
+          input.layout,
+          anchor.tableId,
+          anchor.cellId
+        );
+        if (caretParagraphId === null) return refusal('unsupported', TABLE_CARET_REASON);
+        if (caretParagraphId)
+          return planSuggested(input, [planned.op], {
+            kind: 'adoptCommittedCaret',
+            caretParagraphId,
+          });
+      }
       return planSuggested(input, [planned.op]);
     }
     case 'toggleHeaderRow': {
@@ -655,21 +656,25 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
       // EVERY row the selection covers. One op named the anchor's row alone, so a rectangle
       // spanning two rows lost one of them and the command still answered `ok: true`.
       const selectedRows = rowIdsOfSelection(part, anchor, input.suggestingAuthor);
-      if (selectedRows === 'wrapped') return refusal('unsupported', WRAPPED_TABLE_REASON);
-      if (!selectedRows) return mapStoreRejection('row-hides-cell');
+      if ('ok' in selectedRows) return selectedRows;
       const { rowIds, wholeTable } = selectedRows;
-      if (wholeTable) return planTableDeletion(part, anchor.tableId, input.suggestingAuthor);
+      if (wholeTable)
+        return planTableDeletion(part, input.layout, anchor.tableId, input.suggestingAuthor);
       const ops = rowIds.map((rowId): TreeDocOp => ({
         op: 'deleteTableRow',
         tableId: anchor.tableId,
         rowId,
         ...(rowId === anchor.rowId ? { referenceCellId: anchor.cellId } : {}),
       }));
-      const caretParagraphId = caretAfterDeletedRows(part, input.layout, anchor, rowIds);
-      return planSuggested(input, ops, {
-        kind: 'adoptCommittedCaret',
-        ...(caretParagraphId ? { caretParagraphId } : {}),
-      });
+      const caret = caretAfterDeletedRows(
+        part,
+        input.layout,
+        anchor,
+        rowIds,
+        !!input.suggestingAuthor
+      );
+      if (!caret) return refusal('unsupported', TABLE_CARET_REASON);
+      return planSuggested(input, ops, { kind: 'adoptCommittedCaret', ...caret });
     }
     case 'insertColumn': {
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
@@ -720,7 +725,7 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
       if (selectedColumns === 'wrapped') return refusal('unsupported', WRAPPED_TABLE_REASON);
       if (!selectedColumns) return mapStoreRejection('row-hides-cell');
       if (selectedColumns.wholeTable)
-        return planTableDeletion(part, tableId, input.suggestingAuthor);
+        return planTableDeletion(part, input.layout, tableId, input.suggestingAuthor);
       const ids =
         selectedColumns.gridColumnIds.length > 0 ? selectedColumns.gridColumnIds : [gridColumnId];
       const ops: TreeDocOp[] = ids.map((id) => ({
@@ -731,7 +736,21 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
       // Each op is checked against the table as it is, so what they leave together is checked here.
       if (input.suggestingAuthor && deletingColumnsEmptiesRow(part, tableId, ids))
         return mapStoreRejection('block-required');
-      return planSuggested(input, ops);
+      const plan = planSuggested(input, ops);
+      if (!plan.ok) return plan;
+      const read = readEditableTableTopology(part.root, tableId);
+      if (!read.ok) return mapStoreRejection('tree-invariant');
+      const caretParagraphId = caretAfterDeletedColumns(
+        part,
+        input.layout,
+        read.topology,
+        ids,
+        !!input.suggestingAuthor
+      );
+      if (caretParagraphId === null) return refusal('unsupported', TABLE_CARET_REASON);
+      return caretParagraphId
+        ? { ...plan, selection: { kind: 'adoptCommittedCaret', caretParagraphId } }
+        : plan;
     }
     case 'moveRow':
     case 'moveColumn': {
@@ -765,7 +784,7 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
     }
     case 'deleteTable': {
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
-      return planTableDeletion(part, anchor.tableId, input.suggestingAuthor);
+      return planTableDeletion(part, input.layout, anchor.tableId, input.suggestingAuthor);
     }
     case 'setCellFill': {
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');

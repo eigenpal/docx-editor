@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A row in custom XML or a content control prevented deletion of ordinary rows in the same table.",
+  "after": "With tracking off, a selection of direct rows can use the existing row deletion operation.",
+  "reason": "The operation still targets the original row by ID. The document format and journal are unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/cell-selection-caret.test.ts",
+    "packages/core/src/editor/__tests__/screen-markup.test.ts",
+    "packages/editor-api/src/runtime/__tests__/runtime-rich-table.test.ts"
+  ],
+  "changeset": "delete-direct-table-rows",
+  "migration": null
+}

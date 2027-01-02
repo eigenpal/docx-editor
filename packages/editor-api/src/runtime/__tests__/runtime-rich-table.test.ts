@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/editor-a
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
+import { strFromU8, unzipSync } from 'fflate';
 import { DocxEditor } from '../../index.ts';
 import { docx, p } from './support/docx.ts';
 
@@ -272,6 +273,79 @@ test('the first row and cell keep their positions inside custom XML and a conten
     runtime.dispose();
   }
 });
+
+test('deleteRows uses visible indexes and leaves the wrapped row intact', async () => {
+  const east = `<w:tr>${cell('East')}${cell('Morning')}</w:tr>`;
+  const runtime = await DocxEditor.createServer(schedule(east + wrapped + west + east));
+  const xml = async () => strFromU8(unzipSync(await runtime.save())['word/document.xml']!);
+  try {
+    const original = await xml();
+    const rows = original.match(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g)!;
+    expect(rows).toHaveLength(4);
+    for (const [index, count] of [
+      [1, 2],
+      [0, 4],
+    ] as const) {
+      await expect(
+        runtime.run(async (ctx) => {
+          ctx.document.body.tables.getFirst().deleteRows(index, count);
+          await ctx.sync();
+        })
+      ).rejects.toMatchObject({ code: 'InvalidArgument' });
+      expect(await xml()).toBe(original);
+    }
+    await runtime.run(async (ctx) => {
+      const table = ctx.document.body.tables.getFirst();
+      table.deleteRows(2, 2);
+      await ctx.sync();
+      table.deleteRows(0);
+      await ctx.sync();
+    });
+    expect(await xml()).toBe(original.replace(rows[0]!, '').replace(rows[2]! + rows[3]!, ''));
+    const reopened = await DocxEditor.createServer(await runtime.save());
+    try {
+      await reopened.run(async (ctx) => {
+        const table = ctx.document.body.tables.getFirst();
+        table.load(['rowCount', 'values']);
+        await ctx.sync();
+        expect(table.rowCount).toBe(1);
+        expect(table.values).toEqual([['North', 'Noon']]);
+      });
+    } finally {
+      reopened.dispose();
+    }
+  } finally {
+    runtime.dispose();
+  }
+});
+
+const fallback =
+  '<w:sdt><w:sdtPr/><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">' +
+  `<mc:Fallback><w:sdtContent>${west}</w:sdtContent></mc:Fallback></mc:AlternateContent></w:sdt>`;
+
+for (const [label, hidden] of [
+  ['an unknown element', `<x:group xmlns:x="urn:example">${west}</x:group>`],
+  ['compatibility markup inside a control', fallback],
+  ['a nested fallback', `<w:customXml w:element="item">${fallback}</w:customXml>`],
+]) {
+  test(`deleteRows refuses a row position hidden by ${label}`, async () => {
+    const east = `<w:tr>${cell('East')}${cell('Morning')}</w:tr>`;
+    const runtime = await DocxEditor.createServer(schedule(east + hidden + west + wrapped));
+    const xml = async () => strFromU8(unzipSync(await runtime.save())['word/document.xml']!);
+    try {
+      const original = await xml();
+      await expect(
+        runtime.run(async (ctx) => {
+          ctx.document.body.tables.getFirst().deleteRows(1);
+          await ctx.sync();
+        })
+      ).rejects.toMatchObject({ code: 'InvalidArgument' });
+      expect(await xml()).toBe(original);
+    } finally {
+      runtime.dispose();
+    }
+  });
+}
 
 test('unsupported structural changes leave all rows and cells unchanged', async () => {
   const runtime = await DocxEditor.createServer(schedule(wrapped + west));

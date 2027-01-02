@@ -155,8 +155,27 @@ export function walkAllStoryParagraphs(
   sdtDepth: number,
   visit: (paragraph: OoxmlElement) => void
 ): void {
+  walkStoryParagraphs(children, sdtDepth, visit);
+}
+
+/**
+ * The first w:p (CT_P, §17.3.1.22) that selection can reach. A w:tc
+ * (CT_Tc, §17.4.65) can start with a control or table. Preserved
+ * extension markup can contain paragraphs outside the story.
+ */
+export function firstStoryParagraphId(root: OoxmlElement): string | undefined {
+  return walkStoryParagraphs(root.children, 0);
+}
+
+// A caret needs just the first paragraph. With a visitor, walk the full story.
+function walkStoryParagraphs(
+  children: readonly OoxmlNode[],
+  sdtDepth: number,
+  visit?: (paragraph: OoxmlElement) => void
+): string | undefined {
   for (const child of children) {
     if (child.kind === 'paragraph') {
+      if (!visit) return child.id;
       visit(child);
       continue;
     }
@@ -166,14 +185,17 @@ export function walkAllStoryParagraphs(
         if (row.kind !== 'tableRow') continue;
         for (const cell of tableContentChildren(row.children)) {
           if (cell.kind !== 'tableCell') continue;
-          walkAllStoryParagraphs(cell.children, sdtDepth, visit);
+          const first = walkStoryParagraphs(cell.children, sdtDepth, visit);
+          if (first !== undefined) return first;
         }
       }
       continue;
     }
     const nested = blockStoryContainerChildren(child);
     if (nested !== null && sdtDepth < MAX_STORY_SDT_NESTING) {
-      walkAllStoryParagraphs(nested, sdtDepth + 1, visit);
+      const first = walkStoryParagraphs(nested, sdtDepth + 1, visit);
+      if (first !== undefined) return first;
     }
   }
+  return undefined;
 }

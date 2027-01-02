@@ -2,6 +2,7 @@
 import { bookmarkColumnRange, listBookmarkPairs } from '../package/bookmark-list.ts';
 import {
   applyEdits,
+  findNode,
   moveNodeTo,
   parentNodeOf,
   removeNode,
@@ -9,6 +10,10 @@ import {
   type OoxmlEditResult,
 } from '../package/ooxml-edit.ts';
 import type { OoxmlElement, OoxmlPart, OoxmlTableRowNode } from '../package/ooxml-tree.ts';
+import { MAX_CONTENT_CONTROL_NESTING } from '../package/content-control-nodes.ts';
+import { isTableWrapper } from './revision-table-children.ts';
+import type { EditableTableTopology } from './tree-op-table-topology.ts';
+import { rowHasVerticalMerge, subtreeHolds } from './tree-op-table-vmerge.ts';
 import { DEFAULT_TABLE_TOPOLOGY_TRAVERSAL_BUDGET } from './table-constraints.ts';
 import { crossingEdges } from './table-range-markers.ts';
 import { cellHasRevision } from './tree-op-table-cell-shape.ts';
@@ -19,6 +24,54 @@ import {
   verticalMergeHeadRepairDirtyIds,
 } from './tree-op-table-vmerge-removal.ts';
 import type { TreeOpRejection } from './tree-op-types.ts';
+
+// Check the source, including siblings of w:sdtContent. Filtering a
+// control down to its known content first can hide a compatibility branch
+// with an extra row. Stop at each row so nested tables keep their own grid.
+function sameRowOrder(table: OoxmlElement, rows: EditableTableTopology['rows']): boolean {
+  let index = 0;
+  function visit(parent: OoxmlElement, depth: number): boolean {
+    // Each control can add two levels, w:sdt and w:sdtContent.
+    if (depth > 2 * MAX_CONTENT_CONTROL_NESTING) return false;
+    for (const child of parent.children) {
+      if (child.kind === 'tableRow') {
+        if (rows[index++]?.row.id !== child.id) return false;
+      } else if (isTableWrapper(child)) {
+        if (!visit(child, depth + 1)) return false;
+      } else if (subtreeHolds(child, 'row')) return false;
+    }
+    return true;
+  }
+  return visit(table, 0) && index === rows.length;
+}
+
+// w:customXml (CT_CustomXmlRow, §17.5.1.5) and w:sdt (CT_SdtRow,
+// §17.5.2.30) contribute rows to the visible order. Only delete direct
+// w:tr children by id (CT_Row, §17.4.78). A different wrapper can hide
+// another row, making even the visible row indexes ambiguous.
+export function canDeleteDirectRows(
+  part: OoxmlPart,
+  visible: EditableTableTopology,
+  rowIds: readonly string[]
+): boolean {
+  const table = findNode(part, visible.table.id);
+  if (!rowIds.length || table?.kind !== 'table') return false;
+  const { rows } = visible;
+  const start = rows.findIndex(({ row }) => row.id === rowIds[0]);
+  if (start < 0 || !sameRowOrder(table, rows)) return false;
+  // A rectangle can skip a short row with no cell in the selected column.
+  // Never infer that its two visible neighbors form one direct interval.
+  for (let i = 0; i < rowIds.length; i++) {
+    const entry = rows[start + i];
+    if (!entry || entry.row.id !== rowIds[i] || parentNodeOf(part, entry.row.id) !== table)
+      return false;
+    // A restart can move into another selected row. Its later removal
+    // would need a second merge repair that cannot be checked in isolation.
+    if (rowIds.length > 1 && visible.hasMerge && rowHasVerticalMerge(entry.row, 'restart'))
+      return false;
+  }
+  return true;
+}
 
 interface MarkerMove {
   readonly id: string;

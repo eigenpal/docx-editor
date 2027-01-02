@@ -1408,7 +1408,8 @@
     "mergedColumnSuggesting": "Desative o modo de sugestão para inserir ou excluir uma coluna dentro de uma célula mesclada. Essa alteração não pode ser sugerida.",
     "tableDeleteWrapped": "Você não pode sugerir a exclusão desta tabela. Uma linha está dentro de um controle de conteúdo ou de um elemento XML personalizado.",
     "trackedSimpleField": "Uma alteração sugerida não pode remover este campo, porque o resultado dele contém mais do que texto simples. Mude para edição para alterá-lo.",
-    "rowsPasteWrapped": "Você não pode colar linhas aqui. Uma linha está dentro de um controle de conteúdo ou de um elemento XML personalizado."
+    "rowsPasteWrapped": "Você não pode colar linhas aqui. Uma linha está dentro de um controle de conteúdo ou de um elemento XML personalizado.",
+    "tableCaretUnavailable": "Esta alteração na tabela não deixaria nenhum lugar visível para digitar."
   },
   "equationPopup": {
     "apply": "Aplicar",

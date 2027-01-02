@@ -1408,7 +1408,8 @@
     "mergedColumnSuggesting": "Matikan mode saran untuk menyisipkan atau menghapus kolom di dalam sel yang digabungkan. Perubahan ini tidak dapat disarankan.",
     "tableDeleteWrapped": "Anda tidak dapat menyarankan penghapusan tabel ini. Ada baris di dalam kontrol konten atau elemen XML kustom.",
     "trackedSimpleField": "Perubahan yang disarankan tidak dapat menghapus bidang ini, karena hasilnya berisi lebih dari teks biasa. Beralih ke mode edit untuk mengubahnya.",
-    "rowsPasteWrapped": "Anda tidak dapat menempelkan baris di sini. Ada baris di dalam kontrol konten atau elemen XML kustom."
+    "rowsPasteWrapped": "Anda tidak dapat menempelkan baris di sini. Ada baris di dalam kontrol konten atau elemen XML kustom.",
+    "tableCaretUnavailable": "Perubahan tabel ini akan membuat Anda tidak dapat melihat tempat untuk mengetik."
   },
   "equationPopup": {
     "apply": "Terapkan",

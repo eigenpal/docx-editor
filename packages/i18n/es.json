@@ -216,7 +216,8 @@
     "mergedColumnSuggesting": "Desactiva las sugerencias para insertar o eliminar una columna dentro de una celda combinada. Este cambio no se puede sugerir.",
     "tableDeleteWrapped": "No puedes sugerir que se elimine esta tabla. Una fila está dentro de un control de contenido o de un elemento XML personalizado.",
     "trackedSimpleField": "Un cambio sugerido no puede quitar este campo, porque su resultado contiene más que texto sin formato. Cambie a edición para modificarlo.",
-    "rowsPasteWrapped": "No puedes pegar filas aquí. Una fila está dentro de un control de contenido o de un elemento XML personalizado."
+    "rowsPasteWrapped": "No puedes pegar filas aquí. Una fila está dentro de un control de contenido o de un elemento XML personalizado.",
+    "tableCaretUnavailable": "Este cambio en la tabla no dejaría ningún lugar visible donde escribir."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

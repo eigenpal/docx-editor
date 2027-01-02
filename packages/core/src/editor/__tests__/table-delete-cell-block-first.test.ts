@@ -173,10 +173,15 @@ describe('deleting every declared column or row', () => {
   }
   test('a direct row is not the whole table when a control encloses another row', async () => {
     const editor = mount(schedule(control(row(span('West', '2')))), 'North');
-    const original = editor.surface!.session.part();
-    expect(editor.can({ type: 'deleteRow' }).ok).toBe(false);
-    expect(editor.exec({ type: 'deleteRow' }).ok).toBe(false);
-    expect(editor.surface!.session.part()).toBe(original);
+    const remove = { type: 'deleteRow' } as const;
+    expect(editor.can(remove).ok).toBe(true);
+    expect(editor.exec(remove).ok).toBe(true);
+    expect(await texts(editor)).toBe('West,End');
+    const remaining = editor.surface!.session.part();
+    expect(editor.can(remove).ok).toBe(false);
+    expect(editor.exec(remove).ok).toBe(false);
+    expect(editor.surface!.session.part()).toBe(remaining);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
     expect(await texts(editor)).toBe('North,West,End');
   });
   test('a single column deletion also needs the actual positions of the other cells', () => {

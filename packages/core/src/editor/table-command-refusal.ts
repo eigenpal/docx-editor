@@ -22,6 +22,7 @@ export const TABLE_LOCKED_REASON = 'a locked content control is in this part of 
 // §§17.5.2.30, 17.5.1.5) or one cell (CT_SdtCell, CT_CustomXmlCell, §§17.5.2.32, 17.5.1.4).
 export const WRAPPED_TABLE_REASON =
   'a row or cell inside a content control or custom XML prevents this table change';
+export const TABLE_CARET_REASON = 'this table change would leave no visible place to type';
 export const SUGGESTING_WRAPPED_ROWS_DELETION =
   'a row inside a content control or custom XML prevents tracked table deletion';
 
