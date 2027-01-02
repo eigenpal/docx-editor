@@ -25,6 +25,7 @@ import { partOfNodeId } from './surface-scope.ts';
 import { interiorOpCount } from '../store/store/whole-body-removal.ts';
 import type { OoxmlParagraphNode, OoxmlPart, TreeDocOp } from '@docx-editor.dev/core/store';
 import { findNode } from '../store/package/ooxml-edit.ts';
+import { isInlineControl } from '../store/store/content-control-checkbox.ts';
 import {
   isParagraph,
   paragraphOffsetIndex,
@@ -456,6 +457,17 @@ function ownInsertionOnly(
     );
 }
 
+/** How many ops at the start of `ops` unwrap a block control and keep its content. */
+function blockUnwrapCount(part: OoxmlPart, ops: readonly TreeDocOp[]): number {
+  const first = ops.findIndex(
+    (op) =>
+      op.op !== 'removeContentControl' ||
+      op.keepContent === false ||
+      isInlineControl(part, op.controlId)
+  );
+  return first < 0 ? ops.length : first;
+}
+
 /**
  * The ops of a typed or composed replacement in one paragraph. Suggesting mode (an `author`
  * outside a text form field) anchors the insertion in the replaced text's container
@@ -476,6 +488,16 @@ export function replacementOps(
   if (count && !author && isRemoveOp(ops[count])) {
     const edges = insertBeforeReplacedText(part, ops.slice(count), inTextForm, painted, edgeBias);
     return [...ops.slice(0, count), ...edges];
+  }
+  // A direct edit unwraps each covered block control first (`w:sdt`, §17.5.2.29). That does not
+  // change the first replaced run either.
+  const unwraps = author ? 0 : blockUnwrapCount(part, ops);
+  if (unwraps) {
+    const rest = ops.slice(unwraps);
+    return [
+      ...ops.slice(0, unwraps),
+      ...replacementOps(part, rest, author, inTextForm, painted, edgeBias),
+    ];
   }
   if (ops.length < 2 || (ops[0]?.op !== 'deleteText' && !isRemoveOp(ops[0]))) return ops;
   if (author !== undefined && !inTextForm)

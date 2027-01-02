@@ -250,3 +250,65 @@ test('the checkbox-first deletion converges while the other peer deletes inside 
   expect(alice.surface!.session.bodyText()).toBe(bob.surface!.session.bodyText());
   await reopenMatches(alice);
 });
+
+/** "zz", a block control around "abc" and "ghi", "def", then the paragraph Bob types into. */
+const blockChip = () => {
+  const paragraph = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  return (
+    `${paragraph('zz')}<w:sdt><w:sdtPr><w:id w:val="7"/><w:richText/></w:sdtPr>` +
+    `<w:sdtContent>${paragraph('abc')}${paragraph('ghi')}</w:sdtContent></w:sdt>` +
+    `${paragraph('def')}${paragraph('other')}`
+  );
+};
+
+function selectAcross(editor: Editor) {
+  const ids = editor.surface!.session.paragraphIds();
+  editor.surface!.setSelection({
+    anchor: { paragraphId: ids[0]!, offset: 1 },
+    head: { paragraphId: ids[3]!, offset: 1 },
+  });
+}
+
+test('typing over a whole block control leaves no prompt text on either peer', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(blockChip());
+  const before = bob.surface!.session.bodyText();
+  pair.pause();
+  selectAcross(alice);
+  alice.surface!.type('X');
+  // Bob edits inside the control that Alice removes.
+  caret(bob, 3, 2);
+  bob.surface!.deleteBackward();
+  caret(bob, 5, 4);
+  bob.surface!.type('!');
+  flush();
+  pair.resume();
+  converge();
+  expect(chipText(bob)).toBeNull();
+  expect(bob.surface!.session.bodyText()).toBe('zXef\nother!');
+  await reopenMatches(bob);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(false);
+  converge();
+  expect(chipText(bob)).not.toBeNull();
+  expect(bob.surface!.session.bodyText().split('\n')).toHaveLength(before.split('\n').length);
+});
+
+test('a suggested deletion over a whole block control keeps it until a decision', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(blockChip());
+  const before = bob.surface!.session.bodyText();
+  const value = chipText(bob);
+  pair.pause();
+  alice.surface!.setAuthor('Alice');
+  alice.surface!.setEditingMode('suggest');
+  selectAcross(alice);
+  alice.surface!.type('X');
+  flush();
+  pair.resume();
+  converge();
+  expect(chipText(bob)).not.toBeNull();
+  await reopenMatches(bob);
+  expect(bob.surface!.session.applyTreeOps([{ op: 'rejectAllRevisions' }]).committed).toBe(true);
+  converge();
+  expect(alice.surface!.session.bodyText()).toBe(before);
+  expect(chipText(alice)).toBe(value);
+});

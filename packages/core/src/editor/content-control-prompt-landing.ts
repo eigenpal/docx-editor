@@ -23,6 +23,7 @@ import { isShowingPlaceholder, isTemporaryControl } from '../store/store/tree-op
 import { trackedPromptSpan } from '../store/store/tracked-content-control-value.ts';
 import { retractedLengthOf, struckLengthOf } from '../store/store/tree-op-retraction.ts';
 import { contentControlRecordsInPart } from '../layout/content-control-boundary-layout.ts';
+import { parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { partOfNodeId } from './surface-scope.ts';
 
 /**
@@ -358,7 +359,8 @@ export function typingDestination(
     readonly outsidePromptId?: string;
     readonly textOwnerId?: string;
   },
-  caretOwner: () => string | undefined
+  caretOwner: () => string | undefined,
+  session: Parameters<typeof partOfNodeId>[0]
 ): {
   readonly ops: readonly TreeDocOp[];
   readonly target: { readonly paragraphId: string; readonly offset: number };
@@ -371,9 +373,26 @@ export function typingDestination(
   const target = plan.replaceAt ?? plan.collapseTo;
   // The caret's own control OWNS the insert: at a control's trailing edge the store's
   // default lands beside it (right for a link), but typing stays inside a control.
-  const inside =
-    plan.textOwnerId ?? (!plan.outsidePromptId && plan.ops.length === 0 ? caretOwner() : undefined);
-  return { ops: plan.ops, target, inside };
+  // A range from an empty block control into the next paragraph also has no ops. Its text goes
+  // into that paragraph, which the control does not hold.
+  const atCaret = !plan.outsidePromptId && plan.ops.length === 0 ? caretOwner() : undefined;
+  const holds = atCaret && sharesParagraph(session, atCaret, target.paragraphId);
+  return { ops: plan.ops, target, inside: plan.textOwnerId ?? (holds ? atCaret : undefined) };
+}
+
+/** Whether the control is in the paragraph (`CT_SdtRun`, 17.5.2.31) or holds it (17.5.2.29). */
+function sharesParagraph(
+  session: Parameters<typeof partOfNodeId>[0],
+  controlId: string,
+  paragraphId: string
+): boolean {
+  const part = partOfNodeId(session, paragraphId);
+  const isIn = (id: string, holderId: string) => {
+    let node = part && parentNodeOf(part, id);
+    while (node && node.id !== holderId) node = parentNodeOf(part!, node.id);
+    return !!node;
+  };
+  return isIn(controlId, paragraphId) || isIn(paragraphId, controlId);
 }
 
 /** The control whose prompt typed text replaces at the caret, or over the whole prompt. */
@@ -383,7 +402,7 @@ export function promptTakingText(
   caretOwner?: () => string | undefined
 ): string | undefined {
   if (plan.ops.length > 0) return undefined;
-  const { target, inside } = typingDestination(plan, caretOwner ?? (() => undefined));
+  const { target, inside } = typingDestination(plan, caretOwner ?? (() => undefined), session);
   const part = inside && partOfNodeId(session, target.paragraphId);
   const control = part && findNode(part, inside);
   return control && isShowingPlaceholder(control) ? inside : undefined;
