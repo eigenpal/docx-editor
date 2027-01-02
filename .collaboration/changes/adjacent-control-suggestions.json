@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A concurrent suggestion beside suggested text could give that text the content control of its neighbor. An undo beside an accept of the same suggestion left the control without a value.",
+  "after": "A suggestion at the start of a content control writes its formatting markers directly before the text, so an insertion at the end of the text before cannot come between them. The participant who accepted a suggestion writes its text again when the author's undo removes it.",
+  "reason": "The same formatting markers and text entries are written, in another order and at another time. Earlier versions read both. No field or value format changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-control-adjacent-suggestions.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-control-undone-suggestion.test.ts"
+  ],
+  "changeset": "adjacent-control-suggestions",
+  "migration": null
+}

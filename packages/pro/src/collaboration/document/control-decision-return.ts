@@ -18,11 +18,14 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * a value replaces placeholder text (`w:showingPlcHdr`, §17.5.2.39), and otherwise the text of
  * the higher client ID stays.
  *
- * Only a recorded decision of another participant (`paragraph-text-decisions.ts`) about text
- * that this one deleted counts. Text that anyone else deleted (`paragraph-text-deletions.ts`),
- * or that a participant deleted after they kept it, stays deleted. The question is answered
- * once, when the control first shows that both decisions met: a later deletion of the control
- * or of its value brings nothing back.
+ * The participant who suggested a value can also take it back with undo while another accepts
+ * it. The accepted text is then written again in the same way.
+ *
+ * Apart from that undo, only a recorded decision of another participant
+ * (`paragraph-text-decisions.ts`) about text that this one deleted counts. Text that anyone else
+ * deleted (`paragraph-text-deletions.ts`), or that a participant deleted after they kept it,
+ * stays deleted. The question is answered once, when the control first shows that both decisions
+ * met: a later deletion of the control or of its value brings nothing back.
  *
  * The decisions live in this session. Two participants who both close the document before their
  * decisions meet get no value back. A control around several paragraphs gets none either.
@@ -71,6 +74,8 @@ interface Deleted {
 interface Kept {
   readonly token: Token;
   readonly identity: string | null;
+  /** The item that holds it, `client:clock`. A redo keeps the identity and makes a new item. */
+  readonly item: string | null;
 }
 
 /** One undo step of this replica that decided about the text of a control. */
@@ -192,7 +197,8 @@ export function rememberDecisions(
       .map((at): Kept => {
         const position = before[from.get(at)!]!.position;
         const identity = position === undefined ? null : shownIdentities.ids[position];
-        return { token: after[at]!, identity: identity ?? null };
+        const item = position === undefined ? null : shownIdentities.items[position];
+        return { token: after[at]!, identity: identity ?? null, item: item ?? null };
       });
     if (kept.length === 0) continue;
     const lost = (held.get(control) ?? []).filter((at) => gone.has(at));
@@ -387,6 +393,30 @@ function stillKept(doc: Y.Doc, { kept }: Decision, opponents: ReadonlySet<number
   });
 }
 
+/**
+ * Whether another participant took back, with undo, the suggestion `kept`.
+ *
+ * An undo and a typed deletion both record that their participant deleted the text. Only the
+ * undo also removes the formatting that the same step wrote before that text: a deletion leaves
+ * it, and the cleanup of Yjs removes only formatting after the text.
+ */
+function isTakenBack(kept: readonly Kept[], transaction: Y.Transaction): boolean {
+  const { doc, deleteSet } = transaction;
+  const [author, start] = numbersOf(kept[0]?.item);
+  if (author === undefined || start === undefined || author === doc.clientID) return false;
+  const deletions = textDeletionsOf(doc);
+  for (const { identity, item } of kept) {
+    const [client, clock] = numbersOf(item);
+    if (client !== author || !Y.isDeleted(deleteSet, Y.createID(author, clock!))) return false;
+    if ([...deletersOf(deletions, identity)].some((person) => person !== author)) return false;
+  }
+  const first = structAt(doc, { client: author, clock: start });
+  if (!first || first.id.clock !== start) return false;
+  for (let { left } = first; left?.content instanceof Y.ContentFormat; { left } = left)
+    if (left.id.client === author && Y.isDeleted(deleteSet, left.id)) return true;
+  return false;
+}
+
 /** What this replica deletes beside the text it wrote again, and the undo step for it. */
 interface Beside {
   readonly step: Step;
@@ -490,7 +520,11 @@ export function returnKeptValues(
       const { decisions, control, paragraph, returned } = entry;
       if (entry.met && !returned) continue;
       const opponents = entry.met ? null : opponentsOf(doc, decisions);
-      if (opponents?.size === 0) continue;
+      if (opponents?.size === 0) {
+        const { kept } = decisions.at(-1)!;
+        if (!isTakenBack(kept, transaction)) continue;
+        opponents.add(numbersOf(kept[0]!.item)[0]!);
+      }
       const shown = (read ??= shownValues(registry, entry));
       if (!shown) break;
       const standing = decisions.filter(({ clock }) => stepOf(Y.createID(doc.clientID, clock)));
