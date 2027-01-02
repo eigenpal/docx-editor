@@ -11,6 +11,8 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { zipDoc } from '../../store/__tests__/canonical-primitive-journal-coverage-support.ts';
+import { readOoxmlPackage, withPart } from '../../store/package/ooxml-package.ts';
+import { TreePackageStore } from '../../store/store/tree-package-store.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { stubReviewModule } from './review-test-module.ts';
 
@@ -34,6 +36,24 @@ const PROMPT = line(control(run('cd', LOCAL_ID), '<w:showingPlcHdr/><w:text/>'))
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
 
+/** A document with `content` in the body and the header. */
+const fileOf = (content: string, styles: string) =>
+  zipDoc({
+    body:
+      `${content}<w:p>${run('end')}</w:p>` +
+      `<w:sectPr><w:headerReference xmlns:r="${R}" w:type="default" r:id="rHeader"/></w:sectPr>`,
+    rels:
+      `<Relationship Id="rHeader" Type="${R}/header" Target="header1.xml"/>` +
+      `<Relationship Id="rStyles" Type="${R}/styles" Target="styles.xml"/>`,
+    overrides:
+      `<Override PartName="/word/header1.xml" ContentType="${TYPES}.header+xml"/>` +
+      `<Override PartName="/word/styles.xml" ContentType="${TYPES}.styles+xml"/>`,
+    extraXml: {
+      'word/header1.xml': `<w:hdr xmlns:w="${W}">${content}</w:hdr>`,
+      'word/styles.xml': `<w:styles xmlns:w="${W}">${styles}</w:styles>`,
+    },
+  });
+
 /** Opens `content` in the body and the header, with the header open when `header` is set. */
 function open(
   content: string,
@@ -46,21 +66,7 @@ function open(
     fonts: [],
     author: 'Ada',
     modules: [stubReviewModule()],
-    document: zipDoc({
-      body:
-        `${content}<w:p>${run('end')}</w:p>` +
-        `<w:sectPr><w:headerReference xmlns:r="${R}" w:type="default" r:id="rHeader"/></w:sectPr>`,
-      rels:
-        `<Relationship Id="rHeader" Type="${R}/header" Target="header1.xml"/>` +
-        `<Relationship Id="rStyles" Type="${R}/styles" Target="styles.xml"/>`,
-      overrides:
-        `<Override PartName="/word/header1.xml" ContentType="${TYPES}.header+xml"/>` +
-        `<Override PartName="/word/styles.xml" ContentType="${TYPES}.styles+xml"/>`,
-      extraXml: {
-        'word/header1.xml': `<w:hdr xmlns:w="${W}">${content}</w:hdr>`,
-        'word/styles.xml': `<w:styles xmlns:w="${W}">${styles}</w:styles>`,
-      },
-    }),
+    document: fileOf(content, styles),
   });
   cleanups.push(() => {
     editor.destroy();
@@ -137,6 +143,12 @@ test('a control that opens without content shows its prompt in the style of the 
 
 describe('an edit gives the same document as with the usual id', () => {
   const flagged = (content: string, type = '') => control(content, `<w:showingPlcHdr/>${type}`);
+  const prompt = (id: string) => `<w:p>${run('cd', id)}</w:p>`;
+  const mixed = (id: string) => `<w:p>${run('ab')}</w:p>${prompt(id)}`;
+  const cell = (content: string) =>
+    `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>${content}</w:tc>`;
+  const table = (rows: string) =>
+    `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>${rows}</w:tbl>`;
   const CONTENT: Record<string, [content: (id: string) => string, caret: number]> = {
     inline: [(id) => line(flagged(run('cd', id), '<w:text/>')), 2],
     'inline at the end': [
@@ -145,6 +157,24 @@ describe('an edit gives the same document as with the usual id', () => {
     ],
     nested: [(id) => line(control(flagged(run('cd', id)), '')), 3],
     block: [(id) => flagged(`<w:p>${run('ab', id)}</w:p><w:p>${run('cd', id)}</w:p>`), 1],
+    'a value above a prompt': [(id) => flagged(mixed(id)), 1],
+    'a value above a struck prompt': [
+      (id) =>
+        flagged(
+          `<w:p>${run('ab')}</w:p><w:p><w:del w:id="9" w:author="Bo">` +
+            `${run('cd', id).replaceAll('w:t', 'w:delText')}</w:del></w:p>`
+        ),
+      1,
+    ],
+    'a prompt below a value': [
+      (id) => flagged(`<w:p>${run('cd')}</w:p><w:p>${run('ab', id)}</w:p>`),
+      1,
+    ],
+    'a value in a cell': [(id) => table(`<w:tr>${flagged(cell(mixed(id)))}</w:tr>`), 1],
+    'a value in a row': [
+      (id) => table(flagged(`<w:tr>${cell(`<w:p>${run('ab')}</w:p>`)}${cell(prompt(id))}</w:tr>`)),
+      1,
+    ],
   };
   type Opened = ReturnType<typeof open>;
   const EDITS: Record<string, (opened: Opened) => void> = {
@@ -157,14 +187,33 @@ describe('an edit gives the same document as with the usual id', () => {
       surface.deleteBackward();
       surface.type('x');
     },
+    'Enter and text': ({ surface }) => {
+      surface.splitParagraph();
+      surface.type('x');
+    },
+    'text, Undo and text': ({ surface }) => {
+      surface.type('x');
+      surface.undo();
+      surface.type('y');
+    },
+    'all the text and new text': ({ surface, select }) => {
+      select(0, 2);
+      surface.deleteBackward();
+      surface.type('x');
+    },
   };
   for (const [place, [content, caret]] of Object.entries(CONTENT))
     for (const [name, edit] of Object.entries(EDITS))
-      for (const mode of ['editing', 'suggesting'] as const)
-        test(`${name}, ${place}, ${mode}`, async () => {
+      for (const [mode, header] of [
+        ['editing', false],
+        ['suggesting', false],
+        ['editing', true],
+        ['suggesting', true],
+      ] as const)
+        test(`${name}, ${place}, ${mode}${header ? ', header' : ''}`, async () => {
           const results: string[] = [];
           for (const id of [USUAL_ID, LOCAL_ID]) {
-            const opened = open(content(id), { styles: style(id, 'Placeholder Text') });
+            const opened = open(content(id), { styles: style(id, 'Placeholder Text'), header });
             opened.editor.setEditingMode(mode);
             opened.select(caret, caret);
             edit(opened);
@@ -173,6 +222,77 @@ describe('an edit gives the same document as with the usual id', () => {
           }
           expect(results[1]).toBe(results[0]!);
         });
+});
+
+describe('a control with a value beside its prompt', () => {
+  const MIXED = control(
+    `<w:p>${run('Hint', LOCAL_ID)}</w:p><w:p>${run('ab')}</w:p>`,
+    '<w:showingPlcHdr/>'
+  );
+
+  for (const header of [false, true])
+    for (const mode of ['editing', 'suggesting'] as const)
+      test(`keeps both when text goes into the value, ${mode}${header ? ', header' : ''}`, async () => {
+        const { editor, surface, select, shown } = open(MIXED, { header });
+        editor.setEditingMode(mode);
+        const before = await shown();
+        select(1, 1);
+        surface.type('x');
+        const { flag, runs } = await shown();
+        // A direct value takes the flag from the whole control, also with the usual id.
+        expect(flag).toBe(mode === 'suggesting');
+        expect(runs[0]).toEqual([LOCAL_ID, 'Hint']);
+        expect(runs.slice(1).every(([id]) => id === null)).toBe(true);
+        expect(runs.slice(1).map(([, text]) => text)).toEqual(
+          ['axb'].flatMap((text) => (mode === 'editing' ? [text] : [...text]))
+        );
+        surface.undo();
+        expect(await shown()).toEqual(before);
+      });
+
+  test('keeps both after a remote change, which brings parts without the style', () => {
+    const read = readOoxmlPackage(fileOf(MIXED, style(LOCAL_ID, 'Placeholder Text')));
+    if (!read.ok) throw new Error(read.reason);
+    const main = read.package.mainDocumentPart;
+    const store = new TreePackageStore(read.package, read.package.parts.get(main)!);
+    const part = () => store.currentPackage().parts.get(main)!;
+    const marked = part().placeholderStyleId;
+    expect(marked).toBe(LOCAL_ID);
+    const { placeholderStyleId: _, ...plain } = part();
+    const remote = { ...plain, root: { ...plain.root, children: plain.root.children.slice() } };
+    const styles = store.currentPackage().parts.get('/word/styles.xml')!;
+    const incoming = withPart(store.currentPackage(), remote);
+    expect(store.publishRemotePackage(incoming, { origin: 'remote-collaboration' }).ok).toBe(true);
+    expect(part().placeholderStyleId).toBe(marked);
+    // A part that did not change stays the same object, so that its caches stay valid.
+    expect(store.currentPackage().parts.get('/word/styles.xml')).toBe(styles);
+  });
+});
+
+test('a header that the editor creates knows the style of the document', () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const editor = createDocxEditor({
+    container,
+    fonts: [],
+    document: zipDoc({
+      body: `<w:p>${run('end')}</w:p><w:sectPr/>`,
+      rels: `<Relationship Id="rStyles" Type="${R}/styles" Target="styles.xml"/>`,
+      overrides: `<Override PartName="/word/styles.xml" ContentType="${TYPES}.styles+xml"/>`,
+      extraXml: {
+        'word/styles.xml': `<w:styles xmlns:w="${W}">${style(LOCAL_ID, 'Placeholder Text')}</w:styles>`,
+      },
+    }),
+  });
+  cleanups.push(() => {
+    editor.destroy();
+    container.remove();
+  });
+  editor.exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 0 } as const);
+  editor.surface!.type('x');
+  const parts = [...editor.surface!.session.currentPackage().parts.values()];
+  const headers = parts.filter((part) => part.contentType.endsWith('header+xml'));
+  expect(headers.map((part) => part.placeholderStyleId)).toEqual([LOCAL_ID]);
 });
 
 describe('the style of an emptied control', () => {

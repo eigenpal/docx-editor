@@ -83,7 +83,7 @@ describe('insertContentControl at a caret', () => {
     const next = insertAt(8);
     const control = insertedControl(next, 'party');
     expect(contentControlTextOf(control)).toBe('Click here to enter text.');
-    expect(isShowingPlaceholder(control)).toBe(true);
+    expect(isShowingPlaceholder(control, null)).toBe(true);
     expect(contentControlPropertiesOf(control).alias).toBe('Party');
   });
 
@@ -154,7 +154,7 @@ describe('insertContentControl at a caret', () => {
     const typed = apply(inserted, { op: 'insertText', paragraphId, offset: 8, text: 'ACME' });
     const control = insertedControl(typed, 'party');
     expect(contentControlTextOf(control)).toBe('ACME');
-    expect(isShowingPlaceholder(control)).toBe(false);
+    expect(isShowingPlaceholder(control, null)).toBe(false);
     expect(paragraphTextOf(typed, paragraphId)).toBe('Between ACMEand BUYER LTD');
   });
 

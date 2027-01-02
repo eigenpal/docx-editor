@@ -171,7 +171,7 @@ export function promptsIn(
   if (!paragraph || paragraph.kind !== 'paragraph') return [];
   const enclosing = [...enclosingContentControls(part, paragraphId)]
     .reverse()
-    .find((control) => !removed.has(control.id) && showsPlaceholderIn(control, paragraphId));
+    .find((control) => !removed.has(control.id) && showsPlaceholderIn(control, paragraphId, part));
   if (!enclosing) return inlinePromptsIn(part, paragraph, removed);
   return [promptOf(part, enclosing, paragraphId, { start: 0, end: paragraphLength(paragraph) })];
 }
@@ -184,7 +184,7 @@ export function inlinePromptsIn(
 ): Prompt[] {
   const offsets = paragraphOffsetIndex(paragraph);
   return contentControlsIn(paragraph).flatMap(({ node }) => {
-    const shown = !removed.has(node.id) && showsPlaceholderIn(node, paragraph.id);
+    const shown = !removed.has(node.id) && showsPlaceholderIn(node, paragraph.id, part);
     const span = shown ? offsets.spanOf(node) : null;
     return span && span.start < span.end ? [promptOf(part, node, paragraph.id, span, true)] : [];
   });

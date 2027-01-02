@@ -9,7 +9,7 @@ import { MAX_DEFAULT_STYLE_CANDIDATES } from './default-paragraph-style.ts';
 import { stylesPartOf } from './ooxml-indexes.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
 import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
-import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 import { validStyleId } from './run-defaults.ts';
 
 /** The usual id of the style, and the one that prompts take when no style has the name. */
@@ -58,4 +58,33 @@ export function placeholderStyleIdOf(pkg: OoxmlPackage): string {
 /** Whether `id` names the placeholder style: `known`, or the usual id. */
 export function isPlaceholderStyleId(id: string | undefined, known: string | undefined): boolean {
   return id !== undefined && (id === known || id === DEFAULT_PLACEHOLDER_STYLE_ID);
+}
+
+/** The marked copy of each part, so that a part that arrives again gives the same object. */
+const markedParts = new WeakMap<OoxmlPart, OoxmlPart>();
+
+/** `part` with the placeholder style id `id`. The same object when it already has it. */
+function withPlaceholderStyle(part: OoxmlPart, id: string | undefined): OoxmlPart {
+  if (part.placeholderStyleId === id) return part;
+  const known = markedParts.get(part);
+  if (known && known.placeholderStyleId === id) return known;
+  const { placeholderStyleId: _, ...rest } = part;
+  const marked = Object.freeze(id === undefined ? rest : { ...rest, placeholderStyleId: id });
+  markedParts.set(part, marked);
+  return marked;
+}
+
+/**
+ * `pkg` with the placeholder style id on each part, so that a reader of one part can tell a prompt
+ * from a value. The same object when each part already has it, as in a document with the usual id.
+ */
+export function withPlaceholderStyles(pkg: OoxmlPackage): OoxmlPackage {
+  const named = placeholderStyleIdOf(pkg);
+  const id = named === DEFAULT_PLACEHOLDER_STYLE_ID ? undefined : named;
+  let parts: Map<string, OoxmlPart> | undefined;
+  for (const [name, part] of pkg.parts) {
+    const marked = withPlaceholderStyle(part, id);
+    if (marked !== part) (parts ??= new Map(pkg.parts)).set(name, marked);
+  }
+  return parts ? Object.freeze({ ...pkg, parts }) : pkg;
 }

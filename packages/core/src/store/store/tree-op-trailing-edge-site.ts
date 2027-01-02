@@ -13,7 +13,7 @@
 
 import type { OoxmlElement, OoxmlNode, OoxmlParagraphNode } from '../package/ooxml-tree.ts';
 import type { TextInsertionBias } from './text-edit-op-types.ts';
-import { inlineContainersOf, isShowingPlaceholder } from './tree-op-nodes.ts';
+import { inlineContainersOf, isShowingInlinePlaceholder } from './tree-op-nodes.ts';
 import { restrictedControlsWithEdgeAt } from './tree-op-restricted-edge.ts';
 import {
   insertionDestination,
@@ -111,7 +111,7 @@ export function precedingRunSite(
       (node) =>
         node.kind === 'revisionDelete' ||
         node.kind === 'revisionMoveFrom' ||
-        (node.kind === 'contentControl' && isShowingPlaceholder(node))
+        (node.kind === 'contentControl' && isShowingInlinePlaceholder(node))
     )
   )
     return null;

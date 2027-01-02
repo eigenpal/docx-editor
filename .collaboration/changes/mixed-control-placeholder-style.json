@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "In a document whose placeholder style has another ID than PlaceholderText, the editor read a placeholder beside a value as normal text. Text typed in the value replaced the placeholder and the value.",
+  "after": "The editor finds the placeholder by the ID of the character style that the document names \"Placeholder Text\". Text typed in the value keeps the placeholder and the value, as with the usual ID.",
+  "reason": "The ID is derived from the styles part that each participant already holds. It is kept beside each part in memory and is never saved or sent. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/localized-placeholder-style.test.ts"
+  ],
+  "changeset": "mixed-control-placeholder-style",
+  "migration": null
+}

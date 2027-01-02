@@ -3,7 +3,7 @@ import { findNode, type EditOptions } from '../package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { valueFaceOf } from './content-control-value-content.ts';
 import { isAfterControlBias, isBeforeControlBias } from './tree-op-before-control.ts';
-import { inlineContainersOf, isShowingPlaceholder } from './tree-op-nodes.ts';
+import { inlineContainersOf, isShowingInlinePlaceholder } from './tree-op-nodes.ts';
 import { leadingControlSite } from './tree-op-leading-prompt-site.ts';
 import { insertionDestination, paragraphOffsetIndex, segmentsOf } from './tree-op-segments.ts';
 import { effectiveTextBias } from './tree-op-trailing-edge-site.ts';
@@ -41,7 +41,7 @@ export function insertsBesideControl(
 /** Whether `run` is text of a placeholder (`w:showingPlcHdr`, ECMA-376 Part 1, 17.5.2.39). */
 function isPlaceholderRun(paragraph: OoxmlParagraphNode, run: OoxmlNode): boolean {
   return inlineContainersOf(paragraph, run.id).some(
-    (node) => node.kind === 'contentControl' && isShowingPlaceholder(node)
+    (node) => node.kind === 'contentControl' && isShowingInlinePlaceholder(node)
   );
 }
 

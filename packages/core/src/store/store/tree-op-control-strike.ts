@@ -9,7 +9,7 @@ import {
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
 import { MAX_INLINE_CONTAINER_DEPTH, nextInlineContainerDepth } from '../package/ooxml-shared.ts';
 import { isOmmlEquationAtom } from '../package/omml-display.ts';
-import { isShowingPlaceholder } from './tree-op-nodes.ts';
+import { isShowingInlinePlaceholder } from './tree-op-nodes.ts';
 import type { OffsetSpan } from './tree-op-segments.ts';
 
 /**
@@ -114,7 +114,7 @@ export function strikesWholeControl(
   )
     return false;
   const properties = contentControlPropertiesOf(control);
-  if (lockForbidsEdit(lock) || isShowingPlaceholder(control)) return true;
+  if (lockForbidsEdit(lock) || isShowingInlinePlaceholder(control)) return true;
   return (
     lock === 'unlocked' &&
     (range.start < span.start || range.continuesBefore === true) &&

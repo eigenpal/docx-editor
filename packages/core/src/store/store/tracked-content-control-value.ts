@@ -587,7 +587,7 @@ export function trackedTextAtControlEdge(
 ): TreeOpResult | null {
   const control = op.inside === undefined ? null : findNode(part, op.inside);
   if (!control || control.kind !== 'contentControl' || !op.revision) return null;
-  if (showsPlaceholderIn(control, paragraph.id)) return null;
+  if (showsPlaceholderIn(control, paragraph.id, part)) return null;
   const site = contentSite(part, control);
   if (!site || site.paragraphId !== paragraph.id) return null;
   const atEnd = op.offset === site.end;

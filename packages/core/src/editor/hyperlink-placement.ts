@@ -98,7 +98,7 @@ export function linkCaretAt(
     const prompt =
       controls.find(
         (entry) =>
-          control && showsPlaceholderIn(entry, paragraphId) && containsNode(entry, control.id)
+          control && showsPlaceholderIn(entry, paragraphId, part) && containsNode(entry, control.id)
       ) ??
       (tracked ? null : placeholderControlForInsertion(part, paragraphId, offset, bias)?.control);
     if (prompt) {

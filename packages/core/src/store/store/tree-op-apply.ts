@@ -766,7 +766,7 @@ function applyInsertContent(
   // beside the deletion, so the control neither replaces its prompt nor unwraps as temporary.
   const atCaret = controlTakingText(part, paragraph, offset, inside, bias);
   const control = atCaret && !isStruckControl(part, atCaret.id) ? atCaret : null;
-  if (control && showsPlaceholderIn(control, paragraph.id)) {
+  if (control && showsPlaceholderIn(control, paragraph.id, part)) {
     return applyPlaceholderReplace(part, control, builders, options, paragraph.id);
   }
   const at = control && withoutPlaceholderFlag(part, control, paragraph.id, options);
@@ -1285,7 +1285,7 @@ function applyPlaceholderReplace(
     nextId,
     inline,
     paragraphId,
-    valueParagraphsOf(control)
+    valueParagraphsOf(control, part)
   );
   if (!contentChildren) return { ok: false, reason: 'unsupported' };
   let nextControl = replaceControlContent(control, contentChildren, nextId);
