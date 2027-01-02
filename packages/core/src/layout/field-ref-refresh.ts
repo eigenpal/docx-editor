@@ -61,7 +61,7 @@ import { needsManualReferenceScan, MAX_MANUAL_FIELD_RESULTS } from './field-refe
 import { pageRefFormat } from './field-ref-format.ts';
 import { restoredPageRefResult } from './field-pageref-restore.ts';
 import { refSpecModifiersOf } from './field-ref-parse.ts';
-import { MAX_REF_TEXT_CHARS } from './field-ref-text.ts';
+import { MAX_REF_TEXT_CHARS } from '../store/package/field-ref-text.ts';
 import { walkStoryParagraphs, withResolvedListItems } from './list-resolve.ts';
 import { numberingFlowBlocks } from './hidden-paragraph-mark.ts';
 import type { NumberingIndex } from './numbering-index.ts';

@@ -3,6 +3,8 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
+import { findNode } from '../../store/package/ooxml-edit.ts';
+import { locatePlainFields } from '../../store/store/tree-op-field-locate.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import {
   field,
@@ -217,16 +219,69 @@ test('skip calculation when absent, off, malformed, or in a foreign namespace', 
   }
 });
 
-test('ordinary text edits and protected input do not change formula results', async () => {
+test('ordinary text edits do not change formula results', async () => {
   const body = reference() + para(run('Notes') + sum());
   const plain = open(body);
   plain.select(1, 2);
   plain.surface.type('6');
   expect(await plain.xml()).toContain('>31<');
-  const protectedForm = open(body, '<w:documentProtection w:edit="forms" w:enforcement="1"/>');
-  protectedForm.edit();
-  expect(protectedForm.surface.session.bodyText()).toContain('264');
-  expect(await protectedForm.xml()).toContain('>31<');
+});
+
+const formsOnly = '<w:documentProtection w:edit="forms" w:enforcement="1"/>';
+const calculated = () => reference() + para(sum('= Liters * 2')) + para(sum());
+
+test('a protected form updates arithmetic with the input but still refuses direct writes', async () => {
+  const { surface, editor, edit, xml } = open(
+    calculated() + para(sum('= 8', 'w:fldLock="true"')),
+    formsOnly
+  );
+  const before = await xml();
+  edit();
+  const next = await xml();
+  expect(next).toContain('>528<');
+  expect(next).toContain('>7<');
+  expect(next.match(/>31</g)).toHaveLength(1);
+  const session = surface.session;
+  const paragraphId = session.paragraphIds()[1]!;
+  const paragraph = findNode(session.part(), paragraphId);
+  if (paragraph?.kind !== 'paragraph') throw new Error('Missing total');
+  const fieldNodeId = locatePlainFields(paragraph)[0]!.fieldNodeId;
+  expect(
+    session.applyTreeOps([
+      {
+        op: 'refreshFieldResults',
+        updates: [{ paragraphId, fieldNodeId, text: '99' }],
+      },
+    ]).committed
+  ).toBe(false);
+  expect(
+    session.applyTreeOps([{ op: 'insertText', paragraphId, offset: 0, text: 'Outside' }]).committed
+  ).toBe(false);
+  expect(await xml()).toBe(next);
+  expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(await xml()).toBe(before);
+  expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+  expect(await xml()).toBe(next);
+  expect(await open(await editor.save()).xml()).toBe(next);
+});
+
+test('apply a changed field default and its results in one step', async () => {
+  const { container, editor, xml } = open(calculated());
+  const before = await xml();
+  container
+    .querySelector('[data-field-atom="form"]')!
+    .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  const input = container.querySelector<HTMLInputElement>('dialog input')!;
+  input.value = '15';
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  const next = await xml();
+  expect(next).toContain('>15<');
+  expect(next).toContain('>30<');
+  expect(next).toContain('>7<');
+  expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(await xml()).toBe(before);
+  expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+  expect(await xml()).toBe(next);
 });
 
 test('typing with a pending format updates unlocked results outside a locked control', async () => {
@@ -371,4 +426,22 @@ test('a checkbox click keeps the field selected for help and Space', () => {
   select(1, 1);
   expect(status.hasAttribute('data-field-guidance')).toBe(false);
   expect(key(pages, 'F1')).toBe(false);
+});
+
+test('a disabled text field in an editable section still requests calculation', async () => {
+  const body = calculated().replace('<w:enabled/>', '<w:enabled w:val="0"/>');
+  for (const settings of ['', formsOnly]) {
+    const section = settings ? '<w:sectPr><w:formProt w:val="0"/></w:sectPr>' : '';
+    const { editor, edit, xml } = open(body + section, settings);
+    const before = await xml();
+    edit();
+    const next = await xml();
+    expect(next).toContain('>264<');
+    expect(next).toContain('>528<');
+    expect(next).toContain('>7<');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(await xml()).toBe(before);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(await xml()).toBe(next);
+  }
 });

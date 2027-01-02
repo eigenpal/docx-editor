@@ -34,7 +34,7 @@ import {
   onFldCharSeparate,
 } from './field-instruction.ts';
 import { parseListNumInstruction, type ListNumFieldSpec } from './field-listnum.ts';
-import { isDrawingHost } from './field-ref-text.ts';
+import { isDrawingHost } from '../store/package/field-ref-text.ts';
 import { isRevisionWrapper, revisionAttributionOf } from './revision-projection.ts';
 
 /** Most LISTNUM fields counted in one paragraph; later ones keep their previous rendering. */

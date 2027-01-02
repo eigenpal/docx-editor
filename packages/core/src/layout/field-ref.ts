@@ -67,7 +67,7 @@ import {
   isDrawingHost,
   MAX_REF_TEXT_CHARS,
   wmlAttribute,
-} from './field-ref-text.ts';
+} from '../store/package/field-ref-text.ts';
 import {
   MAX_REF_BOOKMARK_NAME_CHARS,
   parseRefInstruction,

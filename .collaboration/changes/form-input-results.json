@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Protected forms, option changes, and server edits could leave saved arithmetic results unchanged.",
+  "after": "One edit updates the field and the supported arithmetic results together.",
+  "reason": "The same text, bookmark, and field nodes carry the values. The package and journal formats stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/form-field-options.test.ts",
+    "packages/editor-api/src/model/__tests__/model-fields.test.ts"
+  ],
+  "changeset": "form-input-calculations",
+  "migration": null
+}

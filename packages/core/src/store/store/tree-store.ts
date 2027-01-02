@@ -1,7 +1,8 @@
 import { resolutionOptions } from './revision-resolution-effects.ts';
 import { stylesPartOf } from '../package/ooxml-indexes.ts';
 import { applySplitTrackedOp, forgetChangedParts } from './split-cut-tracker.ts';
-import { applyStorySideEffects } from './transaction-side-effects.ts';
+import { applyFormCalculation, rememberFormInput, type FormInputs } from './form-calculation.ts';
+import { applyStorySideEffects, isIdentityResult } from './transaction-side-effects.ts';
 import { commitInvariantRefusal } from './transaction-commit-invariants.ts';
 import { createFormsTextReplacementContext } from './forms-text-replacement.ts';
 import { restoreHistoryPackage } from './history-package-index.ts';
@@ -561,6 +562,7 @@ export class TreeDocumentStore {
     const stagePart = createStagedPackageWriter();
     const retainFormControl = createFormsTextReplacementContext();
     const protectedRangeEdit = createProtectedRangeEdit();
+    let formInputs: FormInputs | undefined;
     let fillingField: { partName: string; paragraphId: string; fieldNodeId: string } | null = null;
     const applyToPart = (
       partName: string,
@@ -607,6 +609,15 @@ export class TreeDocumentStore {
         formField && 'paragraphId' in op
           ? { partName, paragraphId: op.paragraphId, fieldNodeId: formField.fieldNodeId }
           : null;
+      if (!batch && partName === working.mainDocumentPart)
+        formInputs = rememberFormInput(
+          formInputs,
+          target,
+          op,
+          settings,
+          origin,
+          formField?.fieldNodeId
+        );
       const editOptions = {
         ...resolutionOptions(options, op),
         deferValidation: true,
@@ -634,16 +645,7 @@ export class TreeDocumentStore {
       // An import can mint its own wrapper before it installs the imported ids.
       if (IMPORTS_REVISION_IDS.has(op.op)) resetRevisionCounters();
       working = stagePart(working, result.part);
-      const identityNoOp =
-        result.part === target &&
-        result.effect.dirty.length === 0 &&
-        result.effect.created.length === 0 &&
-        result.effect.deleted.length === 0 &&
-        result.effect.split === undefined &&
-        (result.effect.splits === undefined || result.effect.splits.length === 0) &&
-        result.effect.join === undefined &&
-        result.effect.caret === undefined;
-      if (identityNoOp) return true;
+      if (isIdentityResult(target, result)) return true;
       touched.add(partName);
       applied += 1;
       for (const id of result.effect.dirty) dirty.add(id);
@@ -738,6 +740,13 @@ export class TreeDocumentStore {
     }
     if (applied === 0) return { ok: true, change: null };
 
+    const calculated =
+      formInputs && applyFormCalculation(working, formInputs, this.contentLockPolicy);
+    if (calculated) {
+      working = stagePart(working, calculated.part);
+      for (const id of calculated.effect.dirty) dirty.add(id);
+      for (const key of calculated.effect.dependencyKeys) dependencyKeys.add(key);
+    }
     const effects = applyStorySideEffects(this, before, working, touched, this.storyPartName);
     working = effects.pkg;
     if (effects.storyChanged && IMPACT_RANK['flow-structural'] > IMPACT_RANK[impact]) {

@@ -1,34 +1,27 @@
-// Bounded text collection for REF-family fields: the plain-REF bookmark range extractor,
-// the `w:fldSimple` cached-display reader, and the small WML helpers they share. Split from
-// `field-ref.ts`, which owns the grammar and the story context, so that module stays under
-// its line budget. Every walk here is node/depth/character capped — the inputs are
-// attacker-controlled OOXML.
-
+// Form calculations and REF updates read the same visible bookmark text.
+// Bound each walk by nodes, depth, and result length.
 import {
   collectFieldRunChildren,
   fldCharType,
+  isFldSimple,
+  MAX_FIELD_INSTRUCTION_CHARS,
   isEditableFormTextInstruction,
   type FieldRunChildRef,
-} from '../store/package/field-nodes.ts';
-import { visibleHyphenText } from '../store/package/hyphen-text.ts';
-import {
-  hardBreakKind,
-  isFldSimple,
-  WML_NAMESPACE_URI,
-  type OoxmlElement,
-  type OoxmlNode,
-} from '@docx-editor.dev/core/store';
+} from './field-nodes.ts';
+import { visibleHyphenText } from './hyphen-text.ts';
+import { hardBreakKind } from './hard-break.ts';
+import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 import {
   MAX_INLINE_CONTAINER_DEPTH,
+  WML_NAMESPACE_URI,
   nextInlineContainerDepth,
-} from '../store/package/ooxml-shared.ts';
+} from './ooxml-shared.ts';
 import {
   consumeScanNode,
   createScanBudget,
-  MAX_FIELD_INSTRUCTION_CHARS,
   MAX_STORY_FIELD_SCAN_NODES,
   MAX_STORY_FIELD_SCAN_DEPTH,
-} from './field-instruction.ts';
+} from './field-scan-budget.ts';
 
 /** Length cap on a plain REF's extracted text — file data must not inflate keys or spans. */
 export const MAX_REF_TEXT_CHARS = 1024;

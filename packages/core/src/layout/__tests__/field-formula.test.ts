@@ -3,15 +3,15 @@
 // instruction strings below and replaced by a page-field slot at that offset.
 import { describe, expect, test } from 'bun:test';
 import type { AllowlistedPageField } from '../field-instruction.ts';
+import { calculateField } from '../../store/store/field-arithmetic.ts';
 import {
-  calculateField,
   compilePageFormula,
   formatPageFormula,
   MAX_FORMULA_DEPTH,
   MAX_FORMULA_OPERANDS,
   MAX_FORMULA_TOKENS,
   type CompiledPageFormula,
-} from '../field-formula.ts';
+} from '../field-page-formula.ts';
 
 const KINDS: Record<string, AllowlistedPageField> = {
   P: 'PAGE',

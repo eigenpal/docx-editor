@@ -10,7 +10,7 @@ import {
   WML_NAMESPACE_URI,
   type OoxmlElement,
 } from '../../store/package/ooxml-tree.ts';
-import { bookmarkRangeText, fldSimpleCachedText } from '../field-ref-text.ts';
+import { bookmarkRangeText, fldSimpleCachedText } from '../../store/package/field-ref-text.ts';
 import { createScanBudget, MAX_FIELD_INSTRUCTION_CHARS } from '../field-instruction.ts';
 
 function paragraph(xml: string): OoxmlElement {

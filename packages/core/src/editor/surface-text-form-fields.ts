@@ -1,9 +1,7 @@
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
-import { sessionStylesRootOf } from '../store/package/ooxml-indexes.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { selectedLegacyCheckbox } from './surface-legacy-checkbox.ts';
 import { createFormGuidance } from './surface-form-guidance.ts';
-import { formCalculation } from '../layout/form-calculation.ts';
 import { paintedTargets } from '../output/semantic-paint-retained.ts';
 import type { InvalidTextFormFieldSession } from './popup-sessions.ts';
 import type { TextFormFieldDialogSession } from './text-form-field-session.ts';
@@ -83,7 +81,6 @@ interface Host {
   /** Document-level listeners that follow the pages to another window. */
   readonly listeners: SurfaceHostListeners;
   part(paragraphId?: string): OoxmlPart;
-  styles?(): OoxmlPart['root'] | null;
   onInvalidRequest?: ((session: InvalidTextFormFieldSession) => boolean) | undefined;
   onRequest?: ((session: TextFormFieldDialogSession) => boolean) | undefined;
   parts?(): readonly OoxmlPart[];
@@ -124,7 +121,6 @@ export function formFieldHost(
     apply,
     part,
     parts: () => session.storyParts(),
-    styles: () => sessionStylesRootOf(session.currentPackage()),
     protected: (id = selection().head.paragraphId) =>
       formsProtectionEnabled(session.settingsRoot()) && sectionProtectsForms(part(id), id),
   };
@@ -138,7 +134,6 @@ export function createTextFormFieldInteraction(
   fieldId(): string | null;
   keydown(event: KeyboardEvent): boolean;
   help(event: KeyboardEvent): boolean;
-  calculation(ops: readonly TreeDocOp[]): ReturnType<typeof formCalculation>;
   doubleClick(event: MouseEvent): boolean;
   pointerUp(event: PointerEvent): void;
   selectForDeletion(direction: 'backward' | 'forward'): boolean;
@@ -782,11 +777,6 @@ export function createTextFormFieldInteraction(
     },
     fieldId: () => selectionField()?.field.fieldNodeId ?? null,
     help: guidance.keydown,
-    calculation(ops) {
-      if (!active && ops[0]?.op !== 'setLegacyCheckbox' && ops[0]?.op !== 'setLegacyDropdown')
-        return;
-      return formCalculation(host.part(), ops, active, host.styles);
-    },
     afterApply(committed) {
       if (committed) rememberInput();
       else restoreInput();

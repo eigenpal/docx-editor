@@ -1,8 +1,24 @@
+import type { OoxmlPart } from '../package/ooxml-tree.ts';
+import type { TreeOpResult } from './tree-op-types.ts';
 import { changedProofState } from '../package/proof-state.ts';
 import { withPart, type OoxmlPackage } from '../package/ooxml-package.ts';
 import { boundWriteBack } from './bound-value-write-back.ts';
 
 const sideEffects = new WeakSet<object>();
+
+/** A successful operation can leave both the part and its edit effects empty. */
+export function isIdentityResult(target: OoxmlPart, result: Extract<TreeOpResult, { ok: true }>) {
+  return (
+    result.part === target &&
+    result.effect.dirty.length === 0 &&
+    result.effect.created.length === 0 &&
+    result.effect.deleted.length === 0 &&
+    result.effect.split === undefined &&
+    (result.effect.splits === undefined || result.effect.splits.length === 0) &&
+    result.effect.join === undefined &&
+    result.effect.caret === undefined
+  );
+}
 
 /** One edit can also update a bound value or invalidate proofing. Do both
  * before validation so undo, composition and rejected edits stay atomic. */
