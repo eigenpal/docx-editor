@@ -279,15 +279,28 @@ describe('scoped note editing', () => {
 
   test('viewing mode: a double press on a note reference selects the word', () => {
     const { container, surface } = mount(noteDoc());
-    mockPagesRect(container);
+    const pages = mockPagesRect(container);
     surface.setEditingMode('view');
-    press(noteRef(container));
-    press(noteRef(container));
+    // Aim at the superscript w:footnoteReference (CT_FtnEdnRef, ECMA-376 Part 1 §17.11.14).
+    const page = surface.layout().pages[0]!;
+    const paragraph = page.fragments.find((block) => block.kind === 'paragraph')!;
+    const mark = paragraph.lines[0]!.spans.find((span) => span.noteNav?.scopeId === 'footnote:1')!;
+    const point = {
+      clientX: page.contentBox.x + mark.box.x + mark.box.width / 2,
+      clientY: page.contentBox.y + mark.box.y + mark.box.height / 2,
+    };
+    press(noteRef(container), point);
+    press(noteRef(container), point);
     expect(surface.activeScope()).toEqual({ kind: 'body' });
-    // The ordinary lane selects the word that holds the reference, as on any other text.
-    const { anchor, head } = surface.state().selection;
-    expect(anchor.paragraphId).toBe(head.paragraphId);
-    expect(head.offset - anchor.offset).toBeGreaterThan(0);
+    expect(surface.selectedText()).toBe('Body1');
+
+    // Beside the reference, the same gesture leaves a caret after the word.
+    const beside = { ...point, clientX: point.clientX + 24 };
+    press(pages, beside);
+    press(pages, beside);
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    const end = { paragraphId: paragraph.paragraphId, offset: 'Body1'.length };
+    expect(surface.state().selection).toEqual({ anchor: end, head: end });
     surface.destroy();
   });
 
