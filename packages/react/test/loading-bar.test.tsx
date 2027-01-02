@@ -30,6 +30,8 @@ const LONG = docx(
     paragraph(`${'A line of ordinary text in a long document. '.repeat(8)}${index}`)
   ).join('')
 );
+/** The same file with damaged parts. The directory at its end still tells the size. */
+const BROKEN = LONG.slice().fill(0, 40, LONG.length >> 1);
 const BAR = '.docx-loading-bar';
 const FILL = '.docx-loading-bar__fill';
 const HOST = '.docx-loading-bar-host';
@@ -177,6 +179,16 @@ describe('<DocxEditor loadingBar>', () => {
     expect(values).toEqual([...values].sort((a, b) => a - b));
     expect(done(editor)).toBe(true);
     expect(view.container.querySelector('.mine') === null).toBe(true);
+  }, 45_000);
+
+  test('a document that does not open ends the bar without a full fill', async () => {
+    const { container, getEditor } = await mount({ document: BROKEN });
+    const failed = () => getEditor().snapshot().openFailure != null;
+    for (let turn = 0; turn < 2000 && !failed(); turn += 1) await settle();
+    await settle();
+    expect(failed()).toBe(true);
+    expect(container.querySelector(BAR)!.hasAttribute('data-loading')).toBe(false);
+    expect(container.querySelector<HTMLElement>(FILL)!.style.transform).toBe('scaleX(0)');
   }, 45_000);
 });
 

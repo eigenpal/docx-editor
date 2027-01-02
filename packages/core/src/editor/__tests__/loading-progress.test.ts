@@ -8,6 +8,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { loadingProgressOf, preparingProgress } from '../docx-editor-loading-progress.ts';
+import { createOpenScheduler } from '../docx-editor-open-scheduler.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { createDocumentRefresh } from '../document-refresh.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
@@ -169,6 +170,27 @@ describe('the progress before the first pages', () => {
     expect(loadingProgressOf(idle, surface)).toBeGreaterThan(0.1);
     expect(loadingProgressOf(waiting(0.02), surface)).toBe(0.02);
   }, 60_000);
+
+  test('moves while the mount waits for fonts, and stops with the wait', async () => {
+    const values: (number | null)[] = [];
+    let mounted = 0;
+    const record = () => values.push(scheduler.progress());
+    const scheduler = createOpenScheduler({
+      mount: () => (mounted = values.length),
+      prepare: () => new Promise((resolve) => setTimeout(resolve, 450)),
+      scheduled: record,
+      progressed: record,
+    });
+    scheduler.schedule(longDocx());
+    await until(() => !scheduler.isScheduled());
+    // The start, and more than one report during the wait.
+    expect(mounted).toBeGreaterThan(2);
+    expectForward(values);
+    expect(values.at(-1)).toBeNull();
+    const reports = values.length;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(values.length).toBe(reports);
+  });
 });
 
 describe('snapshot().loadingProgress', () => {
@@ -297,6 +319,12 @@ describe('snapshot().loadingProgress', () => {
     await until(() => editor.snapshot().openFailure != null);
     await until(() => values.at(-1) === null);
     expect(editor.snapshot()).toMatchObject({ isOpening: false, loadingProgress: null });
+    // The next document starts again, without the failure.
+    editor.load(longDocx());
+    expect(editor.snapshot()).toMatchObject({
+      openFailure: null,
+      loadingProgress: preparingProgress(0),
+    });
   }, 60_000);
 
   test('ends when the container goes before the first page', () => {

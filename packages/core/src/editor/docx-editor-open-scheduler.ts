@@ -120,7 +120,7 @@ export interface OpenSchedulerHooks {
    * bumps and emits here, because `isOpening` moved.
    */
   readonly scheduled: () => void;
-  /** Called between prepare steps when {@link OpenScheduler.progress} moved. */
+  /** Called while the open prepares or waits, when {@link OpenScheduler.progress} moved. */
   readonly progressed?: () => void;
   /**
    * Optional slices after `mount`: advance the opening layout for a short while and answer
@@ -144,6 +144,9 @@ interface ScheduledOpen {
   mounted(): boolean;
   cancel(): void;
 }
+
+/** How often a mount that waits for its fonts reports progress, in milliseconds. */
+const WAIT_REPORT_MS = 100;
 
 /** The work one opening slice aims to do, in milliseconds. */
 const OPEN_SLICE_MS = 40;
@@ -264,6 +267,12 @@ export function createOpenScheduler(hooks: OpenSchedulerHooks): OpenScheduler {
           const waitMs = openingPlan(bytes) === 'progressive' ? 0 : PREPARED_WORK_WAIT_MS;
           timer = timers.setTimeout(proceed, waitMs);
           work.then(proceed, proceed);
+          const reportWait = () => {
+            if (!waiting || cancelled) return;
+            timers.setTimeout(reportWait, WAIT_REPORT_MS);
+            reportProgress();
+          };
+          if (waitMs > 0 && hooks.progressed) timers.setTimeout(reportWait, WAIT_REPORT_MS);
           return;
         }
         mounted = true;

@@ -15,6 +15,7 @@ import { useEditorState } from './useEditorState';
 
 const selectProgress = (snapshot: EditorSnapshot): number | null =>
   snapshot.loadingProgress ?? null;
+const selectFailed = (snapshot: EditorSnapshot) => snapshot.openFailure != null;
 
 /**
  * What a custom loading bar receives.
@@ -70,6 +71,7 @@ export const DocxEditorLoadingBar = defineComponent({
   }>,
   setup(props, { attrs, slots }) {
     const loading = useEditorState(selectProgress);
+    const failed = useEditorState(selectFailed);
     const { t: ambient } = useTranslation();
     return () => {
       const progress = loading.value;
@@ -84,7 +86,7 @@ export const DocxEditorLoadingBar = defineComponent({
         );
       // The element stays when the pages are ready, so the stylesheet can fade it out. The fill
       // is another element then: the next load starts at its own width and does not shrink from
-      // full.
+      // full. A document that did not open leaves the fill empty, so it does not look complete.
       return h(
         'div',
         mergeProps(attrs, {
@@ -105,7 +107,7 @@ export const DocxEditorLoadingBar = defineComponent({
           h('div', {
             key: progress === null ? 'ready' : 'loading',
             class: 'docx-loading-bar__fill',
-            style: { transform: `scaleX(${progress ?? 1})` },
+            style: { transform: `scaleX(${progress ?? (failed.value ? 0 : 1)})` },
           }),
         ]
       );

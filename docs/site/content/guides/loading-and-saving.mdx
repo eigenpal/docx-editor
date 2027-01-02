@@ -155,7 +155,7 @@ Pass `loadingIndicator` in React, or fill the `#loadingIndicator` slot in Vue. T
 
 ### Customize the loading bar
 
-While a long document loads, a thin line along the bottom edge of the toolbar fills and pulses. The bar shows a small part when the load starts, and it stays until all pages are ready. It follows the corners of the toolbar. It takes no space, so the page does not move when the bar appears or disappears. Short documents don't show it.
+While a long document loads, a thin line along the bottom edge of the toolbar fills and pulses. The bar shows a small part when the load starts, and it stays until all pages are ready. It follows the corners of the toolbar. It takes no space, so the page does not move when the bar appears or disappears. Small files open in one step and don't show it.
 
 | Goal | React | Vue |
 | --- | --- | --- |
@@ -189,7 +189,7 @@ Your own bar receives `progress`, from 0 to 1, and a translated `label`. It rend
 
 Your own bar starts below the toolbar and is as wide as the toolbar. It also takes no space. Clicks go through it to the page. To make a control in the bar clickable, set `pointer-events: auto` on that control.
 
-To show progress elsewhere, read `loadingProgress` from the snapshot. It is a number from 0 to 1 while a long document loads, and `null` at all other times. Until `isOpening` is `false`, the number is an estimate. Then it measures how much of the document has pages:
+To show progress elsewhere, read `loadingProgress` from the snapshot. It is a number from 0 to 1 while a long document loads, and `null` at all other times. While the editor reads the document, the number is an estimate. Then it measures how much of the document has pages:
 
 ```ts
 const percent = Math.round((editor.snapshot().loadingProgress ?? 1) * 100);

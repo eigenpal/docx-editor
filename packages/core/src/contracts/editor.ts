@@ -1467,11 +1467,11 @@ export interface EditorSnapshot {
    */
   readonly isOpening?: boolean;
   /**
-   * How far a long document has loaded, from 0 to 1. It is above 0 as soon as a mounted editor
-   * gets the document, and it only goes forward until the last page is ready. Until the first
-   * pages take input ({@link EditorSnapshot.isOpening}) it is an estimate; after that, it
-   * measures how much of the document has pages. `null` when nothing loads, and for a short
-   * document, which opens at once. Optional and additive.
+   * How far a large document has loaded, from 0 to 1. It is above 0 as soon as a mounted editor
+   * gets the document, and it only goes forward until the last page is ready. A load that starts
+   * again, such as in another container, starts from the beginning. It is an estimate while the
+   * editor reads the document, and then the share that has pages. `null` when nothing loads,
+   * after a failure, and for a small file, which opens at once. Optional and additive.
    */
   readonly loadingProgress?: number | null;
   readonly parseError: string | null;
