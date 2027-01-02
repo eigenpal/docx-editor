@@ -26,6 +26,9 @@ export const SEARCH_MATCH_LIMIT = 2000;
 
 // Keep combining marks with their base letter, including vowel signs and decomposed accents.
 const WORD_CHAR = /[\p{L}\p{M}\p{N}_]/u;
+// The text and emoji variation selectors and the keycap are combining marks too. They end a symbol
+// such as a warning sign, so a word directly after one of them still stands alone.
+const SYMBOL_END: ReadonlySet<number> = new Set([0xfe0e, 0xfe0f, 0x20e3]);
 
 /** How a text search is narrowed. Options the engine cannot honour are refused, never ignored. */
 export interface TextMatchOptions {
@@ -85,7 +88,13 @@ export function isWholeWord(text: string, start: number, end: number): boolean {
   const pair = text.codePointAt(start - 2);
   const before = pair !== undefined && pair > 0xffff ? pair : text.codePointAt(start - 1);
   const after = text.codePointAt(end);
-  if (before !== undefined && WORD_CHAR.test(String.fromCodePoint(before))) return false;
+  if (
+    before !== undefined &&
+    !SYMBOL_END.has(before) &&
+    WORD_CHAR.test(String.fromCodePoint(before))
+  ) {
+    return false;
+  }
   if (after !== undefined && WORD_CHAR.test(String.fromCodePoint(after))) return false;
   return true;
 }

@@ -105,6 +105,10 @@ describe('replaceAllMatches in editing mode', () => {
     ['INV-10 INV-10𝟚 INV-102', '10', '50', 'INV-50 INV-10𝟚 INV-102'],
     ['10 102 10B B10 210 _10 10_', '10', '50', '50 102 10B B10 210 _10 10_'],
     ['😀10😀 𐐀10 10𐐀', '10', '50', '😀50😀 𐐀10 10𐐀'],
+    ['\u26a0\ufe0f10 102', '10', '50', '\u26a0\ufe0f50 102'],
+    ['1\ufe0f\u20e310 102', '10', '50', '1\ufe0f\u20e350 102'],
+    // A joiner between a Bengali letter and its mark does not start a new word.
+    ['র\u200d্যাব যাব', 'যাব', 'দল', 'র\u200d্যাব দল'],
   ])('replaces only a whole word in "%s"', (source, query, text, expected) => {
     const { editor, dispose } = mount('<w:p><w:r><w:t>' + source + '</w:t></w:r></w:p>');
     try {
