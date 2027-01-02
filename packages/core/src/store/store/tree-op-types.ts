@@ -1051,6 +1051,11 @@ export type TreeDocOp =
       readonly op: 'insertFragment';
       /** Insert a proposed run directly after the struck drawing. @internal */
       readonly afterNodeId?: string;
+      /**
+       * The content control that the content belongs to. It replaces a prompt. Only a control
+       * around the whole paragraph takes blocks or `lastMarkCovered`. Not with `afterNodeId`.
+       */
+      readonly inside?: string;
       readonly paragraphId: string;
       readonly offset: number;
       readonly blocks: readonly OoxmlNode[];
@@ -1067,6 +1072,8 @@ export type TreeDocOp =
       readonly op: 'insertDrawing';
       /** Explicit left bias inserts before a leading prompt. */
       readonly bias?: 'left' | 'right';
+      /** The content control that the drawing belongs to. It replaces a prompt. Not with `revision`. */
+      readonly inside?: string;
       readonly paragraphId: string;
       readonly offset: number;
       readonly drawing: OoxmlDrawingNode;

@@ -1,11 +1,17 @@
 // The prompt an insertion that names its content control replaces.
 
-import { contentControlPropertiesOf } from '../package/content-control-nodes.ts';
-import { findNode } from '../package/ooxml-edit.ts';
-import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import { contentControlsIn } from '../package/content-control-nodes.ts';
+import { findNode, replaceChildren, type EditOptions } from '../package/ooxml-edit.ts';
+import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { isStruckControl } from './struck-control-owner.ts';
 import { enclosingContentControls } from './tree-op-content-controls.ts';
+import {
+  contentControlPropertiesOf,
+  hasPlaceholderFlag,
+  isShowingPlaceholder,
+} from './tree-op-nodes.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
+import type { TreeDocOp } from './tree-op-types.ts';
 
 /**
  * The prompt an insertion that NAMES its control replaces: that control when it shows its
@@ -20,7 +26,7 @@ export function namedPlaceholderControl(
 ): { readonly control: OoxmlNode; readonly offset: number } | null {
   const control = findNode(part, controlId);
   if (!control || control.kind !== 'contentControl') return null;
-  if (!contentControlPropertiesOf(control).showingPlaceholder) return null;
+  if (!isShowingPlaceholder(control)) return null;
   if (isStruckControl(part, control.id)) return null;
   // A block or cell control around the paragraph takes the insert at the paragraph start.
   if (enclosingContentControls(part, paragraphId).some((entry) => entry.id === control.id))
@@ -29,4 +35,83 @@ export function namedPlaceholderControl(
   if (!paragraph || paragraph.kind !== 'paragraph') return null;
   const span = paragraphOffsetIndex(paragraph).spanOf(control);
   return span ? { control, offset: span.start } : null;
+}
+
+/**
+ * The part and the paragraph without `w:showingPlcHdr` on `control`, or null when the control does
+ * not have it. An outer control can keep the flag around a nested value (`isShowingPlaceholder`).
+ * When that control gets content of its own, the flag goes, so a later insertion does not replace
+ * this content.
+ */
+export function withoutPlaceholderFlag(
+  part: OoxmlPart,
+  control: OoxmlNode,
+  paragraphId: string,
+  options?: EditOptions
+): { readonly part: OoxmlPart; readonly paragraph: OoxmlParagraphNode } | null {
+  const edited = withoutFlag(part, control, options);
+  const paragraph = edited && findNode(edited, paragraphId);
+  return paragraph?.kind === 'paragraph' ? { part: edited!, paragraph } : null;
+}
+
+function withoutFlag(part: OoxmlPart, control: OoxmlNode, options?: EditOptions): OoxmlPart | null {
+  const properties = contentControlPropertiesOf(control);
+  if (!properties || !hasPlaceholderFlag(control)) return null;
+  const children = properties.children.filter(
+    (child) => child.kind === 'textValue' || child.localName !== 'showingPlcHdr'
+  );
+  const edited = replaceChildren(part, properties.id, children, options);
+  return edited.ok ? edited.part : null;
+}
+
+/**
+ * The part without `w:showingPlcHdr` on each control around the place of `op` that has the flag and
+ * does not show a prompt (`isShowingPlaceholder`). `op` can remove the nested control that is the
+ * reason for this. The outer control would then show a prompt again, and the next insertion would
+ * replace user content. Operations that cannot do so return the part as it is.
+ */
+export function withoutStaleFlags(
+  part: OoxmlPart,
+  op: TreeDocOp,
+  options?: EditOptions
+): OoxmlPart {
+  return controlsAroundEdit(part, op)
+    .filter((control) => hasPlaceholderFlag(control) && !isShowingPlaceholder(control))
+    .reduce((next, { id }) => withoutFlag(next, findNode(next, id)!, options) ?? next, part);
+}
+
+/** The controls that stay around content that `op` removes, or around a picture or a fragment. */
+function controlsAroundEdit(part: OoxmlPart, op: TreeDocOp): readonly OoxmlNode[] {
+  switch (op.op) {
+    case 'removeContentControl':
+      return enclosingContentControls(part, op.controlId).filter(({ id }) => id !== op.controlId);
+    case 'deleteBlock':
+      return enclosingContentControls(part, op.blockId).filter(({ id }) => id !== op.blockId);
+    case 'deleteText':
+      return controlsOver(part, op.paragraphId, op.start, op.end);
+    case 'insertDrawing':
+    case 'insertFragment':
+      return controlsOver(part, op.paragraphId, op.offset, op.offset);
+    default:
+      return [];
+  }
+}
+
+/** The controls around the paragraph, and each control in it that `[start, end]` goes into. */
+function controlsOver(
+  part: OoxmlPart,
+  paragraphId: string,
+  start: number,
+  end: number
+): readonly OoxmlNode[] {
+  const paragraph = findNode(part, paragraphId);
+  if (paragraph?.kind !== 'paragraph') return [];
+  const offsets = paragraphOffsetIndex(paragraph);
+  const inline = contentControlsIn(paragraph)
+    .map(({ node }) => node)
+    .filter((node) => {
+      const span = offsets.spanOf(node);
+      return !!span && span.start < end && span.end > start;
+    });
+  return [...enclosingContentControls(part, paragraphId), ...inline];
 }

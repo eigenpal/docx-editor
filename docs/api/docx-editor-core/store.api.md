@@ -2125,6 +2125,8 @@ export interface FragmentPasteInput {
     // (undocumented)
     readonly paragraphId: string;
     readonly priorOps?: readonly TreeDocOp[];
+    // @internal
+    readonly promptId?: string;
     readonly revision?: RevisionAttributionInput;
     readonly tableRows?: {
         readonly rowId: string;
@@ -6215,6 +6217,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
 } | {
     readonly afterNodeId?: string;
     readonly blocks: readonly OoxmlNode[];
+    readonly inside?: string;
     readonly lastMarkCovered?: boolean;
     readonly offset: number;
     readonly op: 'insertFragment';
@@ -6228,6 +6231,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly afterNodeId?: string;
     readonly bias?: 'left' | 'right';
     readonly drawing: OoxmlDrawingNode;
+    readonly inside?: string;
     readonly offset: number;
     readonly op: 'insertDrawing';
     readonly paragraphId: string;

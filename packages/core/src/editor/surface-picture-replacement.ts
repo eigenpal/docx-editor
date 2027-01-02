@@ -7,7 +7,7 @@
 import type { StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
-import { promptStartsAt, rangeReachesPrompt } from './surface-prompt-deletion.ts';
+import { caretInPrompt, promptStartsAt, rangeReachesPrompt } from './surface-prompt-deletion.ts';
 import type { RangeDeletionPlan } from './surface-selection-ops.ts';
 
 type Position = { readonly paragraphId: string; readonly offset: number };
@@ -32,7 +32,7 @@ export interface PictureReplacementDeps {
 /** The `selectionReplacement`, `clearCellSelection`, and `collaborationGate` image lane deps. */
 export function pictureSelectionReplacement(deps: PictureReplacementDeps) {
   return {
-    // A collapsed caret builds no plan, so a toolbar dry run never flushes queued typing.
+    // A caret outside a prompt builds no plan, so a toolbar dry run never flushes queued typing.
     selectionReplacement: (date: string) =>
       deps.storeOrderedEdit
         ? deps.storeOrderedEdit(() => selectionReplacement(date))
@@ -47,7 +47,10 @@ export function pictureSelectionReplacement(deps: PictureReplacementDeps) {
     const { anchor, head } = deps.selection();
     const collapsed = anchor.paragraphId === head.paragraphId && anchor.offset === head.offset;
     const cells = deps.cellSelected();
-    if (collapsed && !cells) return null;
+    // A suggested picture in a prompt strikes the whole prompt, as suggested text does.
+    const strikesPrompt =
+      deps.editingMode() === 'suggest' && caretInPrompt(deps.partOf(head.paragraphId), head);
+    if (collapsed && !cells && !strikesPrompt) return null;
     const plan = deps.typingSelectionPlan();
     if (plan.ops.length === 0) return null;
     const at = plan.replaceAt ?? plan.collapseTo;

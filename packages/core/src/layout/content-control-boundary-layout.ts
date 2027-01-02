@@ -15,6 +15,7 @@ import type {
   OoxmlPart,
 } from '@docx-editor.dev/core/store';
 import { isInlineRunContainer, MAX_INLINE_CONTAINER_DEPTH } from '../store/package/ooxml-shared.ts';
+import { isShowingPlaceholder } from '../store/store/tree-op-nodes.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import { paragraphContentBounds } from './paragraph-content-bounds.ts';
 import { linesOfUnneededTable } from './table-fragment-facts.ts';
@@ -682,7 +683,7 @@ function controlChromeOf(control: OoxmlElement): ControlChromeMetadata {
     ...(alias !== undefined ? { alias } : {}),
     ...(tag !== undefined ? { tag } : {}),
     controlType,
-    placeholder: propertyChild(properties, 'showingPlcHdr') !== undefined,
+    placeholder: isShowingPlaceholder(control),
     // A binding on a value kind is two-way (`dataBinding`, §17.5.2.6), so it locks nothing.
     bound:
       propertyChild(properties, 'dataBinding') !== undefined &&

@@ -18,6 +18,7 @@ import {
   retainedRangeMarkers,
 } from './retained-range-markers.ts';
 import { runPropertiesNodeOf } from './tree-op-nodes.ts';
+import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import type { TreeOpEffect } from './tree-op-types.ts';
 
 /** Mints the single run that becomes a control's display, given the face it should keep. */
@@ -42,6 +43,10 @@ const MAX_DEPTH = 32;
 
 function isParagraph(node: OoxmlNode): boolean {
   return node.kind === 'paragraph' || isWml(node, 'p');
+}
+
+function isEmptyParagraph(node: OoxmlNode): boolean {
+  return node.kind === 'paragraph' && paragraphOffsetIndex(node).segments.length === 0;
 }
 
 function isContent(node: OoxmlNode): boolean {
@@ -309,19 +314,21 @@ export function valueContent(
       // The paragraphs beside the display paragraph go; their markers move into it, those of
       // earlier paragraphs after its properties and those of later ones at its end.
       const at = paragraphs.indexOf(target);
+      // Empty paragraphs are breaks that someone typed in place of the prompt, so they stay.
+      const keepsBreaks = target.id === preferred && paragraphs.every(isEmptyParagraph);
       const markersOf = (list: readonly OoxmlNode[]) =>
         list.flatMap((paragraph) => retainedRangeMarkers(paragraph));
       const replaced = paragraphWithRun(
         target as OoxmlElement,
         mint,
         nextId,
-        markersOf(paragraphs.slice(0, at)),
-        markersOf(paragraphs.slice(at + 1))
+        keepsBreaks ? [] : markersOf(paragraphs.slice(0, at)),
+        keepsBreaks ? [] : markersOf(paragraphs.slice(at + 1))
       );
       if (!replaced) return 'refused';
       const children = node.children
         .map((child) => (child === target ? replaced : child))
-        .filter((child) => child === replaced || !isParagraph(child));
+        .filter((child) => child === replaced || !isParagraph(child) || keepsBreaks);
       return { node: { ...node, children } as OoxmlNode };
     }
     // Descend toward the preferred paragraph first, then into children that hold text, then

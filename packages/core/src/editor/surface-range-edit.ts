@@ -60,6 +60,7 @@ import {
   createTypingPromptBoundary,
   rangeComposesAsTyping,
   rangeOverWholePrompt,
+  withStartOfBlockPrompt,
   valueOwnerAfterPrompt,
   withCutPrompt,
   withNextControl,
@@ -527,8 +528,10 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
 
   function typingSelectionPlan(options?: TypingPlanOptions): TypingSelectionPlan {
     const tracked = deps.editingMode() === 'suggest';
-    const whole = planCells() ? null : rangeOverWholePrompt(session, orderedRange(), tracked);
-    if (!whole) return rangeTypingPlan(options);
+    const range = planCells() ? null : orderedRange();
+    const whole = range && rangeOverWholePrompt(session, range, tracked);
+    if (!whole)
+      return withStartOfBlockPrompt(session, rangeTypingPlan(options), tracked ? null : range);
     rangeOverride = whole;
     try {
       const plan = rangeTypingPlan(options);
@@ -609,7 +612,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     if (!prompt) {
       return withNextControl(session, deleteSelectionPlan(), from, to, insertion);
     }
-    if (prompt.locked || prompt.struck) return deleteSelectionPlan();
+    if (prompt.contentLocked || prompt.struck) return deleteSelectionPlan();
     if (from.paragraphId === to.paragraphId && from.offset >= prompt.start) {
       return deleteSelectionPlan();
     }

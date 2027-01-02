@@ -6,9 +6,18 @@
 // the prompt's start in both cases, so the surface keeps which side it is on until it moves.
 // Text typed directly before a control that holds a value has the same two sides.
 
-import { findNode, type OoxmlPart, type TreeDocOp } from '@docx-editor.dev/core/store';
+import {
+  findNode,
+  type OoxmlElement,
+  type OoxmlPart,
+  type TreeDocOp,
+} from '@docx-editor.dev/core/store';
 import { leavesEmptiedControl } from '../store/store/covered-control-delete.ts';
-import { contentControlContentOf, isTemporaryControl } from '../store/store/tree-op-nodes.ts';
+import {
+  contentControlContentOf,
+  isTemporaryControl,
+  refusesTypedContent,
+} from '../store/store/tree-op-nodes.ts';
 import { isWholePrompt } from '../store/store/tracked-content-control-value.ts';
 import { effectiveTextBias } from '../store/store/tree-op-trailing-edge-site.ts';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
@@ -36,8 +45,11 @@ import { partOfNodeId } from './surface-scope.ts';
 type Session = Parameters<typeof partOfNodeId>[0];
 
 export interface TypingPromptBoundary {
-  /** Keep `controlId` as the control the caret is before and outside. */
-  retainPromptBoundary(controlId?: string): void;
+  /**
+   * Keep `controlId` as the control the caret is before and outside. Without an id, keep the
+   * control at `emptiedAt`, the caret after a replaced range, when it takes no typed text.
+   */
+  retainPromptBoundary(controlId?: string, emptiedAt?: SemanticPosition): void;
   /** An explicit selection, also at the same position. It tells the typing continuation. */
   clearPromptBoundary(): void;
   /** The retained control while it shows a prompt and the caret is still at its start. */
@@ -83,8 +95,8 @@ export function createTypingPromptBoundary({
     },
     typedBeside: () =>
       controlBoundary() !== undefined || !!typingContinuation?.staysBeside(selectionOf().head),
-    retainPromptBoundary: (controlId) => {
-      boundaryId = controlId;
+    retainPromptBoundary: (controlId, emptiedAt) => {
+      boundaryId = controlId ?? (emptiedAt && controlWithoutTextAt(session, emptiedAt));
     },
     clearPromptBoundary: () => {
       boundaryId = undefined;
@@ -92,6 +104,18 @@ export function createTypingPromptBoundary({
       typingContinuation?.reselected();
     },
   };
+}
+
+/**
+ * The control that starts at `position` and takes no typed text, such as a drop-down list
+ * (`w:dropDownList`, ECMA-376 Part 1, §17.5.2.15). Text typed there goes before it.
+ */
+function controlWithoutTextAt(session: Session, position: SemanticPosition): string | undefined {
+  const part = partOfNodeId(session, position.paragraphId);
+  return controlsStartingAt(session, position).find((id) => {
+    const control = part && findNode(part, id);
+    return control && refusesTypedContent(control);
+  });
 }
 
 /** The inline controls that start at `offset`, the outermost first. */
@@ -138,29 +162,71 @@ export function rangeComposesAsTyping(
 }
 
 /**
- * The ordered range `[from, to)` grown over the inline prompt (`w:showingPlcHdr`, ECMA-376 Part 1,
+ * The ordered range `[from, to)` grown over the prompt (`w:showingPlcHdr`, ECMA-376 Part 1,
  * §17.5.2.39) that it starts in. A prompt is one unit, so what replaces the range leaves no part of
- * it as text. A `tracked` edit at a caret in the prompt also strikes it whole. Null when the range
- * already holds the prompt, and for a prompt that is locked or holds a pending change.
+ * it as text. A `tracked` edit at a caret in the prompt also strikes it whole. A range or a caret
+ * inside a block prompt always takes the whole prompt. Null when the range already holds the
+ * prompt or goes past a block one, and for a prompt that holds a pending change or whose lock guards
+ * its content (`ST_Lock`, §17.18.49). `sdtLocked` guards the control only.
  */
 export function rangeOverWholePrompt(
   session: Session,
   { from, to }: { readonly from: SemanticPosition; readonly to: SemanticPosition },
   tracked: boolean
 ): SemanticSelection | null {
-  const prompt = promptHeldAt(session, from);
-  if (!prompt || prompt.block || prompt.locked || prompt.struck) return null;
   const sameParagraph = from.paragraphId === to.paragraphId;
+  const caret = sameParagraph && from.offset === to.offset;
+  const prompt = promptHeldAt(session, from, caret);
+  if (!prompt || prompt.contentLocked || prompt.struck) return null;
+  const past = !(sameParagraph && to.offset <= prompt.end);
   const content = contentControlContentOf(prompt.control);
   if (!content || !isWholePrompt(content)) return null;
-  const caret = sameParagraph && from.offset === to.offset;
+  // A control in a block prompt keeps its own edges, so the edit stays in the smaller one.
+  if (prompt.block && holdsControl(content)) return null;
+  const whole = { ...from, offset: prompt.start };
+  // A block control holds the whole paragraph, so each place in the paragraph is in the prompt. A
+  // range past the control does not grow. It would then hold the whole control and remove it, and
+  // the rejection of a suggestion does not bring the control back.
+  if (prompt.block) {
+    const selected = from.offset === prompt.start && to.offset === prompt.end;
+    return past || selected ? null : { anchor: whole, head: { ...to, offset: prompt.end } };
+  }
   if (caret && (!tracked || from.offset === prompt.start)) return null;
-  const endsInside = sameParagraph && to.offset < prompt.end;
+  const endsInside = !past && to.offset < prompt.end;
   if (from.offset === prompt.start && !endsInside) return null;
-  return {
-    anchor: { ...from, offset: prompt.start },
-    head: endsInside ? { ...to, offset: prompt.end } : to,
-  };
+  return { anchor: whole, head: endsInside ? { ...to, offset: prompt.end } : to };
+}
+
+/**
+ * `plan`, an untracked deletion of `range`, for a range that starts in a block prompt, also at its
+ * end, and goes past its paragraph. Without a range, or for other ranges, the plan stays as it is.
+ * What replaces the range takes the whole prompt, so the text of the prompt before the range also
+ * goes, and the new content starts where the prompt starts.
+ */
+export function withStartOfBlockPrompt<Plan extends RangePlan & { readonly replaceAt?: unknown }>(
+  session: Session,
+  plan: Plan,
+  range: { readonly from: SemanticPosition; readonly to: SemanticPosition } | null
+): Plan {
+  if (!range || range.from.paragraphId === range.to.paragraphId) return plan;
+  const { from } = range;
+  const { paragraphId, offset } = from;
+  const prompt = promptHeldAt(session, from, true);
+  if (!prompt?.block || prompt.contentLocked || prompt.struck || prompt.start >= offset)
+    return plan;
+  const content = contentControlContentOf(prompt.control);
+  if (!content || !isWholePrompt(content) || holdsControl(content)) return plan;
+  const { start } = prompt;
+  const rest: TreeDocOp = { op: 'deleteText', paragraphId, start, end: offset };
+  const at = { ...from, offset: start };
+  return { ...plan, ops: [...plan.ops, rest], collapseTo: at, replaceAt: at };
+}
+
+/** Whether a paragraph of the block content holds an inline control. */
+function holdsControl(content: OoxmlElement): boolean {
+  return content.children.some(
+    (child) => child.kind === 'paragraph' && contentControlsIn(child).length > 0
+  );
 }
 
 /** What a typing plan knows about the control that text replacing the range goes before. */
@@ -602,10 +668,12 @@ function removesControl(ops: readonly TreeDocOp[], id: string): boolean {
   return ops.some((op) => op.op === 'removeContentControl' && op.controlId === id);
 }
 
-/** The prompt that holds the character after `position`. */
-function promptHeldAt(session: Session, { paragraphId, offset }: SemanticPosition) {
+/** The prompt that holds the character after `position`. `atEnd`: also a block prompt that ends there. */
+function promptHeldAt(session: Session, { paragraphId, offset }: SemanticPosition, atEnd = false) {
   const part = partOfNodeId(session, paragraphId) ?? session.part();
-  return promptsIn(part, paragraphId).find(({ start, end }) => start <= offset && offset < end);
+  return promptsIn(part, paragraphId).find(
+    ({ start, end, block }) => start <= offset && (offset < end || (atEnd && block))
+  );
 }
 
 /** The first prompt in `[from, to)`, in the paragraph of `from`, whose control `ops` keep. */

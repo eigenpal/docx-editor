@@ -16,7 +16,8 @@ import {
   TEXT_BOX_PASTE_REASON,
   TEXT_BOX_PICTURE_PASTE_REASON,
 } from './surface-drawing-clipboard.ts';
-import { emptiedAfterPromptOwner } from './content-control-prompt-landing.ts';
+import { promptCaretPlace } from './prompt-caret-place.ts';
+import { emptiedAfterPromptOwner, promptTakingText } from './content-control-prompt-landing.ts';
 import {
   besideControl,
   controlBeside,
@@ -351,24 +352,18 @@ export function createSurfaceClipboardOps(
       deps.textFormFieldId?.() ?? null
     ).split('\n');
 
-    // A newline in pasted plain text is a paragraph boundary — a new `w:p`, never a
-    // character in run text. Committing once per line laid out and repainted the whole
-    // document per pasted paragraph, so a four-page paste cost two hundred layouts of a
-    // growing document: quadratic in document size, and the reason paste lagged long
-    // before typing did. The whole paste is one op list instead: the joined text lands in
-    // the caret's paragraph with a single insert, and one `splitParagraphMany` cuts that
-    // paragraph at every newline offset in a single pass — one rebuild of the body's child
-    // sequence, however many paragraphs the clipboard carried.
+    // A newline in pasted plain text is a new paragraph (`w:p`), never a character in run
+    // text. One commit per line would lay out the document once per pasted paragraph, so the
+    // whole paste is one op list: one insert of the joined text, and one `splitParagraphMany`
+    // that cuts the paragraph at every newline offset in a single pass.
     const oneLine = lines.length === 1 && lines[0]!.length > 0;
+    const content = oneLine ? 'text' : 'paragraphs';
     const plan: ReturnType<NonNullable<SurfaceClipboardDeps['typingSelectionPlan']>> =
       deps.typingSelectionPlan?.({ everyCell: !typed, text: oneLine }) ??
       deps.deleteSelectionPlan();
     // WHERE THE REPLACEMENT GOES, the same question `type()` answers: in suggesting mode a
     // deletion keeps the characters it strikes, so the replacement belongs AFTER them.
-    // Pasting at the range start put the new text in front of the struck words and left
-    // the caret inside it, so the next keystroke landed mid-word.
-    const target = plan.replaceAt ?? plan.collapseTo;
-    const landsAt = plan.landsAt ?? target.offset;
+    const planned = plan.replaceAt ?? plan.collapseTo;
     const joined = lines.join('');
     const ops: TreeDocOp[] = [...plan.ops];
     // The caret's own control owns a one-line paste, as it owns a keystroke: at a text
@@ -382,6 +377,10 @@ export function createSurfaceClipboardOps(
         : emptiedAfterPromptOwner({ anchor: range.from, head: range.to }, plan.ops, session);
     // Pasted text stays before a control that the caret is before and outside, as typed text does.
     const outside = deps.controlBoundary?.();
+    const inPrompt = atCaret && !outside && deps.editingMode() !== 'suggest';
+    const place = promptCaretPlace(session, planned, inPrompt, content, inside);
+    const target = place.position;
+    const landsAt = plan.landsAt ?? place.landsAt;
     const insertion = besideControl(
       session,
       {
@@ -390,6 +389,7 @@ export function createSurfaceClipboardOps(
         offset: target.offset,
         text: joined,
         ...(inside === undefined ? {} : { inside }),
+        ...(place.bias ? { bias: place.bias } : {}),
       },
       outsideControlOf(plan),
       outside
@@ -434,7 +434,7 @@ export function createSurfaceClipboardOps(
       ops.splice(
         0,
         ops.length,
-        ...leadingEdgePasteOps(target, lines, formatOps, deps.insertOwner?.())
+        ...leadingEdgePasteOps(target, lines, formatOps, deps.insertOwner?.(), place.bias)
       );
     }
     if (ops.length === 0) return;
@@ -687,6 +687,8 @@ export function createSurfaceClipboardOps(
       ? (deps.trackedOps?.(plan.ops, suggestion.date) ?? plan.ops)
       : plan.ops;
     const target = cells?.[0] ?? plan.replaceAt ?? plan.collapseTo;
+    const typed = suggestion || cells ? undefined : deps.typingSelectionPlan?.({ text: true });
+    const promptId = typed && promptTakingText(session, typed, deps.insertOwner);
     const spaceWords =
       pastingWholeWords &&
       ownCopy &&
@@ -726,6 +728,7 @@ export function createSurfaceClipboardOps(
             lastMarkCovered,
             ...(spaceWords ? { landing: (part: OoxmlPart) => wordPasteLanding(part, target) } : {}),
             priorOps: priorOps as unknown as TreeDocOp[],
+            ...(promptId ? { promptId } : {}),
             ...(actorId !== undefined ? { actorId } : {}),
             ...(suggestion ? { revision: suggestion } : {}),
             ...(historyGroup !== undefined ? { historyGroup } : {}),

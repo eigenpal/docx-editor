@@ -28,6 +28,7 @@ import type { OoxmlDrawingNode, OoxmlElement } from '../package/ooxml-tree.ts';
 import type { TreeDocOp } from './tree-op-types.ts';
 import type { ChartType, NewChartData } from '../package/chart-edit/types.ts';
 import { effectiveContentLockAt, isBoundAt } from './tree-op-nodes.ts';
+import { drawingPlacementAt } from './emptied-control-owner.ts';
 
 /** Chart part writes must respect the control that owns their drawing. */
 export function chartContentRefusal(
@@ -80,7 +81,7 @@ export function insertChart(
   const outcome = transactPackageImage(
     store,
     scope,
-    (ctx, owner) => {
+    (ctx, owner, story) => {
       try {
         const added = withNewChart(
           store.currentPackage(),
@@ -99,12 +100,13 @@ export function insertChart(
           widthPoints: input.widthPoints,
           heightPoints: input.heightPoints,
         });
+        const { paragraphId, offset, bias } = input;
+        const current = story();
         if (
           !ctx.apply({
             op: 'insertDrawing',
-            ...(input.bias ? { bias: input.bias } : {}),
-            paragraphId: input.paragraphId,
-            offset: input.offset,
+            paragraphId,
+            ...drawingPlacementAt(current, current, paragraphId, offset, bias),
             drawing,
           })
         )
@@ -222,7 +224,7 @@ export function duplicateChart(
   const outcome = transactPackageImage(
     store,
     scope,
-    (ctx, owner) => {
+    (ctx, owner, story) => {
       try {
         const { source } = input;
         const target = chartTargetOf(source.pkg, source.ownerPart, source.drawing);
@@ -243,14 +245,15 @@ export function duplicateChart(
           docPr.id
         );
         if (!ctx.applyPackage(() => added.pkg)) return null;
+        const before = story();
         // After the package write, which carries the story part as it stood before the unit.
         for (const op of input.priorOps ?? []) if (!ctx.apply(op)) return null;
+        const { paragraphId, offset, bias } = input;
         if (
           !ctx.apply({
             op: 'insertDrawing',
-            ...(input.bias ? { bias: input.bias } : {}),
-            paragraphId: input.paragraphId,
-            offset: input.offset,
+            paragraphId,
+            ...drawingPlacementAt(before, story(), paragraphId, offset, bias),
             drawing,
           })
         )

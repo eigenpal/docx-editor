@@ -103,3 +103,9 @@ export interface TreeOpTarget {
    */
   readonly strikesCovered?: boolean;
 }
+
+/** A write that names the control it goes into. */
+export const writingInside = (
+  controlId: string,
+  { paragraphId, offset }: { readonly paragraphId: string; readonly offset: number }
+): TreeOpReach => ({ kind: 'control', controlId, intent: 'value', at: { paragraphId, offset } });

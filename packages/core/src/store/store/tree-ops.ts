@@ -18,6 +18,7 @@ import {
   simpleFieldsEditedInside,
 } from './field-result-edits.ts';
 import { complexFieldFromSimple } from './field-simple-to-complex.ts';
+import { withoutStaleFlags } from './named-placeholder-control.ts';
 import { applyTreeOp as applyTreeOpInMode } from './tree-op-apply.ts';
 import type { TreeDocOp, TreeOpResult } from './tree-op-validate.ts';
 //
@@ -64,7 +65,7 @@ export function applyTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOption
     if (plan.kind === 'atomic') {
       return withFieldResultsMode('atomic', () => applyTreeOpInMode(part, plan.op, options));
     }
-    let target = part;
+    let target = withoutStaleFlags(part, op, options);
     const created: string[] = [];
     const deleted: string[] = [];
     for (const simpleId of simpleFieldsEditedInside(part, op)) {

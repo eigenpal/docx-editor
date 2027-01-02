@@ -1,0 +1,5 @@
+---
+'@docx-editor.dev/core': minor
+---
+
+A picture or chart that replaces the value of a content control is now inside the control, so the next typed letter no longer removes it. Formatted text that you paste over a control value or a placeholder also goes into the control. A control inside a paragraph holds one pasted paragraph, and more paragraphs go beside it. In a shared document, the caret now also goes after a picture that replaces a control value. The next letter after a picture, tab, or paste at a caret in a placeholder now goes after the new content. A suggested tab, line break, or paste in a block placeholder replaces the whole placeholder, also in a control that cannot be deleted. Text typed directly before a drop-down list, or before another control whose placeholder text cannot replace, stays outside the control. An empty paragraph that you add in a block or table cell placeholder stays when you type. Text in a placeholder inside another placeholder stays when you continue to edit. Fixes #3459, fixes #3460, fixes #3461, fixes #3462

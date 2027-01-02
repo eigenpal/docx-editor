@@ -414,6 +414,7 @@ export function validateDrawingOp(part: OoxmlPart, op: DrawingTreeDocOp): TreeOp
       return validateInsertEmbeddedObject(part, op);
     case 'insertDrawing': {
       if (op.afterNodeId !== undefined && !op.revision) return 'invalid-property-value';
+      if (op.inside !== undefined && op.revision) return 'invalid-property-value';
       const point =
         op.afterNodeId !== undefined
           ? anchoredInsertRejection(part, op.paragraphId, op.offset, op.afterNodeId)
@@ -1274,7 +1275,8 @@ export function applyDrawingOp(
         op.offset,
         [cloned],
         options,
-        op.bias
+        op.bias,
+        op.inside
       );
       const effect: TreeOpEffect = {
         dirty: [paragraph.id, cloned.id],

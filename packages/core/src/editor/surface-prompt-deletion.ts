@@ -31,9 +31,11 @@ import type { SemanticPosition, SemanticSelection } from '@docx-editor.dev/core/
 import {
   contentControlPropertiesOf,
   contentControlsIn,
+  lockForbidsEdit,
 } from '../store/package/content-control-nodes.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { enclosingContentControls } from '../store/store/tree-op-content-controls.ts';
+import { isShowingPlaceholder } from '../store/store/tree-op-nodes.ts';
 import { paragraphLength, paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 
 /** A deletion a press plans: its ops, and where the caret goes after them. */
@@ -52,6 +54,8 @@ export interface Prompt {
   readonly block: boolean;
   /** Any `w:lock`. A press never removes or splits a locked control's prompt. */
   readonly locked: boolean;
+  /** A `w:lock` that guards the content (`ST_Lock`, §17.18.49). `sdtLocked` guards the control only. */
+  readonly contentLocked: boolean;
   /** Already inside a proposed deletion. */
   readonly struck: boolean;
 }
@@ -127,6 +131,20 @@ export function promptStartsAt(
   );
 }
 
+/** Whether a caret at `position` is in a free prompt: a block one, or between an inline one's ends. */
+export function caretInPrompt(
+  part: OoxmlPart | null,
+  { paragraphId, offset }: { readonly paragraphId: string; readonly offset: number }
+): boolean {
+  return (
+    part !== null &&
+    promptsIn(part, paragraphId).some(
+      ({ start, end, block, locked, struck }) =>
+        !locked && !struck && (block || (start < offset && offset < end))
+    )
+  );
+}
+
 /** Every prompt a paragraph shows, in document order. A block prompt holds the whole paragraph. */
 export function promptsIn(
   part: OoxmlPart,
@@ -135,18 +153,21 @@ export function promptsIn(
 ): Prompt[] {
   const paragraph = findNode(part, paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return [];
-  const showing = (control: OoxmlNode) =>
-    !removed.has(control.id) && contentControlPropertiesOf(control).showingPlaceholder;
-  const prompt = (control: OoxmlNode, start: number, end: number, block: boolean): Prompt => ({
-    control,
-    paragraphId,
-    start,
-    end,
-    block,
-    locked: contentControlPropertiesOf(control).lock !== 'unlocked',
-    struck: struckAt(part, block ? paragraph.id : control.id),
-  });
-  const enclosing = enclosingContentControls(part, paragraphId).find(showing);
+  const showing = (control: OoxmlNode) => !removed.has(control.id) && isShowingPlaceholder(control);
+  const prompt = (control: OoxmlNode, start: number, end: number, block: boolean): Prompt => {
+    const { lock } = contentControlPropertiesOf(control);
+    return {
+      control,
+      paragraphId,
+      start,
+      end,
+      block,
+      locked: lock !== 'unlocked',
+      contentLocked: lockForbidsEdit(lock),
+      struck: struckAt(part, block ? paragraph.id : control.id),
+    };
+  };
+  const enclosing = [...enclosingContentControls(part, paragraphId)].reverse().find(showing);
   if (enclosing) return [prompt(enclosing, 0, paragraphLength(paragraph), true)];
   const offsets = paragraphOffsetIndex(paragraph);
   return contentControlsIn(paragraph).flatMap((entry) => {

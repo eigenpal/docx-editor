@@ -201,7 +201,7 @@ import {
   clearPlaceholder,
   placeholderControlForInsertion,
 } from './tree-op-content-controls.ts';
-import { namedPlaceholderControl } from './named-placeholder-control.ts';
+import { namedPlaceholderControl, withoutPlaceholderFlag } from './named-placeholder-control.ts';
 import {
   carrySegmentsAcrossRunPropertyEdit,
   insertionDestination,
@@ -318,7 +318,8 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
   // Typing into a prompt REPLACES it. The transition belongs here rather than beside the
   // caret: an automation call and a paste insert text too, and a prompt that survived them
   // would leave the typed characters appended to "Click here to enter text.".
-  if (op.op === 'insertText' && !op.revision) {
+  // A drawing replaces only the prompt of the control it names.
+  if ((op.op === 'insertText' || (op.op === 'insertDrawing' && op.inside)) && !op.revision) {
     // A named owner decides the prompt, so the insert below, which names the emptied control,
     // does not go on to empty the next prompt that now starts at the same offset.
     const prompt =
@@ -765,8 +766,10 @@ function applyInsertContent(
   const atCaret = controlTakingText(part, paragraph, offset, inside, bias);
   const control = atCaret && !isStruckControl(part, atCaret.id) ? atCaret : null;
   if (control && isShowingPlaceholder(control)) {
-    return applyPlaceholderReplace(part, control, builders, options);
+    return applyPlaceholderReplace(part, control, builders, options, paragraph.id);
   }
+  const at = control && withoutPlaceholderFlag(part, control, paragraph.id, options);
+  if (at) return applyInsertContent(at.part, at.paragraph, offset, builders, options, inside, bias);
 
   const nextId = createNodeIdAllocator(part);
   const nodes = builders.map((build) => build(nextId));
@@ -1265,7 +1268,9 @@ function applyPlaceholderReplace(
   part: OoxmlPart,
   control: OoxmlNode,
   builders: readonly ((mint: () => string) => OoxmlNode)[],
-  options?: EditOptions
+  options: EditOptions | undefined,
+  /** The paragraph that the caller writes into, kept as the value's paragraph. */
+  paragraphId: string
 ): TreeOpResult {
   const nextId = createNodeIdAllocator(part);
   const nodes = builders.map((build) => build(nextId));
@@ -1277,7 +1282,8 @@ function applyPlaceholderReplace(
     contentControlContentOf(control),
     (properties) => runElement(nextId, properties ? [properties, ...nodes] : nodes),
     nextId,
-    inline
+    inline,
+    paragraphId
   );
   if (!contentChildren) return { ok: false, reason: 'unsupported' };
   let nextControl = replaceControlContent(control, contentChildren, nextId);

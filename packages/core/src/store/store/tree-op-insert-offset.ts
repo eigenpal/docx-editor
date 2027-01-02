@@ -82,10 +82,12 @@ export function insertRunPayloadAtOffset(
   offset: number,
   payload: readonly OoxmlNode[],
   options?: EditOptions,
-  bias?: 'left' | 'right'
+  bias?: 'left' | 'right',
+  /** The content control the caller says the payload belongs to, if it named one. */
+  inside?: string
 ): OoxmlEditResult {
   // A field character in a wrapper with content on its far side moves to a copy of its own.
-  const isolated = isolateFieldEdge(part, paragraph, offset, options);
+  const isolated = inside === undefined ? isolateFieldEdge(part, paragraph, offset, options) : null;
   if (isolated && isolated.part !== part) {
     const written = insertRunPayloadAtOffset(
       isolated.part,
@@ -100,7 +102,8 @@ export function insertRunPayloadAtOffset(
       : written;
   }
   const nextId = createNodeIdAllocator(part);
-  const site = insertionSite(paragraph, offset, null, bias);
+  const owner = inside === undefined ? null : findNode(part, inside);
+  const site = insertionSite(paragraph, offset, owner, bias);
 
   if (site.kind === 'withinValue') {
     const segment = site.segment;

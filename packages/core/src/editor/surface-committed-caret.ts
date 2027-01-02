@@ -18,7 +18,8 @@
 // paragraph is `w:p` (`CT_P`, 17.3.1.22).
 
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
-import { findNode, parentNodeOf, type OoxmlNode } from '../store/package/index.ts';
+import { findNode } from '../store/package/index.ts';
+import { nodeAtPlace, nodePlaceOf, type NodePlace } from '../store/store/node-place.ts';
 import { paragraphTextOf } from '../store/store/tree-op-apply.ts';
 import { partOfNodeId } from './surface-scope.ts';
 
@@ -28,17 +29,11 @@ import { partOfNodeId } from './surface-scope.ts';
  */
 export const STALE_CARET_REFUSAL = 'the caret is no longer in the document; place it again';
 
-/** One ancestor of the caret paragraph: its id, and the index of the next step in it. */
-interface AncestorStep {
-  readonly id: string;
-  readonly childIndex: number;
-}
-
 interface RecordedCaret {
   readonly paragraphId: string;
   readonly offset: number;
-  /** Nearest ancestor first. Empty when the paragraph could not be placed in its part. */
-  readonly ancestors: readonly AncestorStep[];
+  /** Empty when the paragraph could not be placed in its part. */
+  readonly place: NodePlace;
 }
 
 export interface CommittedCaretTracker {
@@ -50,40 +45,13 @@ export interface CommittedCaretTracker {
 type CaretSession = Pick<TreeDocxSessionView, 'subscribe' | 'currentPackage' | 'part'> &
   Partial<Pick<TreeDocxSessionView, 'storyParts'>>;
 
-/** Ancestors past this depth are not recorded; a real story nests far less deeply. */
-const MAX_ANCESTORS = 64;
-
-function ancestorsOf(session: CaretSession, paragraphId: string): AncestorStep[] {
-  const part = partOfNodeId(session, paragraphId);
-  if (!part) return [];
-  const steps: AncestorStep[] = [];
-  let childId = paragraphId;
-  while (steps.length < MAX_ANCESTORS) {
-    const parent = parentNodeOf(part, childId);
-    if (!parent) break;
-    const childIndex = parent.children.findIndex((child) => child.id === childId);
-    if (childIndex < 0) break;
-    steps.push({ id: parent.id, childIndex });
-    childId = parent.id;
-  }
-  return steps;
-}
-
 /** The paragraph at the recorded place under the nearest ancestor that kept its id. */
 function relocated(session: CaretSession, recorded: RecordedCaret): string | null {
-  for (let depth = 0; depth < recorded.ancestors.length; depth += 1) {
-    const anchor = recorded.ancestors[depth]!;
-    const part = partOfNodeId(session, anchor.id);
-    const kept = part ? findNode(part, anchor.id) : null;
-    if (!kept) continue;
-    let node: OoxmlNode | undefined = kept;
-    for (let step = depth; step >= 0 && node; step -= 1) {
-      node =
-        node.kind === 'textValue' ? undefined : node.children[recorded.ancestors[step]!.childIndex];
-    }
-    return node?.kind === 'paragraph' ? node.id : null;
-  }
-  return null;
+  const node = nodeAtPlace(recorded.place, (id) => {
+    const part = partOfNodeId(session, id);
+    return part ? findNode(part, id) : null;
+  });
+  return node?.kind === 'paragraph' ? node.id : null;
 }
 
 /**
@@ -93,10 +61,11 @@ export function trackCommittedCaret(session: CaretSession): CommittedCaretTracke
   let recorded: RecordedCaret | null = null;
   const unsubscribe = session.subscribe((change) => {
     if (!change.caret) return;
+    const part = partOfNodeId(session, change.caret.paragraphId);
     recorded = {
       paragraphId: change.caret.paragraphId,
       offset: change.caret.start,
-      ancestors: ancestorsOf(session, change.caret.paragraphId),
+      place: part ? nodePlaceOf(part, change.caret.paragraphId) : [],
     };
   });
   return {

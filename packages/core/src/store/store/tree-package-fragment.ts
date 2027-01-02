@@ -21,7 +21,7 @@ import { textBoxOf } from './clipboard-fragment-extract.ts';
 import { isOwnFragment } from './clipboard-own-fragment.ts';
 import { withinFragmentBudget } from './clipboard-fragment-budget.ts';
 import { mergePasteResources, type FragmentMergeResult } from './clipboard-fragment-merge.ts';
-import { MAX_FRAGMENT_NODES } from './tree-op-fragment.ts';
+import { holdsParagraph, MAX_FRAGMENT_NODES } from './tree-op-fragment.ts';
 import { expandedNameMatches } from './tree-op-table-shared.ts';
 import { rowHidesCellInWrapper, tableHidesRows } from './tree-op-table-vmerge.ts';
 import type {
@@ -31,7 +31,10 @@ import type {
   OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import { paragraphLength } from './tree-op-segments.ts';
-import { isParagraphPropertiesNode } from './tree-op-nodes.ts';
+import { contentControlValueTypeOf, isParagraphPropertiesNode } from './tree-op-nodes.ts';
+import { emptiedControlAt } from './emptied-control-owner.ts';
+import { isClipboardDrawing } from './clipboard-deferral-policy.ts';
+import { namedOwnerRefusal } from './tree-op-validate.ts';
 import { findNode } from '../package/ooxml-edit.ts';
 import { storyParagraphs, storyRootsOf } from '../package/story-blocks.ts';
 import type { PackageTransactResult, StoryScope, TreePackageStore } from './tree-package-store.ts';
@@ -68,6 +71,12 @@ export interface FragmentPasteInput {
   readonly lastMarkCovered: boolean;
   /** Pin a suggested replacement to the original drawing, before adjacent range ends. @internal */
   readonly afterNodeId?: string;
+  /**
+   * The content control whose prompt (`w:showingPlcHdr`, ECMA-376 Part 1, §17.5.2.39) typed text
+   * replaces here. The pasted content goes into it too.
+   * @internal
+   */
+  readonly promptId?: string;
   /** Ops that clear the current selection first (the surface's deleteSelectionPlan). */
   readonly priorOps?: readonly TreeDocOp[];
   /**
@@ -299,19 +308,24 @@ export function applyFragmentPaste(
       () => {
         const result = storyStore.transact(
           (ctx) => {
+            // Poison the transaction so nothing commits.
+            const abort = (detail: string): void => {
+              refusalDetail = detail;
+              ctx.apply({
+                op: 'insertText',
+                paragraphId: '\0fragment-abort',
+                offset: 0,
+                text: 'x',
+              });
+            };
+            const before = transactionStoryPart(storyStore);
             if (input.priorOps && (scope.kind !== 'body' || !tryBodyRemoval(ctx, input.priorOps))) {
               for (const op of input.priorOps) if (!ctx.apply(op)) return;
             }
             if (input.landing) {
               const landing = input.landing(transactionStoryPart(storyStore));
               if (!landing) {
-                refusalDetail = 'fragment-landing:stale';
-                ctx.apply({
-                  op: 'insertText',
-                  paragraphId: '\0fragment-abort',
-                  offset: 0,
-                  text: 'x',
-                });
+                abort('fragment-landing:stale');
                 return;
               }
               for (const op of landing.ops) {
@@ -340,14 +354,7 @@ export function applyFragmentPaste(
             });
             const landed = merged as FragmentMergeResult | null;
             if (!landed || !landed.ok) {
-              refusalDetail = `fragment-merge:${landed ? landed.reason : 'no-merge'}`;
-              // Poison the transaction so nothing commits.
-              ctx.apply({
-                op: 'insertText',
-                paragraphId: '\0fragment-abort',
-                offset: 0,
-                text: 'x',
-              });
+              abort(`fragment-merge:${landed ? landed.reason : 'no-merge'}`);
               return;
             }
             if (!packageApplied) return;
@@ -355,13 +362,7 @@ export function applyFragmentPaste(
             if (input.tableRows) {
               const blocks = tableRowBlocks(landed.blocks);
               if (!blocks) {
-                refusalDetail = 'fragment-not-a-table';
-                ctx.apply({
-                  op: 'insertText',
-                  paragraphId: '\0fragment-abort',
-                  offset: 0,
-                  text: 'x',
-                });
+                abort('fragment-not-a-table');
                 return;
               }
               ctx.apply({ op: 'pasteTableRows', ...input.tableRows, blocks });
@@ -373,13 +374,7 @@ export function applyFragmentPaste(
               // the cell keeps that paragraph's properties.
               const planned = expanded.counts.reduce((sum, count) => sum + count, 0);
               if (landed.blocks.length !== planned) {
-                refusalDetail = 'fragment-cells:blocks';
-                ctx.apply({
-                  op: 'insertText',
-                  paragraphId: '\0fragment-abort',
-                  offset: 0,
-                  text: 'x',
-                });
+                abort('fragment-cells:blocks');
                 return;
               }
               let next = 0;
@@ -397,6 +392,24 @@ export function applyFragmentPaste(
               }
               return;
             }
+            const cleared = transactionStoryPart(storyStore);
+            const inline =
+              landed.blocks.length === 1 &&
+              landed.blocks[0]!.kind === 'paragraph' &&
+              !input.lastMarkCovered;
+            const owner =
+              input.afterNodeId || input.revision
+                ? undefined
+                : controlForFragment(before, cleared, at, input.promptId);
+            // Only a control around the whole paragraph can hold more than the content of one.
+            const inside =
+              owner && (inline || holdsParagraph(cleared, at.paragraphId, owner))
+                ? owner
+                : undefined;
+            if (inside && takesOnlyText(cleared, inside, landed.blocks)) {
+              abort('fragment-plain-text-control');
+              return;
+            }
             if (
               !ctx.apply({
                 op: 'insertFragment',
@@ -405,6 +418,7 @@ export function applyFragmentPaste(
                 blocks: landed.blocks,
                 lastMarkCovered: input.lastMarkCovered,
                 ...(input.afterNodeId ? { afterNodeId: input.afterNodeId } : {}),
+                ...(inside ? { inside } : {}),
               })
             ) {
               return;
@@ -471,6 +485,37 @@ export function applyFragmentPaste(
     published.ok ? published.store.part : null
   );
   return end ? { ...rest, end } : rest;
+}
+
+/**
+ * The control that the pasted content goes into: the one that the clearing ops emptied, or
+ * `promptId` when that control still holds the landing point.
+ */
+function controlForFragment(
+  before: OoxmlPart,
+  after: OoxmlPart,
+  { paragraphId, offset }: { readonly paragraphId: string; readonly offset: number },
+  promptId: string | undefined
+): string | undefined {
+  const emptied = emptiedControlAt(before, after, paragraphId, offset);
+  if (emptied || !promptId) return emptied;
+  return namedOwnerRefusal(after, paragraphId, offset, promptId) === null ? promptId : undefined;
+}
+
+/**
+ * Whether `controlId` holds only text with one format, as a plain text (`w:text`, ECMA-376
+ * Part 1, §17.5.2.44), date or combo box control does. The caller then pastes the text. A
+ * picture has no text, so it goes in as it is.
+ */
+function takesOnlyText(part: OoxmlPart, controlId: string, pasted: readonly OoxmlNode[]): boolean {
+  const control = findNode(part, controlId);
+  const holdsPicture = (node: OoxmlNode): boolean =>
+    node.kind !== 'textValue' && (isClipboardDrawing(node) || node.children.some(holdsPicture));
+  return (
+    control !== null &&
+    contentControlValueTypeOf(control) !== 'richText' &&
+    !pasted.some(holdsPicture)
+  );
 }
 
 /** The paragraphs of every story in a part, in the order the editor addresses them. */

@@ -34,10 +34,15 @@ import {
   indivisibleAt,
   isParagraph,
   paragraphLength,
+  segmentsOf,
   splitsSurrogate,
 } from './tree-op-segments.ts';
 import { anchoredInsertRejection, insertAnchorOf } from './tree-op-embedded-object.ts';
+import { namedPlaceholderControl } from './named-placeholder-control.ts';
+import { enclosingContentControls } from './tree-op-content-controls.ts';
+import { splitRunsAt } from './tree-op-split-runs.ts';
 import { rejectContentEdit } from './tree-op-validate-controls.ts';
+import { validateTreeOp } from './tree-op-validate.ts';
 import { applyTreeOp } from './tree-op-apply.ts';
 import { equationsOfAtom, isOmmlDisplay } from '../package/omml-display.ts';
 import type { TreeDocOp, TreeOpEffect, TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
@@ -87,7 +92,7 @@ export function validateInsertFragment(
     return 'offset-out-of-range';
   }
   if (splitsSurrogate(paragraph, op.offset)) return 'splits-surrogate-pair';
-  if (indivisibleAt(paragraph, op.offset)) return 'indivisible-content';
+  if (op.inside === undefined && indivisibleAt(paragraph, op.offset)) return 'indivisible-content';
   if (!Array.isArray(op.blocks) || op.blocks.length === 0) return 'fragment-invalid-block';
   if (op.blocks.length > MAX_FRAGMENT_INSERT_BLOCKS) return 'fragment-resource-budget';
   const budget = { nodes: 0 };
@@ -97,6 +102,12 @@ export function validateInsertFragment(
     }
     const refused = fragmentShape(block, 1, budget);
     if (refused) return refused;
+  }
+  if (op.inside !== undefined) {
+    if (op.afterNodeId !== undefined) return 'fragment-invalid-block';
+    if (!isInlineContent(op) && !holdsParagraph(part, op.paragraphId, op.inside))
+      return 'fragment-invalid-block';
+    return validateTreeOp(part, textInside(op, op.inside));
   }
   if (op.afterNodeId !== undefined) {
     const first = op.blocks[0]!;
@@ -244,11 +255,108 @@ function pasteEnd(
   return { paragraphId, offset: length - trailing };
 }
 
+/** One typed character in the control, where the fragment goes. */
+function textInside({ paragraphId, offset }: InsertFragmentOp, inside: string): TreeDocOp {
+  return { op: 'insertText', paragraphId, offset, text: 'x', inside };
+}
+
+/** Whether the fragment is the content of one paragraph, without the paragraph mark. */
+function isInlineContent({ blocks, lastMarkCovered }: InsertFragmentOp): boolean {
+  return blocks.length === 1 && blocks[0]!.kind === 'paragraph' && lastMarkCovered !== true;
+}
+
+/** Whether the control is around the whole paragraph, so that it can hold more than one. */
+export function holdsParagraph(part: OoxmlPart, paragraphId: string, controlId: string): boolean {
+  return enclosingContentControls(part, paragraphId).some((control) => control.id === controlId);
+}
+
+/**
+ * Put `inline` into the content control `inside`. One character goes in first, as typed text does:
+ * it replaces a prompt (`w:showingPlcHdr`, ECMA-376 Part 1, §17.5.2.39) and removes a temporary
+ * control (`w:temporary`, §17.5.2.43). The content then takes its place.
+ */
+function insertInside(
+  part: OoxmlPart,
+  inline: readonly OoxmlNode[],
+  op: InsertFragmentOp,
+  inside: string,
+  options?: EditOptions
+): TreeOpResult & { readonly start?: number } {
+  const { paragraphId, offset } = op;
+  const step = { ...options, deferValidation: true };
+  // A prompt goes as a whole, so the character takes its start.
+  const start = namedPlaceholderControl(part, paragraphId, inside)?.offset ?? offset;
+  const marked = applyTreeOp(part, textInside(op, inside), step);
+  if (!marked.ok) return marked;
+  let current = marked.part;
+  for (const edge of [start + 1, start]) {
+    const paragraph = findNode(current, paragraphId);
+    if (!paragraph || !isParagraph(paragraph)) return { ok: false, reason: 'tree-invariant' };
+    const split = splitRunsAt(current, paragraph, edge, step);
+    if (!split.ok) return split;
+    current = split.part;
+  }
+  const paragraph = findNode(current, paragraphId);
+  const marker =
+    paragraph && isParagraph(paragraph)
+      ? segmentsOf(paragraph).find((segment) => segment.start === start && segment.end > start)
+      : undefined;
+  const parent = marker && parentOf(current, marker.runId);
+  if (!marker || !parent) return { ok: false, reason: 'tree-invariant' };
+  const replaced = replaceChildren(
+    current,
+    parent.id,
+    parent.children.flatMap((child) => (child.id === marker.runId ? inline : [child])),
+    options
+  );
+  if (!replaced.ok) return { ok: false, reason: 'tree-invariant' };
+  const length = paragraphLength({ children: inline } as unknown as OoxmlParagraphNode);
+  return {
+    ok: true,
+    start,
+    part: replaced.part,
+    effect: {
+      ...marked.effect,
+      caret: { paragraphId, offset: start + length },
+      dependencyKeys: TEXT_DEPS,
+      impact: 'flow-structural',
+    },
+  };
+}
+
+/** Put whole blocks into the control around the paragraph, in place of its prompt. */
+function insertBlocksInside(
+  part: OoxmlPart,
+  { inside, ...op }: InsertFragmentOp & { readonly inside: string },
+  options?: EditOptions
+): TreeOpResult {
+  const emptied = insertInside(part, [], op, inside, { ...options, deferValidation: true });
+  if (!emptied.ok) return emptied;
+  const offset = emptied.start ?? op.offset;
+  const landed = applyInsertFragment(emptied.part, { ...op, offset }, options);
+  if (!landed.ok) return landed;
+  const both = (key: 'dirty' | 'created' | 'deleted') => [
+    ...new Set([...emptied.effect[key], ...landed.effect[key]]),
+  ];
+  return {
+    ...landed,
+    effect: {
+      ...landed.effect,
+      dirty: both('dirty'),
+      created: both('created'),
+      deleted: both('deleted'),
+    },
+  };
+}
+
 export function applyInsertFragment(
   hostPart: OoxmlPart,
   op: InsertFragmentOp,
   options?: EditOptions
 ): TreeOpResult {
+  const { inside } = op;
+  if (inside !== undefined && !isInlineContent(op))
+    return insertBlocksInside(hostPart, { ...op, inside }, options);
   const host = findNode(hostPart, op.paragraphId);
   if (!host || host.kind !== 'paragraph') return { ok: false, reason: 'unknown-paragraph' };
 
@@ -282,10 +390,13 @@ export function applyInsertFragment(
 
   const first = blocks[0]!;
   const last = blocks[blocks.length - 1]!;
-  const inlineOnly =
-    blocks.length === 1 && first.kind === 'paragraph' && op.lastMarkCovered !== true;
 
-  if (inlineOnly) {
+  if (isInlineContent(op)) {
+    const pasted = first as OoxmlParagraphNode;
+    if (inside !== undefined) {
+      const inline = besideText(inlineChildrenOf(pasted), inlineChildrenOf(host));
+      return insertInside(part, inline, op, inside, options);
+    }
     // Keep the replacement w:ins (CT_RunTrackChange, ECMA-376 Part 1 §17.13.5.18)
     // inside the same bookmark and comment boundaries as the original drawing.
     if (op.afterNodeId !== undefined) {
@@ -293,7 +404,7 @@ export function applyInsertFragment(
       const parent = anchor && parentNodeOf(part, anchor);
       if (!anchor || !parent) return { ok: false, reason: 'invalid-range' };
       const index = parent.children.findIndex((node) => node.id === anchor);
-      const inline = inlineChildrenOf(first);
+      const inline = inlineChildrenOf(pasted);
       const edit = insertChildren(part, parent.id, index + 1, inline, options);
       if (!edit.ok) return { ok: false, reason: 'tree-invariant' };
       return {
@@ -303,7 +414,7 @@ export function applyInsertFragment(
           dirty: [host.id],
           created: inline.map((node) => node.id),
           deleted: [],
-          caret: { paragraphId: host.id, offset: op.offset + paragraphLength(first) },
+          caret: { paragraphId: host.id, offset: op.offset + paragraphLength(pasted) },
           dependencyKeys: TEXT_DEPS,
           impact: 'flow-structural',
         },
@@ -325,10 +436,7 @@ export function applyInsertFragment(
     const appended = replaceChildren(
       split.part,
       head.id,
-      [
-        ...head.children,
-        ...besideText(inlineChildrenOf(first as OoxmlElement), inlineChildrenOf(host)),
-      ],
+      [...head.children, ...besideText(inlineChildrenOf(pasted), inlineChildrenOf(host))],
       { ...options, deferValidation: true }
     );
     if (!appended.ok) return { ok: false, reason: 'tree-invariant' };

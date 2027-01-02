@@ -4769,11 +4769,11 @@ export function mountPaginatedSurface(
                   : undefined
               ),
             () => {
-              if (besideId) retainPromptBoundary(besideId);
-              if (!before) return splitSelection();
-              const created = editingParagraphIds().filter((id) => !before.has(id));
-              const tail = separator ? created.at(-1) : created[0];
-              return tail ? collapsedAt({ paragraphId: tail, offset: 0 }) : null;
+              const created = before && editingParagraphIds().filter((id) => !before.has(id));
+              const tail = created?.at(-1);
+              const at = tail ? collapsedAt({ paragraphId: tail, offset: 0 }) : splitSelection();
+              retainPromptBoundary(besideId, plan.ops.length ? at?.head : undefined);
+              return at;
             },
             { rearmPending: armed }
           ),

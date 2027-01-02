@@ -17,6 +17,7 @@
 
 import type { OoxmlPart, TreeDocOp } from '@docx-editor.dev/core/store';
 import { findNode } from '../store/package/ooxml-edit.ts';
+import type { InlineInsertionBias } from '../store/store/text-edit-op-types.ts';
 import {
   insertionDestination,
   isParagraph,
@@ -48,7 +49,8 @@ export function leadingControlAt(part: OoxmlPart, caret: Caret): string | null {
  * The ops of a plain paste of `lines` (two or more) at `caret`, the leading edge of an inline
  * control that {@link leadingControlAt} found: the last line where a keystroke at the caret
  * goes, a split at the control's edge, and the other lines before it. `owner` is the control
- * that owns a keystroke at the caret, so a tracked last line lands in it too.
+ * that owns a keystroke at the caret, so a tracked last line lands in it too. `bias` is the side
+ * of the other lines beside a prompt that ends at the caret.
  *
  * `formatOps` are the armed format and typed direction writes over the joined text, at the
  * offsets the plain lane gives it before any split. Each goes with the line it covers: the
@@ -58,7 +60,8 @@ export function leadingEdgePasteOps(
   caret: Caret,
   lines: readonly string[],
   formatOps: readonly TreeDocOp[] = [],
-  owner?: string
+  owner?: string,
+  bias?: InlineInsertionBias
 ): TreeDocOp[] {
   const { paragraphId, offset } = caret;
   const last = lines[lines.length - 1]!;
@@ -72,7 +75,7 @@ export function leadingEdgePasteOps(
   }
   ops.push({ op: 'splitParagraphMany', paragraphId, offsets: [offset] });
   if (joined.length > 0) {
-    ops.push({ op: 'insertText', paragraphId, offset, text: joined });
+    ops.push({ op: 'insertText', paragraphId, offset, text: joined, ...(bias ? { bias } : {}) });
     ops.push(...formatWithin(formatOps, paragraphId, offset, joined.length, offset));
   }
   const boundaries: number[] = [];
