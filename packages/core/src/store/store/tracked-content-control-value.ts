@@ -605,7 +605,9 @@ export function trackedTextAtControlEdge(
   const copied = face ? insertedRunProperties(mint, face)[0] : undefined;
   // Beside a struck prompt the text is a value: it does not take the prompt's character style.
   const properties =
-    copied && neighbour?.kind === 'revisionDelete' ? withoutPlaceholderStyle(copied) : copied;
+    copied && neighbour?.kind === 'revisionDelete'
+      ? withoutPlaceholderStyle(copied, options?.placeholderStyle?.())
+      : copied;
   const run = textRun(mint, op.text, properties);
   // Typing on at the edge of your own insertion from a moment ago extends it.
   const pending = atEnd ? insertionAtEndOf(neighbour) : neighbour;

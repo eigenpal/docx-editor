@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An emptied content control showed its placeholder with the character style ID PlaceholderText, also in a document whose placeholder style has another ID. Text typed over a placeholder with that other ID kept the placeholder style.",
+  "after": "The placeholder takes the ID of the character style that the document names \"Placeholder Text\", or PlaceholderText when no style has that name. Text typed over it does not keep the style.",
+  "reason": "The ID is an ordinary w:rStyle value on the run that the edit already writes. Each participant reads it from the same styles part. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/localized-placeholder-style.test.ts"
+  ],
+  "changeset": "localized-placeholder-style",
+  "migration": null
+}

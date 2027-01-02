@@ -20,6 +20,10 @@ import { createNodeIdAllocator, replaceChildren } from '../package/ooxml-edit.ts
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import { WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import {
+  DEFAULT_PLACEHOLDER_STYLE_ID,
+  placeholderStyleIdOf,
+} from '../package/placeholder-style.ts';
 import { usedParaIds, w14PrefixInScopeAt, withFreshParaIds } from '../package/para-id.ts';
 import { actorScopedSeed } from '../package/actor-scoped-ids.ts';
 import { promptFor } from './content-control-prompt.ts';
@@ -93,10 +97,14 @@ function collectEmptyControls(root: OoxmlNode): EmptyControl[] {
 }
 
 /** Run properties for prompt text: `face` under the placeholder style, unless it names a style. */
-export function placeholderRunProperties(nextId: () => string, face?: OoxmlNode): OoxmlNode {
+export function placeholderRunProperties(
+  nextId: () => string,
+  styleId: string = DEFAULT_PLACEHOLDER_STYLE_ID,
+  face?: OoxmlNode
+): OoxmlNode {
   const kept = face && face.kind !== 'textValue' ? face.children : [];
   if (face && kept.some((child) => isWml(child, 'rStyle'))) return face;
-  const style = wmlElement(nextId, 'rStyle', { attributes: [['val', 'PlaceholderText']] });
+  const style = wmlElement(nextId, 'rStyle', { attributes: [['val', styleId]] });
   return wmlElement(nextId, 'rPr', {
     kind: 'runProperties' as OoxmlNode['kind'],
     children: [style, ...kept],
@@ -147,7 +155,11 @@ export function materializeGlossaryPlaceholders(pkg: OoxmlPackage, part: OoxmlPa
       children = target.inline ? inlineChildrenOf(cloned) : cloned;
     }
     if (!children) {
-      const run = textRun(nextId, promptFor(target.kind), placeholderRunProperties(nextId));
+      const run = textRun(
+        nextId,
+        promptFor(target.kind),
+        placeholderRunProperties(nextId, placeholderStyleIdOf(pkg))
+      );
       children = target.inline
         ? [run]
         : [

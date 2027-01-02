@@ -1590,6 +1590,8 @@ export interface EditOptions {
     // @internal
     readonly placeholderFace?: (docPart: string) => OoxmlNode | undefined;
     // @internal
+    readonly placeholderStyle?: () => string;
+    // @internal
     readonly placeholderText?: (docPart: string) => string | undefined;
     readonly revisionIds?: () => string;
     // @internal
@@ -6369,6 +6371,8 @@ export interface TreeDocumentStoreOptions {
     readonly historyLimit?: number;
     // @internal
     readonly placeholderFace?: (docPart: string) => OoxmlNode | undefined;
+    // @internal
+    readonly placeholderStyle?: () => string;
     // @internal
     readonly placeholderText?: (docPart: string) => string | undefined;
     readonly settingsPart?: () => OoxmlPart | null | undefined;

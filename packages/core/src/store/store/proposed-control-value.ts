@@ -71,7 +71,7 @@ export function withProposedControlValues(
   }
   for (const run of added) {
     const properties = run.children.find((child) => child.kind === 'runProperties');
-    const kept = withoutPlaceholderStyle(properties);
+    const kept = withoutPlaceholderStyle(properties, options?.placeholderStyle?.());
     if (!properties || kept === properties) continue;
     const children = run.children.flatMap((child) =>
       child === properties ? (kept ? [kept] : []) : [child]

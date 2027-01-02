@@ -1,3 +1,4 @@
+import { isPlaceholderStyleId } from '../package/placeholder-style.ts';
 import {
   isInlineRunContainer,
   isRangeMarkerKind,
@@ -161,18 +162,23 @@ export function paragraphMarkProperties(
 }
 
 /**
- * The run properties a rewritten display run keeps. The standard prompt run is styled
- * `PlaceholderText`; the same write clears `w:showingPlcHdr`, so that style must not follow
- * the value onto the glyph.
+ * The run properties a rewritten display run keeps. The standard prompt run has the placeholder
+ * style, `styleId` or the usual id; the same write clears `w:showingPlcHdr`, so that style must
+ * not follow the value onto the glyph.
  */
-export function withoutPlaceholderStyle(properties: OoxmlNode | undefined): OoxmlNode | undefined {
+export function withoutPlaceholderStyle(
+  properties: OoxmlNode | undefined,
+  styleId?: string
+): OoxmlNode | undefined {
   if (!properties || properties.kind === 'textValue') return properties;
   const children = properties.children.filter(
     (child) =>
       !(
         isWml(child, 'rStyle') &&
         child.kind !== 'textValue' &&
-        child.attributes.some((a) => a.localName === 'val' && a.value === 'PlaceholderText')
+        child.attributes.some(
+          (a) => a.localName === 'val' && isPlaceholderStyleId(a.value, styleId)
+        )
       )
   );
   if (children.length === properties.children.length) return properties;
