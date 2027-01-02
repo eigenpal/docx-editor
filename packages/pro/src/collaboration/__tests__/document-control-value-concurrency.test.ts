@@ -310,6 +310,20 @@ for (const [place, build] of Object.entries(PLACES)) {
         });
       }
 
+      for (const suggesting of [false, true])
+        for (const from of [0, 2])
+          test(`a comment from ${from} to the end and text ${suggesting ? 'suggested' : 'typed'} there keep one control`, async () => {
+            const { a, b } = await two(build(PLAIN, 'Ann'), order);
+            comment(a, place, from, 3 - from);
+            (suggesting ? suggestLetter : typeAt)(b, place, 3, 'xy');
+            exchange(a, b);
+            expect((await reads(a, b)).text).toBe('Annxy');
+            const xml = await converged(a, b);
+            expect(count(xml, ANCHORS)).toBe(3);
+            const content = /<w:sdtContent>.*<\/w:sdtContent>/s.exec(xml)![0];
+            expect(plainText(content)).toBe('Annxy');
+          });
+
       test('two people comment on one value, and both comments stay', async () => {
         const { a, b } = await two(build(DROPDOWN, 'Ann'), order);
         comment(a, place, 0, 3);
