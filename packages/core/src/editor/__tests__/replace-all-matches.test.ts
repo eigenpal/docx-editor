@@ -97,6 +97,33 @@ describe('replaceAllMatches in editing mode', () => {
     }
   });
 
+  test.each([
+    ['कल कला कलम', 'कल', 'आज', 'आज कला कलम'],
+    ['art cafe\u0301art', 'art', 'work', 'work cafe\u0301art'],
+    ['cafe café cafe\u0301 cafeteria', 'cafe', 'shop', 'shop café cafe\u0301 cafeteria'],
+    ['10 10𝟐 10𝟚 10𝟢 𝟐10', '10', '50', '50 10𝟐 10𝟚 10𝟢 𝟐10'],
+    ['INV-10 INV-10𝟚 INV-102', '10', '50', 'INV-50 INV-10𝟚 INV-102'],
+    ['10 102 10B B10 210 _10 10_', '10', '50', '50 102 10B B10 210 _10 10_'],
+    ['😀10😀 𐐀10 10𐐀', '10', '50', '😀50😀 𐐀10 10𐐀'],
+  ])('replaces only a whole word in "%s"', (source, query, text, expected) => {
+    const { editor, dispose } = mount('<w:p><w:r><w:t>' + source + '</w:t></w:r></w:p>');
+    try {
+      expect(editor.findMatches(query)).toHaveLength(source.split(query).length - 1);
+      expect(editor.findMatches(query, { wholeWord: true })).toHaveLength(1);
+      expect(
+        editor.exec({ type: 'replaceAllMatches', query, text, wholeWord: true })
+      ).toMatchObject({
+        ok: true,
+        replacements: { replaced: 1, skipped: 0 },
+      });
+      expect(editor.surface!.session.bodyText()).toBe(expected);
+      expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+      expect(editor.surface!.session.bodyText()).toBe(source);
+    } finally {
+      dispose();
+    }
+  });
+
   test('keeps the selection where the reader left it', () => {
     const { editor, dispose } = mount(
       '<w:p><w:r><w:t>first word</w:t></w:r></w:p><w:p><w:r><w:t>second word</w:t></w:r></w:p>'
