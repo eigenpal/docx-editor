@@ -8,7 +8,8 @@
     "packages/core/src/editor/__tests__/mixed-placeholder-control.test.ts",
     "packages/core/src/editor/__tests__/accepted-placeholder-value.test.ts",
     "packages/core/src/editor/__tests__/content-control-prompt-typing-suggesting.test.ts",
-    "packages/pro/src/collaboration/__tests__/document-undo-suggested-control-value.test.ts"
+    "packages/pro/src/collaboration/__tests__/document-undo-suggested-control-value.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-unstyled-placeholder-suggestion.test.ts"
   ],
   "changeset": "one-flag-per-control-placeholders",
   "migration": null

@@ -7,6 +7,7 @@
 
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
+import { paragraphMarkRevisionOf } from './tree-op-tracked-marks.ts';
 
 const PLACEHOLDER_STYLE = 'PlaceholderText';
 
@@ -45,6 +46,8 @@ const shownByControl = new WeakMap<OoxmlNode, ShownParagraphs>();
  * - none of its text has the placeholder character style, and other text in the control has it.
  * - it is empty beside such text, or beside a prompt that is all struck (`w:del`, §17.13.5.14).
  *   What someone types there is a value.
+ * - it shows nothing, and the control has a pending paragraph mark (`w:ins`, §17.13.5.20). A
+ *   suggested Enter struck the prompt there.
  */
 export function valueParagraphsOf(control: OoxmlNode): ReadonlySet<string> {
   return shownParagraphsOf(control).values;
@@ -71,7 +74,9 @@ function shownParagraphsOf(control: OoxmlNode): ShownParagraphs {
   const units = new Map<string, Shown>();
   let original = false;
   let styledPrompt = false;
+  let suggestedMark = false;
   const empty: string[] = [];
+  const paragraphIds: string[] = [];
   const pending = [{ node: control, unit: control.id, inserted: false, struck: false }];
   for (let next = pending.pop(); next; next = pending.pop()) {
     const { node } = next;
@@ -90,8 +95,11 @@ function shownParagraphsOf(control: OoxmlNode): ShownParagraphs {
       continue;
     }
     const unit = node.kind === 'paragraph' ? node.id : next.unit;
-    if (node.kind === 'paragraph' && paragraphOffsetIndex(node).segments.length === 0)
-      empty.push(node.id);
+    if (node.kind === 'paragraph') {
+      paragraphIds.push(node.id);
+      if (paragraphOffsetIndex(node).segments.length === 0) empty.push(node.id);
+      suggestedMark ||= paragraphMarkRevisionOf(node, 'ins') !== undefined;
+    }
     const inserted =
       next.inserted || node.kind === 'revisionInsert' || node.kind === 'revisionMoveTo';
     const struck =
@@ -108,6 +116,7 @@ function shownParagraphsOf(control: OoxmlNode): ShownParagraphs {
   }
   const allStruck = original && units.size === 0;
   if (holdsPlainValue || allStruck) for (const id of empty) if (!units.has(id)) values.add(id);
+  if (suggestedMark && original) for (const id of paragraphIds) if (!units.has(id)) values.add(id);
   const paragraphs = { values, prompts, live: units.size > 0 };
   shownByControl.set(control, paragraphs);
   return paragraphs;
