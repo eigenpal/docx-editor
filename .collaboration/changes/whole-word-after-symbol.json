@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Whole-word search skips a word that directly follows a variation selector or a keycap mark.",
+  "after": "Whole-word search treats the text and emoji variation selectors and the keycap as the end of a symbol, so that word matches.",
+  "reason": "Only match selection changes. Text edits still use the same UTF-16 offsets and shared operations.",
+  "tests": [
+    "packages/core/src/editor/__tests__/replace-all-matches.test.ts"
+  ],
+  "changeset": "whole-word-after-symbol",
+  "migration": null
+}
