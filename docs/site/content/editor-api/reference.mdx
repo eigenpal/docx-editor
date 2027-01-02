@@ -44,6 +44,8 @@ Every model object inherits `ClientObject` members, and every collection exposes
 
 In read-only documents, check the [limits on range edits](/docs/2.x/editor-api/text-and-ranges#edit-protected-text). A text exception permits only supported edits inside its boundaries.
 
+For adjacent legacy text fields, [replace the value inside one field](/docs/2.x/editor-api/text-and-ranges#replace-a-form-value).
+
 | Object | Public members beyond inherited members | Guide |
 | --- | --- | --- |
 | `Document` | `compareFromBase64`, `compare` (always refuses with `NotSupported`), `removeDocumentInformation`, `properties`, `body`, `paragraphs`, `sections`, `tablesOfContents`, `contentControls`, `comments`, `revisions`, `footnotes`, `endnotes`, `changeTrackingMode`, `autoHyphenation`, `hyphenateCaps`, `hyphenationZone` (points, rounded to the nearest twip, or 0.05 point), `consecutiveHyphensLimit`, `deleteBookmark`, `getBookmarkRange`, `getBookmarkRangeOrNullObject`, `getStyles`, `getAnnotationById` | [Text and ranges](/docs/2.x/editor-api/text-and-ranges), [Page layout and stories](/docs/2.x/editor-api/page-layout-and-stories), [Tracked changes](/docs/2.x/editor-api/revisions), [Search and navigation](/docs/2.x/editor-api/search-and-navigation), [Hyphenation and language](/docs/2.x/editor-api/formatting#hyphenation-and-language) |

@@ -2745,6 +2745,7 @@ export type InsertTextOp = {
     readonly revision?: RevisionAttributionInput;
     readonly text: string;
     readonly textFormFieldId?: string;
+    readonly textFormRunId?: string;
 };
 
 // @public

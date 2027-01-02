@@ -326,7 +326,8 @@ This example accepts Polish dates with the default English interface:
 
 With `pl-PL`, `01.02.2030` means February 1. ISO input (`2030-02-01`) works in every locale. For popup composition, see [Customize popups](/docs/2.x/guides/customize-dialogs).
 
-- Unprotected fields: partial edits keep the field definition. Replacing the whole result removes the field definition.
+- In an unprotected document, partial edits keep the field definition. Typing over the entire result removes the field definition.
+- To keep the field when you replace the entire value with the API, [replace the form value](/docs/2.x/editor-api/text-and-ranges#replace-a-form-value).
 - Protected fields: with [forms protection](/docs/2.x/guides/document-protection), filling keeps the definition and Tab moves between fields.
 - Protected input validates and formats when the user leaves the field.
 - Invalid pending protected input makes `save()` reject with code `invalidArgs`. The input stays for correction.

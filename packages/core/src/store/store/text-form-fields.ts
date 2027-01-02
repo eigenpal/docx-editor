@@ -113,6 +113,23 @@ export function textFormFieldForEdit(
   op: TreeDocOp,
   preferredId?: string
 ): TextFormFieldRange | null {
+  return fieldForEdit(part, op, true, preferredId);
+}
+
+// w:enabled (CT_OnOff §17.16.14) only applies during protected form filling.
+// The document protection gate must still use textFormFieldForEdit above.
+export function namedFormResult(part: OoxmlPart, op: TreeDocOp): TextFormFieldRange | null {
+  if ((op.op !== 'insertText' && op.op !== 'deleteText') || op.textFormFieldId === undefined)
+    return null;
+  return fieldForEdit(part, op, false);
+}
+
+function fieldForEdit(
+  part: OoxmlPart,
+  op: TreeDocOp,
+  requireEnabled: boolean,
+  preferredId?: string
+): TextFormFieldRange | null {
   if ((op.op !== 'insertText' && op.op !== 'deleteText') || op.revision) return null;
   const paragraph = findNode(part, op.paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return null;
@@ -120,7 +137,8 @@ export function textFormFieldForEdit(
   const end = op.op === 'insertText' ? op.offset : op.end;
   if (!Number.isInteger(start) || !Number.isInteger(end) || start > end) return null;
   const candidates = textFormFieldsOf(paragraph).filter(
-    (f) => f.enabled && supportsTextFormField(f) && start >= f.start && end <= f.end
+    (f) =>
+      (!requireEnabled || f.enabled) && supportsTextFormField(f) && start >= f.start && end <= f.end
   );
   if (op.textFormFieldId !== undefined)
     return candidates.find((f) => f.fieldNodeId === op.textFormFieldId) ?? null;

@@ -1187,7 +1187,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Fill supported fields under forms protection, toggle checkboxes, and select dropdown entries. Read status text and press F1 for field help. In unprotected documents, edits can update simple arithmetic results when the field requests calculation.',
+      'Fill protected forms, toggle checkboxes, select dropdown entries, and press F1 for help. API replacements keep adjacent text fields and their bookmarks. Unprotected forms can request arithmetic updates.',
   },
 
   // --- Document structure & content controls ---------------------------------

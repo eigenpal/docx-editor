@@ -3,8 +3,13 @@ import type { RevisionAttributionInput } from './tree-op-types.ts';
 export type InsertTextOp = {
   readonly op: 'insertText';
   readonly paragraphId: string;
-  /** Legacy text form identity for protected filling; never an inline wrapper owner. */
+  /** Identifies the legacy text form result to edit, including at a shared boundary. */
   readonly textFormFieldId?: string;
+  /**
+   * The original result run at this offset. Requires textFormFieldId. Use it
+   * when a replacement first empties a run and several runs share the offset.
+   */
+  readonly textFormRunId?: string;
   readonly offset: number;
   readonly text: string;
   /**
@@ -74,7 +79,7 @@ export type InlineInsertionBias = 'left' | 'right' | BeforeControlBias;
 export type DeleteTextOp = {
   readonly op: 'deleteText';
   readonly paragraphId: string;
-  /** Legacy text form identity for protected filling; never an inline wrapper owner. */
+  /** Identifies the legacy text form result to edit, including at a shared boundary. */
   readonly textFormFieldId?: string;
   readonly start: number;
   readonly end: number;

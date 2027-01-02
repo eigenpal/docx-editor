@@ -39,7 +39,7 @@ export {
   sectionProtectsForms,
 } from './forms-protection.ts';
 import { protectedTextFormEditRefusal } from './tree-op-field-results.ts';
-import { textFormFieldForEdit, textFormFieldsOf } from './text-form-fields.ts';
+import { namedFormResult, textFormFieldForEdit, textFormFieldsOf } from './text-form-fields.ts';
 // Content-control writes enforce locks in the store for UI and script callers alike.
 // Values retain their declared type: list items, ISO dates, or checkbox glyphs.
 // Bound controls are preserved and refused; writing only their content would disagree
@@ -1112,7 +1112,7 @@ function contentControlBindingRefusal(
 
 /**
  * Whether forms protection reaches a node, i.e. it is not inside a control and not in a
- * section that switched form protection off (`w:sectPr/w:formProt`, §17.6.7).
+ * section that switched form protection off (w:formProt, CT_OnOff §17.6.6).
  *
  * Under `edit="forms"` the document is read-only EXCEPT inside form fields, which is the
  * inverse of a lock: the same refusal, resolved from the other direction.
@@ -1129,19 +1129,15 @@ export function formsProtectionRefusal(
     return 'locked';
   if (op.op === 'commitTextFormField') return validateCommitTextFormField(part, op);
   if (op.op === 'setLegacyCheckbox' || op.op === 'setLegacyDropdown') return null;
-  const textField = textFormFieldForEdit(part, op, preferredFieldId);
-  if (
-    (op.op === 'insertText' || op.op === 'deleteText') &&
-    op.textFormFieldId !== undefined &&
-    !textField
-  )
-    return 'invalidArgs';
-  if (textField && 'paragraphId' in op && sectionProtectsForms(part, op.paragraphId))
-    return protectedTextFormEditRefusal(part, op, textField);
+  // w:enabled (CT_OnOff §17.16.14) only applies to protected filling.
   if (
     (op.op === 'insertText' || op.op === 'deleteText') &&
     sectionProtectsForms(part, op.paragraphId)
   ) {
+    const textField = textFormFieldForEdit(part, op, preferredFieldId);
+    if (textField) return protectedTextFormEditRefusal(part, op, textField);
+    if (op.textFormFieldId !== undefined)
+      return namedFormResult(part, op)?.enabled === false ? 'locked' : 'invalidArgs';
     const paragraph = findNode(part, op.paragraphId);
     if (paragraph?.kind === 'paragraph') {
       const start = op.op === 'insertText' ? op.offset : op.start;

@@ -34,6 +34,7 @@ import {
   TextEditLedger,
   isPlainTextTarget,
   planPlainTextEdit,
+  planTextFormWrite,
   planSingleTextReplacement,
   placeholderInsertionRefusal,
 } from './text-edit-ledger.ts';
@@ -552,6 +553,15 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       isPlainTextTarget(plan.reads.part, at.paragraphId, at.offset)
     )
       return planPlainText(plan, { start: at, end: at }, text, prepend);
+    if (!tracked) {
+      const form = planTextFormWrite(
+        plan.reads.part,
+        { start: at, end: at },
+        text,
+        paragraphBreakWrite
+      );
+      if (form && !form.ok) return form;
+    }
     const conflict = claim(plan, at.paragraphId, tracked);
     if (conflict) return conflict;
     const ops = insertTextOps(at.paragraphId, at.offset, text);
@@ -614,7 +624,8 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
     if (ids.length === 1) {
       const conflict = claim(plan, first, landing != null);
       if (conflict) return conflict;
-      if (landing == null) return planSingleTextReplacement(reads.part, range, text, handles);
+      if (landing == null)
+        return planSingleTextReplacement(reads.part, range, text, handles, paragraphBreakWrite);
       if (range.end.offset > range.start.offset) {
         ops.push({
           op: 'deleteText',
