@@ -8,7 +8,11 @@ import { markerLogicalText } from '../src/marker-markup.ts';
 import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import { exportPdf, PdfFidelityError } from '../src/index.ts';
 import { docx } from './fixture.ts';
-import { directions } from '../../core/src/layout/__tests__/document-import-fixtures.ts';
+import {
+  directions,
+  importPackage,
+  marker,
+} from '../../core/src/layout/__tests__/document-import-fixtures.ts';
 
 const ARIAL = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>';
 const run = (text: string, properties = '') =>
@@ -209,6 +213,13 @@ test('an n-ary equation region carries the operator it draws', async () => {
   );
   // Without m:chr the operator is an integral, and copied PDF text includes it.
   expect(texts).toEqual(['∫aby']);
+});
+
+test('copy equation text around a content part exactly once', async () => {
+  const math = '<m:oMath><m:r><m:t>x</m:t>' + marker + '<m:t>y</m:t></m:r></m:oMath>';
+  const bytes = importPackage(`<w:p>${math}</w:p>`);
+  const stream = await pageStream((await exportPdf(bytes, { useSystemFonts: false })).bytes);
+  expect(textRegions(stream).map((region) => region.text)).toEqual(['x[XML]y']);
 });
 
 test('repeated tab leaders keep the glyph positions of the decorated paint path', async () => {

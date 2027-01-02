@@ -43,15 +43,20 @@ export function DocxEditorEquation() {
   const mutationAvailability = useMemo(() => {
     void editorSnapshot;
     if (!editor?.surface || !activation) {
-      return { replaceEnabled: false, removeEnabled: false, reason: null };
+      return {
+        replaceEnabled: false,
+        removeEnabled: false,
+        replaceReason: null,
+        removeReason: null,
+      };
     }
     const replace = editor.surface.equations.can(activation.equation.id, 'replace');
     const remove = editor.surface.equations.can(activation.equation.id, 'remove');
-    const refusal = !replace.ok ? replace.reason : !remove.ok ? remove.reason : null;
     return {
       replaceEnabled: replace.ok,
       removeEnabled: remove.ok,
-      reason: refusal ? localizeDisabledReason(refusal, t) : null,
+      replaceReason: replace.ok ? null : localizeDisabledReason(replace.reason, t),
+      removeReason: remove.ok ? null : localizeDisabledReason(remove.reason, t),
     };
   }, [activation, editor, editorSnapshot, t]);
 
@@ -175,10 +180,8 @@ export function DocxEditorEquation() {
   }, [editor, state, close, mutationAvailability.removeEnabled, t]);
 
   if (!state) return null;
-  const describedBy = [
-    state.error ? errorId : null,
-    mutationAvailability.reason ? disabledReasonId : null,
-  ]
+  const disabledReason = mutationAvailability.replaceReason ?? mutationAvailability.removeReason;
+  const describedBy = [state.error ? errorId : null, disabledReason ? disabledReasonId : null]
     .filter(Boolean)
     .join(' ');
   return (
@@ -203,7 +206,10 @@ export function DocxEditorEquation() {
         // Linear math is left-to-right notation in every locale.
         dir="ltr"
         value={state.draft}
-        placeholder={t('equationPopup.placeholder')}
+        readOnly={!mutationAvailability.replaceEnabled}
+        placeholder={
+          mutationAvailability.replaceEnabled ? t('equationPopup.placeholder') : undefined
+        }
         spellCheck={false}
         aria-describedby={describedBy || undefined}
         onChange={(event) =>
@@ -227,14 +233,14 @@ export function DocxEditorEquation() {
           {state.error}
         </div>
       ) : null}
-      {mutationAvailability.reason ? (
+      {disabledReason ? (
         <div
           id={disabledReasonId}
           className="docx-equation-popup__error"
           data-testid="equation-popup-disabled-reason"
           role="status"
         >
-          {mutationAvailability.reason}
+          {disabledReason}
         </div>
       ) : null}
       <div className="docx-equation-popup__actions">
@@ -243,7 +249,7 @@ export function DocxEditorEquation() {
           className="docx-equation-popup__apply"
           data-testid="equation-popup-apply"
           disabled={!mutationAvailability.replaceEnabled}
-          title={mutationAvailability.reason ?? undefined}
+          title={mutationAvailability.replaceReason ?? undefined}
           onMouseDown={guardMousedown}
           onClick={apply}
         >
@@ -254,7 +260,7 @@ export function DocxEditorEquation() {
           className="docx-equation-popup__delete"
           data-testid="equation-popup-delete"
           disabled={!mutationAvailability.removeEnabled}
-          title={mutationAvailability.reason ?? undefined}
+          title={mutationAvailability.removeReason ?? undefined}
           onMouseDown={guardMousedown}
           onClick={remove}
         >

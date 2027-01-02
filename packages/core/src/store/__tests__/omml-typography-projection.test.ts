@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import {
   canonicalOoxmlFingerprint,
+  equationExpressionReplacementOmml,
   equationExpressionToLinearMath,
   projectOmmlEquation,
   readOoxmlPart,
@@ -14,7 +15,7 @@ const font = '<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></
 const run = (text: string, properties = '') =>
   `<m:r>${properties}<m:t xml:space="preserve">${text}</m:t></m:r>`;
 
-function project(body: string) {
+function source(body: string) {
   const parsed = readOoxmlPart(
     `<w:document xmlns:w="${w}" xmlns:m="${m}"><w:body><w:p><m:oMath>${body}</m:oMath></w:p></w:body></w:document>`,
     { name: '/word/document.xml', contentType: 'app/xml' }
@@ -28,11 +29,16 @@ function project(body: string) {
         : node.children.map(find).find(Boolean);
   const equation = find(parsed.part.root);
   if (!equation) throw new Error('missing equation');
-  const before = canonicalOoxmlFingerprint(parsed.part);
-  const beforeSerialized = serializeOoxmlPart(parsed.part);
+  return { equation, part: parsed.part };
+}
+
+function project(body: string) {
+  const { equation, part } = source(body);
+  const before = canonicalOoxmlFingerprint(part);
+  const beforeSerialized = serializeOoxmlPart(part);
   const projection = projectOmmlEquation(equation);
-  expect(canonicalOoxmlFingerprint(parsed.part)).toBe(before);
-  expect(serializeOoxmlPart(parsed.part)).toEqual(beforeSerialized);
+  expect(canonicalOoxmlFingerprint(part)).toBe(before);
+  expect(serializeOoxmlPart(part)).toEqual(beforeSerialized);
   if (!projection) throw new Error('missing projection');
   return projection;
 }
@@ -107,4 +113,69 @@ test('keeps conflicting sizes on complex-script text in the bounded fallback', (
       `<m:sup>${run('2')}</m:sup></m:sSup>`
   );
   expect(projection.expression).toEqual({ kind: 'fallback', text: 'Qש2' });
+});
+
+const marker =
+  '<w:contentPart xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="ratio"/>';
+const notice = { kind: 'fallback', text: '[XML]' };
+
+test('keeps content parts in order without changing the math style of adjacent text', () => {
+  const projection = project(
+    `<m:r><m:rPr><m:sty m:val="bi"/></m:rPr>${marker}<m:t>x</m:t>${marker}${marker}<m:t>y</m:t>${marker}</m:r>`
+  );
+  expect(projection.fallbackText).toBe('[XML]x[XML][XML]y[XML]');
+  expect(projection.expression).toEqual({
+    kind: 'row',
+    items: [
+      notice,
+      { kind: 'text', value: 'x', format: { mathStyle: 'bi' } },
+      notice,
+      notice,
+      { kind: 'text', value: 'y', format: { mathStyle: 'bi' } },
+      notice,
+    ],
+  });
+  expect(equationExpressionToLinearMath(projection.expression)).toBe('');
+});
+
+test('keeps a fraction when a run contains only an XML notice', () => {
+  const projection = project(
+    `<m:f><m:num><m:r>${marker}</m:r></m:num><m:den>${run('z')}</m:den></m:f>`
+  );
+  expect(projection.expression).toMatchObject({
+    kind: 'fraction',
+    numerator: notice,
+    denominator: { kind: 'text', value: 'z' },
+  });
+});
+
+test('leaves other unsupported run children and properties outside the math model', () => {
+  for (const extra of [
+    '<other:contentPart xmlns:other="urn:other"/>',
+    '<w:br/>',
+    '<m:rPr><m:brk/></m:rPr>',
+  ]) {
+    const { expression } = project(`<m:r>${extra}<m:t>a</m:t>${marker}<m:t>b</m:t></m:r>`);
+    expect(expression).toEqual({ kind: 'fallback', text: 'a[XML]b' });
+  }
+});
+
+test('never copies an embedded part as formatting onto replacement text', () => {
+  const { equation } = source(
+    `<m:r><m:rPr><m:sty m:val="bi"/></m:rPr><m:t>x</m:t>${marker}<m:t>y</m:t></m:r>`
+  );
+  let id = 0;
+  expect(
+    equationExpressionReplacementOmml(
+      { kind: 'text', value: 'z', format: { mathStyle: 'bi' } },
+      () => `new-${++id}`,
+      equation
+    )
+  ).toEqual({ ok: false, reason: 'run-format' });
+});
+
+test('counts XML notices against the equation text limit', () => {
+  const projection = project(`<m:r><m:t>${'a'.repeat(510)}</m:t>${marker}<m:t>b</m:t></m:r>`);
+  expect(projection.truncated).toBe(true);
+  expect(projection.expression).toEqual({ kind: 'fallback', text: 'a'.repeat(510) + '[X…' });
 });

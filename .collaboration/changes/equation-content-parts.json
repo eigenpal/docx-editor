@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An XML reference removed math styling. A blank compact field could replace the equation and discard its reference.",
+  "after": "Supported variables keep their styles around a placeholder. The compact field refuses edits that cannot preserve a nonempty equation.",
+  "reason": "The editor keeps the existing equation XML, relationships, and document operations. The display and local checks for replacement change.",
+  "tests": [
+    "packages/core/src/store/__tests__/omml-typography-projection.test.ts",
+    "packages/core/src/editor/__tests__/document-imports.test.ts",
+    "packages/react/test/equation-popup.test.tsx",
+    "packages/vue/test/equation-popup.test.ts"
+  ],
+  "changeset": "equation-xml-references",
+  "migration": null
+}

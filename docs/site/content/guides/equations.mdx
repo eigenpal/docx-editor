@@ -24,6 +24,14 @@ An equation whose own text contains `■(` or `\matrix(` is read-only in the pop
 
 The popover is read-only for an equation that compact text cannot spell, and it shows the reason. This applies, for example, to a matrix with its own alignment or spacing. Change such an equation through the expression API.
 
+### Equations with embedded XML
+
+An equation can reference a separate XML part between two variables. The editor and PDF show `[XML]` at that position. The variables keep their math styles, including inside fractions and powers.
+
+The linear math field cannot represent the XML reference. You can edit the surrounding paragraph or remove the whole equation. Saving keeps the embedded part and its reference when you retain the equation.
+
+The editor’s native clipboard fragment keeps the XML part and its relationship. Plain text, OMML, and MathML for other applications carry the `[XML]` placeholder.
+
 ## Change an equation through the expression API
 
 `surface.equations` reads each equation as an `EquationExpression` tree of plain data. A matrix often sits inside a row and a delimiter, as in `A=(■(a&b@c&d))`. To change one cell, copy the tree with the changed matrix, and write the copy back to the same equation.

@@ -111,6 +111,7 @@ describe('default React equation popover', () => {
 
     const input = mounted.view.getByTestId('equation-popup-input') as HTMLInputElement;
     expect(input.value).toBe('x^{2}');
+    expect(input.readOnly).toBe(false);
     expect(input.getAttribute('dir')).toBe('ltr');
     expect(mounted.editor().surface!.retainedSelection()).not.toBeNull();
     const equationId = mounted.editor().surface!.equations.equationAtCaret()!.id;
@@ -240,11 +241,26 @@ describe('default React equation popover', () => {
     );
   });
 
+  test('explains each disabled action when viewing an equation without a linear form', async () => {
+    const mounted = mount('view', INTEGRAL_SOURCE);
+    await tick();
+    open(mounted);
+    await tick();
+
+    expect(mounted.view.getByTestId('equation-popup-apply').title).toContain('no linear form');
+    expect(mounted.view.getByTestId('equation-popup-delete').title).toContain('open for viewing');
+  });
+
   test('explains why an equation without a linear form cannot be replaced', async () => {
     const mounted = mount('edit', INTEGRAL_SOURCE);
     await tick();
     open(mounted);
     await tick();
+
+    const input = mounted.view.getByTestId('equation-popup-input') as HTMLInputElement;
+    expect(input.readOnly).toBe(true);
+    expect(input.placeholder).toBe('');
+    expect(mounted.view.getByTestId('equation-popup-delete').hasAttribute('title')).toBe(false);
 
     expect((mounted.view.getByTestId('equation-popup-apply') as HTMLButtonElement).disabled).toBe(
       true

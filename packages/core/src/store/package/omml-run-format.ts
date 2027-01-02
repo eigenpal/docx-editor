@@ -676,9 +676,28 @@ export function equationTextIsSupported(node: OoxmlGenericElementNode): boolean 
   );
 }
 
-export function equationRunIsSupported(node: OoxmlGenericElementNode): boolean {
-  if (node.attributes.length > 0) return false;
-  const texts = equationMathChildren(node, 't');
-  if (texts.length === 0 || equationRunFormat(node) === null) return false;
-  return texts.every(equationTextIsSupported);
+/** w:contentPart (CT_Rel, ECMA-376 Part 1 §17.3.3.2) is opaque in m:r (CT_R, §22.1.2.87). */
+export function isEquationContentPart(node: OoxmlNode): boolean {
+  return element(node, WML_NAMESPACE_URI, 'contentPart');
+}
+
+/**
+ * Read the formatting for display alone. Keep the original run ineligible for
+ * copying as a source of formatting. A content part is never a run property.
+ */
+export function projectedRunFormat(node: OoxmlGenericElementNode): EquationRunFormat | null {
+  if (node.attributes.length > 0) return null;
+  let hasPart = false;
+  let hasText = false;
+  for (const child of node.children) {
+    if (isMathElement(child, 't')) {
+      if (!equationTextIsSupported(child)) return null;
+      hasText = true;
+    } else if (isEquationContentPart(child)) hasPart = true;
+  }
+  if (!hasPart) return hasText ? equationRunFormat(node) : null;
+  return equationRunFormat({
+    ...node,
+    children: node.children.filter((child) => !isEquationContentPart(child)),
+  });
 }

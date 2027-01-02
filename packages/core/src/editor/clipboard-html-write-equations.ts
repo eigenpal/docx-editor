@@ -19,6 +19,8 @@ import {
   isOmmlEquationAtom,
   projectOmmlDisplay,
 } from '../store/package/omml-display.ts';
+import { isEquationContentPart } from '../store/package/omml-run-format.ts';
+import { mathOnOff } from '../store/package/omml-structure-support.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 
@@ -66,19 +68,29 @@ function textOf(node: OoxmlNode, walk: Walk, depth: number): string {
   return out;
 }
 
+const NORMAL_TEXT_PROPERTIES = '<m:rPr><m:nor/></m:rPr>';
+
 /** One math run with the clipboard formatting wrappers. */
 function runHtml(run: OoxmlNode, walk: Walk, depth: number): string {
   if (run.kind === 'textValue') return '';
   let text = '';
+  let segments: string[] | undefined;
   let style: string | undefined;
   let normal = false;
   let color: string | undefined;
   for (const child of run.children) {
     if (isMath(child, 't')) text += textOf(child, walk, depth + 1);
-    else if (isMath(child, 'rPr') && child.kind !== 'textValue') {
+    else if (isEquationContentPart(child)) {
+      // The external OMML cannot carry the w:contentPart relationship
+      // (CT_Rel, §17.3.3.2). Keep a plain notice between the styled runs.
+      if (!enter(walk, depth + 1)) return '';
+      (segments ??= []).push(text);
+      text = '';
+    } else if (isMath(child, 'rPr') && child.kind !== 'textValue') {
       for (const property of child.children) {
         if (isMath(property, 'sty')) style = valueOf(property, OFFICE_MATH_NAMESPACE_URI);
-        if (isMath(property, 'nor')) normal = true;
+        // m:nor (CT_OnOff, §22.1.2.74) can explicitly disable normal text.
+        if (property.kind === 'generic' && isMath(property, 'nor')) normal = mathOnOff(property);
       }
     } else if (
       child.kind !== 'textValue' &&
@@ -92,15 +104,26 @@ function runHtml(run: OoxmlNode, walk: Walk, depth: number): string {
       if (value && /^[0-9A-Fa-f]{6}$/.test(value)) color = value.toUpperCase();
     }
   }
-  if (text.length === 0) return '';
-  let html = `<m:r>${escapeXml(text)}</m:r>`;
-  if (color !== undefined) html = `<span style="color:#${color}">${html}</span>`;
-  // Receivers read an unwrapped run as upright text; the math default is italic.
+  // Without an italic wrapper anywhere in the equation, an unwrapped
+  // variable can inherit math italics. State the upright style explicitly.
+  const properties = normal
+    ? NORMAL_TEXT_PROPERTIES
+    : style === 'p' || style === 'b'
+      ? `<m:rPr><m:sty m:val="${style}"/></m:rPr>`
+      : '';
   const italic = !normal && (style === undefined || style === 'i' || style === 'bi');
   const bold = style === 'b' || style === 'bi';
-  if (italic) html = `<i>${html}</i>`;
-  if (bold) html = `<b>${html}</b>`;
-  return html;
+  const styled = (value: string): string => {
+    if (value.length === 0) return '';
+    let html = `<m:r>${properties}${escapeXml(value)}</m:r>`;
+    if (color !== undefined) html = `<span style="color:#${color}">${html}</span>`;
+    if (italic) html = `<i>${html}</i>`;
+    if (bold) html = `<b>${html}</b>`;
+    return html;
+  };
+  if (!segments) return styled(text);
+  segments.push(text);
+  return segments.map(styled).join(`<m:r>${NORMAL_TEXT_PROPERTIES}[XML]</m:r>`);
 }
 
 function ommlHtml(node: OoxmlNode, walk: Walk, depth: number): string {
@@ -128,12 +151,23 @@ function colorAttribute(color: string | undefined): string {
 type TextFormat = Extract<EquationExpression, { kind: 'text' }>['format'];
 
 /**
- * The MathML `mathvariant` for an `m:scr` alphabet (ECMA-376 Part 1, 22.1.2.94) in its
- * `m:sty` style (22.1.2.111). Roman adds nothing; the token keeps its default variant.
+ * Map m:scr (CT_Script, ECMA-376 Part 1 §22.1.2.94) and m:sty (CT_Style,
+ * §22.1.2.111) to MathML. A single-letter identifier defaults to italic.
  */
 function mathVariant(format: TextFormat): string {
   const script = format?.script;
-  if (script === undefined || script === 'roman') return '';
+  if (script === undefined || script === 'roman') {
+    switch (format?.mathStyle) {
+      case 'p':
+        return ' mathvariant="normal"';
+      case 'b':
+        return ' mathvariant="bold"';
+      case 'bi':
+        return ' mathvariant="bold-italic"';
+      default:
+        return '';
+    }
+  }
   const bold = format?.mathStyle === 'b' || format?.mathStyle === 'bi';
   const italic = (format?.mathStyle ?? 'i') === 'i' || format?.mathStyle === 'bi';
   const variant =
