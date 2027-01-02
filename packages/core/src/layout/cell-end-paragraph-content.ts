@@ -12,6 +12,25 @@ import {
 
 const memos = new WeakMap<OoxmlElement, { styles?: StyleCascadeTable; shown: boolean }>();
 
+/** Whether a run default or a style of each table states `w:vanish`, on or off. */
+const vanishingStyles = new WeakMap<StyleCascadeTable, boolean>();
+
+/**
+ * Can a style hide a run? Almost no document has a style with `w:vanish` (CT_OnOff, ECMA-376
+ * Part 1, 17.3.2.41). Without one, only the run's own properties can hide its text, and no
+ * style has to be resolved for the answer.
+ */
+function stylesStateVanish(styles: StyleCascadeTable): boolean {
+  const known = vanishingStyles.get(styles);
+  if (known !== undefined) return known;
+  let states = styles.docDefaultsRun.some(isVanish);
+  for (const style of styles.styles.values()) states ||= style.runProperties.some(isVanish);
+  vanishingStyles.set(styles, states);
+  return states;
+}
+
+const isVanish = (entry: { readonly localName: string }): boolean => entry.localName === 'vanish';
+
 /** Wrappers whose runs the default display does not lay out: deletions and move sources. */
 const REMOVED_WRAPPERS = new Set(['del', 'moveFrom']);
 
@@ -58,9 +77,9 @@ export function hasShownRunContent(paragraph: OoxmlElement, styles?: StyleCascad
         if (beginsCheckbox(node)) checkboxes++;
         return false;
       }
-      const direct = propertiesOfRunContainer(
-        node.children.find((child) => child.kind === 'runProperties')
-      );
+      const own = node.children.find((child) => child.kind === 'runProperties');
+      if (!(styles && stylesStateVanish(styles)) && !own?.children.some(isVanish)) return true;
+      const direct = propertiesOfRunContainer(own);
       // Only w:vanish (CT_OnOff, ECMA-376 Part 1, 17.3.2.41) hides run
       // text. Apply the toggle cascade (§17.7.3) once there is text to hide.
       const props = cascadeRunProperties(inheritedProperties(), direct, styles);

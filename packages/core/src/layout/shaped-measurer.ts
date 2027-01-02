@@ -68,6 +68,7 @@ import {
   type TextShaper,
   type VersionedShapingLibrary,
 } from './shaped-run.ts';
+import { createShapedWidthClock } from './shaped-width-clock.ts';
 
 export type { LayoutShapingEnvironment } from './layout-run-shape.ts';
 
@@ -164,12 +165,6 @@ const MAX_COVERAGE_ENTRIES_PER_FONT = 4096;
  */
 const MAX_FACE_BOX_EM = 4;
 
-// One measurer belongs to one editor/export session, but a large document can still ask it to
-// measure hundreds of thousands of distinct line-break prefixes. Keeping every prefix made the
-// measurement cache larger than the published layout it accelerated. A fixed-size clock keeps
-// the hot working set while giving every session a hard retention bound.
-const MAX_CACHED_SHAPED_WIDTHS = 4_096;
-
 /**
  * A {@link TextMeasurer} that measures through the shaper rather than through a canvas.
  *
@@ -237,22 +232,11 @@ export function createShapedMeasurer(
     MAX_LINE_GAP_FACE_BOXES
   );
   const smallCapsSupportByFont = new WeakMap<ResolvedFont, boolean>();
-  const widthClock = new Array<
-    | {
-        readonly cache: Map<string, number>;
-        readonly text: string;
-      }
-    | undefined
-  >(MAX_CACHED_SHAPED_WIDTHS);
-  let widthClockCursor = 0;
-
-  const cacheWidth = (cache: Map<string, number>, text: string, advance: number): void => {
-    const evicted = widthClock[widthClockCursor];
-    if (evicted) evicted.cache.delete(evicted.text);
-    cache.set(text, advance);
-    widthClock[widthClockCursor] = { cache, text };
-    widthClockCursor = (widthClockCursor + 1) % MAX_CACHED_SHAPED_WIDTHS;
-  };
+  // One measurer belongs to one editor/export session, but a large document can still ask it to
+  // measure hundreds of thousands of distinct line-break prefixes. Keeping every prefix made the
+  // measurement cache larger than the published layout it accelerated. The clock keeps the hot
+  // working set while giving every session a hard retention bound.
+  const cacheWidth = createShapedWidthClock();
 
   // Style objects live inside cached broken lines, so one resolution per style OBJECT
   // amortizes the family/weight lookup across every probe of the runs that share it. A

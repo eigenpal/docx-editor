@@ -240,7 +240,8 @@ const STYLE_FROM_VAL = new Map<string, TableBorderStyle>([
 ]);
 
 function childNamed(node: OoxmlElement, localName: string): OoxmlElement | undefined {
-  for (const child of node.children) {
+  for (let index = 0; index < node.children.length; index += 1) {
+    const child = node.children[index]!;
     if (child.kind !== 'textValue' && child.localName === localName) return child;
   }
   return undefined;
@@ -317,7 +318,8 @@ function readBox(
     bottom: OMITTED,
     right: OMITTED,
   };
-  for (const side of sides) {
+  for (let index = 0; index < sides.length; index += 1) {
+    const side = sides[index]!;
     // `w:start`/`w:end` are the direction-relative spellings of the vertical sides, and in
     // the ISO Strict schema they are the ONLY ones `CT_TcBorders` / `CT_TblBorders` declare
     // (wml.xsd `CT_TcBorders`, `CT_TblBorders`). Reading the transitional names alone lost

@@ -427,7 +427,8 @@ const isWmlNamed = (node: OoxmlNode, localName: string): node is OoxmlElement =>
 function mergedContainers(children: readonly OoxmlNode[], localName: string): readonly OoxmlNode[] {
   // Most rows and cells state each container once: find a second copy before allocating.
   let found = 0;
-  for (const child of children) {
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index]!;
     if (isWmlNamed(child, localName) && ++found === 2) break;
   }
   if (found < 2) return children;

@@ -328,12 +328,13 @@ function* layoutInModeSteps(
   // Full-body list resolve so counters continue across sections and table cells.
   const drawingOptions = withDrawingSourceOrder(withOpeningBox(projection, part, allBlocks), part);
   if (blocks.length >= 512) yield;
+  const { session } = options;
   const optionsWithLists = withTrackedListNumbers(
-    options.session
-      ? yield* sessionListItemSteps(drawingOptions, allBlocks, options.session)
+    session
+      ? yield* sessionListItemSteps(drawingOptions, allBlocks, session, blocks)
       : withResolvedListItems(drawingOptions, allBlocks),
     drawingOptions,
-    { part, displayMode, authorFilter, blocks: allBlocks, session: options.session }
+    { part, displayMode, authorFilter, blocks: allBlocks, laidOut: blocks, session }
   );
 
   // Resolve REF targets across the whole body, including targets beyond the opening cut.

@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '../../store/package/ooxml-tree.ts';
-import { ordinaryTableParagraph } from '../table-ordinary-paragraph.ts';
+import {
+  ordinaryBreakParagraph,
+  ordinaryDrawingParagraph,
+  ordinaryTableParagraph,
+} from '../table-ordinary-paragraph.ts';
 
 function paragraph(content: string) {
   const read = readOoxmlPart(
@@ -26,5 +30,20 @@ test('pagination markers with unexpected descendants refuse reuse', () => {
 test('content-bearing fields and drawings still refuse ordinary paragraph reuse', () => {
   for (const content of ['<w:drawing/>', '<w:instrText>PAGE</w:instrText>']) {
     expect(ordinaryTableParagraph(paragraph(content))).toBe(false);
+  }
+});
+
+test('the answer for a table paragraph changes no other answer', () => {
+  // w:iCs (CT_OnOff, ECMA-376 Part 1 §17.3.2.17) is ordinary only for line breaking.
+  for (const content of [
+    '<w:t>Text</w:t>',
+    '<w:rPr><w:iCs/></w:rPr><w:t>Text</w:t>',
+    '<w:drawing/>',
+  ]) {
+    const alone = paragraph(content);
+    const after = paragraph(content);
+    ordinaryTableParagraph(after);
+    expect(ordinaryBreakParagraph(after)).toBe(ordinaryBreakParagraph(alone));
+    expect(ordinaryDrawingParagraph(after)).toBe(ordinaryDrawingParagraph(alone));
   }
 });

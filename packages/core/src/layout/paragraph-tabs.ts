@@ -161,7 +161,8 @@ function attributeValue(node: OoxmlElement, localName: string): string | undefin
 }
 
 function childNamed(parent: OoxmlElement, localName: string): OoxmlElement | undefined {
-  for (const child of parent.children) {
+  for (let index = 0; index < parent.children.length; index += 1) {
+    const child = parent.children[index]!;
     if (isElement(child) && child.localName === localName) return child;
   }
   return undefined;
@@ -339,7 +340,8 @@ function mapToResolved(
  */
 export function cascadedTabStops(paragraphPropertyNodes: readonly OoxmlNode[]): ResolvedTabStops {
   const byTwips = new Map<number, TabStopEntry>();
-  for (const node of paragraphPropertyNodes) {
+  for (let index = 0; index < paragraphPropertyNodes.length; index += 1) {
+    const node = paragraphPropertyNodes[index]!;
     if (!node || !isElement(node)) continue;
     applyTabsElement(byTwips, childNamed(node, 'tabs'));
   }

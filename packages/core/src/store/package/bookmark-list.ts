@@ -16,7 +16,7 @@
 import { findNode } from './ooxml-edit.ts';
 import { tableAncestorOf } from '../store/tree-op-table-shared.ts';
 import { MAX_INLINE_CONTAINER_DEPTH, WML_NAMESPACE_URI } from './ooxml-shared.ts';
-import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from './ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode, OoxmlParagraphNode, OoxmlPart } from './ooxml-tree.ts';
 import { bookmarkMarkerOffset } from '../store/field-range-markers.ts';
 import { paragraphOffsetIndex } from '../store/tree-op-segments.ts';
 import { currentFieldResultsMode } from './field-result-mode.ts';
@@ -440,14 +440,18 @@ function scanBookmarkPairs(part: OoxmlPart): PairView {
         return;
       }
       table = { marked: false };
-      for (const child of node.children) visitBlock(child, depth + 1);
+      visitChildren(node, depth);
       if (!table.marked && table.first && previous) {
         unmarkedTables.set(node, { depth, first: table.first, last: previous });
       }
       table = undefined;
       return;
     }
-    for (const child of node.children) visitBlock(child, depth + 1);
+    visitChildren(node, depth);
+  };
+  const visitChildren = ({ children }: OoxmlElement, depth: number): void => {
+    for (let index = 0; index < children.length; index += 1)
+      visitBlock(children[index]!, depth + 1);
   };
 
   visitBlock(part.root, 0);

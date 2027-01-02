@@ -7,6 +7,7 @@ import { linesOf } from '../semantic-records.ts';
 import { layoutSemanticDocument } from '../semantic-layout.ts';
 import { hitTestPage, spanOffsetX } from '../semantic-hit-test.ts';
 import type { StyleSpanRecord, TextMeasurer } from '../semantic-records.ts';
+import { MAX_CACHED_SHAPED_WIDTHS } from '../shaped-width-clock.ts';
 import {
   DEFAULT_RUN_STYLE,
   FontResolutionError,
@@ -186,11 +187,15 @@ describe('line metrics come from the font, not from a multiplier (task 7.7)', ()
       fixedPointScale: 1_000,
     });
     bounded.measure('oldest', style());
-    for (let index = 0; index < 4_096; index += 1) bounded.measure(`unique-${index}`, style());
-    bounded.measure('unique-4095', style());
-    expect(calls).toBe(4_097);
+    for (let index = 1; index < MAX_CACHED_SHAPED_WIDTHS; index += 1)
+      bounded.measure(`unique-${index}`, style());
     bounded.measure('oldest', style());
-    expect(calls).toBe(4_098);
+    expect(calls).toBe(MAX_CACHED_SHAPED_WIDTHS);
+    bounded.measure('one-more', style());
+    bounded.measure('one-more', style());
+    expect(calls).toBe(MAX_CACHED_SHAPED_WIDTHS + 1);
+    bounded.measure('oldest', style());
+    expect(calls).toBe(MAX_CACHED_SHAPED_WIDTHS + 2);
   });
 
   test('the line height is the face ascent plus descent', () => {

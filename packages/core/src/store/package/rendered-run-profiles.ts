@@ -19,7 +19,8 @@ function isElement(node: OoxmlNode): node is OoxmlElement {
 }
 
 function childElement(parent: OoxmlElement, localName: string): OoxmlElement | undefined {
-  for (const child of parent.children as readonly OoxmlNode[]) {
+  for (let index = 0; index < parent.children.length; index += 1) {
+    const child: OoxmlNode = parent.children[index]!;
     if (isElement(child) && child.localName === localName) return child;
   }
   return undefined;
@@ -263,7 +264,8 @@ function symbolOverridesRunFace(sym: OoxmlElement): boolean {
 function runRendersGlyphs(run: OoxmlElement, projectedGlyphIds?: ReadonlySet<string>): boolean {
   if (runIsDirectlyHidden(run)) return false;
   if (projectedGlyphIds?.has(run.id)) return true;
-  for (const child of run.children as readonly OoxmlNode[]) {
+  for (let index = 0; index < run.children.length; index += 1) {
+    const child: OoxmlNode = run.children[index]!;
     if (!isElement(child) || child.namespaceUri !== WML_NAMESPACE_URI) continue;
     if (GLYPH_MARKS.has(child.localName)) return true;
     if (child.localName === 'sym') {
@@ -271,7 +273,8 @@ function runRendersGlyphs(run: OoxmlElement, projectedGlyphIds?: ReadonlySet<str
       continue;
     }
     if (child.localName !== 't' && child.localName !== 'delText') continue;
-    for (const grand of child.children as readonly OoxmlNode[]) {
+    for (let at = 0; at < child.children.length; at += 1) {
+      const grand: OoxmlNode = child.children[at]!;
       if (!isElement(grand) && grand.value.length > 0) return true;
     }
   }
@@ -298,10 +301,12 @@ function isHAnsiCodePoint(codePoint: number): boolean {
 function runTextSlots(run: OoxmlElement): { eastAsian: boolean; hAnsi: boolean } {
   let eastAsian = false;
   let hAnsi = false;
-  for (const child of run.children as readonly OoxmlNode[]) {
+  for (let index = 0; index < run.children.length; index += 1) {
+    const child: OoxmlNode = run.children[index]!;
     if (!isElement(child) || child.namespaceUri !== WML_NAMESPACE_URI) continue;
     if (child.localName !== 't' && child.localName !== 'delText') continue;
-    for (const grand of child.children as readonly OoxmlNode[]) {
+    for (let at = 0; at < child.children.length; at += 1) {
+      const grand: OoxmlNode = child.children[at]!;
       if (isElement(grand)) continue;
       for (const character of grand.value) {
         const codePoint = character.codePointAt(0)!;

@@ -215,8 +215,10 @@ export function validateQNameAttributeValues(
   ownerNamespaceUri: string,
   ownerLocalName: string
 ): void {
-  for (const attribute of attributes)
+  for (let index = 0; index < attributes.length; index += 1) {
+    const attribute = attributes[index]!;
     canonicalQNameAttributeValue(attribute, bindings, ownerNamespaceUri, ownerLocalName);
+  }
 }
 
 /**

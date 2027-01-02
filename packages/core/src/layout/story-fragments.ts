@@ -122,12 +122,18 @@ export function pageNamedParagraphs(page: PageRecord): ReadonlySet<string> {
   if (cached) return cached;
   const named = new Set<string>();
   for (const fragment of paragraphFragmentsOnPage(page)) {
-    named.add(fragment.paragraphId);
+    const own = fragment.paragraphId;
+    named.add(own);
     if (hasSingleOwner(fragment)) continue;
+    // Almost every line and span names the paragraph of its fragment. A page of table cells
+    // has thousands, so compare first and add only another paragraph.
     for (const line of fragment.lines ?? []) {
-      named.add(line.range.paragraphId);
-      for (const span of line.spans) named.add(span.range.paragraphId);
-      for (const drawing of line.drawings ?? []) named.add(drawing.paragraphId);
+      if (line.range.paragraphId !== own) named.add(line.range.paragraphId);
+      for (const span of line.spans)
+        if (span.range.paragraphId !== own) named.add(span.range.paragraphId);
+      if (line.drawings)
+        for (const drawing of line.drawings)
+          if (drawing.paragraphId !== own) named.add(drawing.paragraphId);
     }
   }
   namedParagraphsCache.set(page, named);

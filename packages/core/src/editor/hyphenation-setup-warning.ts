@@ -10,16 +10,19 @@
 // - A module is installed, and it has no patterns for a language that the document uses:
 //   `hyphenation.unsupported-language`.
 //
-// A document that does not turn on hyphenation reports nothing, whatever its languages. Each
-// code is reported once for each opened document. The check reads the package once for each
-// document (`inspectHyphenationSupport`), and checks the provider again when a module is
-// installed later (`onHyphenationPatternsLoaded`), so a late install is not reported as
-// missing. The diagnostic carries no language tag, the same rule as font family names.
+// A document that does not turn on hyphenation reports nothing, whatever its languages, so the
+// check then reads only the settings part. Each code is reported once for each opened document.
+// The check reads the package once for each document (`inspectHyphenationSupport`), and checks
+// the provider again when a module is installed later (`onHyphenationPatternsLoaded`), so a late
+// install is not reported as missing. The diagnostic carries no language tag, the same rule as
+// font family names.
 //
 // The console message follows the font setup check (`font-setup-warning.ts`): it prints only
 // when no host listens for diagnostics, and once for each code in a page or process.
 
 import type { HyphenationDiagnosticCode } from '../automation/diagnostic-vocabulary.ts';
+import { autoHyphenationFromSettings } from '../layout/auto-hyphenation.ts';
+import { settingsPartOf } from '../store/package/note-properties.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import { inspectHyphenationSupport } from '../layout/hyphenation/hyphenation-support.ts';
 import {
@@ -132,10 +135,15 @@ export function createHyphenationSetupWarning(
     if (document.key !== key) {
       key = document.key;
       reported = new Set();
-      const report = inspectHyphenationSupport(document.pkg);
+      // The report visits every element of every story. Its languages matter only when the
+      // document turns hyphenation on, and almost no document does.
+      const settings = settingsPartOf(document.pkg)?.root ?? null;
+      const autoHyphenation = autoHyphenationFromSettings(settings).autoHyphenation === true;
       facts = {
-        autoHyphenation: report.autoHyphenation,
-        tags: report.languages.map((language) => language.tag),
+        autoHyphenation,
+        tags: autoHyphenation
+          ? inspectHyphenationSupport(document.pkg).languages.map((language) => language.tag)
+          : [],
       };
     }
     if (!facts?.autoHyphenation) return;

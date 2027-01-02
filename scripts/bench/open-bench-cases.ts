@@ -323,6 +323,43 @@ export const OPEN_CASES: Readonly<Record<string, OpenCase>> = {
       return pack(each(sized(1200, scale), block) + section());
     },
   },
+  'tables-formatted': {
+    about: '900 tables of 12 by 5 formatted figures under headings, and a list with a number font of its own',
+    build: (scale = 1) => {
+      const { between, words } = kit();
+      const look = (bold: boolean) =>
+        '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/>' +
+        `${bold ? '<w:b/><w:bCs/>' : ''}<w:color w:val="1F1F1F"/><w:sz w:val="18"/><w:szCs w:val="18"/>`;
+      const spacing = '<w:spacing w:before="40" w:after="40"/>';
+      const figure = (row: number, column: number) => {
+        const bold = row === 0;
+        if (bold || column === 0)
+          return paragraph(run(words(bold ? 2 : 3), look(bold)), `<w:keepNext/>${spacing}`);
+        const amount = `${between(1, 999)},${between(100, 999)}`;
+        return paragraph(
+          run(amount, look(false)) + run(`.${between(10, 99)}`, look(false)),
+          `${spacing}<w:jc w:val="right"/>`
+        );
+      };
+      const block = (index: number) =>
+        paragraph(run(words(5)), `<w:pStyle w:val="Heading${(index % 3) + 1}"/>`) +
+        table(12, 5, (row, column) =>
+          cell(figure(row, column), 1872, '<w:vAlign w:val="center"/>')
+        ) +
+        paragraph('');
+      const item = () => paragraph(run(words(between(5, 20))), numbered(0, 1));
+      // Only the numbers of the list use this font, and no font has its name
+      // (`w:rPr` of `w:lvl`, CT_RPr, ECMA-376 Part 1 §17.9.24).
+      const face = '<w:rPr><w:rFonts w:ascii="Ledger Figures" w:hAnsi="Ledger Figures"/></w:rPr>';
+      const body =
+        each(sized(50, scale), block) +
+        each(sized(400, scale), item) +
+        each(sized(850, scale), block);
+      return pack(body + section(), {
+        parts: { numbering: numbering().replaceAll('</w:pPr></w:lvl>', `</w:pPr>${face}</w:lvl>`) },
+      });
+    },
+  },
   'tables-floating': {
     about: '400 floating tables with text that wraps around them',
     build: (scale = 1) => {

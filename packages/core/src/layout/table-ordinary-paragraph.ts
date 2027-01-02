@@ -73,6 +73,8 @@ function ordinaryParagraph(
         : ordinaryParagraphs;
   const known = cache.get(root);
   if (known !== undefined) return known;
+  // Every other variant allows more elements than the table variant, so its yes holds for all.
+  if (cache !== ordinaryParagraphs && ordinaryParagraphs.get(root)) return true;
   let visited = 0;
   const visit = (node: OoxmlNode, depth: number, parent = ''): boolean => {
     if (++visited > MAX_PART_SCAN_ELEMENTS || depth > MAX_XML_DEPTH) return false;
@@ -91,7 +93,11 @@ function ordinaryParagraph(
       )
     )
       return false;
-    return node.children.every((child) => visit(child, depth + 1, node.localName));
+    for (let index = 0; index < node.children.length; index += 1) {
+      const child = node.children[index]!;
+      if (!visit(child, depth + 1, node.localName)) return false;
+    }
+    return true;
   };
   const result = visit(root, 0);
   cache.set(root, result);

@@ -649,13 +649,19 @@ export function withResolvedListItemsForSession<T extends WithResolvedListItemsO
   return drainLayoutSteps(sessionListItemSteps(options, blocks, session));
 }
 
+/** `laidOut`: the blocks of `blocks` that the pass lays out; see `registerListGeometry`. */
 export function* sessionListItemSteps<T extends WithResolvedListItemsOptions>(
   options: T,
   blocks: readonly OoxmlElement[],
-  session: LayoutSession
+  session: LayoutSession,
+  laidOut: readonly OoxmlElement[] = blocks
 ) {
   const resolved = yield* withResolvedListItemsInternal(options, blocks, session);
-  registerListGeometry(resolved.listItems, options.measurer);
+  registerListGeometry(
+    resolved.listItems,
+    options.measurer,
+    laidOut === blocks ? undefined : { blocks: laidOut, styleCascade: options.styleCascade }
+  );
   return resolved;
 }
 

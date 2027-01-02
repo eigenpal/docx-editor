@@ -2,10 +2,11 @@
 // body, then the reads the mount needs. Their font answer must equal a cold scan's, because
 // the mount lays the document out with the fonts that answer fetched.
 
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { openTreeSessionView } from '../../binding/tree-session.ts';
-import { openSteps } from '../docx-editor-prepared-open.ts';
+import { setSteppedPartReadForTest } from '../../store/package/ooxml-part-steps.ts';
+import { createPreparedOpens, openSteps } from '../docx-editor-prepared-open.ts';
 import { resolverGlyphFontFamilies } from '../resolver-glyph-font-families.ts';
 import { docx } from './paginated-surface-fixtures.ts';
 
@@ -138,4 +139,33 @@ test('a long table scanned a few rows at a time finds what a cold scan finds', (
   );
   while (typeof result === 'function') result = (result as () => unknown)();
   expect(families).toEqual(cold);
+});
+
+test('read steps are short while the first page waits for its fonts', () => {
+  const restore = setSteppedPartReadForTest(0, 200);
+  // Each look at the clock takes one millisecond, so a step lasts as many looks as its bound.
+  let now = 0;
+  const clock = spyOn(performance, 'now').mockImplementation(() => (now += 1));
+  try {
+    const stepsWhen = (waiting: boolean) => {
+      let steps = 0;
+      let result: unknown = createPreparedOpens().prepareOpenSteps(bytes(), {}, () => undefined, {
+        onPrefix: () => undefined,
+        isDue: () => false,
+        isWaiting: () => waiting,
+        runNext: () => false,
+      });
+      while (typeof result === 'function') {
+        steps += 1;
+        result = (result as () => unknown)();
+      }
+      return steps;
+    };
+    const usual = stepsWhen(false);
+    expect(usual).toBeGreaterThan(1);
+    expect(stepsWhen(true)).toBeGreaterThan(usual * 4);
+  } finally {
+    clock.mockRestore();
+    restore();
+  }
 });

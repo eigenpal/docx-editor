@@ -1439,20 +1439,26 @@ type LegacyElement = Extract<XmlNode, { type: 'element' }>;
 /**
  * @internal Freeze `node` and everything under it. A frozen node is skipped whole: reads
  * freeze bottom-up, so its subtree is frozen already.
+ *
+ * Walks that visit every element of a document read the frozen lists by index. On a frozen
+ * array, `for...of` takes about twice as long and `find` or `every` about six times.
  */
 export function deepFreezeNode(node: OoxmlNode): OoxmlNode {
   if (Object.isFrozen(node)) return node;
   if (node.kind === 'textValue') return Object.freeze(node);
   // Equal attribute lists are shared across elements, so most are frozen already.
   if (!Object.isFrozen(node.attributes)) {
-    for (const attribute of node.attributes) Object.freeze(attribute);
+    for (let index = 0; index < node.attributes.length; index += 1)
+      Object.freeze(node.attributes[index]);
     Object.freeze(node.attributes);
   }
   if (!Object.isFrozen(node.namespaceBindings)) {
-    for (const binding of node.namespaceBindings) Object.freeze(binding);
+    for (let index = 0; index < node.namespaceBindings.length; index += 1)
+      Object.freeze(node.namespaceBindings[index]);
     Object.freeze(node.namespaceBindings);
   }
-  for (const child of node.children) deepFreezeNode(child);
+  for (let index = 0; index < node.children.length; index += 1)
+    deepFreezeNode(node.children[index]!);
   Object.freeze(node.children);
   return Object.freeze(node);
 }
@@ -1573,10 +1579,12 @@ function resolvedXmlSpace(
   inheritedPreserve: boolean
 ): boolean {
   if (!attributes.length) return inheritedPreserve;
-  const value = attributes.find(
-    (attribute) => attribute.namespaceUri === XML_NAMESPACE_URI && attribute.localName === 'space'
-  )?.value;
-  return value === 'preserve' ? true : value === 'default' ? false : inheritedPreserve;
+  for (let index = 0; index < attributes.length; index += 1) {
+    const { namespaceUri, localName, value } = attributes[index]!;
+    if (namespaceUri !== XML_NAMESPACE_URI || localName !== 'space') continue;
+    return value === 'preserve' ? true : value === 'default' ? false : inheritedPreserve;
+  }
+  return inheritedPreserve;
 }
 
 /** Typed WML kinds whose text children are character content. */

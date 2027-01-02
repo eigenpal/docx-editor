@@ -412,3 +412,54 @@ describe('usedParaIds', () => {
     expect(usedParaIds(twice.part.root)).toEqual(new Set(['4C000002']));
   });
 });
+
+describe('the ids that normalization leaves for the first split', () => {
+  const walk = (part: OoxmlPart): Set<string> => {
+    const walked = new Set<string>();
+    const visit = (node: OoxmlNode): void => {
+      if (node.kind === 'textValue') return;
+      const value = paraIdOf(node);
+      if (value !== null && isValidParaId(value)) walked.add(value.toUpperCase());
+      for (const child of node.children) visit(child);
+    };
+    visit(part.root);
+    return walked;
+  };
+  const row = (attributes: string, content: string) =>
+    `<w:tbl><w:tr ${attributes}><w:tc>${content}</w:tc></w:tr></w:tbl>`;
+  const nested =
+    '<w:p w14:paraId="4C000020"><w:r><w:pict><w:txbxContent><w:p/><w:p w14:paraId="4C000021"/></w:txbxContent></w:pict></w:r></w:p>';
+
+  // A w:tr (CT_Row, ECMA-376 Part 1 §17.4.78) can carry a w14:paraId too.
+  for (const [name, body] of [
+    ['complete paragraphs', '<w:p w14:paraId="4c00000a"/><w:p w14:paraId="4C00000B"/>'],
+    ['an id on a row', row('w14:paraId="4C000001"', '<w:p w14:paraId="4C000002"/>')],
+    ['an id on a row, and minted ids', row('w14:paraId="4C000001"', '<w:p/><w:p/>') + '<w:p/>'],
+    [
+      'a row that shares the id of a paragraph',
+      row('w14:paraId="4C000002"', '<w:p w14:paraId="4C000002"/>'),
+    ],
+    [
+      'duplicate and invalid ids',
+      '<w:p w14:paraId="4C000003"/><w:p w14:paraId="4C000003"/><w:p w14:paraId="FFFFFFFF"/>',
+    ],
+    ['nested paragraphs', nested],
+  ] as const) {
+    test(name, () => {
+      const normalized = normalizeParagraphIdentity(
+        loadDocument(
+          `<w:document xmlns:w="${W}" xmlns:w14="${W14}"><w:body>${body}</w:body></w:document>`
+        )
+      );
+      expect([...usedParaIds(normalized.root)].sort()).toEqual([...walk(normalized)].sort());
+      const first = wmlParagraphs(normalized)[0]!;
+      const split = applyTreeOp(normalized, {
+        op: 'splitParagraph',
+        paragraphId: first.id,
+        offset: 0,
+      });
+      if (!split.ok) throw new Error(split.reason);
+      expect([...usedParaIds(split.part.root)].sort()).toEqual([...walk(split.part)].sort());
+    });
+  }
+});
