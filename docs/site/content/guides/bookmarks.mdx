@@ -42,11 +42,11 @@ editor.exec({ type: 'openGoTo' });
 
 A jump selects the bookmark and opens the header, footer, or note that holds it. A read-only editor scrolls to the bookmark without opening that story or moving the caret.
 
-A table bookmark can cover specific columns across several rows. **Go To** selects those cells, even when the XML markers sit in other columns. Formatting applies to the selected cells. Typing replaces the contents of the first selected cell. The editor refuses a selection that cuts through a merged cell or crosses a missing cell.
+A table bookmark can cover specific columns across several rows. **Go To** selects those cells, even when the XML markers sit in other columns. The editor counts rows and cells inside custom XML and content controls. A content lock still prevents changes to the selected text. Formatting applies to the selected cells. Typing replaces the contents of the first selected cell. The editor refuses a selection that cuts through a merged cell or crosses a missing cell.
 
 Use a text selection to create or move a bookmark. The editor refuses to save a cell selection as a continuous text range. It also refuses column edits that would change the bookmarked cells or remove a marker.
 
-When you delete the first or last bookmarked row, the column bookmark follows the remaining rows. Deleting the entire bookmarked row range removes the bookmark. The editor refuses to move a marker through a merged cell, a wrapper, or a tracked deletion. It also refuses to delete only one end of a text bookmark. A large number of overlapping bookmarks can exceed the row deletion limit.
+In a plain table, deleting the first or last bookmarked row keeps the bookmark on the remaining rows. Deleting the entire bookmarked row range removes the bookmark. The editor refuses to move a marker through a merged cell, a wrapper, or a tracked deletion. It also refuses to delete only one end of a text bookmark. A large number of overlapping bookmarks can exceed the row deletion limit.
 
 The editor checks both the cells you move and the cells they pass. It refuses to move text across a bookmark boundary. A merge cannot cover bookmarked columns.
 

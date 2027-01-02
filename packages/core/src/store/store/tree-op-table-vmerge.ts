@@ -236,7 +236,7 @@ const GRID_PROPERTIES = new Set([
   'vMerge',
 ]);
 
-function wrapsGridProperty(node: OoxmlNode): boolean {
+export function wrapsGridProperty(node: OoxmlNode): boolean {
   return (
     node.kind !== 'textValue' &&
     node.namespaceUri !== WML_NAMESPACE_URI &&

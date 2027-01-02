@@ -715,7 +715,7 @@
     },
     {
       "uid": "Word.Document#getBookmarkRange / Word.Document#getBookmarkRangeOrNullObject / Word.Bookmark#range",
-      "note": "Table column bookmarks support text, paragraph, and font reads, font writes, and browser selection. Operations that require a continuous span refuse with NotSupported. A grid that cuts a merged cell or lacks a selected cell also refuses."
+      "note": "Table column bookmarks support text, paragraph, and font reads, font writes, and browser selection. They include rows and cells inside custom XML and content controls. Operations that require a continuous span refuse with NotSupported. A grid that cuts a merged cell or lacks a selected cell also refuses."
     },
     {
       "uid": "Word.Body#fields / Word.Range#fields",
@@ -735,7 +735,7 @@
     },
     {
       "uid": "Word.Range#insertText / Word.Paragraph#insertText / Word.Body#insertText",
-      "note": "In a read-only document, single-line edits need an explicit range for everyone inside the main story. Named users and other groups get no additional access. Tracked edits and structural edits remain unavailable."
+      "note": "In a read-only document, single-line edits need an explicit range for everyone inside the main story. Column permissions include rows and cells inside custom XML and rich-text controls, including controls without a specified type. Content locks still apply. Named users and other groups get no additional access. Tracked edits and structural edits remain unavailable."
     },
     {
       "uid": "Word.Range#insertText",
@@ -743,7 +743,7 @@
     },
     {
       "uid": "Word.Range#delete / Word.Range#clear",
-      "note": "Untracked edits inside a legacy text form field can update body arithmetic when the field requests calculation. In a read-only document, an exception for everyone can permit plain text deletion within one paragraph. Without change tracking, deleting a whole paragraph with a complete, unlocked plain field preserves the following paragraph's formatting. Incomplete fields keep the paragraph join rules."
+      "note": "Untracked edits inside a legacy text form field can update body arithmetic when the field requests calculation. In a read-only document, an exception for everyone can permit plain text deletion within one paragraph. Column permissions include rows and cells inside custom XML and rich-text controls, including controls without a specified type. Content locks still apply. Without change tracking, deleting a whole paragraph with a complete, unlocked plain field preserves the following paragraph's formatting. Incomplete fields keep the paragraph join rules."
     },
     {
       "uid": "Word.Range#expandTo",
@@ -763,7 +763,7 @@
     },
     {
       "uid": "Word.Font#bold",
-      "note": "Formatting inside a read-only exception requires separate formatting permission. Character formatting leaves the paragraph mark unchanged. Reads report authored values or null without resolving inherited formatting. Writes honor effective complex-script properties from direct formatting, character styles, paragraph styles, table styles, and document defaults."
+      "note": "Formatting inside a read-only exception requires separate formatting permission. Column permissions include rows and cells inside custom XML and rich-text controls, including controls without a specified type. Content locks still apply. Character formatting leaves the paragraph mark unchanged. Reads report authored values or null without resolving inherited formatting. Writes honor effective complex-script properties from direct formatting, character styles, paragraph styles, table styles, and document defaults."
     },
     {
       "uid": "Word.Font#italic",

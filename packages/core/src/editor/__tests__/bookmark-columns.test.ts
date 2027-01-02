@@ -228,3 +228,84 @@ test('selects bookmarked cells past the initial opening pages', () => {
     surface.destroy();
   }
 });
+
+const customXml = (content: string) => `<w:customXml w:element="entry">${content}</w:customXml>`;
+const control = (content: string) => `<w:sdt><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
+
+test('column bookmarks select and format only the enclosed cells across row and cell controls', async () => {
+  const enclosed = table('1', '1', true)
+    .replace(cell('B'), control(customXml(cell('B'))))
+    .replace(cell('E'), customXml(control(cell('E'))))
+    .replace(/<w:tr>.*?<\/w:tr>/g, (row) => customXml(control(row)));
+  const editor = open(enclosed);
+  const surface = editor.surface!;
+  const membership = surface.session.paragraphIds().flatMap((paragraphId, i) => {
+    const point = { paragraphId, offset: 0 };
+    surface.setSelection({ anchor: point, head: point });
+    return editor.query({ type: 'bookmarks' })[0]?.atSelection ? [i] : [];
+  });
+  expect(membership).toEqual([1, 4]);
+  expect(editor.exec(go).ok).toBe(true);
+  expect(surface.selectedText()).toBe('B\nE');
+  expect(editor.exec({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+  const saved = new Uint8Array(await editor.save());
+  const xml = strFromU8(unzipSync(saved)['word/document.xml']!);
+  const formatted = [...xml.matchAll(/<w:tc>(.*?)<\/w:tc>/gs)]
+    .filter((m) => /<w:b[ />]/.test(m[1]!))
+    .map((m) => m[1]!.match(/<w:t[^>]*>([A-I])<\/w:t>/)?.[1]);
+  expect(formatted).toEqual(['B', 'E']);
+  expect(xml.match(/<w:customXml\b/g)).toHaveLength(5);
+  expect(xml.match(/<w:sdt>/g)).toHaveLength(5);
+  const copy = open(saved);
+  expect(copy.exec(go).ok).toBe(true);
+  expect(copy.surface!.selectedText()).toBe('B\nE');
+  expect(copy.exec({ type: 'insertText', text: 'May' }).ok).toBe(true);
+  expect(copy.surface!.session.bodyText().trim()).toBe('A\nMay\nC\nD\nE\nF\nG\nH\nI');
+});
+
+test('a bookmark uses the inferred width when a row skips a column without a table grid', () => {
+  const first = '<w:tr>' + start('1', '1') + cell('A') + cell('B') + cell('C') + '</w:tr>';
+  const last =
+    '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>' + cell('D') + cell('E') + end + '</w:tr>';
+  for (const rows of [first + last, customXml(first) + control(last)]) {
+    const editor = open('<w:tbl>' + rows + '</w:tbl><w:p/>');
+    expect(editor.exec(go).ok).toBe(true);
+    expect(editor.surface!.selectedText()).toBe('B\nD');
+  }
+});
+
+test('a partial vertical merge is outside a column bookmark at either end', () => {
+  const merged = (text: string, value: string) =>
+    cell(text).replace('<w:tc>', '<w:tc><w:tcPr><w:vMerge w:val="' + value + '"/></w:tcPr>');
+  const rows = [
+    cell('A') + merged('B', 'restart') + cell('C'),
+    cell('D') + merged('E', 'continue') + cell('F'),
+  ];
+  for (const index of [0, 1]) {
+    const body = rows
+      .map((row, i) =>
+        customXml('<w:tr>' + (i === index ? start('1', '1') + row + end : row) + '</w:tr>')
+      )
+      .join('');
+    const editor = open('<w:tbl>' + grid + body + '</w:tbl><w:p/>');
+    const surface = editor.surface!;
+    const point = { paragraphId: surface.session.paragraphIds()[1 + 3 * index]!, offset: 0 };
+    surface.setSelection({ anchor: point, head: point });
+    expect(editor.query({ type: 'bookmarks' })[0]?.atSelection).toBe(false);
+    expect(editor.exec(go).ok).toBe(false);
+  }
+});
+
+test('a range cannot skip a row or cell outside the content of a control', () => {
+  const extra = (body: string) => `<x:extra xmlns:x="urn:extra">${body}</x:extra>`;
+  for (const body of [
+    table().replace(cell('B'), control(cell('B')).replace('<w:sdt>', '<w:sdt>' + extra(cell('X')))),
+    table().replace(/<w:tr>.*?<\/w:tr>/, (row) =>
+      control(row).replace('<w:sdt>', '<w:sdt>' + extra('<w:tr>' + cell('X') + '</w:tr>'))
+    ),
+  ]) {
+    const editor = open(body);
+    expect(editor.exec(go).ok).toBe(false);
+    expect(editor.surface!.selectedText()).toBe('');
+  }
+});

@@ -92,6 +92,8 @@ await runtime.run(async (context) => {
 
 The browser and server runtimes accept plain text edits inside [ranges for everyone](/docs/2.x/guides/document-protection#edit-a-range-for-everyone). Use `Range.insertText()`, `Range.delete()`, or `Range.clear()` within one permitted paragraph. Keep the replacement on one line. The exception cannot authorize a paragraph break or a tracked change.
 
+A permission can cover specific table columns, including rows and cells inside custom XML and rich-text controls. A control without a specified type defaults to rich text. Plain-text controls, content locks, data bindings, placeholder text, temporary controls, and unsupported control properties prevent edits. A merged cell must fit within the permitted rows and columns. A row with skipped leading columns needs a declared table grid.
+
 A protected write outside the range fails at `context.sync()`. For a store refusal, check `GeneralException` and `debugInfo.innerError.code` equal to `edit.protected-content`. The runtime cancels the other writes in the batch. A browser host in viewing mode reports `edit.read-only`.
 
 ## Replace a form value

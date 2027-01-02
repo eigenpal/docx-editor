@@ -1,6 +1,12 @@
 // Read the body story once per immutable part. Permission markers are part
 // of the file, never user identities or grants from the host application.
-import { columnRange, type BookmarkGrids, type ColumnRange } from '../package/bookmark-columns.ts';
+import { columnRange, type ColumnGrids, type ColumnRange } from '../package/bookmark-columns.ts';
+import {
+  CONTENT_CONTROL_PROPERTY_ORDER,
+  controlAccessProperties,
+  contentControlPropertiesContainerOf,
+  lockForbidsEdit,
+} from '../package/content-control-nodes.ts';
 import { readOmitsElements } from '../package/ooxml-read-metadata.ts';
 import {
   MAX_INLINE_CONTAINER_DEPTH,
@@ -16,13 +22,12 @@ import type {
 import { DESCENDANT_ID, FIELD, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import { MAX_XML_DEPTH } from '../package/xml-reader.ts';
 import { carriedFieldDepth } from './cross-paragraph-field.ts';
-import { validPermissionGrid } from './editing-range-grid.ts';
 import { columnGrantHasText, includedCell, type ColumnGrant } from './editing-range-columns.ts';
 import { MAX_TABLE_COLUMNS } from './table-constraints.ts';
 import { createRecentRootCache } from './recent-root-cache.ts';
 import { carriesRevisionId } from './tree-op-revision-ids.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
-import { wmlAttributeValue as attr } from './tree-op-table-shared.ts';
+import { isWmlElement, wmlAttributeValue as attr } from './tree-op-table-shared.ts';
 
 // Keep endpoints as paragraph indexes. A grant across a long story needs
 // two positions, not a copy of every paragraph between them.
@@ -30,6 +35,7 @@ interface Edge {
   readonly marker: OoxmlElement;
   readonly index: number;
   readonly offset?: number;
+  readonly inTableControl?: boolean;
 }
 interface Grant {
   readonly first: Edge;
@@ -46,6 +52,8 @@ interface RangeIndex {
   readonly positions: ReadonlyMap<string, number>;
   readonly paragraphs: readonly OoxmlParagraphNode[];
   readonly grants: readonly Grant[];
+  /** Only a column grant can edit these paragraphs. False if any enclosing control restricts edits. */
+  readonly tableControls: ReadonlyMap<OoxmlParagraphNode, boolean>;
   lastQuery?: {
     readonly position: number;
     readonly from: number;
@@ -60,6 +68,7 @@ const empty: RangeIndex = {
   positions: new Map(),
   paragraphs: [],
   grants: [],
+  tableControls: new Map(),
   enabled: false,
 };
 const recent = createRecentRootCache<RangeIndex>(4);
@@ -67,6 +76,49 @@ const MAX_MARKERS = 20_000;
 
 function customXml(node: OoxmlElement) {
   return node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'customXml';
+}
+
+// A column grant permits plain text only. Keep w:lock (CT_Lock,
+// ST_Lock, §§17.5.2.23, 17.18.49) and reject edits that would replace
+// w:dataBinding (CT_DataBinding, §17.5.2.6), remove a w:temporary
+// control, or change w:showingPlcHdr (CT_OnOff, §§17.5.2.43, 17.5.2.39).
+const columnControlProperties = new Set([...CONTENT_CONTROL_PROPERTY_ORDER, 'richText']);
+
+function editableTableControl(node: OoxmlElement) {
+  // A compatibility branch can supply a second w:sdtPr or a different
+  // lock, binding, or type (mc:ProcessContent and mc:AlternateContent,
+  // ECMA-376 Part 3 §§7.3, 7.5). Require unambiguous direct properties.
+  // The closing mark has separate formatting (w:sdtEndPr, CT_SdtEndPr, §17.5.2.37).
+  const container = contentControlPropertiesContainerOf(node);
+  for (const child of node.children) {
+    if (child.kind === 'textValue' || child === container) continue;
+    if (!isWmlElement(child, 'sdtContent') && !isWmlElement(child, 'sdtEndPr')) return false;
+  }
+  if (!container) return true;
+  // w:sdtPr (CT_SdtPr, §17.5.2.38) defaults to w:richText (CT_Empty,
+  // §17.5.2.26). A w:text control (CT_SdtText, §17.5.2.44) requires
+  // uniform formatting, which a partial character edit cannot guarantee.
+  const seen = new Set<string>();
+  let lock: OoxmlElement | undefined;
+  for (const child of container.children) {
+    if (child.kind === 'textValue') continue;
+    if (
+      child.namespaceUri !== WML_NAMESPACE_URI ||
+      !columnControlProperties.has(child.localName) ||
+      seen.has(child.localName)
+    )
+      return false;
+    seen.add(child.localName);
+    if (child.localName === 'lock') lock = child;
+  }
+  const props = controlAccessProperties(node);
+  if (lock && attr(lock, 'val') !== props.lock) return false;
+  return (
+    !lockForbidsEdit(props.lock) &&
+    !props.dataBinding &&
+    !props.temporary &&
+    !props.showingPlaceholder
+  );
 }
 
 // w:permStart/@w:colFirst and @w:colLast (CT_PermStart, §17.13.7.2)
@@ -86,6 +138,7 @@ function scan(part: OoxmlPart): RangeIndex {
   if (!body || body.kind !== 'body') return empty;
   const paragraphs: OoxmlParagraphNode[] = [];
   const positions = new Map<string, number>();
+  const tableControls = new Map<OoxmlParagraphNode, boolean>();
   const edges = new Map<string, Map<number, InlineEdges>>();
   const pairs = new Map<string, { first: Edge; last?: Edge } | null>();
   let count = 0;
@@ -96,7 +149,7 @@ function scan(part: OoxmlPart): RangeIndex {
   // one. w:displacedByCustomXml (ST_DisplacedByCustomXml, §17.18.13)
   // orders a marker relative to an adjacent XML tag at this same text edge.
   type Location = 'block' | OoxmlParagraphNode | null;
-  function marker(node: OoxmlElement, location: Location) {
+  function marker(node: OoxmlElement, location: Location, inTableControl: boolean) {
     if (++count > MAX_MARKERS) {
       overflow = true;
       return;
@@ -130,12 +183,18 @@ function scan(part: OoxmlPart): RangeIndex {
       if (existing) existing.last = node;
       else inlineEdges.set(offset, { first: node, last: node });
     }
-    const edge: Edge = { marker: node, index, ...(offset === undefined ? {} : { offset }) };
+    const edge: Edge = {
+      marker: node,
+      index,
+      ...(offset === undefined ? {} : { offset }),
+      ...(inTableControl && { inTableControl }),
+    };
     if (start) pairs.set(id, { first: edge });
     else if (prior) prior.last = edge;
   }
 
-  function visit(node: OoxmlNode, parent: Location, depth: number) {
+  type Context = Location | 'rows' | 'cells';
+  function visit(node: OoxmlNode, parent: Context, depth: number, control?: boolean) {
     if (overflow || node.kind === 'textValue') return;
     if (depth > MAX_XML_DEPTH) {
       overflow = true;
@@ -145,13 +204,27 @@ function scan(part: OoxmlPart): RangeIndex {
       node.namespaceUri === WML_NAMESPACE_URI &&
       (node.localName === 'permStart' || node.localName === 'permEnd')
     ) {
-      marker(node, node.children.length === 0 ? parent : null);
+      const where = typeof parent === 'string' ? 'block' : parent;
+      marker(node, node.children.length === 0 ? where : null, control !== undefined);
       return;
     }
     if (node.localName === 'fldChar' && node.namespaceUri === WML_NAMESPACE_URI) hasFields = true;
-    let next: Location = null;
+    // w:sdtContent (CT_SdtContentRow, CT_SdtContentCell, §§17.5.2.35,
+    // 17.5.2.33) can hold rows or cells. Never follow a block or run control
+    // this way. Locked content still supplies the range's actual endpoints.
+    if ((parent === 'rows' || parent === 'cells') && node.kind === 'contentControl') {
+      const editable = control !== false && editableTableControl(node);
+      for (const child of node.children) {
+        if (child.kind === 'contentControlContent') {
+          for (const item of child.children) visit(item, parent, depth + 2, editable);
+        } else visit(child, null, depth + 1);
+      }
+      return;
+    }
+    let next: Context = null;
     if (node.kind === 'paragraph') {
       if (parent === 'block') {
+        if (control !== undefined) tableControls.set(node, control);
         positions.set(node.id, paragraphs.length);
         paragraphs.push(node);
         next = node;
@@ -159,26 +232,22 @@ function scan(part: OoxmlPart): RangeIndex {
       const flags = paragraphContentFlags(node);
       if (flags & FIELD) hasFields = true;
       if (!(flags & DESCENDANT_ID)) return;
-    } else if (
-      parent === 'block' &&
-      (node.kind === 'table' ||
-        node.kind === 'tableRow' ||
-        node.kind === 'tableCell' ||
-        customXml(node))
-    ) {
-      next = 'block';
-    } else if (parent && parent !== 'block' && customXml(node) && isInlineRunContainer(node)) {
+    } else if (typeof parent === 'string') {
+      if (customXml(node)) next = parent;
+      else if (parent === 'block' && node.kind === 'table') next = 'rows';
+      else if (parent === 'rows' && node.kind === 'tableRow') next = 'cells';
+      else if (parent === 'cells' && node.kind === 'tableCell') next = 'block';
+    } else if (parent && customXml(node) && isInlineRunContainer(node)) {
       next = parent;
     }
-    // Count duplicate ids even under an unsupported wrapper. Such a marker
-    // must not open a grant in a drawing, control, or another story.
-    for (const child of node.children) visit(child, next, depth + 1);
+    // Count duplicate ids even in unsupported locations. They cannot open
+    // a grant in a drawing, inline control, block control, or another story.
+    for (const child of node.children) visit(child, next, depth + 1, control);
   }
   for (const node of body.children) visit(node, 'block', 0);
   if (overflow) return empty;
   const grants: Grant[] = [];
-  const grids: BookmarkGrids = new Map();
-  const validGrids = new Map<ColumnRange['table'], boolean>();
+  const grids: ColumnGrids = { purpose: 'permission', tables: new Map() };
   for (const pair of pairs.values()) {
     if (!pair?.last) continue;
     const { first, last } = pair;
@@ -191,7 +260,7 @@ function scan(part: OoxmlPart): RangeIndex {
     const node = first.marker;
     if (attr(node, 'ed') !== undefined || attr(node, 'edGrp') !== 'everyone') continue;
     if (attr(node, 'colFirst') === undefined && attr(node, 'colLast') === undefined) {
-      grants.push({ first, last });
+      if (!first.inTableControl && !last.inTableControl) grants.push({ first, last });
       continue;
     }
     // Both inclusive grid limits are ST_DecimalNumber (§17.18.10).
@@ -210,16 +279,9 @@ function scan(part: OoxmlPart): RangeIndex {
       { first: left, last: right },
       grids
     );
-    if (!columns) continue;
-    const { table } = columns;
-    let valid = validGrids.get(table);
-    if (valid === undefined) {
-      valid = validPermissionGrid(part, table);
-      validGrids.set(table, valid);
-    }
-    if (valid) grants.push({ first, last, columns });
+    if (columns) grants.push({ first, last, columns });
   }
-  return grants.length ? { grants, positions, paragraphs, edges, hasFields } : empty;
+  return grants.length ? { grants, positions, paragraphs, edges, hasFields, tableControls } : empty;
 }
 
 function indexOf(part: OoxmlPart) {
@@ -246,7 +308,8 @@ function hasEditableText(part: OoxmlPart, index: RangeIndex) {
     }
     next = Math.max(next, first.index);
     for (; next <= last.index; next++) {
-      if (supportsText(part, index, index.paragraphs[next]!)) return true;
+      const paragraph = index.paragraphs[next]!;
+      if (!index.tableControls.has(paragraph) && supportsText(part, index, paragraph)) return true;
     }
   }
   for (const grants of tables.values()) {
@@ -273,6 +336,7 @@ export function replacementEdges(part: OoxmlPart, id: string, from: number, to: 
 
 export interface TextGrant {
   readonly markerId: string;
+  readonly inTableControl?: boolean;
   readonly start: number;
   readonly end: number;
   readonly opening?: OoxmlElement;
@@ -316,12 +380,14 @@ function allowedText(
 ): TextGrant | undefined {
   const paragraph = index.paragraphs[position]!;
   if (!supportsText(part, index, paragraph)) return;
+  const inTableControl = index.tableControls.has(paragraph);
   const length = paragraphOffsetIndex(paragraph).length;
   if (to > length) return;
   for (const { first, last, columns } of index.grants) {
     // Pair insertion order is opening marker order.
     if (position < first.index) break;
     if (position > last.index || (markerId !== undefined && markerId !== first.marker.id)) continue;
+    if (!columns && inTableControl) continue;
     const opens = position === first.index && first.offset !== undefined;
     const closes = position === last.index && last.offset !== undefined;
     const start = opens ? first.offset! : 0;
@@ -330,6 +396,7 @@ function allowedText(
       continue;
     return Object.freeze({
       markerId: first.marker.id,
+      ...(inTableControl && { inTableControl }),
       start,
       end,
       ...(opens && { opening: first.marker }),
@@ -344,6 +411,7 @@ const eligible = new WeakMap<OoxmlParagraphNode, boolean>();
 function supportsText(part: OoxmlPart, index: RangeIndex, paragraph: OoxmlParagraphNode): boolean {
   // w:fldChar (CT_FldChar, §17.16.18) can open a complex field in an
   // earlier paragraph. Only the local property check belongs in the memo.
+  if (index.tableControls.get(paragraph) === false) return false;
   if (index.hasFields && carriedFieldDepth(part, paragraph.id)) return false;
   const prior = eligible.get(paragraph);
   if (prior !== undefined) return prior;

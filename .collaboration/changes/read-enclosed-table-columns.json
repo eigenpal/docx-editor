@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Column bookmarks and permissions can miss cells inside custom XML or content controls.",
+  "after": "The reader verifies the original row and cell order before selecting or editing the specified columns.",
+  "reason": "The selection and permission checks stay local. Text and formatting edits use the same paragraph IDs, operations, and stored markers.",
+  "tests": [
+    "packages/core/src/editor/__tests__/bookmark-columns.test.ts",
+    "packages/core/src/editor/__tests__/editing-ranges.test.ts",
+    "packages/editor-api/src/model/__tests__/editing-ranges.test.ts"
+  ],
+  "changeset": "read-enclosed-table-columns",
+  "migration": null
+}
