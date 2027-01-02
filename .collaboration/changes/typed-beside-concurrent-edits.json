@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A new value at the start of a content control was written in front of the formatting markers that start the control, so text typed there at the same time could land behind the control. An undo of typed text removed formatting markers that text typed after it by another participant still read.",
+  "after": "A new value at the start of a content control is written after the markers that start the control. An undo writes formatting markers for text that another participant typed after the undone text, so that text keeps its formatting.",
+  "reason": "The same formatting markers and text entries are written in other places. Earlier versions read both. No field or value format changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-typed-beside-concurrent-edits.test.ts"
+  ],
+  "changeset": "typed-beside-concurrent-edits",
+  "migration": null
+}

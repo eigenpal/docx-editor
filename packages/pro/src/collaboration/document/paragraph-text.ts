@@ -76,6 +76,13 @@ const KEY_TEXT = 't';
 const KEY_WRAP = 'w';
 const PROPERTY_PREFIX = 'p:';
 
+/** Whether an attribute of shared text holds run properties (`w:rPr`, ECMA-376 §17.3.2.28). */
+export const isFormattingKey = (key: string): boolean =>
+  key === KEY_RUN_PROPERTIES || key.startsWith(PROPERTY_PREFIX);
+
+/** Whether an attribute of shared text names the run or the text element it stands in. */
+export const isRunIdentityKey = (key: string): boolean => key === KEY_RUN || key === KEY_TEXT;
+
 export type InlineAttributes = Readonly<Record<string, string>>;
 
 /**

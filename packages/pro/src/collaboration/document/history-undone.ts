@@ -68,6 +68,7 @@ import { removeStrandedCopies, undoneTexts, type UndoneText } from './undo-stran
 import { deleteSetRuns, fieldOf, itemsIn, structAt } from './yjs-items.ts';
 import { textMarksOf } from './paragraph-text-marks.ts';
 import { withdrawnAnchor } from './history-withdrawn-anchor.ts';
+import { keepTypedFormats, typedFormats, type TypedFormat } from './undone-typed-format.ts';
 import { clearStaleRunProperties, INLINE_FIELD } from './paragraph-text.ts';
 import { whileSteppingReplaced, whileUndoingCreations } from './undo-delete-filter.ts';
 import {
@@ -510,6 +511,7 @@ export function stepHistory(
   let stale: readonly StaleProposal[] = [];
   let deleted = runsOf<string>(popped, DELETED_PROPOSALS) ?? [];
   let formatted: ReadonlySet<Y.Text> = new Set();
+  let typed: readonly TypedFormat[] = [];
   let stepped: unknown = null;
   let interruption: { error: unknown } | undefined;
   if (copiesOnly || (runs.length > 0 && nothingElse(registry, popped))) {
@@ -525,6 +527,7 @@ export function stepHistory(
         deleted = [...new Set([...deleted, ...deletedProposals(registry, popped)])];
         stale = staleRestoredProposals(registry, popped, deleted);
         formatted = textsOfStep(registry, popped);
+        typed = typedFormats(registry.doc, formatted, (popped as YjsStep | undefined)?.insertions);
         noteUndoneParagraphTargets(registry.doc, registry.schema.nodes, popped, (write) =>
           registry.doc.transact(write, RESTORE_ORIGIN)
         );
@@ -623,6 +626,7 @@ export function stepHistory(
     else returnNodes(registry, history, nodes);
     removeStaleProposals(registry, stale);
     const relisted = relistUndoneProposals(registry, proposals);
+    keepTypedFormats(typed);
     for (const text of formatted) clearStaleRunProperties(text);
     if (relisted.length > 0) {
       pushed ??= pushCopiesOnly(opposite);
