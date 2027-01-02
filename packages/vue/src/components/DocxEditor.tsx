@@ -342,7 +342,7 @@ export interface DocxEditorNamespace {
   readonly FieldUpdateNotice: typeof DocxEditorFieldUpdateNotice;
   /** Why the editor refuses edits at the selection, from `snapshot().writeLock`. */
   readonly WriteLockNotice: typeof DocxEditorWriteLockNotice;
-  /** The thin bar that fills while later pages load, from `snapshot().loadingProgress`. */
+  /** The thin bar that fills while a long document loads, from `snapshot().loadingProgress`. */
   readonly LoadingBar: typeof DocxEditorLoadingBar;
   readonly RefusalNotice: typeof DocxEditorRefusalNotice;
   /** The dialog that explains a file the editor refused to open. Mounted by default. */

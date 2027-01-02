@@ -370,10 +370,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           ? null
           : earlyPage.show
     ),
-    scheduled: () => {
-      bump();
-      emitSelectionChange();
-    },
+    scheduled: publishState,
+    progressed: publishState,
     node: () => container,
   });
   /**
@@ -437,10 +435,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   const openingIndicator = preparedOpen.openingIndicatorChrome(
     () => surface ?? earlyPage.surface()
   );
-  const openFailure = createDocumentOpenFailureState(() => {
-    bump();
-    emitSelectionChange();
-  });
+  const openFailure = createDocumentOpenFailureState(publishState);
   let unsubscribeSession: Unsubscribe | null = null;
   // What the last emitted tick reported, so a publish that moved nothing observable stays
   // quiet — and one that moved only surface state does not. See `surface-publish-signal.ts`.
@@ -658,6 +653,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   /** Called at every place observable state can move. Derivation stays lazy. */
   function bump(): void {
     stateVersion += 1;
+  }
+
+  /** Publish state that moved without an edit. */
+  function publishState(): void {
+    bump();
+    emitSelectionChange();
   }
 
   const events = createEditorEvents(snapshotNow, () => container?.ownerDocument ?? null);
@@ -1496,7 +1497,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // A supplied document on its way to painted pages. OVERLAY state only — gate
       // chrome on it, never the mount point; `isLoading` remains the gate-safe flag.
       isOpening: openScheduler.isScheduled() && !refreshHost?.source,
-      loadingProgress: openFailure.failure ? null : preparedOpen.openingProgress(surface),
+      loadingProgress: openFailure.failure ? null : preparedOpen.loadingOf(openScheduler, surface),
       parseError: openFailure.parseError,
       openFailure: openFailure.failure,
       // The LIVE mode, not only the construction-time one (`write-lock.ts`).
@@ -2564,10 +2565,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     collaboration: () => modules.collaboration !== null,
     load: loadBytes,
     settleEvents: events.deliverHeld,
-    changed: () => {
-      bump();
-      emitSelectionChange();
-    },
+    changed: publishState,
     cancelLoad: () => {
       deferredRefreshBytes = null;
       openingRefreshBytes = null;

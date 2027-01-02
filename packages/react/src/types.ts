@@ -160,10 +160,10 @@ export interface DocxEditorProps {
    */
   readonly loadingIndicator?: DocxEditorChildren;
   /**
-   * The thin line along the bottom edge of the toolbar that fills while a long document loads
-   * the pages after its first ones, on by default with the packaged chrome. It shows only while
-   * `snapshot().loadingProgress` is set, and it never moves the page. Requires `chrome`;
-   * without it, compose `DocxEditor.LoadingBar` yourself.
+   * The thin line along the bottom edge of the toolbar that fills while a long document loads,
+   * from the start of the load until all pages are ready. On by default with the packaged
+   * chrome. It shows only while `snapshot().loadingProgress` is set, and it never moves the
+   * page. Requires `chrome`; without it, compose `DocxEditor.LoadingBar` yourself.
    *
    * `false` removes it. An object is `DocxEditorLoadingBarProps`, passed straight through:
    * restyle the bar with `className` and `style`. To replace it, use `renderLoadingBar`.
@@ -171,7 +171,7 @@ export interface DocxEditorProps {
   loadingBar?: boolean | DocxEditorLoadingBarProps;
   /**
    * Your own loading bar, in place of the packaged one. It renders in the same place, only
-   * while later pages load. It is the same as `loadingBar.children`; pass only one. The
+   * while a document loads. It is the same as `loadingBar.children`; pass only one. The
    * function can call hooks. It renders nothing with `loadingBar={false}`, and nothing with
    * `chrome={false}`: compose `DocxEditor.LoadingBar` yourself there.
    *

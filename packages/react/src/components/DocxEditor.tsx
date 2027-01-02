@@ -429,8 +429,8 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
               // One place for the reason: the notice below, or the bar when it is removed.
               writeLockStatus={writeLockNotice === false}
             >
-              {/* Fills along the bottom edge of the toolbar while the pages after the first
-                ones load, so the page stays in place. `loadingBar={false}` removes it. */}
+              {/* Fills along the bottom edge of the toolbar while a long document loads, so the
+                page stays in place. `loadingBar={false}` removes it. */}
               {loadingBar === false ? null : (
                 <DocxEditorLoadingBar
                   t={translate}
@@ -613,7 +613,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
   readonly Menu: typeof DocxEditorMenu;
   /** Conditional loading screen: renders while there is no document to paint. */
   readonly Loading: typeof DocxEditorLoading;
-  /** The thin bar that fills while later pages load, from `snapshot().loadingProgress`. */
+  /** The thin bar that fills while a long document loads, from `snapshot().loadingProgress`. */
   readonly LoadingBar: typeof DocxEditorLoadingBar;
   readonly ColorByChangeType: typeof DocxEditorColorByChangeType;
   readonly RevisionMarkupDialog: typeof DocxEditorRevisionMarkupDialog;

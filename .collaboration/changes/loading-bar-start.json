@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The loading bar appeared only after the first pages of a long document were on screen.",
+  "after": "The loading bar appears when a long document starts to load, and the snapshot reports the progress of the whole load.",
+  "reason": "The progress comes from the opening and the layout of each editor. Operations, stored state and the document format do not change.",
+  "tests": [
+    "packages/core/src/editor/__tests__/loading-progress.test.ts",
+    "packages/core/src/editor/__tests__/open-scheduler-throw.test.ts",
+    "packages/pro/src/collaboration/__tests__/loading-progress-editors.test.ts",
+    "packages/react/test/loading-bar.test.tsx",
+    "packages/vue/test/loading-bar.test.ts"
+  ],
+  "changeset": "loading-bar-start",
+  "migration": null
+}

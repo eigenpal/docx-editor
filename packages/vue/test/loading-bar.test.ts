@@ -1,5 +1,5 @@
 // The loading bar in the packaged `<DocxEditor>` frame, and `DocxEditorLoadingBar`. The twin of
-// the React suite: the bar fills while a long document loads the pages after its first ones and
+// the React suite: the bar fills from the start of a long load until all pages are ready and
 // keeps its element, without a role, when they are ready. `loadingBar: false` removes it, an
 // object restyles it, and the `loadingBar` slot or `children` replaces it.
 
@@ -100,14 +100,24 @@ describe('<DocxEditor loadingBar>', () => {
     expect(bar.getAttribute('aria-valuenow')).toBe('25');
     expect(bar.hasAttribute('aria-hidden')).toBe(false);
     expect(bar.hasAttribute('data-loading')).toBe(true);
-    const fill = container.querySelector<HTMLElement>(FILL)!;
-    expect(fill.style.transform).toBe('scaleX(0.25)');
+    const fill = () => container.querySelector<HTMLElement>(FILL)!;
+    const filling = fill();
+    expect(filling.style.transform).toBe('scaleX(0.25)');
+    await progress(0.5);
+    expect(fill()).toBe(filling);
+    expect(filling.style.transform).toBe('scaleX(0.5)');
     await progress(null);
     expect(container.querySelector(BAR)).toBe(bar);
-    expect(fill.style.transform).toBe('scaleX(1)');
+    const full = fill();
+    expect(full.style.transform).toBe('scaleX(1)');
     expect(bar.hasAttribute('data-loading')).toBe(false);
     expect(bar.hasAttribute('role')).toBe(false);
     expect(bar.getAttribute('aria-hidden')).toBe('true');
+    // The next load fills another element, so it does not shrink from the full one.
+    await progress(0.02);
+    expect(container.querySelector(BAR)).toBe(bar);
+    expect(fill()).not.toBe(full);
+    expect(fill().style.transform).toBe('scaleX(0.02)');
   });
 
   test('loadingBar false removes it, and an object restyles it', async () => {
@@ -158,7 +168,8 @@ describe('<DocxEditor loadingBar>', () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     await settle();
     expect(done()).toBe(true);
-    expect(values.length).toBeGreaterThan(0);
+    // It is there from the start of the load, before the first page.
+    expect(values[0]).toBeLessThan(0.1);
     expect(values).toEqual([...values].sort((a, b) => a - b));
     expect(view.container.querySelector('.mine') === null).toBe(true);
     view.unmount();

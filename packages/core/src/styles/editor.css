@@ -6901,7 +6901,7 @@ a.docx-hyperlink:focus-visible,
   color: var(--doc-primary);
   pointer-events: none;
   opacity: 0;
-  /* The pages are ready: fill first, then fade. */
+  /* The pages are ready: show the full bar for a moment, then fade. */
   transition: opacity 0.3s ease-out 0.25s;
   transform: var(--docx-chrome-mirror, none);
 }
@@ -6951,11 +6951,12 @@ a.docx-hyperlink:focus-visible,
   display: contents;
 }
 
-/* The delay keeps a load that ends within a few frames from a flash. */
+/* No delay and no fade: the bar answers the load in the first frame. The engine blocks the next
+   frames while it reads the document, and a fade that waits for them would show too late. */
 .docx-loading-bar[data-loading],
 .docx-loading-bar-host[data-loading] {
   opacity: 1;
-  transition: opacity 0.2s linear 0.3s;
+  transition: none;
 }
 
 /* The full track pulses, so the bar shows work also while one long table holds the fill. */

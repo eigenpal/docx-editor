@@ -12,6 +12,7 @@
 // synchronously by definition.
 
 import { WML_MAIN_DOCUMENT_PART } from '../store/package/opc-names.ts';
+import { preparingProgress } from './docx-editor-loading-progress.ts';
 import { hostTimers, hostWindowOf } from './host-realm.ts';
 import { roomDocumentSize } from './room-document.ts';
 import { queueTask } from './sliced-steps.ts';
@@ -119,6 +120,8 @@ export interface OpenSchedulerHooks {
    * bumps and emits here, because `isOpening` moved.
    */
   readonly scheduled: () => void;
+  /** Called between prepare steps when {@link OpenScheduler.progress} moved. */
+  readonly progressed?: () => void;
   /**
    * Optional slices after `mount`: advance the opening layout for a short while and answer
    * whether it is complete. Each runs in its own task, and the open stays scheduled
@@ -136,6 +139,8 @@ export interface OpenSchedulerHooks {
 /** One scheduled open: its bytes, whether `mount` already ran, and how to stop it. */
 interface ScheduledOpen {
   readonly bytes: Uint8Array;
+  /** What {@link OpenScheduler.progress} answers for this open. */
+  progress: number;
   mounted(): boolean;
   cancel(): void;
 }
@@ -161,6 +166,8 @@ export interface OpenScheduler {
   isScheduled(): boolean;
   /** The mount itself still publishes an opening snapshot, but can now apply host settings. */
   isWaitingForMount(): boolean;
+  /** How far the scheduled open is before its first pages, or null when none is scheduled. */
+  progress(): number | null;
 }
 
 export function createOpenScheduler(hooks: OpenSchedulerHooks): OpenScheduler {
@@ -195,6 +202,7 @@ export function createOpenScheduler(hooks: OpenSchedulerHooks): OpenScheduler {
       let fallback: number | null = null;
       /** The next prepare step, each in a task of its own; null once preparing is done. */
       let step: PrepareStep | null = hooks.prepare ? () => hooks.prepare!(bytes) : null;
+      const startedAt = performance.now();
       let cancelled = false;
       let mounted = false;
       // A throw ends the open: it is no longer scheduled, so `isOpening` clears beside the
@@ -210,8 +218,21 @@ export function createOpenScheduler(hooks: OpenSchedulerHooks): OpenScheduler {
           throw error;
         }
       };
+      // The next task is queued before this runs: an observer can end this open, and one that
+      // throws does not stop it. At most one report per hundredth keeps the chrome idle.
+      const reportProgress = () => {
+        const progress = preparingProgress(performance.now() - startedAt);
+        if (cancelled || progress === entry.progress) return;
+        entry.progress = progress;
+        hooks.progressed?.();
+      };
       const run = () => {
         if (cancelled) return;
+        const preparing = step !== null;
+        advance();
+        if (preparing) reportProgress();
+      };
+      const advance = () => {
         if (step) {
           const current = step;
           step = null;
@@ -278,6 +299,7 @@ export function createOpenScheduler(hooks: OpenSchedulerHooks): OpenScheduler {
       }, 250);
       const entry: ScheduledOpen = {
         bytes,
+        progress: preparingProgress(0),
         mounted: () => mounted,
         cancel: () => {
           cancelled = true;
@@ -310,5 +332,6 @@ export function createOpenScheduler(hooks: OpenSchedulerHooks): OpenScheduler {
 
     isScheduled: () => scheduled !== null,
     isWaitingForMount: () => scheduled !== null && !scheduled.mounted(),
+    progress: () => scheduled?.progress ?? null,
   };
 }

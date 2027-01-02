@@ -14,7 +14,7 @@ const selectProgress = (snapshot: EditorSnapshot): number | null =>
  * @public
  */
 export interface DocxEditorLoadingBarContext {
-  /** How much of the document has pages, from 0 to 1. */
+  /** How far the document has loaded, from 0 to 1. Above 0 from the start of the load. */
   readonly progress: number;
   /** The packaged accessible name, already translated. */
   readonly label: string;
@@ -29,7 +29,7 @@ export interface DocxEditorLoadingBarProps {
   /** Translator override; defaults to the ambient locale context. */
   t?: TFunction;
   /**
-   * Your own bar, in place of the packaged one. It renders only while later pages load, in an
+   * Your own bar, in place of the packaged one. It renders only while a document loads, in an
    * element without height below the toolbar, so it does not move the page. Clicks go through
    * it. It replaces the packaged bar, so `className` and `style` do not apply. The function
    * can call hooks.
@@ -57,8 +57,8 @@ function CustomLoadingBar({
 /**
  * Loading bar.
  *
- * A long document shows its first pages at once and loads the rest behind them
- * (`snapshot().loadingProgress`). This thin bar fills meanwhile. Put it in your
+ * This thin bar shows as soon as a long document starts to load, and fills until all its
+ * pages are ready (`snapshot().loadingProgress`). Put it in your
  * `DocxEditor.Toolbar`: it draws along the bottom edge of the toolbar and follows its corners.
  * Anywhere else it is a strip as wide as its container. It takes no space, so the page does
  * not move when the bar shows or goes.
@@ -89,7 +89,8 @@ export function DocxEditorLoadingBar({
       </div>
     );
   }
-  // The element stays when the pages are ready, so the stylesheet can fill it and fade it out.
+  // The element stays when the pages are ready, so the stylesheet can fade it out. The fill is
+  // another element then: the next load starts at its own width and does not shrink from full.
   return (
     <div
       className={className ? `docx-loading-bar ${className}` : 'docx-loading-bar'}
@@ -105,7 +106,11 @@ export function DocxEditorLoadingBar({
             'aria-valuenow': Math.round(progress * 100),
           })}
     >
-      <div className="docx-loading-bar__fill" style={{ transform: `scaleX(${progress ?? 1})` }} />
+      <div
+        key={progress === null ? 'ready' : 'loading'}
+        className="docx-loading-bar__fill"
+        style={{ transform: `scaleX(${progress ?? 1})` }}
+      />
     </div>
   );
 }

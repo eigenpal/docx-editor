@@ -22,7 +22,7 @@ const selectProgress = (snapshot: EditorSnapshot): number | null =>
  * @public
  */
 export interface DocxEditorLoadingBarContext {
-  /** How much of the document has pages, from 0 to 1. */
+  /** How far the document has loaded, from 0 to 1. Above 0 from the start of the load. */
   readonly progress: number;
   /** The packaged accessible name, already translated. */
   readonly label: string;
@@ -36,7 +36,7 @@ export interface DocxEditorLoadingBarProps {
   t?: TFunction;
   /**
    * Your own bar, in place of the packaged one. The default slot does the same and wins over
-   * this prop. It renders only while later pages load, in an element without height below the
+   * this prop. It renders only while a document loads, in an element without height below the
    * toolbar, so it does not move the page. Clicks go through it. It replaces the packaged bar,
    * so `className` and `style` do not apply.
    */
@@ -44,11 +44,11 @@ export interface DocxEditorLoadingBarProps {
 }
 
 /**
- * The thin bar that fills while a long document loads the pages after its first ones
- * (`snapshot().loadingProgress`). Put it in your `DocxEditorToolbar`: it draws along the bottom
- * edge of the toolbar and follows its corners. Anywhere else it is a strip as wide as its
- * container. It takes no space, so the page does not move when the bar shows or goes. Fill the
- * default slot to render your own bar from the same state.
+ * The thin bar that shows as soon as a long document starts to load, and fills until all its
+ * pages are ready (`snapshot().loadingProgress`). Put it in your `DocxEditorToolbar`: it draws
+ * along the bottom edge of the toolbar and follows its corners. Anywhere else it is a strip as
+ * wide as its container. It takes no space, so the page does not move when the bar shows or
+ * goes. Fill the default slot to render your own bar from the same state.
  *
  * @public
  */
@@ -82,7 +82,9 @@ export const DocxEditorLoadingBar = defineComponent({
           { class: 'docx-loading-bar-host', ...(progress === null ? {} : { 'data-loading': '' }) },
           progress === null ? undefined : [custom({ progress, label })]
         );
-      // The element stays when the pages are ready, so the stylesheet can fill it and fade it out.
+      // The element stays when the pages are ready, so the stylesheet can fade it out. The fill
+      // is another element then: the next load starts at its own width and does not shrink from
+      // full.
       return h(
         'div',
         mergeProps(attrs, {
@@ -101,6 +103,7 @@ export const DocxEditorLoadingBar = defineComponent({
         }),
         [
           h('div', {
+            key: progress === null ? 'ready' : 'loading',
             class: 'docx-loading-bar__fill',
             style: { transform: `scaleX(${progress ?? 1})` },
           }),
