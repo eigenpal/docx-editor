@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A direct edit over a whole block content control deleted the text, wrote the placeholder, and then removed the control, so the placeholder stayed as body text. With two or more paragraphs the edit was refused. In suggesting mode the control was removed without a revision mark.",
+  "after": "A direct edit removes the covered control first and then deletes the text. In suggesting mode the control stays and its text is marked as deleted, so a rejection restores the document.",
+  "reason": "The peer that edits sends the same removeContentControl and deleteText operations in a different order, or leaves removeContentControl out. The shared data, the shared operation fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-covered-control-delete.test.ts",
+    "packages/core/src/editor/__tests__/covered-block-control-edits.test.ts"
+  ],
+  "changeset": "covered-block-control-edits",
+  "migration": null
+}

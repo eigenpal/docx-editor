@@ -23,6 +23,7 @@ import {
 import { coveredTocRemoval, rangeAfterTocRemoval } from './range-toc-removal.ts';
 import { indexPositions, paragraphIndexIn } from '../layout/document-order.ts';
 import {
+  holdsContentLock,
   lockedBlockControlsHeldWhole,
   lockedBlocksUnwrappedFirst,
 } from './locked-block-control-removal.ts';
@@ -567,14 +568,18 @@ export function planRangeDeletion(
     for (const id of paragraphs) tableOfParagraph.set(id, tableId);
   }
   const holders = controlsHoldingRange(part, from.paragraphId, to.paragraphId);
-  const removableControls = removableContentControlsIn(
-    part,
-    covered,
-    removableTables,
-    knownIds,
-    new Set(holders.map((node) => node.id)),
-    paths.controls
-  );
+  // A removed control has no tracked form here, and Reject could not restore it. A tracked range
+  // keeps each block control and strikes the text in it (`sdt`, ECMA-376 Part 1, §17.5.2.29).
+  const removableControls: ReadonlySet<string> = tracked
+    ? new Set()
+    : removableContentControlsIn(
+        part,
+        covered,
+        removableTables,
+        knownIds,
+        new Set(holders.map((node) => node.id)),
+        paths.controls
+      );
 
   // The SURVIVOR hosts the caret and everything joined into it, so it cannot be a paragraph
   // this plan removes. When the range starts inside a removable table, the first covered
@@ -672,7 +677,13 @@ export function planRangeDeletion(
         ? from
         : { paragraphId: survivorId, offset: 0 };
 
-  // A control unwrapped first goes before its text, which its lock guards while it exists.
+  // A control unwrapped first goes before its text, which its lock guards while it exists. Other
+  // covered controls go first too: a control that loses all its text while it stands shows its
+  // placeholder (`showingPlcHdr`, ECMA-376 Part 1, §17.5.2.39), and a later unwrap left that
+  // placeholder in the document as text. One with a content lock waits, so the lock still holds.
+  for (const controlId of removableControls) {
+    if (!holdsContentLock(part, controlId)) unwrapFirst.add(controlId);
+  }
   const ops: PlannedOp[] = [...unwrapFirst].map((controlId) => ({
     op: 'removeContentControl',
     controlId,
@@ -719,8 +730,8 @@ export function planRangeDeletion(
   // removal the text cleared everywhere while every row, cell and border stayed — pages of
   // blank table skeletons, and a paste over the selection that looked like a no-op.
   ops.push(...blockRemovalOps(removableTables, lockedBlocks, suggested));
-  // Fully covered content controls unwrap (content kept) so emptied shells do not survive as
-  // join boundaries. Lock refusal is the store's job on the atomic transaction.
+  // The covered content controls that waited unwrap (content kept) so emptied shells do not
+  // survive as join boundaries. Lock refusal is the store's job on the atomic transaction.
   for (const controlId of removableControls) {
     if (!unwrapFirst.has(controlId)) ops.push({ op: 'removeContentControl', controlId });
   }

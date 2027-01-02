@@ -18,7 +18,7 @@ import {
   resolveContentControlLock,
 } from '../store/package/content-control-nodes.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
-import { parentNodeOf } from '../store/package/ooxml-edit.ts';
+import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { coveredBlockParagraphs, coveredBlockPaths } from './range-deletion-coverage.ts';
 import { holdsStoryBlockWithout } from '../store/package/ooxml-story-end-repair.ts';
 
@@ -117,4 +117,11 @@ export function lockedBlocksUnwrappedFirst(
     if (!others) first.add(controlId);
   }
   return first;
+}
+
+/** Whether the control itself has a lock that guards its content (`ST_Lock`, §17.18.49). */
+export function holdsContentLock(part: OoxmlPart, controlId: string): boolean {
+  const control = findNode(part, controlId);
+  if (control?.kind !== 'contentControl') return false;
+  return lockForbidsEdit(resolveContentControlLock([contentControlPropertiesOf(control).lock]));
 }

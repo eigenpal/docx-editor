@@ -4464,7 +4464,7 @@ export function mountPaginatedSurface(
   function typeOverSelection(text: string): void {
     // Insert at the selection's START: the head can be where the removed characters were.
     const plan = typingSelectionPlan({ text: true });
-    const { ops, target, inside } = typingDestination(plan, insertOwner);
+    const { ops, target, inside } = typingDestination(plan, insertOwner, session);
     const insertion = typedInsertText(target, text, inside);
     // Text that replaces a range goes into the first replaced character's run.
     const continued = typingContinuation.continued(insertion, ops.length === 0);
