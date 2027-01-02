@@ -91,9 +91,9 @@
 - [ ] 4.20 Rewrite `[Content_Types].xml` bytes after override edits.
 - [ ] 4.21 Rerun the 200-page layout and paint collaboration budget after full-document integration.
 
-## 5. Add deterministic repair and quarantine
+## 5. Add deterministic repair and error states
 
-Quarantine and repair origins remain deferred.
+Repair origins remain deferred. Status `error` replaces the planned quarantine status (design D7).
 
 - [ ] 5.1 Enumerate repairable invariant issue codes from the spike and assign stable rule versions and ordering.
 - [ ] 5.2 Implement bounded idempotent repair for duplicate parent references and unambiguous structural normalization.
@@ -102,9 +102,9 @@ Quarantine and repair origins remain deferred.
 - [ ] 5.5 Refuse repair that chooses user text, invents review intent, or drops unknown content.
 - [ ] 5.6 Publish pure canonical repairs under `ORIGIN_IDS.mutationRepair` without competing Yjs writes and exclude them from actor undo.
 - [ ] 5.7 Record bounded structured audit facts for repair decisions without document-content logs.
-- [ ] 5.8 Keep the last valid canonical package when repair or validation fails.
-- [ ] 5.9 Add typed quarantine status that blocks authoring, save, export, and unsupported migration.
-- [ ] 5.10 Add administrator checkpoint restore and explicit reset paths that validate before leaving quarantine.
+- [x] 5.8 Keep the last valid canonical package when repair or validation fails.
+- [x] 5.9 Refuse edits, undo, and redo in `error`, and keep `save()` working from the last valid canonical package.
+- [x] 5.10 Recover through a later valid update or a new replica. An administrator reset is out of scope.
 - [ ] 5.11 Prove every repair converges, becomes a no-op on replay, and respects resource budgets.
 - [ ] 5.12 Add explicit versioned idempotent maintenance operations for the limited repairs that must normalize shared state.
 
@@ -152,7 +152,7 @@ Quarantine and repair origins remain deferred.
 - [ ] 8.8 Implement content-addressed blob storage hooks, durable leases, ordered persistence, all pin reasons, and race-safe garbage collection.
 - [ ] 8.9 Implement update, awareness, rate, client, room, element, depth, text, checkpoint, and blob limits.
 - [ ] 8.10 Validate each update in isolated candidate state before authoritative persistence and broadcast.
-- [ ] 8.10a Implement server-side canonical materialization, repair, quarantine, and DOCX export without DOM dependencies.
+- [ ] 8.10a Implement server-side canonical materialization, repair, and DOCX export without DOM dependencies.
 - [ ] 8.11 Implement checkpoint, restore, retention, deletion, and explicit reset administrative operations.
 - [ ] 8.12 Implement health, lifecycle, timing, count, outcome, and version observability hooks without content or secret logs.
 - [ ] 8.13 Add Bun and Node runnable examples with TLS deployment guidance and host-controlled storage encryption guidance.
@@ -168,10 +168,10 @@ Quarantine and repair origins remain deferred.
 
 - [ ] 9.1 Apply DOCX trust-boundary sanitization and resource limits to all shared schema, checkpoint, blob, and server inputs.
 - [ ] 9.2 Add hostile URL, path traversal, prototype key, excessive depth, decompression, entity, field, OLE, and external-fetch fixtures.
-- [ ] 9.3 Add pre-transport byte limits where provider APIs permit and quarantine before canonical allocation otherwise.
+- [ ] 9.3 Add pre-transport byte limits where provider APIs permit and report `error` before canonical allocation otherwise.
 - [ ] 9.4 Keep Yjs and server dependencies optional and enforce one engine copy through package dependency tests.
 - [ ] 9.5 Add public TSDoc, API snapshots, package exports, notices, and consumer install/build tests.
-- [ ] 9.6 Add framework-neutral status, capability, quarantine, audit, and server contracts without exposing mutable Yjs types from core.
+- [ ] 9.6 Add framework-neutral status, capability, audit, and server contracts without exposing mutable Yjs types from core.
 - [ ] 9.7 Add React glue and equivalent future-adapter seams without adapter-owned editing state.
 - [ ] 9.8 Update feature support, architecture, server deployment, room lifecycle, migration, security, offline, and external-DOCX documentation.
 - [ ] 9.9 Add a new consumer-facing minor changeset for client replication support.
@@ -184,7 +184,7 @@ Quarantine and repair origins remain deferred.
 - [ ] 10.1 Run every frozen manifest row through the maintained deterministic pairwise and three-replica schedule corpus.
 - [ ] 10.2 Save and reopen every converged fixture and compare semantic digests, relationships, unknown content, and binary resources.
 - [ ] 10.3 Run the complete 200-page allocation, layout-cache, dirty-scope, paint, memory, update-size, checkpoint-size, and reconnect benchmark matrix. The full-document layout and paint budget rerun remains deferred.
-- [ ] 10.4 Run browser, headless Bun, headless Node, peer-to-peer, persistent-server, restart, checkpoint, migration, and quarantine recovery tests.
+- [ ] 10.4 Run browser, headless Bun, headless Node, peer-to-peer, persistent-server, restart, checkpoint, migration, and error recovery tests.
 - [ ] 10.4a Test spoofed client IDs, delete-only binding, dropped clock gaps, NACK rebase, merged offline batches, and empty restored undo.
 - [ ] 10.5 Run typecheck, format, lint, parallel tests, serial tests, parity, API, i18n, package, bundle, security, and strict OpenSpec gates.
 - [ ] 10.6 Perform separate-machine manual tests for every supported transport and record NAT, TURN, reconnect, authorization, persistence, and export results.

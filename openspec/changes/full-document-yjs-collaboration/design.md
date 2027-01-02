@@ -18,7 +18,7 @@ The product remains a library. Consumers may use peer-to-peer transport, a hoste
 - Use Yjs as the durable replicated backing state for a collaborative room.
 - Preserve stable logical node identity across peers, moves, checkpoints, and canonical materialization.
 - Converge all stories, review data, package metadata, relationships, and media.
-- Repair only deterministic safe invalid states and quarantine all other states before canonical publication.
+- Repair only deterministic safe invalid states. Report all other states as `error` and never publish them.
 - Provide persistent rooms through an optional Bun/Node server module while clients remain immediate Yjs replicas.
 - Target complete editing compatibility from the first architecture. Milestones may remain experimental until the complete gate passes.
 
@@ -146,7 +146,7 @@ An unaffected node returns the exact previous object. The root and ancestors of 
 
 No remote edit may parse, serialize, or rebuild the complete DOCX package.
 
-### D7: Stage local intent and quarantine invalid remote state
+### D7: Stage local intent and keep the last good document
 
 A local collaborative transaction:
 
@@ -164,7 +164,17 @@ If `applyPrimitiveJournal` refuses a local journal, the session sets status `err
 
 A peer-to-peer remote update has already merged before application code observes it. The session validates and repairs its candidate before canonical publication. A managed server applies each frame to isolated candidate state before authoritative persistence and broadcast.
 
-Quarantine and repair origins remain deferred. If repair cannot preserve semantics, the replica will keep its last valid canonical revision and enter quarantine. It reports typed issues and does not save or author new edits until an administrator resets, migrates, or restores the room.
+If the replica cannot express shared state without a loss that it detects, it does not publish that state. It keeps its last valid canonical revision and sets status `error` with a typed failure code. In `error`:
+
+- The session refuses edits, undo, and redo.
+- `save()` still works. It returns the last good document, so a person can keep a copy.
+- `statusSnapshot().reason` gives the cause, and `lastFailure` keeps it after a recovery.
+- `recovering` is true when a later update can complete shared state. The session then returns to its earlier status by itself.
+- Otherwise the error is terminal. The host saves a copy and joins again, or creates a new room from the copy.
+
+There is no separate quarantine status and no administrator reset. A room has no lock: each replica decides from the shared state that it reads. Repair origins remain deferred.
+
+Alternative considered: a `quarantined` status that also refuses `save()`. Rejected because `error` already stops authoring, and a person needs the last good document to recover.
 
 Alternative considered: publish best-effort invalid XML. Rejected because layout, editing, and export require canonical invariants.
 
@@ -176,7 +186,7 @@ Safe repair may remove duplicate parent references, normalize invalid known elem
 
 When shared state itself must change, only an explicit versioned maintenance operation may normalize it. That operation must be idempotent and must not duplicate required children when several replicas observe the same issue. Repair and maintenance origins do not enter actor undo.
 
-Every repair records an audit item. An unrepairable issue quarantines the room.
+Every repair records an audit item. An issue that leaves content out of the document sets status `error`, as D7 describes.
 
 ### D9: Collaborative undo owns every admitted collaborative edit
 
@@ -194,7 +204,7 @@ Undo is replica-local and process-lifetime. A new `Y.Doc` loaded from a checkpoi
 
 `@docx-editor.dev/collaboration-server` provides a deployable room host for Node 22 or later and Bun 1.3 or later. It speaks documented `y-websocket` sync and awareness framing plus versioned extension messages. It uses the same room schema as browser and headless clients.
 
-Server implementation starts only after the full-package schema, blob contract, validation, and quarantine behavior stabilize. Before that gate, version one ships provider adapters and deployment guidance only. This avoids freezing a server surface around the paragraph proof schema.
+Server implementation starts only after the full-package schema, blob contract, validation, and error behavior stabilize. Before that gate, version one ships provider adapters and deployment guidance only. This avoids freezing a server surface around the paragraph proof schema.
 
 The server provides:
 
@@ -206,7 +216,7 @@ The server provides:
 - Content-addressed binary storage hooks.
 - Update size, room size, client count, rate, recursion, and element limits.
 - Checkpoints, compaction hooks, retention, room deletion, and restore.
-- Canonical validation, quarantine records, and DOCX export hooks.
+- Canonical validation, failure events, and DOCX export hooks.
 - Health, structured audit, and observability hooks without document-content logs.
 
 The server is readable by design. Deployments use TLS and host-controlled encryption at rest. End-to-end encryption is deferred because it conflicts with server-side validation and export.
@@ -257,9 +267,9 @@ Node records are never map-deleted. Deletion uses a tombstone. Join tombstones t
 
 ### D16: Define conflicts before schema implementation
 
-Concurrent move/move keeps the first reachable preorder placement and reports every other placement. A reachable cycle edge is ignored and reported. An unreachable content-bearing cycle, delete-versus-descendant-edit orphan, or unresolved join orphan quarantines the room. Join/edit follows a valid `replacedBy` chain and adopts the remaining child under the survivor.
+Concurrent move/move keeps the first reachable preorder placement and reports every other placement. A reachable cycle edge is ignored and reported. A node that no part reaches keeps its shared record and is reported as `orphan-with-content`. This report does not set `error`, because a normal deletion leaves the same records. The replica therefore cannot detect every loss of this kind. Join/edit follows a valid `replacedBy` chain and adopts the remaining child under the survivor.
 
-The package spike must still decide rename/rename, rename/delete, and part-reference conflicts. Every result must preserve user-authored content or quarantine. Silent loss is never a conflict policy.
+The package spike must still decide rename/rename, rename/delete, and part-reference conflicts. Every result must preserve user-authored content or report `error`. Silent loss is never a conflict policy.
 
 ### D17: Replace destructive room state with a new generation
 
@@ -277,13 +287,13 @@ The experimental session does not yet use consumer blob leases. It stores bytes 
 
 The durable-server target still cannot commit blob bytes and Yjs state atomically. A client uploads and verifies bytes first, receives a temporary retention lease, commits the digest reference, waits for room persistence, and then converts the lease into retained ownership.
 
-Reference removal does not delete bytes immediately. Retained checkpoints, offline updates, and older room generations delay garbage collection. Missing bytes block materialization and trigger bounded retry before quarantine.
+Reference removal does not delete bytes immediately. Retained checkpoints, offline updates, and older room generations delay garbage collection. Missing bytes block materialization and set status `error` with `missing-blob`.
 
 The storage key equals the lowercase `sha256:` digest. A blob has one verified canonical media type; the same digest with a different declared type is refused. Default limits are 32 MiB, a 30-second lease, and three missing-byte retries.
 
 Pin reasons are lease, pending persistence, active generation, retained generation, checkpoint, offline frame, and undo item. A NACK keeps frame pins until replica disposal or successful rebase. PUT and lease persistence are one durable operation. Accepted frames persist and ACK in sequence. Restart reconstructs pins from durable descriptors, receipts, checkpoints, generations, and undo policy.
 
-Garbage collection rechecks every pin after candidate selection and immediately before delete. Quarantine retains a last-valid checkpoint and every blob required to export it, not only a canonical identity string.
+Garbage collection rechecks every pin after candidate selection and immediately before delete. The last valid checkpoint retains every blob required to export it, not only a canonical identity string.
 
 ### D19: Authorized rooms use server-only synchronization
 
@@ -321,7 +331,7 @@ The server exposes JSON administration and blob HTTP routes beside WebSocket syn
 
 One storage contract has room, blob, and audit facets. The included memory adapter survives zero clients. The file adapter supports one process, uses an exclusive store-root lock, and commits files through temporary writes plus atomic rename. Production storage supplies maintenance locking and atomic active-generation compare and swap.
 
-Checkpoints default to 100 accepted updates, five minutes, or an administrator request. The host retains the latest three valid checkpoints plus the last valid pre-quarantine checkpoint. Defaults limit updates to 1 MiB, awareness to 16 KiB, blobs to 32 MiB, room state to 64 MiB, clients to 32 per room, and updates to 50 per second per connection. Hosts may lower these finite limits.
+Checkpoints default to 100 accepted updates, five minutes, or an administrator request. The host retains the latest three valid checkpoints plus the last checkpoint that exported without an error. Defaults limit updates to 1 MiB, awareness to 16 KiB, blobs to 32 MiB, room state to 64 MiB, clients to 32 per room, and updates to 50 per second per connection. Hosts may lower these finite limits.
 
 ### D24: Managed transport preserves transaction receipts
 
@@ -338,7 +348,7 @@ Plain `y-websocket` remains sync and awareness compatible. Trusted receipts, sem
 ## Risks / Trade-offs
 
 - **[A candidate cannot preserve a moved node's concurrent edits]** → Make move a spike kill criterion and reject that candidate.
-- **[A shared representation converges to invalid OOXML]** → Validate changed regions, apply bounded deterministic repair, and quarantine before canonical publication.
+- **[A shared representation converges to invalid OOXML]** → Validate changed regions, apply bounded deterministic repair, and report `error` instead of publishing the rest.
 - **[Remote materialization misses identity caches]** → Reuse event paths, logical-ID caches, and chunked child sequences, with allocation and paint gates.
 - **[The primitive journal misses direct writes]** → Add source scans, lane tests, and mutation-coverage fixtures before integrating collaboration.
 - **[Yjs state grows without bound]** → Add checkpoints, measured room budgets, retention hooks, and schema-aware compaction experiments.

@@ -171,7 +171,7 @@ connection. Hosts MAY configure lower finite limits.
 #### Scenario: Room exceeds budget
 
 - **WHEN** an update would exceed room state, element, depth, text, client, or blob-reference limits
-- **THEN** the server SHALL reject or quarantine according to the validated protocol path
+- **THEN** the server SHALL reject the update or report the failure according to the validated protocol path
 
 #### Scenario: Blob exceeds policy
 
@@ -201,17 +201,17 @@ connection. Hosts MAY configure lower finite limits.
 #### Scenario: Referenced bytes remain missing
 
 - **WHEN** visible bytes remain unavailable after three bounded retries
-- **THEN** the server SHALL quarantine and preserve the last-valid checkpoint with every required blob
+- **THEN** the server SHALL report the failure and preserve the last valid checkpoint with every required blob
 
 #### Scenario: Garbage collection races with a new pin
 
 - **WHEN** collection selects an unpinned digest and a new pin appears before deletion
 - **THEN** storage SHALL recheck pins and SHALL NOT delete the bytes
 
-### Requirement: Server validates, quarantines, and exports
+### Requirement: Server validates and exports
 
 The server SHALL be able to materialize the supported room schema into the canonical
-package for validation, quarantine decisions, checkpoints, and DOCX export without
+package for validation, checkpoints, and DOCX export without
 layout, paint, React, Vue, or ProseMirror.
 
 #### Scenario: Valid export
@@ -222,7 +222,7 @@ layout, paint, React, Vue, or ProseMirror.
 #### Scenario: Invalid room state
 
 - **WHEN** server validation finds an unrepairable state
-- **THEN** the server SHALL quarantine the room, preserve its last valid checkpoint, and reject authoring and export
+- **THEN** the server SHALL report the failed export and SHALL NOT replace the saved state or the last valid export
 
 #### Scenario: Headless agent joins
 
@@ -252,7 +252,7 @@ require secure transport and host-controlled protection of persisted content.
 ### Requirement: Server operations are observable without content leakage
 
 The server SHALL expose health, room lifecycle, connection, update, checkpoint,
-quarantine, repair, migration, export, and error hooks without logging document
+repair, migration, export, and error hooks without logging document
 content or secret credentials.
 
 #### Scenario: Health probe

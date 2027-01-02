@@ -24,7 +24,7 @@ discarding the engine's identity-keyed incremental layout work.
   materialize remote changes through chunked child sequences without rebuilding
   unaffected subtrees.
 - Add deterministic, idempotent safe repair for invalid concurrent structures and
-  quarantine states that cannot be repaired without semantic loss.
+  keep the last good document when a state cannot be repaired without semantic loss.
 - Replace mixed snapshot undo with actor-scoped collaborative undo for all admitted
   edits while preserving remote work and review attribution.
 - Add versioned room schemas, immutable room generations, checkpoints, bounded transient
@@ -33,7 +33,7 @@ discarding the engine's identity-keyed incremental layout work.
 - Add an optional deployable collaboration server module for Bun and Node. It provides
   persistent rooms, room-level read/edit/admin authorization, memory and
   single-instance file storage adapters, a production storage interface, resource
-  limits, checkpoints, quarantine, and server-side validation/export.
+  limits, checkpoints, failure events, and server-side validation/export.
 - Keep clients as immediate Yjs replicas. Authorized server rooms disable direct peer
   synchronization, so clients cannot bypass the server policy boundary.
 - Publish client replication and the optional server as separate experimental support
@@ -49,7 +49,7 @@ discarding the engine's identity-keyed incremental layout work.
 - `full-document-yjs-replication`: Versioned primitive-layer replication and
   identity-preserving canonical materialization for every frozen authorable package
   mutation.
-- `collaboration-repair-and-conformance`: Deterministic merge repair, quarantine,
+- `collaboration-repair-and-conformance`: Deterministic merge repair, error states,
   convergence, semantic fidelity, undo ownership, and performance requirements.
 - `durable-collaboration-rooms`: Durable room lifecycle, schema migration,
   checkpointing, reconnect behavior, external-DOCX reset rules, and blob retention.
