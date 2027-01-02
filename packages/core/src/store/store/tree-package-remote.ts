@@ -17,6 +17,7 @@ import { duplicateIdAgainstPrevious } from '../package/delta-id-uniqueness.ts';
 import { validateEditedPackage } from '../package/package-edit.ts';
 import { unwritablePartName } from '../package/package-part-names.ts';
 import type { OoxmlExternalTarget, OoxmlPackage } from '../package/ooxml-package.ts';
+import { withPlaceholderStyles } from '../package/placeholder-style.ts';
 import { withRemoteUnreadParts } from '../package/unread-parts-remote.ts';
 import { canonicalTreeDifference } from '../package/ooxml-serialize.ts';
 import {
@@ -328,9 +329,10 @@ export function validateRemoteCanonicalPackage(
  */
 export function publishRemoteCanonicalPackage(
   store: object & RemotePackagePublishHost,
-  pkg: OoxmlPackage,
+  incoming: OoxmlPackage,
   attribution: RemotePackageAttribution
 ): RemotePublishResult {
+  const pkg = withPlaceholderStyles(incoming);
   const current = store.currentPackage();
   const delta = remotePackageDelta(pkg, current);
   if (delta.equal) {

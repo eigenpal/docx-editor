@@ -121,7 +121,7 @@ export function typedInsertText(
  */
 const promptRecordsAt = (part: OoxmlPart, paragraphId: string) =>
   contentControlRecordsInPart(part, new Set([paragraphId]))
-    .filter(({ id }) => showsPlaceholderIn(findNode(part, id)!, paragraphId))
+    .filter(({ id }) => showsPlaceholderIn(findNode(part, id)!, paragraphId, part))
     .sort((a, b) => b.nestingDepth - a.nestingDepth);
 
 /** Text that goes into one control's prompt: no deletion first, and the insert names its owner. */
@@ -405,5 +405,5 @@ export function promptTakingText(
   const { target, inside } = typingDestination(plan, caretOwner ?? (() => undefined), session);
   const part = inside && partOfNodeId(session, target.paragraphId);
   const control = part && findNode(part, inside);
-  return control && showsPlaceholderIn(control, target.paragraphId) ? inside : undefined;
+  return control && showsPlaceholderIn(control, target.paragraphId, part) ? inside : undefined;
 }

@@ -82,7 +82,7 @@ import {
   contentControlContentOf,
   fromEdit,
   isBoundContentControl,
-  isShowingPlaceholder,
+  isShowingInlinePlaceholder,
   showsPlaceholderIn,
   parentOf,
   parseCheckboxValue,
@@ -1780,13 +1780,13 @@ export function placeholderControlForInsertion(
   const chain = enclosingContentControls(part, paragraphId);
   for (let index = chain.length - 1; index >= 0; index -= 1) {
     const control = chain[index]!;
-    if (showsPlaceholderIn(control, paragraphId)) return { control, offset: 0 };
+    if (showsPlaceholderIn(control, paragraphId, part)) return { control, offset: 0 };
   }
   const paragraph = findNode(part, paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return null;
   const index = paragraphOffsetIndex(paragraph);
   for (const entry of contentControlsIn(paragraph)) {
-    if (!isShowingPlaceholder(entry.node)) continue;
+    if (!isShowingInlinePlaceholder(entry.node)) continue;
     // A struck prompt is deleted content (`isStruckControl`): typing does not replace it.
     if (isStruckControl(part, entry.node.id)) continue;
     const span = index.spanOf(entry.node);
@@ -1816,7 +1816,7 @@ export function clearPlaceholder(
   const properties = editedProperties(sdtPr, { showingPlaceholder: false }, nextId);
   const inline = isInlineControl(part, control.id);
   const face = enteredValueFace(control, nextId);
-  const values = valueParagraphsOf(control);
+  const values = valueParagraphsOf(control, part);
   const children = contentWithText(content, '', nextId, inline, preferredParagraphId, face, values);
   if (!children) return null;
   const emptied = {

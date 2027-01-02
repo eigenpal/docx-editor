@@ -63,6 +63,7 @@ import { commentExportPackage } from './comment-export-cleanup.ts';
 import { uniqueRevisionIdsExportPackageSteps } from './revision-id-export.ts';
 import { withoutDuplicateNoteProperties } from './note-lifecycle-props.ts';
 import { withoutRowlessTables } from './rowless-table-export.ts';
+import { withPlaceholderStyles } from './placeholder-style.ts';
 
 const CONTENT_TYPES_PART = '/[Content_Types].xml';
 const CONTENT_TYPES_NAMESPACE = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -694,16 +695,18 @@ export function* readPackageSteps(
     parts: ReadonlyMap<string, OoxmlPart>,
     unreadParts: readonly OoxmlUnreadPart[]
   ): OoxmlPackage =>
-    Object.freeze({
-      parts,
-      partBytes: entries,
-      relationships: set.byOwner,
-      externalTargets: Object.freeze(externalTargets),
-      contentTypes,
-      mainDocumentPart,
-      ...(unreadParts.length === 0 ? {} : { unreadParts: Object.freeze(unreadParts) }),
-      ...(names.stored.size === 0 ? {} : { storedPartNames: names.stored }),
-    });
+    withPlaceholderStyles(
+      Object.freeze({
+        parts,
+        partBytes: entries,
+        relationships: set.byOwner,
+        externalTargets: Object.freeze(externalTargets),
+        contentTypes,
+        mainDocumentPart,
+        ...(unreadParts.length === 0 ? {} : { unreadParts: Object.freeze(unreadParts) }),
+        ...(names.stored.size === 0 ? {} : { storedPartNames: names.stored }),
+      })
+    );
   const isMainRoot = (root: OoxmlElement | undefined): boolean =>
     root?.localName === 'document' && WORDPROCESSINGML_MAIN_NAMESPACES.has(root.namespaceUri);
   const read = yield* readXmlPartsSteps({

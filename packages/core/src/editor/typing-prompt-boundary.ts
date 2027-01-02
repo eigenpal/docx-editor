@@ -15,7 +15,7 @@ import {
 import { leavesEmptiedControl } from '../store/store/covered-control-delete.ts';
 import {
   contentControlContentOf,
-  isShowingPlaceholder,
+  isShowingInlinePlaceholder,
   isTemporaryControl,
   refusesTypedContent,
 } from '../store/store/tree-op-nodes.ts';
@@ -527,7 +527,7 @@ function valueLeftAfter(
     return span.start > from.offset && span.end === to.offset;
   });
   const control = ending.at(-1)?.node;
-  if (!control || goesWith(ops, control) || isShowingPlaceholder(control)) return undefined;
+  if (!control || goesWith(ops, control) || isShowingInlinePlaceholder(control)) return undefined;
   const { start } = offsets.spanOf(control)!;
   const before = ops.filter((op) => op.op !== 'deleteText' || op.start < start);
   return deletesWholeRange(session, before, from, { paragraphId, offset: start })

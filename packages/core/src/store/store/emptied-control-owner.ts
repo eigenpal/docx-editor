@@ -45,7 +45,7 @@ export function emptiedControlAt(
   if (within.length === 0 || before.root === after.root) return around.at(-1)?.id;
   const held = within.filter(({ id }) => {
     const earlier = findNode(before, id);
-    return earlier !== null && !isShowingPlaceholder(earlier);
+    return earlier !== null && !isShowingPlaceholder(earlier, before);
   });
   // The lookup above moved the index to the earlier part. The edit goes on from the later one.
   carryIndexToHistoryRoot(before.root, after.root);
@@ -54,7 +54,7 @@ export function emptiedControlAt(
 
 /** Whether `control` shows a prompt in the paragraph that new content can replace. */
 const showsFreePrompt = (part: OoxmlPart, control: OoxmlNode, paragraphId: string): boolean =>
-  showsPlaceholderIn(control, paragraphId) &&
+  showsPlaceholderIn(control, paragraphId, part) &&
   !isBoundContentControl(control) &&
   !isStruckControl(part, control.id);
 

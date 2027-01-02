@@ -22,6 +22,7 @@ import type { OoxmlPart } from '../package/ooxml-tree.ts';
 import type { ContentLockPolicy } from '../package/ooxml-edit.ts';
 import { contentLockPolicyOf } from './content-lock-policy.ts';
 import { normalizeParagraphIdentity } from '../package/para-id.ts';
+import { withPlaceholderStyles } from '../package/placeholder-style.ts';
 import { runWithTransactionActor, transactionActorId } from '../package/actor-scoped-ids.ts';
 import { openStoryPartsOf, openStoryTokenOf } from './open-story-parts.ts';
 import { packageEditTouchesShell } from './package-shell-delta.ts';
@@ -228,7 +229,7 @@ export class TreePackageStore {
   }
 
   constructor(pkg: OoxmlPackage, main: OoxmlPart, options: TreePackageStoreOptions = {}) {
-    this.pkg = withPart(pkg, main);
+    this.pkg = withPlaceholderStyles(withPart(pkg, main));
     this.historyLimit = options.historyLimit ?? 200;
     this.contentLockPolicy = contentLockPolicyOf(options.contentLockPolicy);
     this.maxEditableStoryParts = options.maxEditableStoryParts ?? DEFAULT_MAX_EDITABLE_STORY_PARTS;
@@ -1106,9 +1107,11 @@ export class TreePackageStore {
     restoreNumbering = false
   ): void {
     // Capture live shell before replacing — snapshot may predate numbering/hyperlink writes.
-    const merged = mergeLocalShell
-      ? mergePersistentPackageShell(snapshot, this.pkg, this.shellHyperlinks, restoreNumbering)
-      : snapshot;
+    const merged = withPlaceholderStyles(
+      mergeLocalShell
+        ? mergePersistentPackageShell(snapshot, this.pkg, this.shellHyperlinks, restoreNumbering)
+        : snapshot
+    );
     const main = merged.parts.get(merged.mainDocumentPart);
     if (!main) return;
     this.body.replacePart(main);

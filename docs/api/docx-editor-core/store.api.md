@@ -4123,6 +4123,8 @@ export interface OoxmlPart {
     // (undocumented)
     readonly id: string;
     readonly name: string;
+    // @internal
+    readonly placeholderStyleId?: string;
     // (undocumented)
     readonly root: OoxmlElement;
 }

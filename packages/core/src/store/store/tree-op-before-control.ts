@@ -16,7 +16,7 @@ import type {
 } from './text-edit-op-types.ts';
 import { directParentOf } from './tree-op-field-end-site.ts';
 import { leadingControlSite } from './tree-op-leading-prompt-site.ts';
-import { isShowingPlaceholder } from './tree-op-nodes.ts';
+import { isShowingInlinePlaceholder } from './tree-op-nodes.ts';
 import {
   paragraphOffsetIndex,
   type InsertionSite,
@@ -59,7 +59,7 @@ export function outermostStartingWith(
   offsets: ParagraphOffsetIndex
 ): OoxmlNode {
   let next = control;
-  let ancestor = isShowingPlaceholder(control) ? null : directParentOf(paragraph, control.id);
+  let ancestor = isShowingInlinePlaceholder(control) ? null : directParentOf(paragraph, control.id);
   while (ancestor && ancestor.id !== paragraph.id) {
     if (isInlineRunContainer(ancestor) && offsets.spanOf(ancestor)?.start === offset)
       next = ancestor;

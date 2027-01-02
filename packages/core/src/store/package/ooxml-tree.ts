@@ -1358,6 +1358,12 @@ export interface OoxmlPart {
   readonly name: string;
   readonly contentType: string;
   readonly root: OoxmlElement;
+  /**
+   * The id of the document's "Placeholder Text" style, when it is not the usual one. Derived from
+   * the styles part (`placeholder-style.ts`), and never saved.
+   * @internal
+   */
+  readonly placeholderStyleId?: string;
 }
 
 /** A part's identity without its tree — enough to enumerate a package cheaply. */

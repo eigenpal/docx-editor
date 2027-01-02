@@ -26,7 +26,11 @@ import {
   type OoxmlParagraphNode,
 } from '../package/ooxml-tree.ts';
 import { DEPENDENCY_KEY_IDS } from '../registry/frozen-ids.ts';
-import { isRunContent, valueParagraphsOf } from './placeholder-values.ts';
+import {
+  isRunContent,
+  valueParagraphsOf,
+  type PlaceholderStyleScope,
+} from './placeholder-values.ts';
 import { sameChangeAcross } from './same-revision.ts';
 import type { TreeOpEffect, TreeOpResult } from './tree-op-types.ts';
 
@@ -266,11 +270,14 @@ export function isRepeatingSectionControl(control: OoxmlNode): boolean {
  * §17.5.2.39) and an edit can replace it. Content that is not part of the prompt is a value in one of
  * its paragraphs (`valueParagraphsOf`), or in a nested control (`holdsNestedValue`).
  */
-export function isShowingPlaceholder(control: OoxmlNode): boolean {
+export function isShowingPlaceholder(
+  control: OoxmlNode,
+  scope: PlaceholderStyleScope | null
+): boolean {
   return (
     hasPlaceholderFlag(control) &&
     !holdsNestedValue(control) &&
-    valueParagraphsOf(control).size === 0
+    valueParagraphsOf(control, scope).size === 0
   );
 }
 
@@ -278,11 +285,19 @@ export function isShowingPlaceholder(control: OoxmlNode): boolean {
  * {@link isShowingPlaceholder} for one paragraph. A control can show a prompt there while another
  * of its paragraphs holds a value.
  */
-export function showsPlaceholderIn(control: OoxmlNode, paragraphId: string): boolean {
+export function showsPlaceholderIn(
+  control: OoxmlNode,
+  paragraphId: string,
+  scope: PlaceholderStyleScope
+): boolean {
   if (!hasPlaceholderFlag(control) || holdsNestedValue(control)) return false;
-  const values = valueParagraphsOf(control);
+  const values = valueParagraphsOf(control, scope);
   return !values.has(paragraphId) && !values.has(control.id);
 }
+
+/** {@link isShowingPlaceholder} for an inline control (§17.5.2.31), which needs no part. */
+export const isShowingInlinePlaceholder = (control: OoxmlNode): boolean =>
+  isShowingPlaceholder(control, null);
 
 /** `w:showingPlcHdr` is present and on. */
 export function hasPlaceholderFlag(control: OoxmlNode): boolean {
@@ -451,7 +466,7 @@ export function contentControlValueTypeOf(control: OoxmlNode): ContentControlVal
  * content: the first edit replaces it whole.
  */
 export function holdsInlineWrappers(control: OoxmlNode): boolean {
-  return contentControlValueTypeOf(control) === 'richText' && !isShowingPlaceholder(control);
+  return contentControlValueTypeOf(control) === 'richText' && !isShowingInlinePlaceholder(control);
 }
 
 /**

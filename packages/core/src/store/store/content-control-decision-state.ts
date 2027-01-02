@@ -92,17 +92,17 @@ export function controlsFilledBy(
     // Each scan reads the whole control, so a control with many changes gets one for each kind.
     if (!parent || seen.has(`${parent.id}${inserted}`)) continue;
     seen.add(`${parent.id}${inserted}`);
-    if (!isFilled(parent, inserted)) continue;
+    if (!isFilled(before, parent, inserted)) continue;
     for (let control: OoxmlNode | null = parent; control; control = soleHolderOf(before, control))
       if (hasPlaceholderFlag(control)) filled.add(control.id);
   }
   return filled;
 }
 
-function isFilled(control: OoxmlNode, inserted: boolean): boolean {
+function isFilled(part: OoxmlPart, control: OoxmlNode, inserted: boolean): boolean {
   const content = contentControlContentOf(control);
   if (!content) return false;
-  return holdsRun(content, !inserted) || (!inserted && showsOnlyValues(control));
+  return holdsRun(content, !inserted) || (!inserted && showsOnlyValues(control, part));
 }
 
 /** The control around `control` that holds no other run, so it showed the same prompt. */

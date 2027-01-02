@@ -31,7 +31,7 @@ import {
   paragraphOffsetIndex,
   segmentAncestryNodeId,
 } from '../store/store/tree-op-segments.ts';
-import { inlineContainersOf, isShowingPlaceholder } from '../store/store/tree-op-nodes.ts';
+import { inlineContainersOf, isShowingInlinePlaceholder } from '../store/store/tree-op-nodes.ts';
 import { leavesEmptiedControl } from '../store/store/covered-control-delete.ts';
 import { leadingControlSite } from '../store/store/tree-op-leading-prompt-site.ts';
 import { inComplexField } from '../store/store/cross-paragraph-field.ts';
@@ -388,7 +388,7 @@ export function anchorReplacementInContainer(
   );
   if (!first) return ops;
   const containers = inlineContainersOf(paragraph, segmentAncestryNodeId(first));
-  if (containers.some((node) => node.kind === 'contentControl' && isShowingPlaceholder(node)))
+  if (containers.some((node) => node.kind === 'contentControl' && isShowingInlinePlaceholder(node)))
     return ops;
   for (const holder of containers) {
     if (holder.kind !== 'hyperlink' && holder.kind !== 'contentControl') continue;

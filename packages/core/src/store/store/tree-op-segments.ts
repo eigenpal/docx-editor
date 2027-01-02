@@ -39,7 +39,7 @@ import {
   contentControlContentOf,
   inlineContainersOf,
   isContentControlNode,
-  isShowingPlaceholder,
+  isShowingInlinePlaceholder,
 } from './tree-op-nodes.ts';
 import {
   afterTrailingFieldEnd,
@@ -847,7 +847,7 @@ function rawInsertionSite(
                 container.id !== owner.id &&
                 containsNode(owner, container.id) &&
                 (container.kind === 'contentControl'
-                  ? isShowingPlaceholder(container)
+                  ? isShowingInlinePlaceholder(container)
                   : isInlineRunContainer(container)) &&
                 offsets.spanOf(container)?.end === offset
             )

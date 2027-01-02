@@ -232,7 +232,7 @@ function collectControlLists(part: OoxmlPart): readonly (readonly CollectedContr
         walkInline(child.children, child, depth, 0, lockStack);
         continue;
       }
-      if (child.kind === 'table' && contentControlSubtreeToken(child, depth) === '') continue;
+      if (child.kind === 'table' && contentControlSubtreeToken(child, depth, part) === '') continue;
       if (child.kind === 'table' || child.kind === 'tableRow' || child.kind === 'tableCell') {
         // Keep the wrappers here. Their boundary and lock apply to the enclosed paragraphs.
         walkBlocks(child.children, depth, lockStack, containerDepth);
@@ -661,7 +661,10 @@ interface ControlChromeMetadata {
   readonly bound: boolean;
 }
 
-const controlChromeMemos = new WeakMap<OoxmlElement, ControlChromeMetadata>();
+const controlChromeMemos = new WeakMap<
+  OoxmlElement,
+  { readonly styleId: string | undefined; readonly chrome: ControlChromeMetadata }
+>();
 
 /** Control types whose binding writes edits back to the store node (`isValueBoundKind`). */
 const TWO_WAY_BOUND_TYPES: ReadonlySet<ContentControlBoundaryRecord['controlType']> = new Set([
@@ -672,9 +675,10 @@ const TWO_WAY_BOUND_TYPES: ReadonlySet<ContentControlBoundaryRecord['controlType
   'date',
 ]);
 
-function controlChromeOf(control: OoxmlElement): ControlChromeMetadata {
+function controlChromeOf(control: OoxmlElement, part: OoxmlPart): ControlChromeMetadata {
+  const styleId = part.placeholderStyleId;
   const cached = controlChromeMemos.get(control);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined && cached.styleId === styleId) return cached.chrome;
   const properties = contentControlPropertiesOf(control);
   const alias = propertyVal(properties, 'alias');
   const tag = propertyVal(properties, 'tag');
@@ -683,18 +687,19 @@ function controlChromeOf(control: OoxmlElement): ControlChromeMetadata {
     ...(alias !== undefined ? { alias } : {}),
     ...(tag !== undefined ? { tag } : {}),
     controlType,
-    placeholder: isShowingPlaceholder(control),
+    placeholder: isShowingPlaceholder(control, part),
     // A binding on a value kind is two-way (`dataBinding`, §17.5.2.6), so it locks nothing.
     bound:
       propertyChild(properties, 'dataBinding') !== undefined &&
       !TWO_WAY_BOUND_TYPES.has(controlType),
   };
-  controlChromeMemos.set(control, chrome);
+  controlChromeMemos.set(control, { styleId, chrome });
   return chrome;
 }
 
 function boundaryRecordOf(
   collected: CollectedControl,
+  part: OoxmlPart,
   geometry: PlacedGeometryIndex,
   work?: ContentControlBoundaryWork
 ): ContentControlBoundaryRecord {
@@ -702,7 +707,7 @@ function boundaryRecordOf(
     collected.level === 'inline' && collected.paragraphId && collected.range
       ? fragmentsForInlineControl(collected.paragraphId, collected.range, geometry, work)
       : fragmentsForBlockControl(collected.blockIds, geometry.blocksById, work);
-  return boundaryRecord(collected, fragments);
+  return boundaryRecord(collected, part, fragments);
 }
 
 function sameBoundaryRecord(
@@ -817,7 +822,7 @@ export function attachContentControlBoundaries(
     contributions,
     () => {
       const geometry = placedGeometryOf(contributions);
-      return index.controls.map((entry) => boundaryRecordOf(entry, geometry, work));
+      return index.controls.map((entry) => boundaryRecordOf(entry, part, geometry, work));
     },
     work
   );
@@ -897,7 +902,7 @@ export function contentControlRecordsInPart(
     // wrapping a table matched nothing and dropped out of the roster entirely.
     return paragraphsUnder(collected.control).some((id) => withinParagraphs.has(id));
   });
-  return controls.map((entry) => boundaryRecord(entry));
+  return controls.map((entry) => boundaryRecord(entry, part));
 }
 
 /** Every paragraph id anywhere under a control, tables and nested controls included. */
@@ -945,14 +950,16 @@ export function contentControlHoldingParagraph(
     if (!holds) continue;
     if (!found || collected.nestingDepth >= found.nestingDepth) found = collected;
   }
-  return found ? boundaryRecord(found) : null;
+  return found ? boundaryRecord(found, part) : null;
 }
 
 function boundaryRecord(
   collected: CollectedControl,
+  /** A part of the document. Each one has the same placeholder style. */
+  part: OoxmlPart,
   fragments: readonly ContentControlGeometryFragment[] = []
 ): ContentControlBoundaryRecord {
-  const chrome = controlChromeOf(collected.control);
+  const chrome = controlChromeOf(collected.control, part);
   return {
     id: collected.control.id,
     ...(chrome.alias !== undefined ? { alias: chrome.alias } : {}),

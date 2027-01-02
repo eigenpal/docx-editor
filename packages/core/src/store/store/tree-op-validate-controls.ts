@@ -121,8 +121,8 @@ export function contentControlAtCaret(
       insertionDestination(paragraph, start, null, bias).landingNodeId
     );
   }
-  if (afterControl && isShowingPlaceholder(afterControl)) return afterControl;
-  if (beforeControl && isShowingPlaceholder(beforeControl)) return beforeControl;
+  if (afterControl && isShowingPlaceholder(afterControl, part)) return afterControl;
+  if (beforeControl && isShowingPlaceholder(beforeControl, part)) return beforeControl;
   // A `w:temporary` control at either side of the caret is claimed EAGERLY, like a
   // placeholder: its contract is unwrap-on-first-edit, and a keystroke at its boundary is
   // that edit (pinned by the temporary-unwrap tests).
@@ -169,7 +169,7 @@ export function controlTakingText(
   if (inside === undefined) return contentControlAtCaret(part, paragraph, offset, offset, bias);
   const owner = findNode(part, inside);
   if (!owner || owner.kind === 'textValue') return null;
-  if (showsPlaceholderIn(owner, paragraph.id)) return owner;
+  if (showsPlaceholderIn(owner, paragraph.id, part)) return owner;
   const { landingNodeId } = insertionDestination(paragraph, offset, owner, bias);
   return innermostContentControlAround(part, landingNodeId);
 }

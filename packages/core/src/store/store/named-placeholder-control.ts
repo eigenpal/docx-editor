@@ -28,7 +28,7 @@ export function namedPlaceholderControl(
 ): { readonly control: OoxmlNode; readonly offset: number } | null {
   const control = findNode(part, controlId);
   if (!control || control.kind !== 'contentControl') return null;
-  if (!showsPlaceholderIn(control, paragraphId)) return null;
+  if (!showsPlaceholderIn(control, paragraphId, part)) return null;
   if (isStruckControl(part, control.id)) return null;
   // A block or cell control around the paragraph takes the insert at the paragraph start.
   if (enclosingContentControls(part, paragraphId).some((entry) => entry.id === control.id))
@@ -89,13 +89,13 @@ export function withoutStaleFlags(
 
 /** Whether `op` removes all the text of the one paragraph that shows the prompt beside a value. */
 function removesLastPrompt(part: OoxmlPart, op: TreeDocOp, control: OoxmlNode): boolean {
-  if (op.op === 'deleteBlock') return isLastPromptBesideValue(control, op.blockId);
+  if (op.op === 'deleteBlock') return isLastPromptBesideValue(control, op.blockId, part);
   if (op.op !== 'deleteText' || op.revision || op.start > 0) return false;
   const paragraph = findNode(part, op.paragraphId);
   return (
     paragraph?.kind === 'paragraph' &&
     op.end >= paragraphLength(paragraph) &&
-    isLastPromptBesideValue(control, paragraph.id)
+    isLastPromptBesideValue(control, paragraph.id, part)
   );
 }
 

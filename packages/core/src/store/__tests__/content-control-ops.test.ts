@@ -1275,7 +1275,7 @@ describe('showingPlcHdr first-input replacement', () => {
     const updated = findContentControl(next, control.id)!;
     expect(collectTextV2(childNamedV2(updated, 'sdtContent')!)).toBe('#');
     expect(paragraphTextOf(next, V2_PARAGRAPH)).toBe('# after');
-    expect(isShowingPlaceholder(updated)).toBe(false);
+    expect(isShowingPlaceholder(updated, null)).toBe(false);
   });
 
   test('insertText replaces the entire literal prompt and clears showingPlcHdr', () => {
@@ -1295,7 +1295,7 @@ describe('showingPlcHdr first-input replacement', () => {
     });
     expect(paragraphTextOf(next, V2_PARAGRAPH)).toBe('xAday');
     const updated = findContentControl(next, control.id)!;
-    expect(isShowingPlaceholder(updated)).toBe(false);
+    expect(isShowingPlaceholder(updated, null)).toBe(false);
     expect(collectTextV2(childNamedV2(updated, 'sdtContent')!)).toBe('Ada');
   });
 
@@ -1309,7 +1309,7 @@ describe('showingPlcHdr first-input replacement', () => {
       ` xmlns:x="${X}"`
     );
     const control = firstSdtV2(part);
-    expect(isShowingPlaceholder(control)).toBe(false);
+    expect(isShowingPlaceholder(control, null)).toBe(false);
     const next = applyV2(part, {
       op: 'insertText',
       paragraphId: V2_PARAGRAPH,
@@ -1340,7 +1340,7 @@ describe('showingPlcHdr first-input replacement', () => {
     });
     const reopened = reopenV2(next);
     const after = findContentControl(reopened, control.id)!;
-    expect(isShowingPlaceholder(after)).toBe(false);
+    expect(isShowingPlaceholder(after, null)).toBe(false);
     expect(serializeOoxmlPart(reopened)).not.toContain('showingPlcHdr');
     expect(collectTextV2(childNamedV2(after, 'sdtContent')!)).toBe('Apollo');
   });
@@ -1359,7 +1359,7 @@ describe('showingPlcHdr first-input replacement', () => {
       offset: 0,
       text: 'Hi',
     });
-    expect(isShowingPlaceholder(findContentControl(filled, control.id)!)).toBe(false);
+    expect(isShowingPlaceholder(findContentControl(filled, control.id)!, null)).toBe(false);
     const emptied = applyV2(filled, {
       op: 'deleteText',
       paragraphId: V2_PARAGRAPH,
@@ -1367,7 +1367,7 @@ describe('showingPlcHdr first-input replacement', () => {
       end: 2,
     });
     const after = findContentControl(emptied, control.id)!;
-    expect(isShowingPlaceholder(after)).toBe(true);
+    expect(isShowingPlaceholder(after, null)).toBe(true);
     expect(paragraphTextOf(emptied, V2_PARAGRAPH)).toBe('Click here to enter text.');
     // The restored prompt is a prompt: the next keystroke replaces it whole.
     const again = applyV2(emptied, {
@@ -1377,7 +1377,7 @@ describe('showingPlcHdr first-input replacement', () => {
       text: 'Yo',
     });
     expect(paragraphTextOf(again, V2_PARAGRAPH)).toBe('Yo');
-    expect(isShowingPlaceholder(findContentControl(again, control.id)!)).toBe(false);
+    expect(isShowingPlaceholder(findContentControl(again, control.id)!, null)).toBe(false);
   });
 
   test('glossary docPart is preserved across the fill and the restore', () => {
@@ -1396,7 +1396,7 @@ describe('showingPlcHdr first-input replacement', () => {
       text: 'Data',
     });
     const after = findContentControl(filled, control.id)!;
-    expect(isShowingPlaceholder(after)).toBe(false);
+    expect(isShowingPlaceholder(after, null)).toBe(false);
     expect(hasGlossaryPlaceholderRef(after)).toBe(true);
     const emptied = applyV2(filled, {
       op: 'deleteText',
@@ -1407,7 +1407,7 @@ describe('showingPlcHdr first-input replacement', () => {
     // The store lane cannot read the glossary, so the type's prompt stands in for the
     // block's text; the reference itself survives in the saved file and for the next open.
     const restored = findContentControl(emptied, control.id)!;
-    expect(isShowingPlaceholder(restored)).toBe(true);
+    expect(isShowingPlaceholder(restored, null)).toBe(true);
     expect(hasGlossaryPlaceholderRef(restored)).toBe(true);
   });
 
@@ -1423,7 +1423,7 @@ describe('showingPlcHdr first-input replacement', () => {
     expect(
       rejectV2(part, { op: 'insertText', paragraphId: V2_PARAGRAPH, offset: 2, text: 'x' })
     ).toBe('bound');
-    expect(isShowingPlaceholder(firstSdtV2(part))).toBe(true);
+    expect(isShowingPlaceholder(firstSdtV2(part), null)).toBe(true);
   });
 });
 
