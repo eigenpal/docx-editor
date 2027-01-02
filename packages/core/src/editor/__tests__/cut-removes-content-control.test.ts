@@ -12,8 +12,10 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
 import { contentControlsIn, serializeOoxmlPart } from '@docx-editor.dev/core/store';
+import type { ScaleMutableSurface } from '../paginated-surface-contract.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { createClipboardHandlers } from '../surface-input.ts';
+import { moveSelectedText } from '../surface-text-move.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -194,5 +196,62 @@ describe('Cut of all of a control content', () => {
     cut(surface);
     expect(controls(surface)).toBe(1);
     expect(serializeOoxmlPart(surface.session.part())).toContain('<w:del ');
+  });
+});
+
+// The rules for a placeholder (`showingPlcHdr`, §17.5.2.39) read the whole document, so a
+// placeholder outside the selection must not change what Cut and a text drag remove.
+describe('Cut beside a control that shows its placeholder', () => {
+  const prompt = `<w:p>${sdt(
+    '<w:r><w:rPr><w:rStyle w:val="PlaceholderText"/></w:rPr><w:t>Hint</w:t></w:r>'
+  ).replace('</w:sdtPr>', '<w:showingPlcHdr/><w:text/></w:sdtPr>')}</w:p>`;
+  const promptShape = 'P(SDT[<w:rPr><w:rStyle w:val="PlaceholderText"/></w:rPr>Hint])';
+  const field = (content: string) =>
+    `<w:p><w:r><w:t xml:space="preserve">one </w:t></w:r>${sdt(content)}` +
+    '<w:r><w:t xml:space="preserve"> two</w:t></w:r></w:p>';
+  const value = '<w:r><w:t>S1</w:t></w:r>';
+
+  test.each([
+    ['an inline control', field(value), 4, 0, 6, 'P(one  two)'],
+    ['a control in a control', field(sdt(value)), 4, 0, 6, 'P(one  two)'],
+    ['a block control', sdt(p('S1') + p('S2')), 0, 1, 2, 'P()'],
+    ['a word and its space', p('one two three'), 4, 0, 7, 'P(one three)'],
+  ])('removes %s', (_, content, from, last, to, expected) => {
+    const surface = mount(content + prompt);
+    const before = shape(surface);
+    select(surface, 0, from, last, to);
+    cut(surface);
+    expect(rejection(surface)).toBeNull();
+    expect(shape(surface)).toBe(expected + promptShape);
+    surface.undo();
+    expect(shape(surface)).toBe(before);
+  });
+
+  test('a cut that reaches into the placeholder still takes all of it', () => {
+    const surface = mount(prompt.replace('<w:p>', '<w:p><w:r><w:t>one</w:t></w:r>'));
+    select(surface, 0, 1, 0, 5);
+    cut(surface);
+    expect(shape(surface)).toBe('P(o)');
+  });
+
+  test('a text drag keeps its single write', () => {
+    const surface = mount(p('one two') + prompt + p('end'));
+    select(surface, 0, 0, 0, 3);
+    const landed: string[] = [];
+    const lane = surface as ScaleMutableSurface;
+    const moveFragment = lane.moveFragment!;
+    lane.moveFragment = (input) => {
+      const result = moveFragment(input);
+      landed.push(result);
+      return result;
+    };
+    const host = {
+      surface,
+      paragraphOrder: () => surface.session.paragraphIds(),
+      copy: () => surface.copyFlavours(),
+    };
+    const end = { paragraphId: surface.session.paragraphIds()[2]!, offset: 3 };
+    expect(moveSelectedText(host, end, false)).toEqual({ ok: true, outcome: 'moved' });
+    expect(landed).toEqual(['moved']);
   });
 });
