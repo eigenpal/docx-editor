@@ -10,6 +10,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * it from that text's own formatting markers. An undo deletes those markers together with the
  * text, and the peer's text then showed the formatting of whatever stands further left.
  * Formatting that a step put on existing text is not kept: the undo takes it back.
+ *
+ * The control around the text (`w:sdt`, §17.5.2.31) is also such a marker. The one of placeholder
+ * text says `w:showingPlcHdr` (§17.5.2.39), and the next letter typed in the control then deletes
+ * all its text. So the peer's text keeps a control without that flag.
  */
 import * as Y from 'yjs';
 import { isFormattingKey, isRunIdentityKey } from './paragraph-text.ts';
@@ -21,7 +25,57 @@ export interface TypedFormat {
   readonly held: ReadonlyMap<Y.Item, ReadonlyMap<string, unknown>>;
 }
 
-const isKept = (key: string): boolean => isFormattingKey(key) || isRunIdentityKey(key);
+/** The format key that holds the wrappers around a run, such as an inline `w:sdt`. */
+const KEY_WRAP = 'w';
+/** The format key that names the `w:r` of a character. */
+const KEY_RUN = 'r';
+const PROMPT_FLAG = 'showingPlcHdr';
+
+const isKept = (key: string): boolean =>
+  isFormattingKey(key) || isRunIdentityKey(key) || key === KEY_WRAP;
+
+/** Whether `now` is the wrapper `before` of the same text, with only `w:showingPlcHdr` added. */
+function addsPromptFlag(before: unknown, now: unknown): boolean {
+  if (typeof before !== 'string' || typeof now !== 'string' || !now.includes(PROMPT_FLAG))
+    return false;
+  const withoutFlag = (wrap: string): string =>
+    JSON.stringify(
+      JSON.parse(wrap, (_key, value: unknown) =>
+        Array.isArray(value)
+          ? value.filter((child: { l?: unknown } | null) => child?.l !== PROMPT_FLAG)
+          : value
+      )
+    );
+  return (
+    before !== now && !before.includes(PROMPT_FLAG) && withoutFlag(now) === withoutFlag(before)
+  );
+}
+
+/**
+ * The step's own text, the markers that open it, and every item that was inserted behind them. Text
+ * that replaces the step's text stands between those markers and the deleted text.
+ */
+function itemsBehind(doc: Y.Doc, text: Y.Text, wrote: (item: Y.Item) => boolean): Set<Y.Item> {
+  const behind = new Set<Y.Item>();
+  /** Markers of the step with no text of the step yet, and what was inserted behind them. */
+  let opening = new Set<Y.Item>();
+  for (let item = text._start; item; item = item.right) {
+    const origin = item.origin && structAt(doc, item.origin);
+    const follows = (items: ReadonlySet<Y.Item>): boolean => !!origin && items.has(origin);
+    if (wrote(item)) {
+      if (item.countable) {
+        for (const marker of opening) behind.add(marker);
+        opening = new Set();
+        behind.add(item);
+      } else if (item.content instanceof Y.ContentFormat && item.content.value !== null)
+        opening.add(item);
+    } else if (follows(opening)) opening.add(item);
+    // The markers format text that was there before the step.
+    else if (item.countable) opening = new Set();
+    if (follows(behind)) behind.add(item);
+  }
+  return behind;
+}
 
 /** What text that others typed after the text of `insertions` reads, before it is undone. */
 export function typedFormats(
@@ -35,20 +89,16 @@ export function typedFormats(
   const out: TypedFormat[] = [];
   for (const text of texts) {
     const held = new Map<Y.Item, ReadonlyMap<string, unknown>>();
-    /** The step's own text, and every item that was inserted behind it. */
-    const behind = new Set<Y.Item>();
+    const behind = itemsBehind(doc, text, wrote);
     const current = new Map<string, { value: unknown; own: boolean }>();
     for (let item = text._start; item; item = item.right) {
       const own = wrote(item);
-      const origin = item.origin && structAt(doc, item.origin);
-      if ((own && item.countable) || (origin && behind.has(origin))) behind.add(item);
       if (item.deleted) continue;
       if (item.content instanceof Y.ContentFormat) {
         const { key, value } = item.content;
         if (isKept(key)) current.set(key, { value: value ?? null, own });
       } else if (item.countable && !own && behind.has(item)) {
-        if (![...current].some(([key, { own: fromStep }]) => fromStep && isFormattingKey(key)))
-          continue;
+        if (![...current.values()].some(({ own: fromStep }) => fromStep)) continue;
         held.set(item, new Map([...current].map(([key, { value }]) => [key, value])));
       }
     }
@@ -79,10 +129,13 @@ export function keepTypedFormats(formats: readonly TypedFormat[]): void {
         const values: Record<string, unknown> = {};
         for (const key of new Set([...before.keys(), ...current.keys()])) {
           const value = before.get(key) ?? null;
+          if (key === KEY_WRAP && !addsPromptFlag(value, current.get(key))) continue;
           if (value !== (current.get(key) ?? null)) values[key] = value;
         }
         const last = changes[changes.length - 1];
-        if (!Object.keys(values).some(isFormattingKey)) {
+        // Text without a run of its own shows in the next run, with the formatting of that one.
+        const lostRun = !!before.get(KEY_RUN) && !current.get(KEY_RUN);
+        if (!lostRun && Object.keys(values).every(isRunIdentityKey)) {
           // The undo left the formatting of this text as it was.
         } else if (last && last.index + last.length === index && sameValues(last.values, values)) {
           last.length += item.length;
