@@ -88,6 +88,24 @@ describe('a click beside a line', () => {
     expect(hit(layout, 400, 5)!.position.offset).toBe(3);
   });
 
+  test('blank space beside a centered bidirectional line resolves to a caret only', () => {
+    // w:bidi and w:rtl (CT_OnOff, §§17.3.1.6 and 17.3.2.30), w:jc (CT_Jc, §17.3.1.13).
+    const rtl = lay(
+      '<w:p><w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr>' +
+        '<w:r><w:rPr><w:rtl/></w:rPr><w:t>שלום עולם</w:t></w:r></w:p>'
+    );
+    const mixed = lay(
+      '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>abc אבג</w:t></w:r></w:p>'
+    );
+    for (const layout of [rtl, mixed]) {
+      expect(hit(layout, 40, 5)?.onGlyphs).toBe(false);
+      expect(hit(layout, 234, 5)?.onGlyphs).toBe(true);
+      expect(hit(layout, 400, 5)?.onGlyphs).toBe(false);
+    }
+    expect(hit(rtl, 400, 5)?.position.offset).toBe(0);
+    expect(hit(mixed, 40, 5)?.position.offset).toBe(0);
+  });
+
   test('an empty paragraph can still be clicked into', () => {
     const layout = lay('<w:p/>');
     expect(hit(layout, 300, 5)!.position).toEqual({ paragraphId: P0, offset: 0 });
@@ -483,6 +501,23 @@ describe('a press always resolves, whatever the table holds', () => {
     for (const page of layout.pages) {
       expect(hitTestPage(layout, page.index, { x: 20, y: 20 })).not.toBeNull();
     }
+    // A continuation can reuse the origin's caret, but its page paints no word there.
+    const point = { x: 20, y: 5 };
+    const first = hitTestPage(layout, 0, point)!;
+    const next = hitTestPage(layout, 1, point)!;
+    expect(first.onGlyphs).toBe(true);
+    expect(next.position).toEqual(first.position);
+    expect(next.onGlyphs).toBe(false);
+  });
+
+  test('a page without blocks borrows a position but has no glyphs', () => {
+    const layout = lay(p('next'));
+    const next = layout.pages[0]!;
+    const empty = { ...next, fragments: [] };
+    const pages = [empty, { ...next, index: 1 }];
+    const found = hitTestPage({ ...layout, pages }, 0, { x: 12, y: 5 })!;
+    expect(found.position).toEqual({ paragraphId: P0, offset: 2 });
+    expect(found.onGlyphs).toBe(false);
   });
 
   test('a cell holding no block at all is still clickable', () => {

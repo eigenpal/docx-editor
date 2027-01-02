@@ -11,6 +11,7 @@ import { createDocxEditor } from '../docx-editor.ts';
 import { moveByTabInTable } from '../surface-table-tab.ts';
 import { boxStory } from './textbox-table-fixture.ts';
 import { selectedDrawingOverlayTargetOf } from '../drawing-overlay-target.ts';
+import { furnitureTextboxDrawingsOnPage } from '../../layout/furniture-textbox-records.ts';
 import { findDrawingOverlayFrameInLayout } from '../../layout/semantic-hit-test.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -443,7 +444,7 @@ test('a single press on a closed header box leaves the body caret', () => {
   }
 });
 
-test('a double press in an inline header box selects a word in the box', () => {
+test('a double press in an inline header box selects a word only over text', () => {
   const inline =
     `<w:r><w:drawing xmlns:wp="${WP}" xmlns:a="${A}" xmlns:wps="${WPS}">` +
     '<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="1828800" cy="457200"/>' +
@@ -458,13 +459,33 @@ test('a double press in an inline header box selects a word in the box', () => {
     const surface = editor.surface!;
     const box = container.querySelector('.docx-drawing-textbox')!;
     expect(box.closest('[data-docx-hf]')).not.toBeNull();
-    press(boxText(box));
+    // Aim at the painted word. The event target alone does not determine the text hit.
+    const page = surface.layout().pages[0]!;
+    const { origin, drawing } = furnitureTextboxDrawingsOnPage(page)[0]!;
+    const story = drawing.textboxStory;
+    const paragraph = story.fragments.find((block) => block.kind === 'paragraph')!;
+    const line = paragraph.lines[0]!;
+    const span = line.spans[0]!;
+    const scale = editor.getZoom() * (96 / 72);
+    const left = page.contentBox.x + origin.x;
+    const top = page.contentBox.y + origin.y + story.contentOffset.y;
+    const y = (top + line.box.y + line.box.height / 2) * scale;
+    const wordX = (left + story.contentOffset.x + span.box.x + span.box.width / 4) * scale;
+    pressAt(boxText(box), wordX, y);
     expect(surface.activeScope().kind).toBe('frame');
-    press(boxText(box));
+    pressAt(boxText(box), wordX, y);
     const { anchor, head } = surface.state().selection;
     expect(surface.activeScope().kind).toBe('frame');
     expect(anchor.paragraphId).toBe(head.paragraphId);
-    expect(anchor.offset).not.toBe(head.offset);
+    expect(surface.selectedText()).toBe('inline');
+
+    const content = container.querySelector('.docx-drawing-textbox-content')!;
+    const blankX = (left + drawing.width - 15) * scale;
+    pressAt(content, blankX, y);
+    pressAt(content, blankX, y);
+    expect(surface.activeScope().kind).toBe('frame');
+    expect(surface.selectedText()).toBe('');
+    expect(surface.state().selection.head.offset).toBe('inline box'.length);
   } finally {
     destroy();
   }

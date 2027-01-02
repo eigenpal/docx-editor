@@ -145,6 +145,18 @@ export const wordFeatures: WordFeature[] = [
       'In editing mode, Select All and Delete remove numbered paragraphs across bookmarks and manual breaks. The final paragraph keeps its formatting. Headers and footers remain separate.',
   },
   {
+    id: 'text.pointer-selection',
+    name: 'Select text with the pointer',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'community',
+    docsLink: '/docs/2.x/guides/navigation#select-text-with-the-pointer',
+    notes:
+      'Double-click a word to select it. Triple-click text to select its paragraph. Repeated clicks in blank body space place the caret without creating a paragraph.',
+  },
+  {
     id: 'text.line-selection',
     name: 'Select to the line end',
     category: 'text',

@@ -333,6 +333,64 @@ describe('dragging', () => {
 });
 
 describe('click count', () => {
+  for (const [where, x, y] of [
+    ['left of the line', -40, 5],
+    ['right of the line', 300, 5],
+    ['directly below a word', 12, 400],
+  ] as const) {
+    test(`repeated clicks ${where} keep the single-click caret`, () => {
+      const mounted = mount(paragraph('hello world'));
+      try {
+        press(mounted, x, y);
+        release(x, y);
+        const caret = mounted.surface.state().selection;
+        expect(caret.anchor).toEqual(caret.head);
+        for (let count = 2; count <= 3; count++) {
+          press(mounted, x, y);
+          release(x, y);
+          expect(mounted.surface.state().selection).toEqual(caret);
+        }
+      } finally {
+        mounted.surface.destroy();
+        mounted.container.remove();
+      }
+    });
+  }
+
+  test('typing after a double-click below the last line preserves the final word', () => {
+    const mounted = mount(paragraph('one') + paragraph('two words'));
+    const { surface } = mounted;
+    try {
+      for (let i = 0; i < 2; i++) {
+        press(mounted, 300, 400);
+        release(300, 400);
+      }
+      surface.type('.');
+      expect(surface.session.bodyText()).toBe('one\ntwo words.');
+      surface.undo();
+      expect(surface.session.bodyText()).toBe('one\ntwo words');
+      surface.redo();
+      expect(surface.session.bodyText()).toBe('one\ntwo words.');
+    } finally {
+      surface.destroy();
+      mounted.container.remove();
+    }
+  });
+
+  test('a double-click at the first glyph’s left edge selects the first word', () => {
+    const mounted = mount(paragraph('hello world'));
+    try {
+      for (let i = 0; i < 2; i++) {
+        press(mounted, 0, 5);
+        release(0, 5);
+      }
+      expect(mounted.surface.selectedText()).toBe('hello');
+    } finally {
+      mounted.surface.destroy();
+      mounted.container.remove();
+    }
+  });
+
   test('a second click selects the word under it', () => {
     const mounted = mount(paragraph('hello world'));
     press(mounted, 12, 5);

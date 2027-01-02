@@ -233,6 +233,12 @@ const range = useEditorState((s) => s.selectionRange);
 
 With the core package, read `snapshot.selectionRange` in a `selectionChange` handler.
 
+## Select text with the pointer
+
+Double-click a word to select it. Triple-click text to select its paragraph.
+
+Click blank space beside or below the body text to place the caret at the nearest text position. Repeated clicks there keep the caret at that position. The editor does not create a paragraph at the pointer.
+
 ## Move or copy selected text with the pointer
 
 Press on selected text in the main document text, and drag it to the new position. The drop caret shows where the text goes. Over locked content or outside the main document text, the pointer shows a not-allowed cursor and a message instead. Hold the pointer near the viewport edge to scroll while you drag. Release the pointer to move the text. To copy the text, hold Option on macOS, or Alt or Ctrl on other platforms, when you release the pointer. Press Escape to cancel the drag.

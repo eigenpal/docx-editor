@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Repeated clicks in blank page space could select a nearby word or paragraph.",
+  "after": "Repeated clicks there place the caret at the same text position as one click.",
+  "reason": "Only local pointer selection changes. The editor uses the same text positions, document operations, and shared selection format.",
+  "tests": [
+    "packages/core/src/editor/__tests__/surface-pointer.test.ts",
+    "packages/core/src/layout/__tests__/semantic-hit-test.test.ts",
+    "packages/core/src/layout/__tests__/page-parity-sheets.test.ts"
+  ],
+  "changeset": "blank-space-clicks",
+  "migration": null
+}

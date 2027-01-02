@@ -156,6 +156,22 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     expect(root.hasPointerCapture(1), mode + ' ' + label + ' releases the pointer').toBe(false);
     return result;
   };
+  const doubleClick = (label: string, x: number, index: number) => {
+    // The test runner can pause longer than the double-click interval.
+    // Give each synchronous pair a fixed interval and restore the clock
+    // before checking native selection or dispatching other events.
+    const first = Date.now();
+    const clock = spyOn(Date, 'now').mockReturnValue(first);
+    try {
+      down(label + ' press 1', x, index);
+      up(label + ' release 1', x, index);
+      clock.mockReturnValue(first + 100);
+      down(label + ' press 2', x, index);
+      up(label + ' release 2', x, index);
+    } finally {
+      clock.mockRestore();
+    }
+  };
   const selection = () => surface.state().selection;
   const native = () => semanticSelectionFromDom(root, document.getSelection());
   const body = surface.session.bodyText();
@@ -224,20 +240,7 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     down('shift press', START, 3, { shiftKey: true });
     up('shift release', START, 3);
     expect(selection()).toEqual({ anchor: at(5, 8), head: at(3, 0) });
-    // The test runner can pause longer than the double-click interval.
-    // Give only this synchronous pair a fixed interval and restore the clock
-    // before checking native selection or dispatching other events.
-    const first = Date.now();
-    const clock = spyOn(Date, 'now').mockReturnValue(first);
-    try {
-      down('word press 1', START + 20, 1);
-      up('word release 1', START + 20, 1);
-      clock.mockReturnValue(first + 100);
-      down('word press 2', START + 20, 1);
-      up('word release 2', START + 20, 1);
-    } finally {
-      clock.mockRestore();
-    }
+    doubleClick('word', START + 20, 1);
     expect(selection()).toEqual({ anchor: at(1, 0), head: at(1, 8) });
     expect(native()).toEqual(selection());
     witness.expect('read word selection', []);
@@ -299,10 +302,10 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
       outside.remove();
     }
 
-    // The first edit after a pointer caret changes only the pressed paragraph.
-    down('edit press', END, 0);
-    up('edit release', END, 0);
+    // A double-click past the last glyph leaves a caret. Typing appends to the word.
+    doubleClick('beside text', END, 0);
     expect(selection()).toEqual({ anchor: at(0, 8), head: at(0, 8) });
+    expect(native()).toEqual(selection());
     expect(surface.session.bodyText()).toBe(body);
     const inserted = editor.exec({ type: 'insertText', text: 'Z' });
     if (mode === 'view') {
