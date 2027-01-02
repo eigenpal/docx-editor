@@ -177,6 +177,10 @@ export interface SurfaceSelectionSyncDeps {
    * Replace the current selection with text, exactly as typing it would — one transaction,
    * attribution and refusals included. Used for a composition that began over a range
    * spanning two paragraphs, which the painted DOM cannot be asked about.
+   *
+   * Empty text deletes a selected range as the Delete key does, and leaves a caret alone: the
+   * composition was cancelled after its first letter had already replaced the range. Of a cell
+   * selection it empties the first cell, the one that typed text goes into.
    */
   replaceSelectionWith?(text: string): void;
   /**

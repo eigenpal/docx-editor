@@ -481,7 +481,7 @@ export function replacementOps(
   if (author !== undefined && !inTextForm)
     return anchorReplacementInContainer(part, ops, author, painted, edgeBias);
   return (
-    (inTextForm ? null : insertBetweenControls(part, ops)) ??
+    (inTextForm || typeof edgeBias === 'object' ? null : insertBetweenControls(part, ops)) ??
     insertBeforeReplacedText(part, ops, inTextForm, painted, edgeBias)
   );
 }

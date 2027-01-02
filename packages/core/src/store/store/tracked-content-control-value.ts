@@ -459,7 +459,7 @@ function applyTrackedValue(
  * insertion next to other text. That content is not only a prompt, and a direct write over it
  * would drop the pending text.
  */
-function isWholePrompt(container: OoxmlElement): boolean {
+export function isWholePrompt(container: OoxmlElement): boolean {
   let inserted = false;
   let plain = false;
   const walk = (node: OoxmlNode, inInsertion: boolean, depth: number): boolean => {

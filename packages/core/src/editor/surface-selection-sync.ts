@@ -891,6 +891,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       drawingComposition?.remove();
       drawingComposition = null;
       composing = false;
+      const wrote = composingWritten;
       composingWritten = false;
       deps.holdPaint?.(false);
       const paragraphId = composingParagraph ?? deps.selection().head.paragraphId;
@@ -934,7 +935,8 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
         const text = event?.data ?? '';
         landComposed();
         session.beginComposition(scope);
-        if (text.length > 0) deps.replaceSelectionWith?.(text);
+        // Cancelled after it wrote: the first letter already replaced the selection, so it goes.
+        if (text.length > 0 || wrote) deps.replaceSelectionWith?.(text);
       } else if (!dropped) {
         // Prefer the actual edit in the paragraph, including conversions and cancellations.
         queued = reconcileParagraphFromDom(paragraphId, owner, changes, base);

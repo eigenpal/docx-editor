@@ -10,23 +10,20 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
-import { createDocxEditor } from '../docx-editor.ts';
 import type { PaginatedSurface } from '../paginated-surface.ts';
-import { docx, paragraph } from './paginated-surface-fixtures.ts';
-import { stubReviewModule } from './review-test-module.ts';
+import {
+  closeAll,
+  compose,
+  control,
+  field,
+  hint,
+  inline,
+  inserted,
+  open,
+  run,
+  type Mode,
+} from './control-shape-harness.ts';
 
-const run = (text: string, properties = '') =>
-  `<w:r>${properties && `<w:rPr>${properties}</w:rPr>`}<w:t xml:space="preserve">${text}</w:t></w:r>`;
-const control = (content: string, properties = '<w:text/>') =>
-  `<w:sdt><w:sdtPr>${properties}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
-const inserted = (text: string, author: string) =>
-  `<w:ins w:id="9" w:author="${author}" w:date="2026-12-01T10:00:00Z">${run(text)}</w:ins>`;
-const field = (text: string) => `<w:fldSimple w:instr="DATE">${run(text)}</w:fldSimple>`;
-const hint = (properties = '') =>
-  control(
-    run('Hint', '<w:rStyle w:val="PlaceholderText"/>'),
-    `${properties}<w:showingPlcHdr/><w:text/>`
-  );
 const LABELLED = run('PName');
 /** The controls that can follow the selection, and how a shape shows each one. */
 const NEXT = [
@@ -37,96 +34,7 @@ const NEXT = [
   ['a placeholder', hint(), '[~Hint]'],
 ] as const;
 
-const SIGNS: [RegExp, string][] = [
-  [/^<w:customXml /, '{'],
-  [/^<\/w:customXml>$/, '}'],
-  [/^<w:p[ >]/, '|'],
-  [/^<w:hyperlink /, '('],
-  [/^<\/w:hyperlink>$/, ')'],
-  [/^<w:sdt>$/, '['],
-  [/^<\/w:sdt>$/, ']'],
-  [/^<w:rStyle w:val="PlaceholderText"\/>$/, '~'],
-  [/^<w:del /, '<-'],
-  [/^<w:ins [^>]*[^/]>$/, '<+'],
-  [/^<\/w:(del|ins)>/, '>'],
-  [/^<w:tab\/>$/, '→'],
-  [/^<w:br\/>$/, '/'],
-  [/^<w:br w:type="page"\/>$/, '='],
-];
-
-const cleanups: (() => void)[] = [];
-afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
-
-type Mode = 'editing' | 'suggesting';
-
-function open(content: string, from: number, to: number, mode: Mode = 'editing') {
-  const container = document.createElement('div');
-  document.body.append(container);
-  const load = (file: Uint8Array) =>
-    createDocxEditor({
-      container,
-      document: file,
-      fonts: [],
-      author: 'Ada',
-      modules: [stubReviewModule()],
-    });
-  const editor = load(docx(`${content}${paragraph('end')}`));
-  cleanups.push(() => {
-    editor.destroy();
-    container.remove();
-  });
-  editor.setEditingMode(mode);
-  const surface = editor.surface!;
-  const ids = surface.session.paragraphIds();
-  const select = (anchor: number, head = anchor, last = 0) =>
-    surface.setSelection({
-      anchor: { paragraphId: ids[0]!, offset: anchor },
-      head: { paragraphId: ids[last]!, offset: head },
-    });
-  select(from, to);
-  const type = (text: string) => [...text].forEach((letter) => surface.type(letter));
-  /** The paragraphs before `end`, with each control in `[]` and each revision in `<>`. */
-  const saved = async () => {
-    const files = unzipSync(new Uint8Array(await editor.save()));
-    const xml = strFromU8(files['word/document.xml']!);
-    const shape = (xml.slice(xml.indexOf('<w:body>') + 8).match(/<[^>]*>|[^<]+/g) ?? [])
-      .map((part) =>
-        part.startsWith('<') ? (SIGNS.find(([tag]) => tag.test(part))?.[1] ?? '') : part
-      )
-      .join('');
-    return shape.slice(1, shape.lastIndexOf('|end'));
-  };
-  return { container, editor, surface, select, type, saved };
-}
-
-/** An input method that writes `text` over the native selection and then commits it. */
-function compose(container: HTMLElement, text: string) {
-  const pages = container.querySelector('.docx-pages')!;
-  const fire = (type: string, data = '') => {
-    const event = new CompositionEvent(type, { bubbles: true });
-    Object.defineProperty(event, 'data', { value: data });
-    pages.dispatchEvent(event);
-  };
-  fire('compositionstart');
-  fire('compositionupdate', text);
-  const selection = document.getSelection()!;
-  const range = selection.getRangeAt(0);
-  if (range.startContainer !== range.endContainer) {
-    const { startContainer: node, startOffset: start } = range;
-    range.deleteContents();
-    selection.collapse(node, start);
-  }
-  const { startContainer, startOffset, endOffset } = selection.getRangeAt(0);
-  if (startContainer instanceof Text) {
-    const { data } = startContainer;
-    startContainer.data = data.slice(0, startOffset) + text + data.slice(endOffset);
-    const end = startOffset + text.length;
-    selection.setBaseAndExtent(startContainer, end, startContainer, end);
-  }
-  fire('compositionend', text);
-}
-
-const inline = (content: string) => `<w:p>${content}</w:p>`;
+afterEach(closeAll);
 
 const BREAKS = [
   ['a line break', (surface: PaginatedSurface) => surface.insertLineBreak(), '/', '/'],
@@ -472,8 +380,6 @@ describe('text that replaces a selection before a control in a control', () => {
 });
 
 describe('markers between the selection and the control', () => {
-  SIGNS.push([/^<w:commentRangeStart /, '{'], [/^<w:commentRangeEnd /, '}']);
-
   test('later letters stay in the commented text', async () => {
     const content = run('a') + START + run('pqr') + END + RICH;
     await expectEach(content, 2, 4, [
@@ -672,12 +578,12 @@ describe('composed text that replaces a selection goes where typed text goes', (
     await expectEach(content, from, to, [[typed('X'), expected]]);
   });
 
-  test('letters keep their order in part of a temporary placeholder (§17.5.2.43)', async () => {
+  test('text replaces a partly selected temporary placeholder whole (§17.5.2.43)', async () => {
     const content = inline(run('a') + hint('<w:temporary/>') + run('b'));
     const { container, type, saved } = open(content, 2, 5);
     compose(container, 'X');
     type('Y');
-    expect(await saved()).toEndWith('HXYb');
+    expect(await saved()).toBe('aXYb');
   });
 });
 
@@ -722,13 +628,13 @@ describe('a selection that holds a whole control and the text after it', () => {
       [typed('X'), '[[XY]][~Hint]'],
       [TAB, '[→Y[]][~Hint]'],
       [LINE, '[/Y[]][~Hint]'],
-      [ENTER, '|[Y[]][~Hint]'],
+      [ENTER, '|Y[[]][~Hint]'],
     ]);
     await expectEach(run('Pa') + rich(hint()) + hint(), 1, 8, [
       [typed('X'), 'P[[XY]][~Hint]'],
       [TAB, 'P[→Y[]][~Hint]'],
       [LINE, 'P[/Y[]][~Hint]'],
-      [ENTER, 'P|[Y[]][~Hint]'],
+      [ENTER, 'P|Y[[]][~Hint]'],
     ]);
   });
 
@@ -911,5 +817,71 @@ describe('a selection in an inline XML element beside a control', () => {
       compose(composed.container, 'XY');
       expect(await composed.saved()).toBe(`P${shown}z`);
     }
+  });
+});
+
+describe('a selection that starts at the end of a placeholder', () => {
+  // The placeholder is not in the selection, so what replaces the selection does not fill it.
+  const INSERTIONS = [
+    ['text', (surface: PaginatedSurface) => surface.type('X'), 'X'],
+    ['pasted text', (surface: PaginatedSurface) => surface.insertPlainText('X'), 'X'],
+    ['a tab', (surface: PaginatedSurface) => surface.insertTab(), '→'],
+    ['a line break', (surface: PaginatedSurface) => surface.insertLineBreak(), '/'],
+  ] as const;
+  const ada = control(run('Ada'));
+  const link = `<w:hyperlink w:anchor="a">${hint()}</w:hyperlink>`;
+
+  test.each(INSERTIONS)('%s goes after it', async (_, insert, shown) => {
+    for (const [content, to, shape] of [
+      [hint() + run('abz'), 6, `[~Hint]${shown}Yz`],
+      [control(hint(), '') + run('abz'), 6, `[[~Hint]]${shown}Yz`],
+      [link + run('abz'), 6, `([~Hint])${shown}Yz`],
+      [hint() + run('ab') + hint(), 6, `[~Hint]${shown}Y[~Hint]`],
+      [hint() + hint('<w:temporary/>') + run('z'), 8, `[~Hint]${shown}Yz`],
+      // A value control that the selection ends in, or empties, takes the content.
+      [hint() + run('a') + ada + run('z'), 8, `[~Hint][${shown}Y]z`],
+      [hint() + ada + run('z'), 5, `[~Hint][${shown}Yda]z`],
+      [hint() + ada + run('z'), 7, `[~Hint][${shown}Y]z`],
+    ] as const) {
+      const { surface, type, saved } = open(inline(content), 4, to);
+      const before = await saved();
+      insert(surface);
+      type('Y');
+      expect(await saved()).toBe(shape);
+      while (surface.state().canUndo) surface.undo();
+      expect(await saved()).toBe(before);
+    }
+  });
+
+  test.each(INSERTIONS)('%s over a selection into the next paragraph', async (_, insert, shown) => {
+    for (const backward of [false, true]) {
+      const { surface, select, type, saved } = open(
+        inline(hint() + run('ab')) + inline(run('cd')),
+        0,
+        0
+      );
+      const ids = surface.session.paragraphIds();
+      const start = { paragraphId: ids[0]!, offset: 4 };
+      const end = { paragraphId: ids[1]!, offset: 1 };
+      select(4, 1, 1);
+      if (backward) surface.setSelection({ anchor: end, head: start });
+      insert(surface);
+      type('Y');
+      expect(await saved()).toBe(`[~Hint]${shown}Yd`);
+    }
+  });
+
+  test.each(INSERTIONS.slice(0, 2))('%s goes before a list that it empties', async (_, insert) => {
+    const list = control(run('Ada'), '<w:dropDownList/>');
+    const { surface, type, saved } = open(inline(hint() + run('a') + list + run('z')), 4, 8);
+    insert(surface);
+    type('Y');
+    expect(await saved()).toBe('[~Hint]XY[~Choose an item.]z');
+  });
+
+  test('pasted paragraphs go after it', async () => {
+    const { surface, saved } = open(inline(hint() + run('abz')), 4, 6);
+    surface.insertPlainText('X\nY');
+    expect(await saved()).toBe('[~Hint]X|Yz');
   });
 });

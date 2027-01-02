@@ -1,6 +1,28 @@
 import type { RevisionAttributionInput } from './tree-op-types.ts';
 
-export type InsertTextOp = {
+/** An insertion that can ask to be shown beside hidden text. */
+export interface ShownInsertion {
+  /**
+   * Show the inserted content when the run it joins is hidden text (`w:vanish`, `CT_OnOff`,
+   * ECMA-376 Part 1 §17.3.2.41). The content keeps the other formatting of that run. The list names,
+   * in lowercase, the character styles (`w:rStyle`, §17.3.2.29) that hide text in this document.
+   * Omitted: the content takes the hidden property with the other formatting.
+   */
+  readonly shown?: readonly string[];
+}
+
+/** A tab or a line break (`w:tab`, `w:br`) at one offset of a paragraph. */
+export interface InsertInlineUnitOp<Kind extends string> extends ShownInsertion {
+  readonly op: Kind;
+  readonly paragraphId: string;
+  readonly offset: number;
+  /** `'left'` keeps a leading prompt outside the insertion, `{ before }` or `{ after }` the named control. */
+  readonly bias?: InlineInsertionBias;
+  /** Write this as a TRACKED insertion, on the same terms as `insertText`. */
+  readonly revision?: RevisionAttributionInput;
+}
+
+export type InsertTextOp = ShownInsertion & {
   readonly op: 'insertText';
   readonly paragraphId: string;
   /** Identifies the legacy text form result to edit, including at a shared boundary. */
@@ -59,12 +81,14 @@ export type InsertTextOp = {
    * the operation when that control does not start at the offset (`offset-out-of-range`), when the
    * operation also names `inside` (`invalidArgs`), and when the id names no node
    * (`unknown-content-control`) or another kind of node (`not-a-content-control`).
+   * {@link AfterControlBias} is the same for the named control that ends at the offset.
    */
   readonly bias?: TextInsertionBias;
 };
 
 /** Which run an `insertText` at a run boundary joins; see {@link InsertTextOp.bias}. */
-export type TextInsertionBias = 'left' | 'right' | 'preceding' | BeforeControlBias;
+export type TextInsertionBias =
+  'left' | 'right' | 'preceding' | BeforeControlBias | AfterControlBias;
 
 /**
  * Puts an insertion before the content control (`w:sdt`, `CT_SdtRun`, ECMA-376 Part 1 §17.5.2.31)
@@ -73,8 +97,15 @@ export type TextInsertionBias = 'left' | 'right' | 'preceding' | BeforeControlBi
  */
 export type BeforeControlBias = { readonly before: string };
 
+/**
+ * Puts an insertion after the content control (`w:sdt`, `CT_SdtRun`, ECMA-376 Part 1 §17.5.2.31)
+ * with this id, and outside it. Without it, text at the end of a placeholder
+ * (`w:showingPlcHdr`, §17.5.2.39) fills that placeholder.
+ */
+export type AfterControlBias = { readonly after: string };
+
 /** Which side an inserted tab or break (`w:tab`, `w:br`) takes at a control's edge. */
-export type InlineInsertionBias = 'left' | 'right' | BeforeControlBias;
+export type InlineInsertionBias = 'left' | 'right' | BeforeControlBias | AfterControlBias;
 
 export type DeleteTextOp = {
   readonly op: 'deleteText';

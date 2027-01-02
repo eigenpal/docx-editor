@@ -69,7 +69,7 @@ import {
 } from './tree-op-segments.ts';
 import type { TreeOpRejection } from './tree-op-types.ts';
 import type { TextInsertionBias } from './text-edit-op-types.ts';
-import { siteBeforeControl } from './tree-op-before-control.ts';
+import { siteBesideNamedControl } from './tree-op-before-control.ts';
 import { continuedSite } from './tree-op-trailing-edge-site.ts';
 
 /**
@@ -99,7 +99,7 @@ export function contentControlAtCaret(
   }
   if (
     continuedSite(paragraph, start, null, bias) ||
-    siteBeforeControl(paragraph, start, bias) ||
+    siteBesideNamedControl(paragraph, start, bias) ||
     fieldInsertionEndAt(paragraph, start) ||
     insertsBesideRestrictedControl(paragraph, start, bias)
   ) {
@@ -206,7 +206,7 @@ export function rangeTouchesContentRestriction(
   if (
     start === end &&
     (continuedSite(paragraph, start, null, bias) ||
-      siteBeforeControl(paragraph, start, bias) ||
+      siteBesideNamedControl(paragraph, start, bias) ||
       fieldInsertionEndAt(paragraph, start) ||
       insertsBesideRestrictedControl(paragraph, start, bias))
   ) {

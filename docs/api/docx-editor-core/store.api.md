@@ -41,6 +41,11 @@ export type AddCommentResult = {
 export function addPackageComment(packageStore: TreePackageStore, request: AddCommentRequest, scope?: StoryScope, historyGroup?: HistoryGroup): AddCommentResult;
 
 // @public
+export type AfterControlBias = {
+    readonly after: string;
+};
+
+// @public
 export const ALL_FROZEN_IDS: readonly string[];
 
 // @public
@@ -2562,7 +2567,7 @@ export interface InlineControlSpan {
 export function inlineControlStartingAt(paragraph: OoxmlParagraphNode, offset: number): InlineControlSpan | null;
 
 // @public
-export type InlineInsertionBias = 'left' | 'right' | BeforeControlBias;
+export type InlineInsertionBias = 'left' | 'right' | BeforeControlBias | AfterControlBias;
 
 // @public
 export interface InsertBookmarkOp {
@@ -2645,6 +2650,18 @@ export interface InsertEquationOp {
     readonly offset: number;
     // (undocumented)
     readonly op: 'insertEquation';
+    // (undocumented)
+    readonly paragraphId: string;
+    readonly revision?: RevisionAttributionInput;
+}
+
+// @public
+export interface InsertInlineUnitOp<Kind extends string> extends ShownInsertion {
+    readonly bias?: InlineInsertionBias;
+    // (undocumented)
+    readonly offset: number;
+    // (undocumented)
+    readonly op: Kind;
     // (undocumented)
     readonly paragraphId: string;
     readonly revision?: RevisionAttributionInput;
@@ -2736,7 +2753,7 @@ export interface InsertTableOp {
 }
 
 // @public (undocumented)
-export type InsertTextOp = {
+export type InsertTextOp = ShownInsertion & {
     readonly bias?: TextInsertionBias;
     readonly inside?: string;
     readonly offset: number;
@@ -5450,6 +5467,11 @@ export interface ShapingPort {
 }
 
 // @public
+export interface ShownInsertion {
+    readonly shown?: readonly string[];
+}
+
+// @public
 export function sniffImageMime(bytes: Uint8Array): RenderableImageMime | PreservedImageMime | 'unknown';
 
 // @public
@@ -5689,7 +5711,7 @@ export function textFormFieldsOf(paragraph: OoxmlParagraphNode): readonly TextFo
 export type TextFormFieldType = 'regular' | 'number' | 'date';
 
 // @public
-export type TextInsertionBias = 'left' | 'right' | 'preceding' | BeforeControlBias;
+export type TextInsertionBias = 'left' | 'right' | 'preceding' | BeforeControlBias | AfterControlBias;
 
 // @public
 export interface TextMatchOptions {
@@ -5864,27 +5886,10 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly op: 'rejectAllRevisions';
     readonly scopeRootId?: string;
     readonly siteNodeIds?: readonly string[];
-} | {
-    readonly bias?: InlineInsertionBias;
-    readonly offset: number;
-    readonly op: 'insertTab';
-    readonly paragraphId: string;
-    readonly revision?: RevisionAttributionInput;
-} | {
-    readonly bias?: InlineInsertionBias;
-    readonly offset: number;
-    readonly op: 'insertHardBreak';
-    readonly paragraphId: string;
-    readonly revision?: RevisionAttributionInput;
-} | {
-    readonly bias?: InlineInsertionBias;
-    readonly offset: number;
-    readonly op: 'insertPageBreak';
+} | InsertInlineUnitOp<'insertTab'> | InsertInlineUnitOp<'insertHardBreak'> | (InsertInlineUnitOp<'insertPageBreak'> & {
     readonly ownParagraph?: boolean;
-    readonly paragraphId: string;
-    readonly revision?: RevisionAttributionInput;
     readonly runProperties?: readonly OoxmlProperty[];
-} | InsertPageFieldOp | InsertComplexFieldOp | SetFieldResultOp | InsertEquationOp | {
+}) | InsertPageFieldOp | InsertComplexFieldOp | SetFieldResultOp | InsertEquationOp | {
     readonly level: number;
     readonly op: 'setListLevel';
     readonly paragraphId: string;

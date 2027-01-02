@@ -8,7 +8,8 @@
 
 import { findNode, type OoxmlPart, type TreeDocOp } from '@docx-editor.dev/core/store';
 import { leavesEmptiedControl } from '../store/store/covered-control-delete.ts';
-import { isTemporaryControl } from '../store/store/tree-op-nodes.ts';
+import { contentControlContentOf, isTemporaryControl } from '../store/store/tree-op-nodes.ts';
+import { isWholePrompt } from '../store/store/tracked-content-control-value.ts';
 import { effectiveTextBias } from '../store/store/tree-op-trailing-edge-site.ts';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
@@ -16,6 +17,7 @@ import {
   insertOwnerOf,
   replacementOwnerOf,
   strikesNothing,
+  valueAfterPromptOwner,
 } from './content-control-prompt-landing.ts';
 import { contentControlRecordsInPart } from '../layout/content-control-boundary-layout.ts';
 import { forgetEmptiedPrompt, promptsIn, type Prompt } from './surface-prompt-deletion.ts';
@@ -24,6 +26,7 @@ import {
   contentControlsIn,
 } from '../store/package/content-control-nodes.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
+import { controlsStruckWhole } from '../store/store/tree-op-validate-controls.ts';
 import { retractedLengthOf } from '../store/store/tree-op-retraction.ts';
 import type { InlineInsertionBias } from '../store/store/text-edit-op-types.ts';
 import type { TypingContinuation } from './surface-typing-continuation.ts';
@@ -108,7 +111,8 @@ function controlsStartingAt(
 /**
  * Whether a composition over the selection, in one paragraph, commits through typing. The browser
  * writes its text in one node and says nothing about the rest of the range, so the readback cannot
- * tell which side of a control edge in the range the text is on, or that a drawing went.
+ * tell which side of a control edge in the range the text is on, or that a drawing went. A prompt is
+ * one unit, so the letters that are left of it are not a value.
  */
 export function rangeComposesAsTyping(
   session: Session,
@@ -125,10 +129,38 @@ export function rangeComposesAsTyping(
   if (paragraph?.kind !== 'paragraph') return false;
   const offsets = paragraphOffsetIndex(paragraph);
   const holds = (offset: number) => offset > from && offset < to;
+  if (promptsIn(part!, head.paragraphId).some(({ start, end }) => start <= from && end >= to))
+    return true;
   return contentControlsIn(paragraph).some(({ node }) => {
     const span = offsets.spanOf(node);
     return span !== null && (holds(span.start) || holds(span.end));
   });
+}
+
+/**
+ * The ordered range `[from, to)` grown over the inline prompt (`w:showingPlcHdr`, ECMA-376 Part 1,
+ * §17.5.2.39) that it starts in. A prompt is one unit, so what replaces the range leaves no part of
+ * it as text. A `tracked` edit at a caret in the prompt also strikes it whole. Null when the range
+ * already holds the prompt, and for a prompt that is locked or holds a pending change.
+ */
+export function rangeOverWholePrompt(
+  session: Session,
+  { from, to }: { readonly from: SemanticPosition; readonly to: SemanticPosition },
+  tracked: boolean
+): SemanticSelection | null {
+  const prompt = promptHeldAt(session, from);
+  if (!prompt || prompt.block || prompt.locked || prompt.struck) return null;
+  const sameParagraph = from.paragraphId === to.paragraphId;
+  const content = contentControlContentOf(prompt.control);
+  if (!content || !isWholePrompt(content)) return null;
+  const caret = sameParagraph && from.offset === to.offset;
+  if (caret && (!tracked || from.offset === prompt.start)) return null;
+  const endsInside = sameParagraph && to.offset < prompt.end;
+  if (from.offset === prompt.start && !endsInside) return null;
+  return {
+    anchor: { ...from, offset: prompt.start },
+    head: endsInside ? { ...to, offset: prompt.end } : to,
+  };
 }
 
 /** What a typing plan knows about the control that text replacing the range goes before. */
@@ -139,7 +171,10 @@ export interface BesidePlan {
   readonly nextPromptId?: string;
   /** The control the range ends at, which the caret is before and outside after the edit. */
   readonly nextControlId?: string;
-  /** The side of that control for an insertion that comes after the deletion. */
+  /**
+   * The side of that control for an insertion that comes after the deletion, or the side of the
+   * prompt that ends where the range starts.
+   */
   readonly edgeBias?: InlineInsertionBias;
   /** A composition over the range goes where typed text goes. */
   readonly composesAsTyping?: true;
@@ -173,10 +208,16 @@ export function withNextControl<Plan extends { readonly ops: readonly TreeDocOp[
   const next = controlAfterRange(session, from, to, plan.ops, insertion);
   if (!next) return plan;
   const tracked = insertion.author !== undefined;
-  if (next.taken) return tracked ? Object.assign(plan, { composesAsTyping: true as const }) : plan;
+  if (next.taken) {
+    if (tracked) return Object.assign(plan, { composesAsTyping: true as const });
+    const textOwnerId = insertion.text && ownerOfUnwrapped(session, from, to);
+    return textOwnerId
+      ? Object.assign(plan, { textOwnerId, composesAsTyping: true as const })
+      : plan;
+  }
   if (next.prompt) {
-    // A tracked insertion follows the struck text, so beside a prompt it has its place.
-    if (tracked) return Object.assign(plan, { nextControlId: next.id });
+    if (tracked)
+      return Object.assign(plan, { nextControlId: next.id, edgeBias: { before: next.id } });
     // A control that the edit empties shows its prompt and takes the new text.
     if (!deletesWholeRange(session, plan.ops, from, to)) return plan;
     return Object.assign(plan, { nextPromptId: next.id, edgeBias: 'left' as const });
@@ -186,6 +227,242 @@ export function withNextControl<Plan extends { readonly ops: readonly TreeDocOp[
     nextControlId: next.id,
     ...(deletesWholeRange(session, plan.ops, from, to, tracked) ? { edgeBias } : {}),
   });
+}
+
+/**
+ * The innermost control that the range `[from, to)` leaves and that holds text before a temporary
+ * prompt (`w:temporary`, ECMA-376 Part 1, §17.5.2.43) at `from`. The deletion takes that prompt, so
+ * the control ends at `from`. The offset alone then names the prompt that starts at `to`.
+ */
+function ownerOfUnwrapped(
+  session: Session,
+  from: SemanticPosition,
+  to: SemanticPosition
+): string | undefined {
+  const { paragraphId, offset } = from;
+  const held = promptHeldAt(session, from);
+  if (!held || held.start !== offset || !isTemporaryControl(held.control)) return undefined;
+  const end = to.paragraphId === paragraphId ? to.offset : Infinity;
+  const part = partOfNodeId(session, paragraphId) ?? session.part();
+  const owner = contentControlRecordsInPart(part, new Set([paragraphId]))
+    .filter(({ range }) => range?.paragraphId === paragraphId)
+    .filter(({ range }) => range!.start < offset && offset < range!.end && range!.end <= end)
+    .sort((a, b) => b.nestingDepth - a.nestingDepth)[0];
+  return owner && replacementOwnerOf(owner, session);
+}
+
+/**
+ * Adds to `plan`, an untracked deletion of `[from, to)`, the side of a prompt that ends at `from`.
+ * The prompt (`w:showingPlcHdr`, ECMA-376 Part 1, §17.5.2.39) is not part of the edit, but after
+ * the deletion the offset alone would name it. Content that is not `text` belongs to no control, so
+ * it also goes after a prompt that the range starts with and goes past, and after a control that
+ * only held a temporary prompt (`w:temporary`, §17.5.2.43).
+ */
+export function withPriorPrompt(
+  session: Session,
+  plan: { readonly ops: readonly TreeDocOp[] } & BesidePlan,
+  from: SemanticPosition,
+  to: SemanticPosition,
+  text: boolean
+): void {
+  if (plan.ops.length === 0 || plan.outsidePromptId) return;
+  sideOfPriorPrompt(session, plan, from, to, text);
+  const next = text ? undefined : controlLeftAtEnd(session, plan.ops, from, to);
+  if (!next) return;
+  const after = typeof plan.edgeBias === 'object' && 'after' in plan.edgeBias;
+  Object.assign(plan, after ? { ...next, edgeBias: plan.edgeBias } : next);
+}
+
+function sideOfPriorPrompt(
+  session: Session,
+  plan: { readonly ops: readonly TreeDocOp[] } & BesidePlan,
+  from: SemanticPosition,
+  to: SemanticPosition,
+  text: boolean
+): void {
+  const sided = plan.edgeBias !== undefined || plan.nextPromptId !== undefined;
+  if (sided && text) return;
+  const part = partOfNodeId(session, from.paragraphId);
+  const paragraph = part && findNode(part, from.paragraphId);
+  if (paragraph?.kind !== 'paragraph') return;
+  const offsets = paragraphOffsetIndex(paragraph);
+  const controls = contentControlsIn(paragraph);
+  const prompts = promptsIn(part!, from.paragraphId);
+  const end = from.paragraphId === to.paragraphId ? to.offset : Infinity;
+  /**
+   * The side after `control`, and after each control that ends with it. Content that is not text
+   * also goes after each control that the range goes to the end of.
+   */
+  const after = (control: Prompt['control']): InlineInsertionBias => {
+    const stop = text ? offsets.spanOf(control)?.end : end;
+    const held = controls.find((entry) => entry.node === control)?.ancestors ?? [];
+    const outer = held.find((node) => offsets.spanOf(node)!.end <= stop!);
+    return { after: (outer ?? control).id };
+  };
+  const prior = prompts.find(
+    (prompt) => prompt.end === from.offset && prompt.start < prompt.end && !prompt.block
+  );
+  // A prompt that the edit empties stays there, and the new content goes after it.
+  const emptied = prompts.find(
+    ({ start, block, control }) => start === from.offset && !block && !goesWith(plan.ops, control)
+  );
+  const starting = controls.filter(({ node }) => offsets.spanOf(node)?.start === from.offset);
+  const left = starting.find(({ node }) => !goesWith(plan.ops, node))?.node;
+  const held = prompts.some(({ start, end: stop }) => start === from.offset && start < stop);
+  // A control that held a temporary prompt has no prompt to show. It is empty, so the new content
+  // goes after it.
+  const shell = held
+    ? starting.find(({ node }) => !goesWith(plan.ops, node) && offsets.spanOf(node)!.end <= end)
+        ?.node
+    : undefined;
+  const last = partOfNodeId(session, to.paragraphId) ?? part!;
+  const promptAtEnd = promptsIn(last, to.paragraphId).find(
+    ({ start, block, struck }) => start === to.offset && !block && !struck
+  );
+  /** The new content goes after `control`. The caret stays outside a prompt that the range ends at. */
+  const goAfter = (control: Prompt['control']) =>
+    Object.assign(plan, {
+      edgeBias: after(control),
+      ...(promptAtEnd ? { nextPromptId: promptAtEnd.control.id } : {}),
+    });
+  if (sided) {
+    if (shell) goAfter(shell);
+    return;
+  }
+  if (!prior || prior.struck) {
+    if (emptied) {
+      if (!emptied.struck && !text && emptied.end < end) goAfter(emptied.control);
+    } else if (shell && (!text || promptAtEnd)) goAfter(shell);
+    return;
+  }
+  // A control that starts with the range and goes past it keeps what replaces the range.
+  if (starting.some(({ node }) => offsets.spanOf(node)!.end > end)) {
+    Object.assign(plan, { edgeBias: 'right' as const });
+    return;
+  }
+  if (emptied) {
+    goAfter(emptied.control);
+    return;
+  }
+  // An emptied control that held a value takes the new content. Text that it takes names it, so
+  // text here is for a control that takes none, such as a list, and goes before that control.
+  const leftId = left?.id ?? valueLeftAfter(session, plan.ops, from, to);
+  if (!leftId || text) {
+    // The emptied control then shows its prompt, and the caret stays outside it.
+    const edgeBias = after(prior.control);
+    Object.assign(plan, { edgeBias, ...(leftId ? { nextPromptId: leftId } : {}) });
+    return;
+  }
+  // An emptied control that started with a prompt is empty too, so the new content goes after it.
+  const empty = shell ?? controls.find(({ node }) => node.id === leftId)!.node;
+  const startsWithPrompt = prompts.some(({ start }) => start === offsets.spanOf(empty)!.start);
+  if (startsWithPrompt) goAfter(empty);
+  else Object.assign(plan, { edgeBias: 'right' as const });
+}
+
+/**
+ * The side before the outermost control that starts where the range `[from, to)` ends, when `ops`
+ * delete all of the range's content. Content that belongs to no control goes there, after each
+ * control that the edit empties, and the caret stays outside. Undefined beside a block prompt, or
+ * one that holds a pending change.
+ */
+function controlLeftAtEnd(
+  session: Session,
+  ops: readonly TreeDocOp[],
+  from: SemanticPosition,
+  to: SemanticPosition
+): BesidePlan | undefined {
+  const first = partOfNodeId(session, from.paragraphId);
+  const beside = ({ start, end, block }: Prompt) =>
+    !block && start < end && (start === from.offset || end === from.offset);
+  if (!first || !promptsIn(first, from.paragraphId).some(beside)) return undefined;
+  const part = partOfNodeId(session, to.paragraphId);
+  const prompt = part && promptsIn(part, to.paragraphId).find(({ start }) => start === to.offset);
+  if (prompt?.block || prompt?.struck) return undefined;
+  const id = outermostBefore(session, from, to, false, prompt?.control.id);
+  if (id === undefined || !deletesWholeRange(session, ops, from, to, true)) return undefined;
+  if (emptiesValue(session, ops, from, to)) return undefined;
+  const nextPromptId = id === prompt?.control.id ? id : undefined;
+  return { nextControlId: id, nextPromptId, edgeBias: { before: id } };
+}
+
+/**
+ * Whether `ops`, the deletion of `[from, to)`, empty a control that starts with a value. That
+ * control then shows a placeholder (`w:showingPlcHdr`, §17.5.2.39) and takes the new content. One
+ * that starts with a prompt stays empty.
+ */
+function emptiesValue(
+  session: Session,
+  ops: readonly TreeDocOp[],
+  from: SemanticPosition,
+  to: SemanticPosition
+): boolean {
+  const empties = (paragraphId: string, start: number, end: number) => {
+    const part = partOfNodeId(session, paragraphId);
+    const paragraph = part && findNode(part, paragraphId);
+    if (paragraph?.kind !== 'paragraph') return false;
+    const offsets = paragraphOffsetIndex(paragraph);
+    const prompts = promptsIn(part!, paragraphId);
+    return contentControlsIn(paragraph).some(({ node, ancestors }) => {
+      const span = offsets.spanOf(node);
+      if (!span || span.start < start || span.end > end || span.start === span.end) return false;
+      if ([node, ...ancestors].some((control) => goesWith(ops, control))) return false;
+      return !prompts.some((prompt) => prompt.start === span.start);
+    });
+  };
+  if (from.paragraphId === to.paragraphId) return empties(from.paragraphId, from.offset, to.offset);
+  return empties(from.paragraphId, from.offset, Infinity) || empties(to.paragraphId, 0, to.offset);
+}
+
+/**
+ * The innermost control that ends where the range `[from, to)` ends, when `ops` empty it and delete
+ * all that the range holds before it. After the deletion it starts at `from`.
+ */
+function valueLeftAfter(
+  session: Session,
+  ops: readonly TreeDocOp[],
+  from: SemanticPosition,
+  to: SemanticPosition
+): string | undefined {
+  const { paragraphId } = from;
+  const part = partOfNodeId(session, paragraphId);
+  const paragraph = part && findNode(part, paragraphId);
+  if (paragraph?.kind !== 'paragraph' || to.paragraphId !== paragraphId) return undefined;
+  const offsets = paragraphOffsetIndex(paragraph);
+  const ending = contentControlsIn(paragraph).filter(({ node }) => {
+    const span = offsets.spanOf(node);
+    return !!span && span.start > from.offset && span.end === to.offset && span.start < span.end;
+  });
+  const control = ending.at(-1)?.node;
+  if (!control || goesWith(ops, control) || contentControlPropertiesOf(control).showingPlaceholder)
+    return undefined;
+  const { start } = offsets.spanOf(control)!;
+  const before = ops.filter((op) => op.op !== 'deleteText' || op.start < start);
+  return deletesWholeRange(session, before, from, { paragraphId, offset: start })
+    ? control.id
+    : undefined;
+}
+
+/**
+ * In editing mode, the control that takes the text that replaces `[from, to)` when a prompt ends at
+ * `from`: the control whose value the range starts with, or the one that `ops` leave empty there.
+ */
+export function valueOwnerAfterPrompt(
+  session: Session,
+  ops: readonly TreeDocOp[],
+  from: SemanticPosition,
+  to: SemanticPosition
+): string | undefined {
+  const starting = valueAfterPromptOwner({ anchor: from, head: to }, session);
+  if (starting || ops.length === 0) return starting;
+  const part = partOfNodeId(session, from.paragraphId);
+  const prompts = part ? promptsIn(part, from.paragraphId) : [];
+  if (!prompts.some(({ end, block }) => end === from.offset && !block)) return undefined;
+  const left = valueLeftAfter(session, ops, from, to);
+  const record = contentControlRecordsInPart(part!, new Set([from.paragraphId])).find(
+    ({ id }) => id === left
+  );
+  return record && replacementOwnerOf(record, session);
 }
 
 /**
@@ -210,14 +487,44 @@ export function withCutPrompt<Plan extends RangePlan>(
   if (tracked && text && controlTakesText(session, from, to, plan.ops, insertion))
     return { ...cut, nextPromptId: id, edgeBias: 'left' };
   // A break or a tab goes before the first whole prompt that stays, so the cut prompt stays too.
-  const held = tracked || text ? undefined : promptHeldAt(session, from);
+  const start = tracked || text ? undefined : promptHeldAt(session, from);
+  const held = start && !goesWith(plan.ops, start.control);
   const whole = tracked || text ? undefined : firstPromptLeftIn(session, from, to, plan.ops);
-  if (whole) return { ...cut, outsidePromptId: whole };
+  if (whole && insertion.inline) return { ...cut, outsidePromptId: whole };
+  // A paragraph break cannot divide a control, so it goes before each control that the range holds
+  // whole, and after a control that the range leaves.
+  const around = whole && controlsAroundIn(session, whole, from, to);
+  if (around && !around.left) {
+    const side = { nextControlId: around.outer, edgeBias: { before: around.outer } };
+    return { ...cut, outsidePromptId: whole, ...(around.outer === whole ? {} : side) };
+  }
   if (!tracked && !held && !deletesWholeRange(session, plan.ops, from, to))
     return withNextControl(session, cut, from, to, insertion);
   const outer = outermostBefore(session, from, to, tracked, id);
   if (outer === undefined || outer === id) return { ...cut, outsidePromptId: id };
   return { ...cut, outsidePromptId: id, nextControlId: outer, edgeBias: { before: outer } };
+}
+
+/**
+ * The outermost control that holds the control `id` and that the range `[from, to)` holds whole.
+ * `left`: the range starts in a control that holds `id`, and ends after that control.
+ */
+function controlsAroundIn(
+  session: Session,
+  id: string,
+  { paragraphId, offset }: SemanticPosition,
+  to: SemanticPosition
+): { readonly outer: string; readonly left: boolean } {
+  const part = partOfNodeId(session, paragraphId);
+  const paragraph = part && findNode(part, paragraphId);
+  if (paragraph?.kind !== 'paragraph') return { outer: id, left: false };
+  const offsets = paragraphOffsetIndex(paragraph);
+  const end = paragraphId === to.paragraphId ? to.offset : Infinity;
+  const control = contentControlsIn(paragraph).find(({ node }) => node.id === id);
+  const passed = (control?.ancestors ?? []).filter((node) => offsets.spanOf(node)!.end <= end);
+  const outer = passed.find((node) => offsets.spanOf(node)!.start >= offset);
+  const left = passed.some((node) => offsets.spanOf(node)!.start < offset);
+  return { outer: outer?.id ?? id, left };
 }
 
 /** The control that text with `plan` stays before, when the range ends at or in a prompt. */
@@ -339,13 +646,15 @@ function controlTakesText(
   const takesText = (
     side: OoxmlPart,
     paragraphId: string,
-    holds: (start: number, end: number) => boolean
+    holds: (start: number, end: number) => boolean,
+    struck?: ReadonlySet<string>
   ) =>
     contentControlRecordsInPart(side, new Set([paragraphId])).some(
       (record) =>
         record.range?.paragraphId === paragraphId &&
         holds(record.range.start, record.range.end) &&
         !removesControl(ops, record.id) &&
+        !struck?.has(record.id) &&
         ownerOf(record, session) !== undefined
     );
   const paragraph = findNode(last, to.paragraphId);
@@ -362,7 +671,9 @@ function controlTakesText(
         from.offset < end &&
         end <= to.offset &&
         ((start <= from.offset && end === to.offset) ||
-          (strikes(from.offset, to.offset) && !strikes(from.offset, start) && endsStrike(end)))
+          (strikes(from.offset, to.offset) && !strikes(from.offset, start) && endsStrike(end))),
+      // A control that the deletion strikes whole is deleted content, so the text goes beside it.
+      controlsStruckWhole(last, paragraph, from.offset, to.offset)
     );
   }
   return (

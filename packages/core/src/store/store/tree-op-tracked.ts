@@ -21,6 +21,7 @@ import { isolateFieldEdge, ownInsertionNow } from './tree-op-field-edge.ts';
 import { textWithHyphens } from './tree-op-inline-elements.ts';
 import { noteReferenceEndingAt, noteTypingProperties } from './note-typing-boundary.ts';
 import { trackedTypingProperties } from './fit-text-typing-boundary.ts';
+import { valueProperties } from './tree-op-prompt-bias.ts';
 import {
   WML_NAMESPACE_URI,
   type OoxmlElement,
@@ -500,7 +501,11 @@ function applyTrackedInsertion(
         ? [
             runOf(mint, [
               ...(replacementRun
-                ? insertedRunProperties(mint, replacementRun)
+                ? valueProperties(
+                    paragraph,
+                    replacementRun,
+                    insertedRunProperties(mint, replacementRun)
+                  )
                 : (markStyled() ?? besideProperties() ?? properties)),
               ...payload.nodes(mint),
             ]),
