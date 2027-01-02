@@ -40,9 +40,8 @@ const SUGGESTING_DISPLAY_REFUSAL =
 const paragraphEquationCache = new WeakMap<OoxmlParagraphNode, readonly SurfaceEquation[]>();
 const sourcePreservingEquations = new WeakSet<SurfaceEquation>();
 /**
- * Compact text spells fractions, radicals, scripts, and sums only. An equation in the editable
- * subset with no such spelling (an integral, for example) would open as an empty field, and
- * text applied there would replace it, so replacement is refused with this reason.
+ * A nonempty equation without a compact spelling would open as an empty field.
+ * Applying text there would discard the original content.
  */
 const NO_LINEAR_FORM_EQUATION_REFUSAL = 'compact linear text cannot spell this equation';
 const SOURCE_FORMAT_EQUATION_REFUSAL =
@@ -528,12 +527,9 @@ export function createEquationOps(deps: EquationOpsDeps): EquationOps {
         reason: compactStructureRefusal(equation.expression) ?? SOURCE_FORMAT_EQUATION_REFUSAL,
       };
     }
-    if (
-      action === 'replace' &&
-      equation.supported &&
-      equation.linear === '' &&
-      equation.fallbackText !== ''
-    ) {
+    // A nonempty fallback, including a w:contentPart notice, would open
+    // as a blank expression. Compact input cannot retain that source.
+    if (action === 'replace' && equation.linear === '' && equation.fallbackText !== '') {
       // A form that only the size limits stop, such as a 16 by 16 matrix, says so first.
       const tooLarge = equationLinearMathLimit(equation.expression) !== null;
       return {

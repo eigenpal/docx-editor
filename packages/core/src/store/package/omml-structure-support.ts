@@ -7,8 +7,8 @@ import {
   equationControlPropertiesAreSupported,
   equationMathChild as namedChild,
   equationMathChildren as namedChildren,
-  equationRunIsSupported as isSupportedRun,
   equationTextIsSupported,
+  projectedRunFormat,
 } from './omml-run-format.ts';
 import type { OoxmlGenericElementNode, OoxmlNode } from './ooxml-tree.ts';
 
@@ -410,7 +410,7 @@ export function isSupportedExpressionNode(node: OoxmlNode): boolean {
   if (node.localName === 'eqArr') return equationArrayIsSupported(node);
   const argumentStructure = argumentStructureIsSupported(node);
   if (argumentStructure !== null) return argumentStructure;
-  if (node.localName === 'r') return isSupportedRun(node);
+  if (node.localName === 'r') return projectedRunFormat(node) !== null;
   if (node.localName === 't') return equationTextIsSupported(node);
   if (node.localName === 'bar') {
     return (

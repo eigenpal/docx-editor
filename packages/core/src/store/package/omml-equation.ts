@@ -7,7 +7,8 @@ import {
   equationControlColor,
   equationControlHighlight,
   equationControlFontSizePt,
-  equationRunFormat,
+  isEquationContentPart,
+  projectedRunFormat,
   equationMathChild as namedChild,
   equationMathChildren as namedChildren,
 } from './omml-run-format.ts';
@@ -39,7 +40,6 @@ import {
 } from './omml-equation-emit.ts';
 import { projectArgumentStructure } from './omml-equation-structures.ts';
 import { equationMatrixProperties, equationMatrixRows } from './omml-matrix.ts';
-import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type {
   OoxmlElement,
   OoxmlGenericElementNode,
@@ -220,7 +220,7 @@ function collectFallbackText(node: OoxmlNode, state: ProjectionState, depth: num
   }
   // w:contentPart (CT_Rel, §17.3.3.2) inside m:r (CT_R, §22.1.2.87) is opaque.
   // Keep the notice in reading order between m:t (CT_Text, §22.1.2.116) siblings.
-  if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'contentPart') {
+  if (isEquationContentPart(node)) {
     appendProjectionText(state, '[XML]');
     return;
   }
@@ -442,29 +442,37 @@ function projectNode(node: OoxmlNode, state: ProjectionState, depth: number): Eq
     return projectContainer(node, state, depth);
   }
   if (node.localName === 'r') {
-    if (!isSupportedExpressionNode(node)) return fallbackOf(node, state, depth + 1);
+    const sourceFormat = projectedRunFormat(node);
+    if (!sourceFormat) return fallbackOf(node, state, depth + 1);
     // Default properties stay reversible because replacement writes them back. Their size
     // still belongs to each run, including inside a display with differently sized equations.
-    const sourceFormat = equationRunFormat(node)!;
     const format = state.defaultRuns ? {} : sourceFormat;
-    return frozenRow(
-      namedChildren(node, 't').map((text) => {
-        const projected = projectContainer(text, state, depth + 1);
-        const formatted = (value: EquationExpression): EquationExpression =>
-          value.kind === 'text'
-            ? Object.freeze({
-                ...value,
-                ...(!state.defaultRuns || sourceFormat.fontSizePt === undefined
-                  ? {}
-                  : { fontSizePt: sourceFormat.fontSizePt }),
-                ...(Object.keys(format).length ? { format } : {}),
-              })
-            : value;
-        return projected.kind === 'row'
-          ? frozenRow(projected.items.map(formatted))
-          : formatted(projected);
-      })
-    );
+    const formatted = (value: EquationExpression): EquationExpression =>
+      value.kind === 'text'
+        ? Object.freeze({
+            ...value,
+            ...(!state.defaultRuns || sourceFormat.fontSizePt === undefined
+              ? {}
+              : { fontSizePt: sourceFormat.fontSizePt }),
+            ...(Object.keys(format).length ? { format } : {}),
+          })
+        : value;
+    // Keep m:sty (CT_Style, §22.1.2.111) on m:t (CT_Text, §22.1.2.116).
+    // Only the embedded part uses the unformatted fallback.
+    const items: EquationExpression[] = [];
+    for (const child of node.children) {
+      if (isEquationContentPart(child)) {
+        items.push(fallbackOf(child, state, depth + 1));
+      } else if (isMathElement(child, 't')) {
+        const projected = projectContainer(child, state, depth + 1);
+        items.push(
+          projected.kind === 'row'
+            ? frozenRow(projected.items.map(formatted))
+            : formatted(projected)
+        );
+      }
+    }
+    return frozenRow(items);
   }
   if (node.localName === 't') {
     return isSupportedExpressionNode(node)

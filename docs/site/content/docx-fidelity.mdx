@@ -355,6 +355,7 @@ The editor calculates layout from document fonts, themes, section geometry, and 
 | Accents and group characters | `m:acc` draws its character above the base; arrows and overlines span the base. `m:groupChr` stretches its character across the base, as `m:pos` and `m:vertJc` set. A stretched glyph scales horizontally, with no glyph assembly. |
 | Phantoms | `m:phant` keeps the space of its content, and draws it only when `m:show` is on. `m:zeroWid`, `m:zeroAsc`, and `m:zeroDesc` remove that part of the space. `m:transp` is not read. |
 | Empty matrix cells | Empty cells keep the room of a placeholder. The editor draws no placeholder, even when `m:plcHide` is off. |
+| Embedded XML | The editor shows `[XML]` for each `w:contentPart` in an `m:r` and keeps the surrounding math styles. The editor preserves the referenced part without displaying its contents. |
 | Equation size | An equation with more than 2,048 OMML nodes or 512 characters of text shows a text fallback. Run and control properties count as nodes, so formatted matrices reach the limit sooner. |
 | Operators | Take math spacing by class. A hyphen-minus draws as a minus sign. |
 | Line height | Later runs add only their glyph height and math leading. Multiple and exact line spacing apply as for text. |
@@ -363,6 +364,7 @@ The editor calculates layout from document fonts, themes, section geometry, and 
 
 Compact equation replacement is disabled when it cannot keep the source. The equation popover shows the reason. This applies to:
 
+- Equations with embedded XML or other visible content that has no linear form.
 - Integrals, because replacement writes only sums.
 - Limit location `subSup`, hidden limits, and `m:grow`.
 - Mixed source sizes.

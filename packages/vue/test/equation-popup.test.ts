@@ -82,6 +82,7 @@ describe('default Vue equation popover', () => {
       '[data-testid="equation-popup-input"]'
     ) as HTMLInputElement;
     expect(field.value).toBe('x^{2}');
+    expect(field.readOnly).toBe(false);
     expect(field.getAttribute('dir')).toBe('ltr');
     expect(view.editor().surface!.retainedSelection()).not.toBeNull();
     const equationId = view.editor().surface!.equations.equationAtCaret()!.id;
@@ -215,6 +216,18 @@ describe('default Vue equation popover', () => {
     view.unmount();
   });
 
+  test('explains each disabled action when viewing an equation without a linear form', async () => {
+    const view = mount('view', INTEGRAL_SOURCE);
+    await flush();
+    await open(view);
+
+    const apply = view.container.querySelector<HTMLButtonElement>('[data-testid="equation-popup-apply"]');
+    const remove = view.container.querySelector<HTMLButtonElement>('[data-testid="equation-popup-delete"]');
+    expect(apply?.title).toContain('no linear form');
+    expect(remove?.title).toContain('open for viewing');
+    view.unmount();
+  });
+
   test('explains why an equation without a linear form cannot be replaced', async () => {
     const view = mount('edit', INTEGRAL_SOURCE);
     await flush();
@@ -226,8 +239,14 @@ describe('default Vue equation popover', () => {
       '[data-testid="equation-popup-delete"]'
     ) as HTMLButtonElement;
 
+    const field = view.container.querySelector(
+      '[data-testid="equation-popup-input"]'
+    ) as HTMLInputElement;
+    expect(field.readOnly).toBe(true);
+    expect(field.placeholder).toBe('');
     expect(apply.disabled).toBe(true);
     expect(remove.disabled).toBe(false);
+    expect(remove.hasAttribute('title')).toBe(false);
     expect(
       view.container.querySelector('[data-testid="equation-popup-disabled-reason"]')?.textContent
     ).toBe('This equation has no linear form, so it cannot be replaced from text');

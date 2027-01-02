@@ -417,7 +417,8 @@ describe('copying equations to the clipboard', () => {
     ).toBe(true);
     expect(html).toContain(
       '<!--[if gte msEquation 12]><m:oMath><m:f><m:num><i><m:r>a</m:r></i></m:num>' +
-        '<m:den><i><m:r>b&lt;c</m:r></i></m:den></m:f><m:r>d</m:r></m:oMath><![endif]-->'
+        '<m:den><i><m:r>b&lt;c</m:r></i></m:den></m:f>' +
+        '<m:r><m:rPr><m:sty m:val="p"/></m:rPr>d</m:r></m:oMath><![endif]-->'
     );
     expect(html).toContain('<![if !msEquation]><math xmlns="http://www.w3.org/1998/Math/MathML">');
     expect(html).toContain(

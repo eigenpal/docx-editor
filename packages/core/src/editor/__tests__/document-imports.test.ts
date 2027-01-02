@@ -4,11 +4,13 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync } from 'fflate';
 import { createDocxEditor } from '../docx-editor.ts';
+import { projectExternalHtml } from '../clipboard-html-read.ts';
 import {
   chunk,
   directions,
   directionsOrder,
   importPackage,
+  marker,
   start,
   withMarker,
 } from '../../layout/__tests__/document-import-fixtures.ts';
@@ -184,4 +186,104 @@ test('state the omission visibly for a missing import', () => {
   const { preview } = open(importPackage(start + chunk() + start));
   expect(preview().textContent).toBe('Embedded content not shown');
   expect(preview().getAttribute('aria-label')).toBe(preview().textContent);
+});
+
+test('prevent blank compact input from replacing an equation with an unsupported text run', () => {
+  const content = '<m:r><m:rPr><m:brk/></m:rPr><m:t>x</m:t></m:r>';
+  const { surface } = open(importPackage(`<w:p><m:oMath>${content}</m:oMath></w:p>`));
+  putCaret(surface, 0);
+  const equation = surface.equations.equationAtCaret()!;
+  expect(equation).toMatchObject({ fallbackText: 'x', linear: '', supported: false });
+  expect(surface.equations.can(equation.id, 'replace', 'a')).toMatchObject({
+    ok: false,
+    code: 'unsupported',
+    reason: 'compact linear text cannot spell this equation',
+  });
+  expect(surface.equations.can(equation.id, 'remove')).toEqual({ ok: true });
+});
+
+test('retain formatted variables and the XML notice when editing beside a fraction', async () => {
+  const numerator = `<m:r><m:t>x</m:t>${marker}<m:t>y</m:t></m:r>`;
+  const fraction = `<m:f><m:num>${numerator}</m:num><m:den><m:r><m:t>z</m:t></m:r></m:den></m:f>`;
+  const { editor, surface, container } = open(
+    importPackage(`<w:p><m:oMath>${fraction}</m:oMath></w:p>`)
+  );
+  const rendered = (root: HTMLElement) => {
+    const group = root.querySelector('[data-docx-equation]')!;
+    expect(group.textContent).toBe('𝑥[XML]𝑦𝑧');
+    expect(group.querySelector('.docx-equation-fraction-bar')).not.toBeNull();
+    expect(group.querySelector('.docx-equation-fallback')?.textContent).toBe('[XML]');
+    expect(group.getAttribute('aria-label')).toBe('x[XML]yz');
+  };
+  rendered(container);
+  putCaret(surface, 0);
+  const ops = surface.equations;
+  const equation = ops.equationAtCaret()!;
+  expect(equation).toMatchObject({ start: 0, end: 1, supported: false, linear: '' });
+  expect(ops.can(equation.id, 'replace')).toMatchObject({ ok: false, code: 'unsupported' });
+  expect(ops.applyEquation(equation.id, 'x+y')).toBe(false);
+  expect(ops.can(equation.id, 'replaceExpression', equation.expression).ok).toBe(false);
+  surface.selectAll();
+  expect(surface.copyFlavours().text).toBe('x[XML]yz');
+  putCaret(surface, 1);
+  surface.type('!');
+  expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+  const bytes = await editor.save();
+  const saved = unzipSync(new Uint8Array(bytes));
+  expect(strFromU8(saved['word/document.xml']!)).toContain(numerator);
+  expect(strFromU8(saved['word/_rels/document.xml.rels']!)).toContain('Target="sign.xml"');
+  expect(strFromU8(saved['word/sign.xml']!)).toContain('Map');
+  const reopened = open(bytes);
+  expect(reopened.surface.session.bodyText()).toBe('\uFFFC!');
+  rendered(reopened.container);
+});
+
+test('keep each XML notice in external equation formats without exposing its relationship', () => {
+  const properties = '<m:rPr><m:sty m:val="bi"/></m:rPr>';
+  const content = `${marker}<m:t>x</m:t>${marker}${marker}<m:t>y</m:t>${marker}`;
+  const { surface } = open(
+    importPackage(`<w:p><m:oMath><m:r>${properties}${content}</m:r></m:oMath></w:p>`)
+  );
+  surface.selectAll();
+  const { text, html } = surface.copyFlavours();
+  expect(text).toBe('[XML]x[XML][XML]y[XML]');
+  const notice = '<m:r><m:rPr><m:nor/></m:rPr>[XML]</m:r>';
+  expect(html).toContain(
+    `${notice}<b><i><m:r>x</m:r></i></b>${notice}${notice}<b><i><m:r>y</m:r></i></b>${notice}`
+  );
+  expect(html?.match(/<mtext>\[XML\]<\/mtext>/g)).toHaveLength(4);
+  const external = projectExternalHtml(html!);
+  if (!external.ok) throw new Error(external.reason);
+  const xml = strFromU8(unzipSync(external.fragmentBytes)['word/document.xml']!);
+  expect(xml).not.toContain('w:contentPart');
+  expect(xml.match(/\[XML\]/g)).toHaveLength(4);
+});
+
+test.each([
+  ['<m:sty m:val="p"/>', 'x[XML]y'],
+  ['<m:sty m:val="b"/>', '𝐱[XML]𝐲'],
+  ['<m:sty m:val="i"/>', '𝑥[XML]𝑦'],
+  ['<m:sty m:val="bi"/>', '𝒙[XML]𝒚'],
+  ['<m:nor/>', 'x[XML]y'],
+  ['<m:nor m:val="0"/>', '𝑥[XML]𝑦'],
+  ['<m:nor m:val="false"/>', '𝑥[XML]𝑦'],
+  ['<m:nor m:val="off"/>', '𝑥[XML]𝑦'],
+])('keep %s on external paste with and without a content part', (style, expected) => {
+  for (const part of [marker, '']) {
+    const run = `<m:r><m:rPr>${style}</m:rPr><m:t>x</m:t>${part}<m:t>y</m:t></m:r>`;
+    const { surface } = open(importPackage(`<w:p><m:oMath>${run}</m:oMath></w:p>`));
+    surface.selectAll();
+    const { html } = surface.copyFlavours();
+    const mathml = html?.match(/<math\b.*?<\/math>/)?.[0];
+    for (const markup of [html, mathml]) {
+      if (!markup) throw new Error('Missing equation on copy');
+      const external = projectExternalHtml(markup);
+      if (!external.ok) throw new Error(external.reason);
+      const { container } = open(external.fragmentBytes);
+      expect(container.querySelector('[data-docx-equation]')?.textContent).toBe(
+        part ? expected : expected.replace('[XML]', '')
+      );
+    }
+  }
 });
