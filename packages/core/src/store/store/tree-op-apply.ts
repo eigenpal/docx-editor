@@ -21,7 +21,7 @@ import {
   isInlineControl,
 } from './content-control-checkbox.ts';
 import { propertiesAfterPlaceholder, typingPropertiesAfter } from './tree-op-prompt-bias.ts';
-import { valueContent, withParagraphDiff } from './content-control-value-content.ts';
+import { valueContent, valueFaceOf, withParagraphDiff } from './content-control-value-content.ts';
 import { valueParagraphsOf } from './placeholder-values.ts';
 import {
   applyFieldResultOp,
@@ -928,8 +928,8 @@ function applyInsertContent(
     }
     const look = site.formattingRunId ? findNode(part, site.formattingRunId) : null;
     const properties = look
-      ? typingPropertiesAfter(paragraph, look, nextId)
-      : propertiesAfterPlaceholder(part, paragraph, offset, nextId);
+      ? typingPropertiesAfter(paragraph, look, nextId, options)
+      : propertiesAfterPlaceholder(part, paragraph, offset, nextId, options);
     inserted = fromEdit(
       insertChildren(
         part,
@@ -966,7 +966,7 @@ function applyInsertContent(
         : leftRun && leftRun.kind === 'run'
           ? fieldInsertionEndAt(paragraph, offset)
             ? insertedRunProperties(nextId, leftRun)
-            : typingPropertiesAfter(paragraph, leftRun, nextId)
+            : typingPropertiesAfter(paragraph, leftRun, nextId, options)
           : emptyParagraphRunProperties(paragraph, nextId);
     inserted = fromEdit(
       insertChildren(
@@ -1281,7 +1281,7 @@ function applyPlaceholderReplace(
   // prompt around a cell keeps the cell. Content no insertion can stand in for is refused.
   const contentChildren = valueContent(
     contentControlContentOf(control),
-    (properties) => runElement(nextId, properties ? [properties, ...nodes] : nodes),
+    (properties) => runElement(nextId, [...valueFaceOf(properties, options), ...nodes]),
     nextId,
     inline,
     paragraphId,
@@ -2282,12 +2282,10 @@ function applySetContentControlValue(
     const children = valueContent(
       contentControlContentOf(nextControl),
       (properties) =>
-        runElement(
-          nextId,
-          properties
-            ? [properties, ...textWithHyphens(nextId, display)]
-            : textWithHyphens(nextId, display)
-        ),
+        runElement(nextId, [
+          ...valueFaceOf(properties, options),
+          ...textWithHyphens(nextId, display),
+        ]),
       nextId,
       inline
     );

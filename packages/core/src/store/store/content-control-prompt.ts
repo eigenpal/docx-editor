@@ -26,8 +26,11 @@ export function promptFor(type: ContentControlKind): string {
   return DEFAULT_PROMPTS[type] ?? DEFAULT_TEXT_PROMPT;
 }
 
-/** The glossary reads a prompt needs, as an edit or an open supplies them. */
-export type PromptSource = Pick<EditOptions, 'placeholderText' | 'placeholderFace'>;
+/** The document reads a prompt needs, as an edit or an open supplies them. */
+export type PromptSource = Pick<
+  EditOptions,
+  'placeholderText' | 'placeholderFace' | 'placeholderStyle'
+>;
 
 /** A cleared control's content, and the formatting its next value takes. */
 interface PromptContent {
@@ -58,7 +61,8 @@ export function promptContent(
     content,
     (removed) => {
       valueFace = removed;
-      return textRun(nextId, defined ?? promptFor(type), placeholderRunProperties(nextId, face));
+      const properties = placeholderRunProperties(nextId, source?.placeholderStyle?.(), face);
+      return textRun(nextId, defined ?? promptFor(type), properties);
     },
     nextId,
     inline

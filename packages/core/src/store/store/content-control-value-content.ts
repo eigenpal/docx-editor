@@ -1,3 +1,4 @@
+import type { EditOptions } from '../package/ooxml-edit.ts';
 import { isInlineRunContainer, WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlParagraphNode } from '../package/ooxml-tree.ts';
 import {
@@ -208,6 +209,15 @@ export function faceOf(node: OoxmlNode, nextId: () => string): OoxmlNode | undef
   return withoutPlaceholderStyle(
     cloneWithFreshIds({ ...properties, children: formatting } as OoxmlNode, nextId)
   );
+}
+
+/** The formatting a value takes from the content it replaces: without the placeholder style. */
+export function valueFaceOf(
+  properties: OoxmlNode | undefined,
+  options: EditOptions | undefined
+): readonly OoxmlNode[] {
+  const kept = withoutPlaceholderStyle(properties, options?.placeholderStyle?.());
+  return kept ? [kept] : [];
 }
 
 /** Insert the value run before the closing markers, so a range over the content covers it. */

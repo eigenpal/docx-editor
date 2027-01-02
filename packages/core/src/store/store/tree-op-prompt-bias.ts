@@ -1,7 +1,7 @@
 import { withFreshIds } from '../package/hf-lifecycle-shell.ts';
-import { findNode } from '../package/ooxml-edit.ts';
+import { findNode, type EditOptions } from '../package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
-import { withoutPlaceholderStyle } from './content-control-checkbox.ts';
+import { valueFaceOf } from './content-control-value-content.ts';
 import { isAfterControlBias, isBeforeControlBias } from './tree-op-before-control.ts';
 import { inlineContainersOf, isShowingPlaceholder } from './tree-op-nodes.ts';
 import { leadingControlSite } from './tree-op-leading-prompt-site.ts';
@@ -53,21 +53,25 @@ function isPlaceholderRun(paragraph: OoxmlParagraphNode, run: OoxmlNode): boolea
 export function typingPropertiesAfter(
   paragraph: OoxmlParagraphNode,
   run: OoxmlNode,
-  nextId: () => string
+  nextId: () => string,
+  options?: EditOptions
 ): readonly OoxmlNode[] {
   if (run.kind === 'textValue') return [];
   const properties = run.children.filter((child) => child.kind === 'runProperties');
-  return valueProperties(paragraph, run, properties).map((child) => withFreshIds(child, nextId));
+  return valueProperties(paragraph, run, properties, options).map((child) =>
+    withFreshIds(child, nextId)
+  );
 }
 
 /** `properties` of `run` for text that is a value: without the style of a placeholder's run. */
 export function valueProperties(
   paragraph: OoxmlParagraphNode,
   run: OoxmlNode,
-  properties: readonly OoxmlNode[]
+  properties: readonly OoxmlNode[],
+  options?: EditOptions
 ): readonly OoxmlNode[] {
   return isPlaceholderRun(paragraph, run)
-    ? properties.flatMap((child) => withoutPlaceholderStyle(child) ?? [])
+    ? properties.flatMap((child) => valueFaceOf(child, options))
     : properties;
 }
 
@@ -76,11 +80,12 @@ export function propertiesAfterPlaceholder(
   part: OoxmlPart,
   paragraph: OoxmlParagraphNode,
   offset: number,
-  nextId: () => string
+  nextId: () => string,
+  options?: EditOptions
 ): readonly OoxmlNode[] {
   const left = segmentsOf(paragraph).filter((segment) => segment.end === offset);
   const run = left.length > 0 ? findNode(part, left.at(-1)!.runId) : null;
   return run && isPlaceholderRun(paragraph, run)
-    ? typingPropertiesAfter(paragraph, run, nextId)
+    ? typingPropertiesAfter(paragraph, run, nextId, options)
     : [];
 }

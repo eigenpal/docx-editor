@@ -105,6 +105,8 @@ export interface EditOptions {
    * @internal
    */
   readonly placeholderFace?: (docPart: string) => OoxmlNode | undefined;
+  /** The id of the document's "Placeholder Text" character style. @internal */
+  readonly placeholderStyle?: () => string;
   /**
    * How a content control's `w:lock` is read for ops that only restyle text. Absent means
    * the default: `contentLocked` / `sdtContentLocked` refuse every write, formatting included.

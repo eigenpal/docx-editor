@@ -31,6 +31,7 @@ import {
 } from '../package/ooxml-package.ts';
 import { settingsPartOf } from '../package/note-properties.ts';
 import { placeholderSourceOf } from '../package/building-blocks.ts';
+import type { PromptSource } from './content-control-prompt.ts';
 import { createProtectedRangeEdit } from './protected-range-edit.ts';
 import { documentProtectionRefusal, lifecycleProtectionRefusal } from './forms-protection.ts';
 import { isCommentPackageEdit } from './comment-package-edit.ts';
@@ -240,8 +241,7 @@ export class TreeDocumentStore {
   private readonly historyLimit: number;
   /** See {@link TreeDocumentStoreOptions.settingsPart}. */
   private readonly settingsPartOverride: (() => OoxmlPart | null | undefined) | undefined;
-  private readonly placeholderOverride:
-    Pick<TreeDocumentStoreOptions, 'placeholderText' | 'placeholderFace'> | undefined;
+  private readonly placeholderOverride: PromptSource | undefined;
   /** See {@link TreeDocumentStoreOptions.contentLockPolicy}. */
   private readonly contentLockPolicy: ContentLockPolicy | undefined;
   /** Package-aware story tag applied to publishes (including undo/redo). */
@@ -279,8 +279,9 @@ export class TreeDocumentStore {
     this.storyPartName = storyPartName ?? (isPart ? source.name : source.mainDocumentPart);
     this.historyLimit = options.historyLimit ?? 200;
     this.settingsPartOverride = options.settingsPart;
-    const { placeholderText, placeholderFace } = options;
-    if (placeholderText) this.placeholderOverride = { placeholderText, placeholderFace };
+    const { placeholderText, placeholderFace, placeholderStyle } = options;
+    if (placeholderText)
+      this.placeholderOverride = { placeholderText, placeholderFace, placeholderStyle };
     this.contentLockPolicy = contentLockPolicyOf(options.contentLockPolicy);
   }
 

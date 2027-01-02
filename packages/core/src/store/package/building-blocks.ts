@@ -8,6 +8,7 @@
 
 import type { OoxmlPackage } from './ooxml-package.ts';
 import { settingsAttributeValue } from './settings-onoff.ts';
+import { placeholderStyleIdOf } from './placeholder-style.ts';
 import { resolveRelationship } from './relationships.ts';
 import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
@@ -318,14 +319,16 @@ function placeholderPromptOf(pkg: OoxmlPackage, docPart: string): PlaceholderPro
   return prompts.get(docPart);
 }
 
-/** The glossary reads of `pkg` that an edit needs to show a control's own prompt. */
+/** The reads of `pkg` that an edit needs to show a control's own prompt in its own style. */
 export function placeholderSourceOf(pkg: OoxmlPackage | (() => OoxmlPackage)): {
   readonly placeholderText: (docPart: string) => string | undefined;
   readonly placeholderFace: (docPart: string) => OoxmlNode | undefined;
+  readonly placeholderStyle: () => string;
 } {
   const current = typeof pkg === 'function' ? pkg : () => pkg;
   return {
     placeholderText: (docPart) => placeholderPromptOf(current(), docPart)?.text,
     placeholderFace: (docPart) => placeholderPromptOf(current(), docPart)?.face,
+    placeholderStyle: () => placeholderStyleIdOf(current()),
   };
 }

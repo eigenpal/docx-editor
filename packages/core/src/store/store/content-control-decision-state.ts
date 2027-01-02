@@ -6,6 +6,7 @@
 // decision then re-derives them from the text it leaves, so a rejected checkbox is unchecked in
 // its properties too, and a rejected dropdown choice records the item it shows again.
 
+import { isPlaceholderStyleId } from '../package/placeholder-style.ts';
 import {
   createNodeIdAllocator,
   findNode,
@@ -187,7 +188,9 @@ function showsPrompt(
   // A picture or a break alone in a paragraph is not part of the prompt text.
   if (paragraphContents(content).includes('object')) return false;
   const runs = liveTextRuns(content);
-  if (runs.length > 0 && runs.every((run) => runStyleOf(run) === 'PlaceholderText')) return true;
+  const styleId = options?.placeholderStyle?.();
+  if (runs.length > 0 && runs.every((run) => isPlaceholderStyleId(runStyleOf(run), styleId)))
+    return true;
   const items = properties.listItems.filter((item) => item.displayText === text);
   if (items.some((item) => item.value !== '' && item.value !== text)) return false;
   if (items.some((item) => item.value === '')) return true;

@@ -504,7 +504,8 @@ function applyTrackedInsertion(
                 ? valueProperties(
                     paragraph,
                     replacementRun,
-                    insertedRunProperties(mint, replacementRun)
+                    insertedRunProperties(mint, replacementRun),
+                    options
                   )
                 : (markStyled() ?? besideProperties() ?? properties)),
               ...payload.nodes(mint),

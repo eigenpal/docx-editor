@@ -87,6 +87,12 @@ export interface TreeDocumentStoreOptions {
    * @internal
    */
   readonly placeholderFace?: (docPart: string) => OoxmlNode | undefined;
+  /**
+   * The id of the document's "Placeholder Text" character style.
+   *
+   * @internal
+   */
+  readonly placeholderStyle?: () => string;
 }
 
 /**
