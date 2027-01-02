@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Text typed over the placeholder text of a content control kept the letters that both texts start or end with. An undo then returned only those letters, and another person who typed over the same placeholder text deleted them from the value.",
+  "after": "The edit deletes all of the placeholder text that it replaces and inserts all of the typed text.",
+  "reason": "Only the choice of deleted and inserted characters changes. The edit uses the same shared text operations and attributes, so earlier clients read it as before.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-typed-over-placeholder.test.ts"
+  ],
+  "changeset": "typed-over-placeholder",
+  "migration": null
+}

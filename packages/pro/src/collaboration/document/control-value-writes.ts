@@ -9,6 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 import { controlTexts, type ControlText } from './control-texts.ts';
+import { removesPromptFlag, typedOverPrompt } from './control-typed-over-prompts.ts';
 import { rememberDecisions } from './control-decision-return.ts';
 import { deletedWithControls, rememberPartialDeletions } from './control-partial-deletions.ts';
 import { rememberReplaced } from './control-value-attributes.ts';
@@ -406,12 +407,16 @@ export function lostValues(
  */
 export function replaceValues<W extends Write>(
   registry: DocumentRegistry,
-  writes: W[]
+  writes: W[],
+  /** The nodes that the edit removed. */
+  removed: ReadonlySet<LogicalId>
 ): { paragraph: number; index: number }[] {
   const discarded: { paragraph: number; index: number }[] = [];
   const linked = writes.some((write) => makesChoice(registry, write));
+  const unflagged = removesPromptFlag(registry, removed);
+  const typed = (_: DocumentRegistry, write: Write) => typedOverPrompt(registry, write, unflagged);
   writes.forEach((_, paragraph) => {
-    for (const replace of [fieldReplacements, controlReplacements]) {
+    for (const replace of [fieldReplacements, controlReplacements, typed]) {
       const found = replace(registry, writes[paragraph]!, linked);
       if (!found) continue;
       writes[paragraph] = { ...writes[paragraph]!, steps: found.steps };
