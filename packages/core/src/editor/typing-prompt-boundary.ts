@@ -297,7 +297,7 @@ export function withNextControl<Plan extends { readonly ops: readonly TreeDocOp[
 
 /**
  * The innermost control that the range `[from, to)` leaves and that holds text before a temporary
- * prompt (`w:temporary`, ECMA-376 Part 1, §17.5.2.43) at `from`. The deletion takes that prompt, so
+ * control (`w:temporary`, ECMA-376 Part 1, §17.5.2.43) at `from`. The deletion takes that one, so
  * the control ends at `from`. The offset alone then names the prompt that starts at `to`.
  */
 function ownerOfUnwrapped(
@@ -306,8 +306,7 @@ function ownerOfUnwrapped(
   to: SemanticPosition
 ): string | undefined {
   const { paragraphId, offset } = from;
-  const held = promptHeldAt(session, from);
-  if (!held || held.start !== offset || !isTemporaryControl(held.control)) return undefined;
+  if (!unwrapsControlAt(session, from, to)) return undefined;
   const end = to.paragraphId === paragraphId ? to.offset : Infinity;
   const part = partOfNodeId(session, paragraphId) ?? session.part();
   const owner = contentControlRecordsInPart(part, new Set([paragraphId]))
@@ -374,7 +373,18 @@ function sideOfPriorPrompt(
   );
   const starting = controls.filter(({ node }) => offsets.spanOf(node)?.start === from.offset);
   const left = starting.find(({ node }) => !goesWith(plan.ops, node))?.node;
-  const held = prompts.some(({ start, end: stop }) => start === from.offset && start < stop);
+  // An emptied control at the end of the range takes the new content, and so does an emptied prompt
+  // that the range holds when the content is text.
+  const taken =
+    valueLeftAfter(session, plan.ops, from, to, true) !== undefined ||
+    (text &&
+      prompts.some(
+        ({ start, end: stop, control }) =>
+          start > from.offset && stop <= end && !goesWith(plan.ops, control)
+      ));
+  const unwraps = !taken && unwrapsControlAt(session, from, to);
+  const held =
+    unwraps || prompts.some(({ start, end: stop }) => start === from.offset && start < stop);
   // A control that held a temporary prompt has no prompt to show. It is empty, so the new content
   // goes after it.
   const shell = held
@@ -403,7 +413,8 @@ function sideOfPriorPrompt(
   }
   // A control that starts with the range and goes past it keeps what replaces the range.
   if (starting.some(({ node }) => offsets.spanOf(node)!.end > end)) {
-    Object.assign(plan, { edgeBias: 'right' as const });
+    if (unwraps && shell) goAfter(shell);
+    else Object.assign(plan, { edgeBias: 'right' as const });
     return;
   }
   if (emptied) {
@@ -422,7 +433,7 @@ function sideOfPriorPrompt(
   // An emptied control that started with a prompt is empty too, so the new content goes after it.
   const empty = shell ?? controls.find(({ node }) => node.id === leftId)!.node;
   const startsWithPrompt = prompts.some(({ start }) => start === offsets.spanOf(empty)!.start);
-  if (startsWithPrompt) goAfter(empty);
+  if (startsWithPrompt || (left && unwraps)) goAfter(empty);
   else Object.assign(plan, { edgeBias: 'right' as const });
 }
 
@@ -441,7 +452,9 @@ function controlLeftAtEnd(
   const first = partOfNodeId(session, from.paragraphId);
   const beside = ({ start, end, block }: Prompt) =>
     !block && start < end && (start === from.offset || end === from.offset);
-  if (!first || !promptsIn(first, from.paragraphId).some(beside)) return undefined;
+  if (!first) return undefined;
+  if (!promptsIn(first, from.paragraphId).some(beside) && !unwrapsControlAt(session, from, to))
+    return undefined;
   const part = partOfNodeId(session, to.paragraphId);
   const prompt = part && promptsIn(part, to.paragraphId).find(({ start }) => start === to.offset);
   if (prompt?.block || prompt?.struck) return undefined;
@@ -488,7 +501,8 @@ function valueLeftAfter(
   session: Session,
   ops: readonly TreeDocOp[],
   from: SemanticPosition,
-  to: SemanticPosition
+  to: SemanticPosition,
+  outer = false
 ): string | undefined {
   const { paragraphId } = from;
   const part = partOfNodeId(session, paragraphId);
@@ -497,7 +511,8 @@ function valueLeftAfter(
   const offsets = paragraphOffsetIndex(paragraph);
   const ending = contentControlsIn(paragraph).filter(({ node }) => {
     const span = offsets.spanOf(node);
-    return !!span && span.start > from.offset && span.end === to.offset && span.start < span.end;
+    if (!span || span.start === span.end || (outer && goesWith(ops, node))) return false;
+    return span.start > from.offset && span.end === to.offset;
   });
   const control = ending.at(-1)?.node;
   if (!control || goesWith(ops, control) || contentControlPropertiesOf(control).showingPlaceholder)
@@ -666,6 +681,22 @@ function goesWith(ops: readonly TreeDocOp[], control: Prompt['control']): boolea
 
 function removesControl(ops: readonly TreeDocOp[], id: string): boolean {
   return ops.some((op) => op.op === 'removeContentControl' && op.controlId === id);
+}
+
+/** Whether a temporary control that holds no other control holds `from` and ends by `to`. */
+function unwrapsControlAt(session: Session, from: SemanticPosition, to: SemanticPosition): boolean {
+  const part = partOfNodeId(session, from.paragraphId);
+  const paragraph = part && findNode(part, from.paragraphId);
+  if (paragraph?.kind !== 'paragraph') return false;
+  const offsets = paragraphOffsetIndex(paragraph);
+  const end = from.paragraphId === to.paragraphId ? to.offset : Infinity;
+  const controls = contentControlsIn(paragraph);
+  return controls.some(({ node }) => {
+    const span = offsets.spanOf(node);
+    if (!span || span.start > from.offset || span.end <= from.offset || span.end > end)
+      return false;
+    return isTemporaryControl(node) && !controls.some(({ ancestors }) => ancestors.includes(node));
+  });
 }
 
 /** The prompt that holds the character after `position`. `atEnd`: also a block prompt that ends there. */

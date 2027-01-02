@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Text, a tab, or a break that replaced a temporary content control went into the content control directly after it, and replaced the placeholder there.",
+  "after": "Text stays in the control that held the temporary control. A tab or a break goes between that control and the next one. The next control keeps its placeholder.",
+  "reason": "The peer that types chooses a different target for the same local operations. The shared data, the shared operation fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-replacement-beside-control.test.ts",
+    "packages/core/src/editor/__tests__/replacement-of-temporary-control.test.ts"
+  ],
+  "changeset": "temporary-control-beside-placeholder",
+  "migration": null
+}
