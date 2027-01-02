@@ -284,7 +284,9 @@ export function valueContent(
   mint: DisplayRunMinter,
   nextId: () => string,
   inline: boolean,
-  preferredParagraphId?: string
+  preferredParagraphId?: string,
+  /** The paragraphs beside the display paragraph that stay, as they hold a value of their own. */
+  kept: ReadonlySet<string> = new Set()
 ): readonly OoxmlNode[] | null {
   if (!content || content.children.every(isWhitespaceText)) {
     return inline ? [mint()] : [paragraphOf(nextId, [mint()])];
@@ -316,19 +318,20 @@ export function valueContent(
       const at = paragraphs.indexOf(target);
       // Empty paragraphs are breaks that someone typed in place of the prompt, so they stay.
       const keepsBreaks = target.id === preferred && paragraphs.every(isEmptyParagraph);
+      const stays = (paragraph: OoxmlNode) => keepsBreaks || kept.has(paragraph.id);
       const markersOf = (list: readonly OoxmlNode[]) =>
-        list.flatMap((paragraph) => retainedRangeMarkers(paragraph));
+        list.flatMap((paragraph) => (stays(paragraph) ? [] : retainedRangeMarkers(paragraph)));
       const replaced = paragraphWithRun(
         target as OoxmlElement,
         mint,
         nextId,
-        keepsBreaks ? [] : markersOf(paragraphs.slice(0, at)),
-        keepsBreaks ? [] : markersOf(paragraphs.slice(at + 1))
+        markersOf(paragraphs.slice(0, at)),
+        markersOf(paragraphs.slice(at + 1))
       );
       if (!replaced) return 'refused';
       const children = node.children
         .map((child) => (child === target ? replaced : child))
-        .filter((child) => child === replaced || !isParagraph(child) || keepsBreaks);
+        .filter((child) => child === replaced || !isParagraph(child) || stays(child));
       return { node: { ...node, children } as OoxmlNode };
     }
     // Descend toward the preferred paragraph first, then into children that hold text, then

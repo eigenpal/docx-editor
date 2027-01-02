@@ -6,7 +6,8 @@ import { withoutPlaceholderStyle } from './content-control-checkbox.ts';
 import { canDropPromptFlag } from './content-control-decision-state.ts';
 import { withoutPlaceholderFlag } from './named-placeholder-control.ts';
 import { enclosingContentControls } from './tree-op-content-controls.ts';
-import { hasPlaceholderFlag, isRunContent } from './tree-op-nodes.ts';
+import { isRunContent } from './placeholder-values.ts';
+import { hasPlaceholderFlag } from './tree-op-nodes.ts';
 import type { TreeDocOp, TreeOpResult } from './tree-op-types.ts';
 
 /** The runs under `node` that show content: inserted runs count, and struck runs do not. */

@@ -21,6 +21,7 @@ import {
   contentControlsIn,
 } from '../store/package/content-control-nodes.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
+import { isShowingPlaceholder } from '../store/store/tree-op-nodes.ts';
 import { noteEmptiedPrompt } from './surface-prompt-deletion.ts';
 import type { SurfaceCommitOptions } from './surface-commit-state.ts';
 import { collapsedAt } from './surface-selection-ops.ts';
@@ -50,7 +51,7 @@ function valueControlEdge(
   for (const { node } of controls) {
     const properties = contentControlPropertiesOf(node);
     // A prompt is not a value: the prompt rule (`surface-prompt-deletion.ts`) owns it.
-    if (!TYPED_VALUE_KINDS.has(properties.type ?? '') || properties.showingPlaceholder) continue;
+    if (!TYPED_VALUE_KINDS.has(properties.type ?? '') || isShowingPlaceholder(node)) continue;
     const span = offsets.spanOf(node);
     if (!span || proposedForDeletion(part, node.id)) continue;
     if (span.start === span.end && span.start === position.offset)
@@ -81,7 +82,7 @@ function wholeValueControl(
   const offsets = paragraphOffsetIndex(paragraph);
   for (const { node } of contentControlsIn(paragraph)) {
     const properties = contentControlPropertiesOf(node);
-    if (!TYPED_VALUE_KINDS.has(properties.type ?? '') || properties.showingPlaceholder) continue;
+    if (!TYPED_VALUE_KINDS.has(properties.type ?? '') || isShowingPlaceholder(node)) continue;
     const span = offsets.spanOf(node);
     if (span?.start === start && span.end === end) return node.id;
   }

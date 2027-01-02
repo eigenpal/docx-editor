@@ -32,10 +32,17 @@ import { resolveRevisions } from './tree-op-revisions.ts';
 import {
   applySetContentControlValue as applyStructuredValue,
   contentControlEffect,
+  editedProperties,
   textRun,
 } from './tree-op-content-controls.ts';
 import { soleParagraphOf } from './content-control-value-content.ts';
-import { contentControlContentOf, contentControlPropertiesOf, fromEdit } from './tree-op-nodes.ts';
+import { canDropPromptFlag } from './content-control-decision-state.ts';
+import {
+  contentControlContentOf,
+  contentControlPropertiesOf,
+  fromEdit,
+  showsPlaceholderIn,
+} from './tree-op-nodes.ts';
 import { namedPlaceholderControl } from './named-placeholder-control.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { paragraphLength, paragraphOffsetIndex } from './tree-op-segments.ts';
@@ -209,8 +216,9 @@ function withoutPromptFlag(
   part: OoxmlPart,
   control: OoxmlNode,
   options: EditOptions | undefined
-): OoxmlPart | null {
+): { readonly part: OoxmlPart; readonly flagged: readonly string[] } | null {
   const site = contentSite(part, control);
+  const flagged: string[] = [];
   let current = part;
   for (let node: OoxmlNode | null = control; node; node = parentNodeOf(part, node.id)) {
     if (node.kind !== 'contentControl') continue;
@@ -225,6 +233,30 @@ function withoutPromptFlag(
     const cleared = replaceChildren(current, properties.id, kept, options);
     if (!cleared.ok) return null;
     current = cleared.part;
+    if (!canDropPromptFlag(node, options)) flagged.push(node.id);
+  }
+  return { part: current, flagged };
+}
+
+/**
+ * The part with `w:showingPlcHdr` on `controls` again. A rejection cannot find their prompt
+ * (`canDropPromptFlag`), so the flag stays until an acceptance removes it.
+ */
+function withPromptFlags(
+  part: OoxmlPart,
+  controls: readonly string[],
+  options: EditOptions | undefined
+): OoxmlPart | null {
+  let current = part;
+  for (const id of controls) {
+    const control = findNode(current, id);
+    const properties = control && contentControlPropertiesOf(control);
+    if (!properties) return null;
+    const mint = createNodeIdAllocator(current);
+    const next = editedProperties(properties, { showingPlaceholder: true }, mint);
+    const replaced = replaceNode(current, properties.id, next, options);
+    if (!replaced.ok) return null;
+    current = replaced.part;
   }
   return current;
 }
@@ -405,7 +437,7 @@ function applyTrackedValue(
   const unflagged = withoutPromptFlag(part, control, options);
   let current =
     unflagged &&
-    withMarkersBesideWrappers(unflagged, contentSite(part, control)!.container, options);
+    withMarkersBesideWrappers(unflagged.part, contentSite(part, control)!.container, options);
   const shown = current && findNode(current, controlId);
   const site = current && shown && contentSite(current, shown);
   if (!current || !site) return { ok: false, reason: 'unsupported' };
@@ -442,15 +474,15 @@ function applyTrackedValue(
   if (!inserted.ok) return fromEdit(inserted, contentControlEffect(controlId, 'flow-structural'));
   const oldProperties = contentControlPropertiesOf(findNode(inserted.part, controlId)!);
   if (!oldProperties) return { ok: false, reason: 'unsupported' };
-  return fromEdit(
-    replaceNode(
-      inserted.part,
-      oldProperties.id,
-      keepingIds(nextProperties, heldIds, mint),
-      options
-    ),
-    contentControlEffect(controlId, 'flow-structural')
+  const recorded = replaceNode(
+    inserted.part,
+    oldProperties.id,
+    keepingIds(nextProperties, heldIds, mint),
+    options
   );
+  const flagged = recorded.ok && withPromptFlags(recorded.part, unflagged!.flagged, options);
+  if (!flagged) return { ok: false, reason: 'unsupported' };
+  return { ok: true, part: flagged, effect: contentControlEffect(controlId, 'flow-structural') };
 }
 
 /**
@@ -555,7 +587,7 @@ export function trackedTextAtControlEdge(
 ): TreeOpResult | null {
   const control = op.inside === undefined ? null : findNode(part, op.inside);
   if (!control || control.kind !== 'contentControl' || !op.revision) return null;
-  if (readControl(control).showingPlaceholder) return null;
+  if (showsPlaceholderIn(control, paragraph.id)) return null;
   const site = contentSite(part, control);
   if (!site || site.paragraphId !== paragraph.id) return null;
   const atEnd = op.offset === site.end;

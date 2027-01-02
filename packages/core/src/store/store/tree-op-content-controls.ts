@@ -26,6 +26,7 @@ import {
 } from './content-control-checkbox.ts';
 import { enteredValueFace, promptContent, promptFor } from './content-control-prompt.ts';
 import { valueContent, withParagraphDiff } from './content-control-value-content.ts';
+import { valueParagraphsOf } from './placeholder-values.ts';
 import {
   childrenAfterControl,
   emptiedRevisionWrapper,
@@ -82,6 +83,7 @@ import {
   fromEdit,
   isBoundContentControl,
   isShowingPlaceholder,
+  showsPlaceholderIn,
   parentOf,
   parseCheckboxValue,
   refusesTypedContent,
@@ -1520,15 +1522,13 @@ export function contentWithText(
   inline: boolean,
   preferredParagraphId?: string,
   /** The value's own formatting, in place of the formatting of the content it replaces. */
-  face?: OoxmlNode | null
+  face?: OoxmlNode | null,
+  /** The paragraphs that stay beside the one that takes the text. */
+  kept?: ReadonlySet<string>
 ): readonly OoxmlNode[] | null {
-  return valueContent(
-    content,
-    (properties) => textRun(nextId, text, face === undefined ? properties : (face ?? undefined)),
-    nextId,
-    inline,
-    preferredParagraphId
-  );
+  const valueRun: Parameters<typeof valueContent>[1] = (properties) =>
+    textRun(nextId, text, face === undefined ? properties : (face ?? undefined));
+  return valueContent(content, valueRun, nextId, inline, preferredParagraphId, kept);
 }
 
 export function contentControlEffect(
@@ -1780,7 +1780,7 @@ export function placeholderControlForInsertion(
   const chain = enclosingContentControls(part, paragraphId);
   for (let index = chain.length - 1; index >= 0; index -= 1) {
     const control = chain[index]!;
-    if (isShowingPlaceholder(control)) return { control, offset: 0 };
+    if (showsPlaceholderIn(control, paragraphId)) return { control, offset: 0 };
   }
   const paragraph = findNode(part, paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return null;
@@ -1816,7 +1816,8 @@ export function clearPlaceholder(
   const properties = editedProperties(sdtPr, { showingPlaceholder: false }, nextId);
   const inline = isInlineControl(part, control.id);
   const face = enteredValueFace(control, nextId);
-  const children = contentWithText(content, '', nextId, inline, preferredParagraphId, face);
+  const values = valueParagraphsOf(control);
+  const children = contentWithText(content, '', nextId, inline, preferredParagraphId, face, values);
   if (!children) return null;
   const emptied = {
     ...(content ??

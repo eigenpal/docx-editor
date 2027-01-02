@@ -53,8 +53,8 @@ describe.each(CASES)('%s over the placeholder of %s', (_, place, content, edit, 
     [1, 1],
     [0, 4],
   ])('stays when you type after it (%i to %i)', async (from, to) => {
-    // The second prompt keeps the flag on the control, so a direct edit replaces all of it.
-    const direct = place === 'two paragraphs' ? [] : (['editing'] as const);
+    // Enter adds no value. Beside another prompt, all the paragraphs are then one prompt.
+    const direct = value === '|' && rest !== '' ? [] : (['editing'] as const);
     for (const mode of ['suggesting', ...direct] as const) {
       const { editor, saved, type } = await suggest(from, to);
       editor.setEditingMode(mode);
@@ -89,7 +89,6 @@ describe.each(CASES)('%s over the placeholder of %s', (_, place, content, edit, 
 
 // A rejection knows the prompt by its text or its character style. Without them, or with a nested
 // prompt, only the flag says that the text is a prompt, so the flag must be back after a rejection.
-// Plain text in a control with one paragraph is a value change, which does not keep the flag.
 describe.each([
   [
     'a row with a plain cell',
@@ -110,7 +109,7 @@ describe.each([
     return strFromU8(files['word/document.xml']!).split('<w:showingPlcHdr').length - 1;
   };
 
-  test.each(EDITS.slice(2))('has its flag again when you reject %s', async (_, edit) => {
+  test.each(EDITS)('has its flag again when you reject %s', async (_, edit) => {
     const { editor, surface, saved, ...rest } = open(content, at, at, 'suggesting');
     const before = [await saved(), await flags(editor)];
     await edit({ editor, surface, saved, ...rest });

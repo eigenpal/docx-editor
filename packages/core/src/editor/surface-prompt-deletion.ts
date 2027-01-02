@@ -27,15 +27,19 @@ import {
   type OoxmlPart,
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
-import type { SemanticPosition, SemanticSelection } from '@docx-editor.dev/core/layout';
+import type {
+  SemanticLayout,
+  SemanticPosition,
+  SemanticSelection,
+} from '@docx-editor.dev/core/layout';
 import {
   contentControlPropertiesOf,
   contentControlsIn,
   lockForbidsEdit,
 } from '../store/package/content-control-nodes.ts';
-import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
+import type { OoxmlNode, OoxmlParagraphNode } from '../store/package/ooxml-tree.ts';
 import { enclosingContentControls } from '../store/store/tree-op-content-controls.ts';
-import { isShowingPlaceholder } from '../store/store/tree-op-nodes.ts';
+import { hasPlaceholderFlag, showsPlaceholderIn } from '../store/store/tree-op-nodes.ts';
 import { paragraphLength, paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 
 /** A deletion a press plans: its ops, and where the caret goes after them. */
@@ -131,7 +135,7 @@ export function promptStartsAt(
   );
 }
 
-/** Whether a caret at `position` is in a free prompt: a block one, or between an inline one's ends. */
+/** Whether a caret at `position` is in a prompt that takes content: a block one, or between an inline one's ends. */
 export function caretInPrompt(
   part: OoxmlPart | null,
   { paragraphId, offset }: { readonly paragraphId: string; readonly offset: number }
@@ -139,10 +143,22 @@ export function caretInPrompt(
   return (
     part !== null &&
     promptsIn(part, paragraphId).some(
-      ({ start, end, block, locked, struck }) =>
-        !locked && !struck && (block || (start < offset && offset < end))
+      ({ start, end, block, contentLocked, struck }) =>
+        !contentLocked && !struck && (block || (start < offset && offset < end))
     )
   );
+}
+
+/**
+ * Whether a control on the layout shows a prompt. A control around paragraphs can show one in only
+ * some of them, which the layout record does not say, so its flag is read from `part`.
+ */
+export function showsPrompts(layout: SemanticLayout, part: OoxmlPart): boolean {
+  return !!layout.contentControls?.some(({ id, level, placeholder }) => {
+    if (placeholder || level === 'inline') return placeholder;
+    const control = findNode(part, id);
+    return control !== null && hasPlaceholderFlag(control);
+  });
 }
 
 /** Every prompt a paragraph shows, in document order. A block prompt holds the whole paragraph. */
@@ -153,27 +169,45 @@ export function promptsIn(
 ): Prompt[] {
   const paragraph = findNode(part, paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return [];
-  const showing = (control: OoxmlNode) => !removed.has(control.id) && isShowingPlaceholder(control);
-  const prompt = (control: OoxmlNode, start: number, end: number, block: boolean): Prompt => {
-    const { lock } = contentControlPropertiesOf(control);
-    return {
-      control,
-      paragraphId,
-      start,
-      end,
-      block,
-      locked: lock !== 'unlocked',
-      contentLocked: lockForbidsEdit(lock),
-      struck: struckAt(part, block ? paragraph.id : control.id),
-    };
-  };
-  const enclosing = [...enclosingContentControls(part, paragraphId)].reverse().find(showing);
-  if (enclosing) return [prompt(enclosing, 0, paragraphLength(paragraph), true)];
+  const enclosing = [...enclosingContentControls(part, paragraphId)]
+    .reverse()
+    .find((control) => !removed.has(control.id) && showsPlaceholderIn(control, paragraphId));
+  if (!enclosing) return inlinePromptsIn(part, paragraph, removed);
+  return [promptOf(part, enclosing, paragraphId, { start: 0, end: paragraphLength(paragraph) })];
+}
+
+/** The prompts of the inline controls in `paragraph`, also those that a block prompt holds. */
+export function inlinePromptsIn(
+  part: OoxmlPart,
+  paragraph: OoxmlParagraphNode,
+  removed: ReadonlySet<string> = new Set()
+): Prompt[] {
   const offsets = paragraphOffsetIndex(paragraph);
-  return contentControlsIn(paragraph).flatMap((entry) => {
-    const span = showing(entry.node) ? offsets.spanOf(entry.node) : null;
-    return span && span.start < span.end ? [prompt(entry.node, span.start, span.end, false)] : [];
+  return contentControlsIn(paragraph).flatMap(({ node }) => {
+    const shown = !removed.has(node.id) && showsPlaceholderIn(node, paragraph.id);
+    const span = shown ? offsets.spanOf(node) : null;
+    return span && span.start < span.end ? [promptOf(part, node, paragraph.id, span, true)] : [];
   });
+}
+
+function promptOf(
+  part: OoxmlPart,
+  control: OoxmlNode,
+  paragraphId: string,
+  { start, end }: { readonly start: number; readonly end: number },
+  inline = false
+): Prompt {
+  const { lock } = contentControlPropertiesOf(control);
+  return {
+    control,
+    paragraphId,
+    start,
+    end,
+    block: !inline,
+    locked: lock !== 'unlocked',
+    contentLocked: lockForbidsEdit(lock),
+    struck: struckAt(part, inline ? control.id : paragraphId),
+  };
 }
 
 /** The prompt a selection holds exactly, whichever way it points, or null. */

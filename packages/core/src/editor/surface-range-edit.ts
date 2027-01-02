@@ -90,6 +90,7 @@ import {
   promptSelected,
   promptsIn,
   selectionOverPrompts,
+  showsPrompts,
   type PlannedDeletion,
   type Prompt,
 } from './surface-prompt-deletion.ts';
@@ -376,12 +377,11 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     shown: (position: SemanticPosition) => SemanticPosition,
     reach: number | undefined
   ): AtomicControlDeletion | { readonly kind: 'plan'; readonly plan?: PlannedDeletion } | null {
-    const layout = deps.layout();
-    if (!layout.contentControls?.some((control) => control.placeholder)) return null;
     const selection = deps.selection();
     const tracked = deps.trackedAuthorOrNone() !== undefined;
     // A pure read: `partOfNodeId`, never `partFor`, which would retain a story store.
     const part = partOfNodeId(session, selection.head.paragraphId) ?? session.part();
+    if (!showsPrompts(deps.layout(), part)) return null;
     // A press the rule refuses keeps the selection, as the press that cannot remove does.
     const unchanged = { kind: 'select', selection } as const;
     const ranged =
@@ -433,21 +433,20 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
   function selectionOverPromptsNow(): SemanticSelection | null {
     deps.flushPendingInputAndLayout();
     if (deps.cellSelection()) return null;
-    if (!deps.layout().contentControls?.some((control) => control.placeholder)) return null;
     const selection = deps.selection();
     const { from, to } = orderedRange();
     if (from.paragraphId === to.paragraphId && from.offset === to.offset) return null;
     const part = partOfNodeId(session, selection.head.paragraphId) ?? session.part();
+    if (!showsPrompts(deps.layout(), part)) return null;
     return selectionOverPrompts(part, selection, { from, to });
   }
 
   /** Whether the selection is exactly one prompt: a word deletion then leaves it as it is. */
   function promptIsSelected(): boolean {
     deps.flushPendingInputAndLayout();
-    if (!deps.layout().contentControls?.some((control) => control.placeholder)) return false;
     const selection = deps.selection();
     const part = partOfNodeId(session, selection.head.paragraphId) ?? session.part();
-    return promptSelected(part, selection) !== null;
+    return showsPrompts(deps.layout(), part) && promptSelected(part, selection) !== null;
   }
 
   /**

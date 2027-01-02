@@ -22,6 +22,7 @@ import {
 } from './content-control-checkbox.ts';
 import { propertiesAfterPlaceholder, typingPropertiesAfter } from './tree-op-prompt-bias.ts';
 import { valueContent, withParagraphDiff } from './content-control-value-content.ts';
+import { valueParagraphsOf } from './placeholder-values.ts';
 import {
   applyFieldResultOp,
   applyNamedFormResult,
@@ -146,7 +147,7 @@ import {
   joinableSiblings,
   isParagraphPropertiesNode,
   isRunPropertiesNode,
-  isShowingPlaceholder,
+  showsPlaceholderIn,
   isTemporaryControl,
   listItemsOf,
   leavesInlineContainer,
@@ -765,7 +766,7 @@ function applyInsertContent(
   // beside the deletion, so the control neither replaces its prompt nor unwraps as temporary.
   const atCaret = controlTakingText(part, paragraph, offset, inside, bias);
   const control = atCaret && !isStruckControl(part, atCaret.id) ? atCaret : null;
-  if (control && isShowingPlaceholder(control)) {
+  if (control && showsPlaceholderIn(control, paragraph.id)) {
     return applyPlaceholderReplace(part, control, builders, options, paragraph.id);
   }
   const at = control && withoutPlaceholderFlag(part, control, paragraph.id, options);
@@ -1283,19 +1284,18 @@ function applyPlaceholderReplace(
     (properties) => runElement(nextId, properties ? [properties, ...nodes] : nodes),
     nextId,
     inline,
-    paragraphId
+    paragraphId,
+    valueParagraphsOf(control)
   );
   if (!contentChildren) return { ok: false, reason: 'unsupported' };
   let nextControl = replaceControlContent(control, contentChildren, nextId);
   nextControl = withUpdatedProperties(nextControl, clearShowingPlaceholder);
 
   // A BLOCK placeholder replace can delete prompt paragraphs and mint a fresh one, so the
-  // paragraph set may change and the effect must say so. Reporting it as 'text-local' with
-  // empty created/deleted told paragraph-keyed caches they could keep their answer, and a
-  // retained review order index then had no entry for the minted paragraph — an item anchored
-  // in it listed in the rail but never activated from a caret. A prompt paragraph kept in
-  // place is dirty. The inline branch really is text-local: the owner paragraph survives,
-  // only its runs are replaced, and inline content holds no paragraph to diff.
+  // effect must name the change to the paragraph set. Without it, a retained review order index
+  // has no entry for the minted paragraph, and a caret never activates an item anchored in it.
+  // A kept prompt paragraph is dirty. The inline branch really is text-local: the owner paragraph
+  // survives, only its runs are replaced, and inline content holds no paragraph to diff.
   const effect = withParagraphDiff(
     {
       dirty: owner ? [owner.id] : [control.id],

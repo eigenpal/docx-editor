@@ -15,6 +15,7 @@ import {
 import { leavesEmptiedControl } from '../store/store/covered-control-delete.ts';
 import {
   contentControlContentOf,
+  isShowingPlaceholder,
   isTemporaryControl,
   refusesTypedContent,
 } from '../store/store/tree-op-nodes.ts';
@@ -29,7 +30,12 @@ import {
   valueAfterPromptOwner,
 } from './content-control-prompt-landing.ts';
 import { contentControlRecordsInPart } from '../layout/content-control-boundary-layout.ts';
-import { forgetEmptiedPrompt, promptsIn, type Prompt } from './surface-prompt-deletion.ts';
+import {
+  forgetEmptiedPrompt,
+  inlinePromptsIn,
+  promptsIn,
+  type Prompt,
+} from './surface-prompt-deletion.ts';
 import {
   contentControlPropertiesOf,
   contentControlsIn,
@@ -176,13 +182,15 @@ export function rangeOverWholePrompt(
 ): SemanticSelection | null {
   const sameParagraph = from.paragraphId === to.paragraphId;
   const caret = sameParagraph && from.offset === to.offset;
-  const prompt = promptHeldAt(session, from, caret);
+  const outer = promptHeldAt(session, from, caret);
+  const inner = outer?.block && inlinePromptHeldAt(session, from);
+  const prompt = inner || outer;
   if (!prompt || prompt.contentLocked || prompt.struck) return null;
   const past = !(sameParagraph && to.offset <= prompt.end);
-  const content = contentControlContentOf(prompt.control);
+  const content = promptContent(session, prompt);
   if (!content || !isWholePrompt(content)) return null;
   // A control in a block prompt keeps its own edges, so the edit stays in the smaller one.
-  if (prompt.block && holdsControl(content)) return null;
+  if (prompt.block && contentControlsIn(content).length > 0) return null;
   const whole = { ...from, offset: prompt.start };
   // A block control holds the whole paragraph, so each place in the paragraph is in the prompt. A
   // range past the control does not grow. It would then hold the whole control and remove it, and
@@ -214,19 +222,23 @@ export function withStartOfBlockPrompt<Plan extends RangePlan & { readonly repla
   const prompt = promptHeldAt(session, from, true);
   if (!prompt?.block || prompt.contentLocked || prompt.struck || prompt.start >= offset)
     return plan;
-  const content = contentControlContentOf(prompt.control);
-  if (!content || !isWholePrompt(content) || holdsControl(content)) return plan;
+  const content = promptContent(session, prompt);
+  if (!content || !isWholePrompt(content) || contentControlsIn(content).length > 0) return plan;
   const { start } = prompt;
   const rest: TreeDocOp = { op: 'deleteText', paragraphId, start, end: offset };
   const at = { ...from, offset: start };
   return { ...plan, ops: [...plan.ops, rest], collapseTo: at, replaceAt: at };
 }
 
-/** Whether a paragraph of the block content holds an inline control. */
-function holdsControl(content: OoxmlElement): boolean {
-  return content.children.some(
-    (child) => child.kind === 'paragraph' && contentControlsIn(child).length > 0
-  );
+/**
+ * What shows the prompt: the paragraph in a block control, as another paragraph of the control can
+ * hold a value or a pending change, or the content of an inline control.
+ */
+function promptContent(session: Session, prompt: Prompt): OoxmlElement | null {
+  if (!prompt.block) return contentControlContentOf(prompt.control) ?? null;
+  const part = partOfNodeId(session, prompt.paragraphId);
+  const paragraph = part && findNode(part, prompt.paragraphId);
+  return paragraph?.kind === 'paragraph' ? paragraph : null;
 }
 
 /** What a typing plan knows about the control that text replacing the range goes before. */
@@ -515,8 +527,7 @@ function valueLeftAfter(
     return span.start > from.offset && span.end === to.offset;
   });
   const control = ending.at(-1)?.node;
-  if (!control || goesWith(ops, control) || contentControlPropertiesOf(control).showingPlaceholder)
-    return undefined;
+  if (!control || goesWith(ops, control) || isShowingPlaceholder(control)) return undefined;
   const { start } = offsets.spanOf(control)!;
   const before = ops.filter((op) => op.op !== 'deleteText' || op.start < start);
   return deletesWholeRange(session, before, from, { paragraphId, offset: start })
@@ -704,6 +715,16 @@ function promptHeldAt(session: Session, { paragraphId, offset }: SemanticPositio
   const part = partOfNodeId(session, paragraphId) ?? session.part();
   return promptsIn(part, paragraphId).find(
     ({ start, end, block }) => start <= offset && (offset < end || (atEnd && block))
+  );
+}
+
+/** The inline prompt that holds the character after `position`, also inside a block prompt. */
+function inlinePromptHeldAt(session: Session, { paragraphId, offset }: SemanticPosition) {
+  const part = partOfNodeId(session, paragraphId);
+  const paragraph = part && findNode(part, paragraphId);
+  if (paragraph?.kind !== 'paragraph') return undefined;
+  return inlinePromptsIn(part!, paragraph).find(
+    ({ start, end }) => start <= offset && offset < end
   );
 }
 
