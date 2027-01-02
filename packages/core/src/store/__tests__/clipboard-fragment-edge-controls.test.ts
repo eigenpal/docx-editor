@@ -60,7 +60,8 @@ function copied(
     .replace(/<w:hyperlink[^>]*>/g, '{')
     .replace(/<\/w:hyperlink>/g, '}')
     .replace(/<\/w:p>(?=<w:p[ >])/g, '|')
-    .replace(/<[^>]*>/g, '');
+    .split(/<[^>]*>/)
+    .join('');
 }
 
 describe('a copy of text beside an inline content control (§17.5.2.31)', () => {
